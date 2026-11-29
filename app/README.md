@@ -9,10 +9,11 @@ handoff bundle in the repo root.
 - Vite + React 19 + TypeScript
 - React Router for client-side routing (`/` marketing site, `/app/*` the operations app)
 - Plain CSS. The app (`/app/*`) uses its own light/dark, card-based UI (`src/styles/shell.css`, the
-  `ui-*` classes, Inter). The marketing page (`/`, `src/pages/marketing`) has its own rugged look
-  (`src/styles/landing.css`, the `rd-*` classes): it opens with a clip-path reveal onto a road-beaten
-  rig on a desert highway (`RoadScene.tsx`, `RustTruck.tsx`), and its panels open the same way as
-  they scroll in (`lib/scrollFx.ts`); what it says is in `src/data/site.ts`. `src/styles/industry.css` and `app.css` are the base styles from the
+  `ui-*` classes, Inter). The marketing page (`/`, `src/pages/marketing`) has its own look
+  (`src/styles/landing.css`, the `rd-*` classes). Its opening is driven by scrolling
+  (`IntroReveal.tsx`, `introTimeline.ts`): a clip-path window opens onto the night while a truck's
+  headlamps and grille, a three.js scene (`truckScene.ts`, `truckFront.ts`), come at the camera and
+  pass it. What it says is in `src/data/site.ts`. `src/styles/industry.css` and `app.css` are the base styles from the
   original design handoff
 - Static in-memory mock data (`src/data/mock.ts`) — no backend, matching the original prototype
 

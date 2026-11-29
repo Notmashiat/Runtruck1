@@ -84,22 +84,6 @@ export const FEATURES: { title: string; body: string }[] = [
   { title: 'Safety & compliance', body: 'Maintenance work orders, driver qualification files, inspections and violations, and claims with their deadlines.' },
 ];
 
-export const ALSO = ['A dashboard you arrange yourself', 'Exports to PDF, Excel, Word and CSV', 'A login and permissions for each person', 'Light and dark mode'];
-
-export const AUDIENCES: { name: string; body: string }[] = [
-  { name: 'Motor carriers', body: 'Run dispatch, the fleet, billing, driver pay and safety from one place instead of five spreadsheets.' },
-  { name: 'Owner-operators', body: 'Keep loads, invoices, bills and your own compliance dates together, without paying for seats you do not need.' },
-  { name: 'Brokers', body: 'Cover loads with partner carriers, keep what you bill and what you pay the carrier on the same load.' },
-  { name: 'Private fleets', body: 'Plan deliveries, track maintenance and keep driver files current for the trucks that haul your own product.' },
-];
-
-export const FACTS: { value: string; label: string }[] = [
-  { value: '1', label: 'record per load, from booking to payment' },
-  { value: String(TRIAL_DAYS), label: 'days free, on your own freight' },
-  { value: '$0', label: 'per extra user: pricing is per truck' },
-  { value: '4', label: 'export formats: PDF, Excel, Word, CSV' },
-];
-
 // — pricing: the same figures RunTruck bills by (data/companies.ts) —
 
 export const PRICING = [
