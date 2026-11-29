@@ -1,0 +1,669 @@
+import { useLayoutEffect, useRef, useState, type CSSProperties, type FocusEvent, type MouseEvent, type ReactNode } from 'react';
+import { Link } from 'react-router-dom';
+import {
+  ALSO, AUDIENCES, BOARD_KPIS, BOARD_LOADS, CONTACT_EMAIL, FACTS, FAQS, FEATURES, HERO, INCLUDED, JOURNEY, PRICING, TRIAL,
+} from '../../data/site';
+import { LOGIN_REQUIRED } from '../../lib/account';
+import { applyTheme, getTheme, type Theme } from '../../lib/theme';
+import { placeRow, rowStarts, rowVisible, sectionAt, type Bend } from './flythroughPath';
+import { OPEN_APP, salesHref, trialHref } from './links';
+import '../../styles/flythrough.css';
+
+// The marketing page as a 3D flythrough. The whole page lies on one long
+// sheet on the ground, tilted away from the reader; ahead it bends up to
+// face the camera, so the next sections show in the distance. Scrolling
+// flies the camera forward along it. Each section has its own colour band
+// and a big extruded title standing on the sheet, cards float above it with
+// their shadows on the sheet, labels in the margins point at what matters,
+// and wireframe trucks, trailers and warehouses stand along the sides.
+//
+// The page is real HTML, so it can be read, clicked and found by a screen
+// reader in order. The flat page (LandingPage.tsx) is one click away, and is
+// what people with "reduce motion" switched on get.
+//
+// How it works: every row of the page is a block of ordinary HTML. Each
+// frame, flythroughPath.ts works out where each row sits on the sheet for
+// how far the camera has travelled, and the row is moved there with a CSS
+// 3D transform. Nothing on the page is re-rendered while scrolling.
+
+type Tone = 'blue' | 'violet';
+
+interface Section {
+  id: string;
+  label: string;
+  // The extruded title that stands at the start of the section.
+  word: string;
+  tone: Tone;
+}
+
+const SECTIONS: Section[] = [
+  { id: 'top', label: 'Overview', word: 'RunTruck', tone: 'blue' },
+  { id: 'journey', label: 'How it works', word: 'Booked → Paid', tone: 'blue' },
+  { id: 'product', label: 'Product', word: 'The office', tone: 'violet' },
+  { id: 'numbers', label: 'In numbers', word: 'One record', tone: 'violet' },
+  { id: 'who', label: 'Who it is for', word: 'Your fleet', tone: 'blue' },
+  { id: 'pricing', label: 'Pricing', word: `${PRICING[0].price} a truck`, tone: 'blue' },
+  { id: 'faq', label: 'Questions', word: 'Straight answers', tone: 'violet' },
+  { id: 'start', label: 'Get started', word: 'Roll out', tone: 'blue' },
+];
+const sectionIndex = (id: string) => SECTIONS.findIndex((s) => s.id === id);
+
+// — the camera —
+
+interface View {
+  narrow: boolean;
+  stripW: number;
+  margin: number;
+  tilt: number;
+  perspective: number;
+  // Where the camera's spot on the ground sits on screen, from the top.
+  base: number;
+  // The eye height on screen (perspective origin), as a share of the height.
+  eye: number;
+  bend: Bend;
+  behind: number;
+  ahead: number;
+  // How far ahead of the camera the reader reads: what decides the section.
+  focus: number;
+  // Where the camera starts: the page's start is this far ahead.
+  lead: number;
+}
+
+const DEG = Math.PI / 180;
+
+function viewFor(w: number, h: number): View {
+  const narrow = w < 760;
+  const stripW = narrow ? Math.round(w * 0.92) : Math.round(Math.min(1000, Math.max(640, w * 0.58)));
+  const margin = narrow ? 0 : Math.max(340, Math.round((w - stripW) / 2 + 80));
+  const tilt = (narrow ? 58 : 64) * DEG;
+  return {
+    narrow, stripW, margin, tilt,
+    perspective: narrow ? 800 : 1000,
+    base: h * 1.04,
+    eye: narrow ? 0.24 : 0.2,
+    bend: { flat: h * (narrow ? 1.3 : 1.45), radius: h * 0.6, angle: tilt },
+    behind: h * 1.2,
+    ahead: h * 5,
+    focus: h * 0.6,
+    lead: h * 0.32,
+  };
+}
+
+// — the pieces drawn on the sheet —
+
+// A title standing up on the sheet, extruded: the letters are stacked in
+// layers, each a step further back.
+const DEPTH = 12;
+function Standing({ text, className = '' }: { text: string; className?: string }) {
+  return (
+    <div className={`ft-stand ${className}`} aria-hidden="true">
+      {Array.from({ length: DEPTH }, (_, i) => (
+        <span key={i} className="ft-stand-layer" style={{ '--z': DEPTH - i } as CSSProperties}>{text}</span>
+      ))}
+      <span className="ft-stand-face">{text}</span>
+    </div>
+  );
+}
+
+// A label in the margin with a line to what it points at on the strip.
+function Callout({ side, top, reach = 60, children }: { side: 'left' | 'right'; top: number | string; reach?: number; children: ReactNode }) {
+  return (
+    <div className={`ft-callout is-${side}`} style={{ top, '--reach': `${reach}px` } as CSSProperties} aria-hidden="true">
+      <span className="ft-callout-label">{children}</span>
+      <span className="ft-callout-line" />
+    </div>
+  );
+}
+
+// Something that floats above the sheet with its shadow on the sheet.
+function Float({ lift = 26, className = '', children }: { lift?: number; className?: string; children: ReactNode }) {
+  return (
+    <div className={`ft-float ${className}`} style={{ '--lift': `${lift}px` } as CSSProperties}>
+      <div className="ft-float-in">{children}</div>
+    </div>
+  );
+}
+
+// A wireframe box standing on the ground: w across, d along the sheet, h tall.
+function Box({ x, y, w, d, h }: { x: number; y: number; w: number; d: number; h: number }) {
+  return (
+    <div className="ft-box" style={{ left: x, top: y, width: w, height: d, '--h': `${h}px` } as CSSProperties}>
+      <i className="is-floor" />
+      <i className="is-roof" />
+      <i className="is-back" />
+      <i className="is-front" />
+      <i className="is-left" />
+      <i className="is-right" />
+    </div>
+  );
+}
+
+// Wireframe things along the sides of the road, in margin coordinates
+// (x from the outer edge of the margin, y down the row).
+type Prop = 'truck' | 'trailer' | 'warehouse' | 'stack' | 'rings';
+function Scenery({ side, kind, x, y }: { side: 'left' | 'right'; kind: Prop; x: number; y: number }) {
+  const shapes: Record<Exclude<Prop, 'rings'>, ReactNode> = {
+    // A tractor and its trailer, nose towards the camera.
+    truck: (
+      <>
+        <Box x={0} y={0} w={64} d={250} h={96} />
+        <Box x={4} y={262} w={56} d={64} h={78} />
+      </>
+    ),
+    trailer: <Box x={0} y={0} w={64} d={260} h={96} />,
+    warehouse: (
+      <>
+        <Box x={0} y={0} w={190} d={240} h={110} />
+        <Box x={30} y={250} w={130} d={40} h={8} />
+      </>
+    ),
+    stack: (
+      <>
+        <Box x={0} y={0} w={70} d={150} h={70} />
+        <Box x={0} y={0} w={70} d={150} h={140} />
+        <Box x={80} y={10} w={70} d={150} h={70} />
+      </>
+    ),
+  };
+  return (
+    <div className={`ft-scenery is-${side}`} style={{ '--x': `${x}px`, top: y } as CSSProperties} aria-hidden="true">
+      {kind === 'rings' ? (
+        <svg className="ft-rings" viewBox="-100 -100 200 200" width="230" height="230">
+          <circle r="96" /><circle r="70" /><circle r="40" strokeDasharray="2 5" /><circle r="4" />
+          {Array.from({ length: 36 }, (_, i) => (
+            <line key={i} x1="0" y1={i % 3 === 0 ? -96 : -90} x2="0" y2="-84" transform={`rotate(${i * 10})`} />
+          ))}
+          <path d="M-100 0H100M0 -100V100" strokeDasharray="1 6" />
+        </svg>
+      ) : shapes[kind]}
+    </div>
+  );
+}
+
+interface Row {
+  section: number;
+  key: string;
+  node: ReactNode;
+}
+
+// The section's opening row: its number and name on the sheet, and its
+// title standing up behind them.
+function opening(section: number): Row {
+  const s = SECTIONS[section];
+  return {
+    section, key: `${s.id}-title`,
+    node: (
+      <div className="ft-opening">
+        <Standing text={s.word} />
+        <p className="ft-kicker"><span>{String(section + 1).padStart(2, '0')}</span>{s.label}</p>
+      </div>
+    ),
+  };
+}
+
+function rowsOf(): Row[] {
+  const s = sectionIndex;
+  const pairs = [JOURNEY.slice(0, 2), JOURNEY.slice(2, 4), JOURNEY.slice(4, 6)];
+  const featureRows = [FEATURES.slice(0, 3), FEATURES.slice(3, 6), FEATURES.slice(6, 9)];
+  const featureCallouts: [string, string][] = [
+    ['Appointment windows on every stop', 'Deadhead and empty time'],
+    ['CDL and medical card dates', 'Batches for factoring'],
+    ['Pay by mile, percentage or flat', 'Driver qualification files'],
+  ];
+  return [
+    // — overview —
+    { ...opening(s('top')), node: (
+      <div className="ft-opening is-first">
+        <Standing text={SECTIONS[0].word} className="is-big" />
+        <p className="ft-kicker"><span>01</span>{HERO.eyebrow}</p>
+      </div>
+    ) },
+    {
+      section: s('top'), key: 'hero',
+      node: (
+        <div className="ft-pad ft-hero">
+          <h1>{HERO.title.map((t) => (t.accent ? <em key={t.text}>{t.text}</em> : t.text))}</h1>
+          <p className="ft-lede">{HERO.lede}</p>
+          <div className="ft-cta">
+            <a href={trialHref} className="ft-btn is-solid">Start your {TRIAL}</a>
+            <a href="#journey" className="ft-btn">See how it works</a>
+          </div>
+          <ul className="ft-ticks">{HERO.facts.map((f) => <li key={f}>{f}</li>)}</ul>
+          <Callout side="left" top="22%">One record per load</Callout>
+          <Callout side="right" top="62%">{HERO.facts[2]}</Callout>
+          <Scenery side="left" kind="truck" x={150} y={40} />
+          <Scenery side="right" kind="rings" x={90} y={10} />
+        </div>
+      ),
+    },
+    {
+      section: s('top'), key: 'board',
+      node: (
+        <div className="ft-pad">
+          <Float lift={34}>
+            <div className="ft-board">
+              <div className="ft-board-bar"><span /><span /><span /><em>RunTruck · Loads</em></div>
+              <div className="ft-board-kpis">
+                {BOARD_KPIS.map((k) => <div key={k.label}><small>{k.label}</small><strong>{k.value}</strong></div>)}
+              </div>
+              <div className="ft-board-table" role="table" aria-label="Sample loads">
+                <div className="ft-board-row is-head" role="row"><span role="columnheader">Load</span><span role="columnheader">Route</span><span role="columnheader">Driver</span><span role="columnheader">Rate</span><span role="columnheader">Status</span></div>
+                {BOARD_LOADS.map((l) => (
+                  <div key={l.id} className="ft-board-row" role="row">
+                    <span role="cell"><strong>{l.id}</strong></span><span role="cell">{l.route}</span><span role="cell">{l.driver}</span><span role="cell">{l.rate}</span>
+                    <span role="cell"><i className={`ui-chip ui-chip-${l.chip}`}>{l.status}</i></span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </Float>
+          <Callout side="left" top="38%" reach={90}>The live load board</Callout>
+          <Callout side="right" top="20%" reach={90}>Revenue and rate per mile</Callout>
+          <Scenery side="right" kind="warehouse" x={60} y={120} />
+          <Scenery side="left" kind="stack" x={120} y={260} />
+        </div>
+      ),
+    },
+
+    // — how it works —
+    opening(s('journey')),
+    {
+      section: s('journey'), key: 'route',
+      node: (
+        <div className="ft-pad ft-route">
+          <h2>One load, from the rate con to the pay run.</h2>
+          <div className="ft-route-map">
+            <svg viewBox="0 0 1000 300" preserveAspectRatio="none" aria-hidden="true">
+              <path d="M70 250 C 200 250, 210 120, 330 140 S 470 260, 560 200 S 700 60, 800 110 S 930 230, 940 120" />
+            </svg>
+            {JOURNEY.map((j, i) => (
+              <div key={j.key} className="ft-pin" style={{ left: `${[7, 31, 52, 71, 83, 94][i]}%`, top: `${[83, 47, 64, 45, 40, 40][i]}%`, '--post': `${30 + (i % 3) * 18}px` } as CSSProperties}>
+                <span className="ft-pin-post" />
+                <span className={`ft-pin-sign is-${j.chip}`}>{j.status}</span>
+              </div>
+            ))}
+          </div>
+          <Callout side="left" top="70%">Booked</Callout>
+          <Callout side="right" top="40%">Paid</Callout>
+          <Scenery side="left" kind="rings" x={120} y={60} />
+          <Scenery side="right" kind="truck" x={160} y={100} />
+        </div>
+      ),
+    },
+    ...pairs.map((pair, r): Row => ({
+      section: s('journey'), key: `steps-${r}`,
+      node: (
+        <div className="ft-pad ft-grid-2">
+          {pair.map((j) => (
+            <Float key={j.key} lift={22}>
+              <article className="ft-card">
+                <span className={`ui-chip ui-chip-${j.chip}`}>{j.status}</span>
+                <h3>{j.title}</h3>
+                <p>{j.body}</p>
+              </article>
+            </Float>
+          ))}
+          <Callout side="left" top="45%" reach={40}>{`${String(r * 2 + 1).padStart(2, '0')} · ${pair[0].status}`}</Callout>
+          <Callout side="right" top="45%" reach={40}>{`${String(r * 2 + 2).padStart(2, '0')} · ${pair[1].status}`}</Callout>
+          {r === 1 && <Scenery side="left" kind="warehouse" x={70} y={20} />}
+          {r === 2 && <Scenery side="right" kind="stack" x={110} y={20} />}
+        </div>
+      ),
+    })),
+
+    // — product —
+    opening(s('product')),
+    {
+      section: s('product'), key: 'product-head',
+      node: <div className="ft-pad ft-head"><h2>Everything the office runs on, in one place.</h2></div>,
+    },
+    ...featureRows.map((row, r): Row => ({
+      section: s('product'), key: `features-${r}`,
+      node: (
+        <div className="ft-pad ft-grid-3">
+          {row.map((f, i) => (
+            <Float key={f.title} lift={18 + i * 6}>
+              <article className="ft-card">
+                <span className="ft-card-no">{String(r * 3 + i + 1).padStart(2, '0')}</span>
+                <h3>{f.title}</h3>
+                <p>{f.body}</p>
+              </article>
+            </Float>
+          ))}
+          <Callout side="left" top="40%" reach={70}>{featureCallouts[r][0]}</Callout>
+          <Callout side="right" top="55%" reach={70}>{featureCallouts[r][1]}</Callout>
+          {r === 0 && <Scenery side="right" kind="trailer" x={140} y={30} />}
+          {r === 1 && <Scenery side="left" kind="truck" x={130} y={10} />}
+          {r === 2 && <Scenery side="right" kind="rings" x={100} y={40} />}
+        </div>
+      ),
+    })),
+    {
+      section: s('product'), key: 'also',
+      node: <div className="ft-pad"><ul className="ft-pills">{ALSO.map((a) => <li key={a}>{a}</li>)}</ul></div>,
+    },
+
+    // — in numbers —
+    opening(s('numbers')),
+    {
+      section: s('numbers'), key: 'facts',
+      node: (
+        <div className="ft-pad ft-facts">
+          {FACTS.map((f) => (
+            <div key={f.label} className="ft-fact">
+              <Standing text={f.value} className="is-number" />
+              <p>{f.label}</p>
+            </div>
+          ))}
+          <Scenery side="left" kind="stack" x={110} y={40} />
+          <Scenery side="right" kind="warehouse" x={70} y={30} />
+        </div>
+      ),
+    },
+
+    // — who it is for —
+    opening(s('who')),
+    {
+      section: s('who'), key: 'who',
+      node: (
+        <div className="ft-pad">
+          <h2>Built for the people who move freight.</h2>
+          <div className="ft-grid-2">
+            {AUDIENCES.map((a, i) => (
+              <Float key={a.name} lift={16 + (i % 2) * 10}>
+                <article className="ft-card"><h3>{a.name}</h3><p>{a.body}</p></article>
+              </Float>
+            ))}
+          </div>
+          <Callout side="left" top="38%">{AUDIENCES[0].name}</Callout>
+          <Callout side="right" top="72%">{AUDIENCES[3].name}</Callout>
+          <Scenery side="right" kind="truck" x={150} y={60} />
+          <Scenery side="left" kind="trailer" x={170} y={200} />
+        </div>
+      ),
+    },
+
+    // — pricing —
+    opening(s('pricing')),
+    {
+      section: s('pricing'), key: 'plans',
+      node: (
+        <div className="ft-pad">
+          <h2>One price per truck. Nothing held back.</h2>
+          <div className="ft-grid-3">
+            {PRICING.map((p) => (
+              <Float key={p.name} lift={p.featured ? 26 : 14}>
+                <article className={`ft-card ft-plan${p.featured ? ' is-featured' : ''}`}>
+                  <div className="ft-plan-head"><h3>{p.name}</h3><span>{p.fits}</span></div>
+                  <div className="ft-price"><strong>{p.price}</strong><span>{p.unit}</span></div>
+                  <p>{p.note}</p>
+                  <a href={p.name === 'Enterprise' ? salesHref : trialHref} className={`ft-btn is-block${p.featured ? ' is-solid' : ' is-ink'}`}>{p.cta}</a>
+                </article>
+              </Float>
+            ))}
+          </div>
+          <Callout side="left" top="58%" reach={70}>{INCLUDED[0]}</Callout>
+          <Callout side="right" top="58%" reach={70}>No charge per user</Callout>
+          <Scenery side="left" kind="rings" x={110} y={80} />
+        </div>
+      ),
+    },
+    {
+      section: s('pricing'), key: 'included',
+      node: <div className="ft-pad"><ul className="ft-pills">{INCLUDED.map((x) => <li key={x}>{x}</li>)}</ul></div>,
+    },
+
+    // — questions —
+    opening(s('faq')),
+    {
+      section: s('faq'), key: 'faq',
+      node: (
+        <div className="ft-pad ft-faq">
+          {FAQS.map((f) => (
+            <details key={f.q} className="ft-card">
+              <summary>{f.q}</summary>
+              <p>{f.a}</p>
+            </details>
+          ))}
+          <Scenery side="right" kind="stack" x={120} y={60} />
+          <Scenery side="left" kind="warehouse" x={60} y={140} />
+        </div>
+      ),
+    },
+
+    // — get started —
+    opening(s('start')),
+    {
+      section: s('start'), key: 'start',
+      node: (
+        <div className="ft-pad ft-start">
+          <h2>Run your next load on RunTruck.</h2>
+          <p className="ft-lede">
+            Tell us your company name and how many trucks you run. We set up your company, send your login, and your {TRIAL} begins.
+          </p>
+          <div className="ft-cta">
+            {CONTACT_EMAIL && <a className="ft-btn is-solid" href={trialHref}>Start your {TRIAL}</a>}
+            <Link className={`ft-btn${CONTACT_EMAIL ? '' : ' is-solid'}`} to="/login">
+              {CONTACT_EMAIL ? OPEN_APP : LOGIN_REQUIRED ? 'Log in to your account' : 'Open RunTruck'}
+            </Link>
+          </div>
+          <Scenery side="left" kind="truck" x={150} y={20} />
+          <Scenery side="right" kind="truck" x={150} y={60} />
+        </div>
+      ),
+    },
+    {
+      section: s('start'), key: 'footer',
+      node: (
+        <footer className="ft-pad ft-footer">
+          <span className="ft-brand"><span className="ui-brand-mark" />RunTruck</span>
+          <p>The transportation management system for trucking companies.</p>
+          <small>© {new Date().getFullYear()} RunTruck</small>
+        </footer>
+      ),
+    },
+  ];
+}
+
+// — the page —
+
+// How quickly the camera catches up with the scroll position, each frame.
+const EASE = 0.12;
+
+export function Flythrough({ onFlat }: { onFlat: () => void }) {
+  const rootRef = useRef<HTMLDivElement>(null);
+  const worldRef = useRef<HTMLDivElement>(null);
+  const rowEls = useRef<(HTMLDivElement | null)[]>([]);
+  // What the scroll effect measured, kept for the click and focus handlers.
+  const geo = useRef({ starts: [] as number[], sectionStarts: [] as number[], view: viewFor(1280, 800), target: 0 });
+  const [rows] = useState(rowsOf);
+  const [active, setActive] = useState(0);
+  const [moved, setMoved] = useState(false);
+  const [theme, setTheme] = useState<Theme>(() => getTheme());
+
+  useLayoutEffect(() => {
+    const root = rootRef.current;
+    const world = worldRef.current;
+    if (!root || !world) return;
+    const els = rowEls.current.slice(0, rows.length);
+    const firstRow = SECTIONS.map((_, i) => rows.findIndex((r) => r.section === i));
+    let heights: number[] = [];
+    let starts: number[] = [];
+    let sectionStarts: number[] = [];
+    let view = viewFor(window.innerWidth, window.innerHeight);
+    let at = Number.NaN;
+    let target = 0;
+    let frame = 0;
+    let shown = -1;
+
+    // Puts every row where it belongs for the camera's position.
+    const draw = () => {
+      els.forEach((el, i) => {
+        if (!el) return;
+        const start = starts[i];
+        const end = starts[i + 1];
+        if (!rowVisible(start, end, at, view.behind, view.ahead)) {
+          if (el.style.visibility !== 'hidden') el.style.visibility = 'hidden';
+          return;
+        }
+        const h = heights[i] || 1;
+        const p = placeRow(start, end, at, view.bend);
+        el.style.visibility = 'visible';
+        el.style.transform = `translate3d(0, ${(-p.near.ahead - h).toFixed(2)}px, ${p.near.up.toFixed(2)}px) rotateX(${(-p.tilt).toFixed(4)}rad) scaleY(${(p.length / h).toFixed(4)})`;
+        // What stands on the row turns to keep facing the camera.
+        el.style.setProperty('--ft-up', `${(p.tilt - view.tilt).toFixed(4)}rad`);
+      });
+      const now = sectionAt(sectionStarts, at, view.focus);
+      if (now !== shown) {
+        shown = now;
+        setActive(now);
+      }
+    };
+
+    // Eases the camera towards where the scroll says it should be.
+    const tick = () => {
+      frame = 0;
+      const gap = target - at;
+      at = Number.isNaN(at) || Math.abs(gap) < 0.4 ? target : at + gap * EASE;
+      draw();
+      if (at !== target) frame = window.requestAnimationFrame(tick);
+    };
+
+    const follow = () => {
+      target = window.scrollY - view.lead;
+      geo.current.target = target;
+      // A hidden tab gets no animation frames: jump straight there.
+      if (document.hidden) {
+        at = target;
+        draw();
+      } else if (!frame) {
+        frame = window.requestAnimationFrame(tick);
+      }
+    };
+
+    // Measures the screen and the rows, and makes the page as long as the
+    // flight, so the browser's own scrolling drives it.
+    const measure = () => {
+      view = viewFor(window.innerWidth, window.innerHeight);
+      root.style.setProperty('--ft-strip', `${view.stripW}px`);
+      root.style.setProperty('--ft-margin', `${view.margin}px`);
+      root.style.setProperty('--ft-perspective', `${view.perspective}px`);
+      root.style.setProperty('--ft-eye', `${view.eye * 100}%`);
+      world.style.top = `${view.base}px`;
+      world.style.transform = `rotateX(${view.tilt}rad)`;
+      heights = els.map((el) => el?.offsetHeight ?? 0);
+      starts = rowStarts(heights);
+      sectionStarts = firstRow.map((r) => starts[r] ?? 0);
+      // Far enough for the last row to reach the reading point.
+      const span = Math.max(0, starts[starts.length - 1] - view.focus * 0.15);
+      root.style.height = `${Math.round(span + window.innerHeight)}px`;
+      geo.current = { starts, sectionStarts, view, target };
+      follow();
+    };
+
+    const onScroll = () => {
+      follow();
+      if (window.scrollY > 40) setMoved(true);
+    };
+
+    measure();
+    const resized = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null;
+    els.forEach((el) => el && resized?.observe(el));
+    window.addEventListener('resize', measure);
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      resized?.disconnect();
+      window.removeEventListener('resize', measure);
+      window.removeEventListener('scroll', onScroll);
+      if (frame) window.cancelAnimationFrame(frame);
+    };
+  }, [rows]);
+
+  // Scrolls so that the camera flies to a section.
+  const flyTo = (id: string) => {
+    const i = sectionIndex(id);
+    if (i < 0) return;
+    const { sectionStarts, view } = geo.current;
+    window.scrollTo({ top: Math.max(0, (sectionStarts[i] ?? 0) - view.focus * 0.55 + view.lead), behavior: 'smooth' });
+  };
+
+  // Links to a place on this page fly there instead of jumping.
+  const onClick = (e: MouseEvent<HTMLDivElement>) => {
+    const link = (e.target as HTMLElement).closest<HTMLAnchorElement>('a[href^="#"]');
+    if (!link) return;
+    const id = link.getAttribute('href')?.slice(1) ?? '';
+    if (sectionIndex(id) < 0) return;
+    e.preventDefault();
+    flyTo(id);
+  };
+
+  // Tabbing to a link or button on the sheet flies to its row.
+  const onFocus = (e: FocusEvent<HTMLElement>) => {
+    const row = (e.target as HTMLElement).closest<HTMLElement>('[data-row]');
+    if (!row) return;
+    const { starts, view, target } = geo.current;
+    const want = (starts[Number(row.dataset.row)] ?? 0) - view.focus * 0.6;
+    if (Math.abs(target - want) > view.focus * 0.5) window.scrollTo({ top: Math.max(0, want + view.lead) });
+  };
+
+  const toggleTheme = () => {
+    const next: Theme = theme === 'dark' ? 'light' : 'dark';
+    applyTheme(next);
+    setTheme(next);
+  };
+
+  return (
+    <div className="ft" ref={rootRef} onClick={onClick}>
+      <main className="ft-stage" onFocus={onFocus}>
+        <div className="ft-world" ref={worldRef}>
+          {rows.map((row, i) => (
+            <div
+              key={row.key}
+              id={rows.findIndex((r) => r.section === row.section) === i ? SECTIONS[row.section].id : undefined}
+              data-row={i}
+              className={`ft-row is-${SECTIONS[row.section].tone}`}
+              ref={(el) => { rowEls.current[i] = el; }}
+            >
+              <div className="ft-strip">{row.node}</div>
+            </div>
+          ))}
+        </div>
+      </main>
+
+      <header className="ft-top">
+        <a className="ft-brand" href="#top"><span className="ui-brand-mark" />RunTruck</a>
+        <nav aria-label="Sections">
+          <a href="#journey">How it works</a>
+          <a href="#product">Product</a>
+          <a href="#pricing">Pricing</a>
+          <a href="#faq">FAQ</a>
+        </nav>
+        <button type="button" className="ft-icon" onClick={toggleTheme} aria-label={theme === 'dark' ? 'Switch to day mode' : 'Switch to night mode'} title={theme === 'dark' ? 'Day mode' : 'Night mode'}>
+          {theme === 'dark' ? '☀' : '☾'}
+        </button>
+        <Link className="ft-btn is-ghost" to="/login">{OPEN_APP}</Link>
+        <a className="ft-btn is-solid" href={trialHref}>Start free trial</a>
+      </header>
+
+      <nav className="ft-index" aria-label="Page sections">
+        <ol>
+          {SECTIONS.map((s, i) => (
+            <li key={s.id} className={i === active ? 'is-on' : i < active ? 'is-past' : undefined}>
+              <a href={`#${s.id}`} aria-current={i === active ? 'true' : undefined}>
+                <span>{String(i + 1).padStart(2, '0')}</span>{s.label}
+              </a>
+            </li>
+          ))}
+        </ol>
+      </nav>
+
+      <div className="ft-corner">
+        <button type="button" className="ft-icon is-labelled" onClick={onFlat}>
+          <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M3 5h14M3 10h14M3 15h9" /></svg>
+          Flat page
+        </button>
+      </div>
+      <p className={`ft-hint${moved ? ' is-gone' : ''}`} aria-hidden="true">Scroll to drive through</p>
+    </div>
+  );
+}

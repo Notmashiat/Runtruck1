@@ -1,43 +1,52 @@
-import type { CSSProperties } from 'react';
+import { useState, type CSSProperties } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  ALSO, AUDIENCES, CONTACT_EMAIL, FACTS, FAQS, FEATURES, INCLUDED, PRICING, TRIAL, contactHref,
+  ALSO, AUDIENCES, BOARD_KPIS, BOARD_LOADS, CONTACT_EMAIL, FACTS, FAQS, FEATURES, HERO, INCLUDED, PRICING, TRIAL,
 } from '../../data/site';
-import { useReveal, useScrollProgress } from '../../lib/scrollFx';
+import { prefersReducedMotion, useReveal, useScrollProgress } from '../../lib/scrollFx';
+import { readText, writeText } from '../../lib/storage';
 import '../../styles/site.css';
 import { LOGIN_REQUIRED } from '../../lib/account';
-
-// What the buttons into the app say: there is no login while it is switched off (lib/account.ts).
-const OPEN_APP = LOGIN_REQUIRED ? 'Log in' : 'Open app';
+import { OPEN_APP, salesHref, trialHref } from './links';
+import { Flythrough } from './Flythrough';
 import { JourneyScene } from './JourneyScene';
 
-// The public marketing page ('/'). It wears the app's own look (Inter, the
-// card surfaces and the colours of styles/shell.css, light or dark) so the
-// page and the product feel like one thing. What it says lives in
-// data/site.ts; the scroll scene is JourneyScene.tsx; the styles are
-// styles/site.css.
+// The public marketing page ('/'). It opens as a 3D flythrough
+// (Flythrough.tsx): the page laid out on a sheet the camera flies along as
+// you scroll. The flat page below is one click away from it, and is what
+// people get who have "reduce motion" switched on; the choice is remembered
+// in this browser.
+//
+// The flat page wears the app's own look (Inter, the card surfaces and the
+// colours of styles/shell.css, light or dark) so the page and the product
+// feel like one thing. What both say lives in data/site.ts; the flat page's
+// scroll scene is JourneyScene.tsx and its styles are styles/site.css.
 
-const trialHref = contactHref('RunTruck free trial', 'Company name:\nNumber of trucks:\nYour name:\nPhone:');
-const salesHref = contactHref('RunTruck for a larger fleet', 'Company name:\nNumber of trucks:\nYour name:\nPhone:');
+type View = '3d' | 'flat';
+const VIEW_KEY = 'runtruck-landing-view';
+
+function firstView(): View {
+  const saved = readText(VIEW_KEY);
+  if (saved === '3d' || saved === 'flat') return saved;
+  return prefersReducedMotion() ? 'flat' : '3d';
+}
+
+export function LandingPage() {
+  const [view, setView] = useState<View>(firstView);
+  const choose = (next: View) => {
+    writeText(VIEW_KEY, next);
+    setView(next);
+    window.scrollTo(0, 0);
+  };
+  return view === '3d' ? <Flythrough onFlat={() => choose('flat')} /> : <FlatLanding on3d={() => choose('3d')} />;
+}
+
 
 // Reveal order within a group: each item fades up a moment after the one before.
 const nth = (i: number) => ({ '--i': i }) as CSSProperties;
 
 // A picture of the product for the top of the page: the load board, drawn
 // with the app's own pieces. It tips up to face the reader as it scrolls in.
-const BOARD = [
-  { id: 'L-40218', route: 'Fresno, CA → Reno, NV', driver: 'M. Hale', rate: '$2,390', status: 'In transit', chip: 'blue' },
-  { id: 'L-40219', route: 'Stockton, CA → Salt Lake City, UT', driver: 'D. Whitfield', rate: '$3,180', status: 'Dispatched', chip: 'blue' },
-  { id: 'L-40220', route: 'Sacramento, CA → Boise, ID', driver: 'E. Nakamura', rate: '$2,910', status: 'Needs POD', chip: 'amber' },
-  { id: 'L-40216', route: 'Oakland, CA → Portland, OR', driver: 'P. Raman', rate: '$3,540', status: 'Delivered', chip: 'green' },
-];
-const BOARD_KPIS = [
-  { label: 'Active loads', value: '12' },
-  { label: 'Revenue this week', value: '$48.2k' },
-  { label: 'Rate per mile', value: '$2.61' },
-  { label: 'Ready to invoice', value: '3' },
-];
-
 function BoardMock() {
   const ref = useScrollProgress<HTMLDivElement>('enter');
   return (
@@ -51,7 +60,7 @@ function BoardMock() {
         </div>
         <div className="mk-mock-table">
           <div className="mk-mock-row is-head"><span>Load</span><span>Route</span><span>Driver</span><span>Rate</span><span>Status</span></div>
-          {BOARD.map((l) => (
+          {BOARD_LOADS.map((l) => (
             <div key={l.id} className="mk-mock-row">
               <span><strong>{l.id}</strong></span><span>{l.route}</span><span>{l.driver}</span><span>{l.rate}</span>
               <span><i className={`ui-chip ui-chip-${l.chip}`}>{l.status}</i></span>
@@ -63,7 +72,7 @@ function BoardMock() {
   );
 }
 
-export function LandingPage() {
+function FlatLanding({ on3d }: { on3d: () => void }) {
   const root = useReveal<HTMLDivElement>();
   return (
     <div className="mk" ref={root}>
@@ -76,6 +85,7 @@ export function LandingPage() {
             <a href="#pricing">Pricing</a>
             <a href="#faq">FAQ</a>
           </nav>
+          <button type="button" className="ui-btn mk-nav-3d" onClick={on3d}>3D view</button>
           <Link className="ui-btn mk-nav-login" to="/login">{OPEN_APP}</Link>
           <a className="ui-btn ui-btn-primary mk-nav-cta" href={trialHref}>Start free trial</a>
         </div>
@@ -83,18 +93,15 @@ export function LandingPage() {
 
       <main id="top">
         <section className="mk-hero mk-wrap">
-          <p className="mk-eyebrow" data-reveal>Transportation management for trucking companies</p>
-          <h1 data-reveal style={nth(1)}>Every load, from <span>dispatch</span> to <span>paid</span>.</h1>
-          <p className="mk-lede" data-reveal style={nth(2)}>
-            RunTruck runs the whole office on one record per load: dispatch, fleet, customers, invoicing, driver pay and safety.
-            Enter a load once and it carries through to the invoice and the pay run.
-          </p>
+          <p className="mk-eyebrow" data-reveal>{HERO.eyebrow}</p>
+          <h1 data-reveal style={nth(1)}>{HERO.title.map((t) => (t.accent ? <span key={t.text}>{t.text}</span> : t.text))}</h1>
+          <p className="mk-lede" data-reveal style={nth(2)}>{HERO.lede}</p>
           <div className="mk-cta" data-reveal style={nth(3)}>
             <a className="ui-btn ui-btn-primary mk-btn-lg" href={trialHref}>Start your {TRIAL}</a>
             <a className="ui-btn mk-btn-lg" href="#journey">See how it works</a>
           </div>
           <ul className="mk-hero-facts" data-reveal style={nth(4)}>
-            <li>Priced per truck</li><li>Every feature on every plan</li><li>No charge per user</li>
+            {HERO.facts.map((f) => <li key={f}>{f}</li>)}
           </ul>
           <BoardMock />
         </section>

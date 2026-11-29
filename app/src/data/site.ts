@@ -15,6 +15,30 @@ export const contactHref = (subject: string, body = ''): string =>
 
 export const TRIAL = `${TRIAL_DAYS}-day free trial`;
 
+// — the top of the page —
+
+export const HERO = {
+  eyebrow: 'Transportation management for trucking companies',
+  // The headline, with the words drawn in the accent colour marked.
+  title: [{ text: 'Every load, from ' }, { text: 'dispatch', accent: true }, { text: ' to ' }, { text: 'paid', accent: true }, { text: '.' }],
+  lede: 'RunTruck runs the whole office on one record per load: dispatch, fleet, customers, invoicing, driver pay and safety. Enter a load once and it carries through to the invoice and the pay run.',
+  facts: ['Priced per truck', 'Every feature on every plan', 'No charge per user'],
+};
+
+// A picture of the product: the load board, with sample loads.
+export const BOARD_LOADS = [
+  { id: 'L-40218', route: 'Fresno, CA → Reno, NV', driver: 'M. Hale', rate: '$2,390', status: 'In transit', chip: 'blue' },
+  { id: 'L-40219', route: 'Stockton, CA → Salt Lake City, UT', driver: 'D. Whitfield', rate: '$3,180', status: 'Dispatched', chip: 'blue' },
+  { id: 'L-40220', route: 'Sacramento, CA → Boise, ID', driver: 'E. Nakamura', rate: '$2,910', status: 'Needs POD', chip: 'amber' },
+  { id: 'L-40216', route: 'Oakland, CA → Portland, OR', driver: 'P. Raman', rate: '$3,540', status: 'Delivered', chip: 'green' },
+];
+export const BOARD_KPIS = [
+  { label: 'Active loads', value: '12' },
+  { label: 'Revenue this week', value: '$48.2k' },
+  { label: 'Rate per mile', value: '$2.61' },
+  { label: 'Ready to invoice', value: '3' },
+];
+
 // — the scroll scene: one load, from booked to paid —
 
 export interface JourneyStep {

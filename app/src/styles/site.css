@@ -42,6 +42,7 @@
 .mk a.ui-btn-primary { color: var(--ui-on-primary); }
 .mk-btn-lg { height: 46px; padding: 0 26px; font-size: 15px; }
 .mk-btn-block { width: 100%; justify-content: center; height: 42px; }
+.mk-nav-3d { font: inherit; font-size: 14px; cursor: pointer; }
 
 /* — hero — */
 .mk-hero { padding-top: clamp(56px, 9vw, 112px); text-align: center; }
@@ -238,7 +239,7 @@
 /* — narrow screens — */
 @media (max-width: 860px) {
   .mk-nav nav { display: none; }
-  .mk-nav-login { margin-left: auto; }
+  .mk-nav-3d { margin-left: auto; }
   .mk-scene-body { grid-template-columns: 1fr; }
   .mk-loadcard { display: none; }
   /* The steps as dots, with only the current one named. */

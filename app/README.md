@@ -9,9 +9,11 @@ handoff bundle in the repo root.
 - Vite + React 19 + TypeScript
 - React Router for client-side routing (`/` marketing site, `/app/*` the operations app)
 - Plain CSS. The app (`/app/*`) uses its own light/dark, card-based UI (`src/styles/shell.css`, the
-  `ui-*` classes, Inter). The marketing page (`/`, `src/pages/marketing`) wears the same look
-  (`src/styles/site.css`, the `mk-*` classes) and has a scroll-driven scene (`lib/scrollFx.ts`); what it
-  says is in `src/data/site.ts`. `src/styles/industry.css` and `app.css` are the base styles from the
+  `ui-*` classes, Inter). The marketing page (`/`, `src/pages/marketing`) opens as a 3D flythrough
+  (`Flythrough.tsx`, `flythroughPath.ts`, `src/styles/flythrough.css`): the page lies on a sheet the
+  camera flies along as you scroll. Its flat version (`LandingPage.tsx`, `src/styles/site.css`, the
+  `mk-*` classes, with a scroll-driven scene from `lib/scrollFx.ts`) is one click away and is what
+  "reduce motion" gets. What both say is in `src/data/site.ts`. `src/styles/industry.css` and `app.css` are the base styles from the
   original design handoff
 - Static in-memory mock data (`src/data/mock.ts`) — no backend, matching the original prototype
 
