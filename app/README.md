@@ -11,8 +11,7 @@ handoff bundle in the repo root.
 - Plain CSS. The app (`/app/*`) uses its own light/dark, card-based UI (`src/styles/shell.css`, the
   `ui-*` classes, Inter). The marketing page (`/`, `src/pages/marketing`) opens as a 3D flythrough
   (`Flythrough.tsx`, `flythroughPath.ts`, `src/styles/flythrough.css`): the page lies on a sheet the
-  camera flies along as you scroll, with long curved lines on the ground either side
-  (`groundLines.ts`, drawn on a canvas only when the camera moves). Its flat version (`LandingPage.tsx`, `src/styles/site.css`, the
+  camera flies along as you scroll. Its flat version (`LandingPage.tsx`, `src/styles/site.css`, the
   `mk-*` classes, with a scroll-driven scene from `lib/scrollFx.ts`) is one click away and is what
   "reduce motion" gets. What both say is in `src/data/site.ts`. `src/styles/industry.css` and `app.css` are the base styles from the
   original design handoff
