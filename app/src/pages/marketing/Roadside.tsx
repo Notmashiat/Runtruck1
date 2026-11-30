@@ -26,7 +26,7 @@ function seeded(seed: number) {
 }
 
 // Where the middle of each line of lots is, in pixels out from the strip's
-// edge. Streets run halfway between them (the stylesheet draws those).
+// edge. Streets run halfway between them (groundLines.ts draws those).
 const COLUMNS = [360, 600, 840, 1080, 1320];
 const MARKS = ['cross', 'diamond', 'rings'] as const;
 

@@ -54,8 +54,11 @@
   transform-style: preserve-3d;
   visibility: hidden;
 }
-/* The ground either side of the strip: a line across at the start of each row
-   (the streets along the road are drawn by .ft-side). */
+/* The streets along the road, drawn behind the rows (groundLines.ts). They
+   take this element's colour. */
+.ft-lines { position: absolute; inset: 0; width: 100%; height: 100%; color: var(--ui-text); pointer-events: none; }
+/* The ground either side of the strip: a line across at the start of each
+   row. */
 .ft-row::before {
   content: ""; position: absolute; top: 0; bottom: 0;
   left: calc(var(--ft-margin) * -1); right: calc(var(--ft-margin) * -1);
@@ -148,18 +151,17 @@
 .ft-callout.is-right .ft-callout-line::after { left: -3px; }
 
 /* — the city either side of the strip (Roadside.tsx) —
-   Streets run alongside the road every 240px; between them each row has a
-   line of lots, --d pixels out from the strip's edge. A lot holds a tower (a
+   Streets run alongside the road every 240px (the canvas above draws them);
+   between them each row has a line of lots, --d pixels out from the strip's
+   edge. A lot holds a tower (a
    true 3D box whose faces take the page's colour, so it hides what is behind
    it) or a mark drawn flat on the ground. Lots never overlap and nothing
    turns as it moves, so nothing passes through anything else. */
 .ft-side {
   position: absolute; top: 0; bottom: 0; width: var(--ft-margin); transform-style: preserve-3d; pointer-events: none;
   --ft-fine: color-mix(in srgb, var(--ft-wire) 45%, transparent);
-  background-image: linear-gradient(to right, var(--ft-grid) 1px, transparent 1px);
-  background-size: 240px 100%;
 }
-.ft-side.is-left { right: 100%; background-position: right top; }
+.ft-side.is-left { right: 100%; }
 .ft-side.is-right { left: 100%; }
 .ft-lot { position: absolute; transform: translateY(-50%); transform-style: preserve-3d; }
 .ft-side.is-left .ft-lot { right: var(--d); }
@@ -340,7 +342,7 @@
   .ft-board-row > :nth-child(3), .ft-board-row > :nth-child(4) { display: none; }
 }
 @media (max-width: 759px) {
-  .ft-row::before, .ft-strip::before, .ft-strip::after, .ft-callout, .ft-side { display: none; }
+  .ft-lines, .ft-row::before, .ft-strip::before, .ft-strip::after, .ft-callout, .ft-side { display: none; }
   .ft-top { left: 10px; right: 10px; top: 10px; padding-left: 14px; }
   .ft-grid-2, .ft-grid-3, .ft-faq { grid-template-columns: minmax(0, 1fr); }
   .ft-board-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
