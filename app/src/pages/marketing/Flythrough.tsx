@@ -55,7 +55,6 @@ const sectionIndex = (id: string) => SECTIONS.findIndex((s) => s.id === id);
 interface View {
   narrow: boolean;
   stripW: number;
-  content: number;
   margin: number;
   tilt: number;
   perspective: number;
@@ -76,16 +75,13 @@ const DEG = Math.PI / 180;
 
 function viewFor(w: number, h: number): View {
   const narrow = w < 760;
-  // The sheet is a little wider than the screen, so nearest the camera it runs
-  // off both bottom corners; what is on it keeps to a column down the middle.
-  const stripW = Math.round(w * 1.06);
-  const content = narrow ? Math.round(w * 0.92) : Math.round(Math.min(1180, Math.max(700, w * 0.66)));
+  const stripW = narrow ? Math.round(w * 0.92) : Math.round(Math.min(1180, Math.max(700, w * 0.66)));
   // The ground either side is wide enough to reach the screen's edges even
   // far down the road, where everything is drawn smaller.
-  const margin = narrow ? 0 : 1500;
+  const margin = narrow ? 0 : 1400;
   const tilt = (narrow ? 58 : 64) * DEG;
   return {
-    narrow, stripW, content, margin, tilt,
+    narrow, stripW, margin, tilt,
     perspective: narrow ? 800 : 1000,
     base: h * 1.04,
     eye: narrow ? 0.24 : 0.2,
@@ -403,7 +399,7 @@ const SLIM = new Set(['product-head', 'also', 'included', 'footer']);
 // — the page —
 
 // How quickly the camera catches up with the scroll position, each frame.
-const EASE = 0.1;
+const EASE = 0.12;
 
 export function Flythrough({ onFlat }: { onFlat: () => void }) {
   const rootRef = useRef<HTMLDivElement>(null);
@@ -431,14 +427,8 @@ export function Flythrough({ onFlat }: { onFlat: () => void }) {
     let frame = 0;
     let shown = -1;
 
-    // Puts every row where it belongs for the camera's position. `speed` is
-    // how far the camera still has to go: while it is moving the whole sheet
-    // pitches a little and drops back, like something in flight, and settles
-    // as it arrives.
-    const draw = (speed = 0) => {
-      const pitch = Math.max(-0.045, Math.min(0.045, speed / 9000));
-      const back = Math.min(80, Math.abs(speed) * 0.07);
-      world.style.transform = `translate3d(0, 0, ${(-back).toFixed(1)}px) rotateX(${(view.tilt + pitch).toFixed(4)}rad)`;
+    // Puts every row where it belongs for the camera's position.
+    const draw = () => {
       els.forEach((el, i) => {
         if (!el) return;
         const start = starts[i];
@@ -466,7 +456,7 @@ export function Flythrough({ onFlat }: { onFlat: () => void }) {
       frame = 0;
       const gap = target - at;
       at = Number.isNaN(at) || Math.abs(gap) < 0.4 ? target : at + gap * EASE;
-      draw(target - at);
+      draw();
       if (at !== target) frame = window.requestAnimationFrame(tick);
     };
 
@@ -487,16 +477,13 @@ export function Flythrough({ onFlat }: { onFlat: () => void }) {
     const measure = () => {
       view = viewFor(window.innerWidth, window.innerHeight);
       root.style.setProperty('--ft-strip', `${view.stripW}px`);
-      root.style.setProperty('--ft-content', `${view.content}px`);
-      root.style.setProperty('--ft-gutter', `${Math.round((view.stripW - view.content) / 2)}px`);
       root.style.setProperty('--ft-margin', `${view.margin}px`);
       root.style.setProperty('--ft-perspective', `${view.perspective}px`);
       root.style.setProperty('--ft-eye', `${view.eye * 100}%`);
       world.style.top = `${view.base}px`;
+      world.style.transform = `rotateX(${view.tilt}rad)`;
       heights = els.map((el) => el?.offsetHeight ?? 0);
       starts = rowStarts(heights);
-      // Each row's distance along the sheet, written beside its edges.
-      els.forEach((el, i) => el?.querySelectorAll('.ft-mile b').forEach((b) => { b.textContent = String(Math.round(starts[i] / 10) * 10).padStart(4, '0'); }));
       sectionStarts = firstRow.map((r) => starts[r] ?? 0);
       // Far enough for the last row to reach the reading point.
       const span = Math.max(0, starts[starts.length - 1] - view.focus * 0.15);
@@ -569,7 +556,7 @@ export function Flythrough({ onFlat }: { onFlat: () => void }) {
               ref={(el) => { rowEls.current[i] = el; }}
             >
               <div className="ft-strip">{row.node}</div>
-              <Roadside row={i} dense={!SLIM.has(row.key)} opening={row.key.endsWith('-title')} />
+              <Roadside row={i} dense={!SLIM.has(row.key)} />
             </div>
           ))}
         </div>

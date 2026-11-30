@@ -8,9 +8,7 @@ import { type CSSProperties } from 'react';
 //
 // Nothing here can pass through anything else as the page scrolls: every
 // tower is a true 3D box standing inside its own lot, lots never overlap,
-// and nothing turns to face the camera. Small figures (a tower's height, a
-// working note along a cross street, each row's distance) give it the look
-// of a working drawing.
+// and nothing turns to face the camera.
 //
 // Each row's arrangement on each side is worked out from the row's number,
 // so it is the same on every visit. styles/flythrough.css draws the pieces.
@@ -29,10 +27,8 @@ function seeded(seed: number) {
 
 // Where the middle of each line of lots is, in pixels out from the strip's
 // edge. Streets run halfway between them (the stylesheet draws those).
-const COLUMNS = [120, 360, 600, 840, 1080, 1320];
+const COLUMNS = [360, 600, 840, 1080, 1320];
 const MARKS = ['cross', 'diamond', 'rings'] as const;
-// Working notes, written small along the cross streets.
-const NOTES = ['rate ÷ miles = $/mi', 'ETA = d ÷ v', 'Δ deadhead → 0', 'gross − fuel − pay = margin', 'on time = delivered ÷ due', 'mpg = mi ÷ gal', 'load L-40218', 'I-80 W · 186 mi'] as const;
 
 // A tower: a box standing on its lot, w across, d along the road, h tall.
 function Tower({ w, d, h }: { w: number; d: number; h: number }) {
@@ -77,30 +73,18 @@ function Side({ side, row, dense }: { side: 'left' | 'right'; row: number; dense
         return (
           <div key={`${c}-${top}`} className="ft-lot" style={{ '--d': `${middle - w / 2}px`, top: `${top}%`, width: w, height: depth } as CSSProperties}>
             {roll < 0.3 ? <Tower w={w} d={depth} h={h} /> : <Mark kind={mark} />}
-            {roll < 0.16 && <span className="ft-height">{(h / 40).toFixed(1)} m</span>}
           </div>
         );
       }))}
-      {dense && <span className="ft-eq" style={{ '--d': `${40 + Math.floor(rnd() * 4) * 240}px` } as CSSProperties}>{NOTES[Math.floor(rnd() * NOTES.length)]}</span>}
     </div>
   );
 }
 
-// `opening` rows (where a section begins) also get wide arcs on the ground.
-// The figures by the sheet's edges are filled in by Flythrough.tsx with the
-// row's distance along the sheet.
-export function Roadside({ row, dense, opening }: { row: number; dense: boolean; opening: boolean }) {
+export function Roadside({ row, dense }: { row: number; dense: boolean }) {
   return (
     <>
-      {opening && (
-        <svg className="ft-arcs" viewBox="-1000 -1000 2000 2000" aria-hidden="true">
-          <circle r="620" /><circle r="800" /><circle r="996" />
-        </svg>
-      )}
       <Side side="left" row={row} dense={dense} />
       <Side side="right" row={row} dense={dense} />
-      <span className="ft-mile is-left" aria-hidden="true"><i>x(t)</i><b /></span>
-      <span className="ft-mile is-right" aria-hidden="true"><i>y(t)</i><b /></span>
     </>
   );
 }
