@@ -16,8 +16,8 @@ import '../../styles/flythrough.css';
 // flies the camera forward along it. Each section has its own colour band
 // and a big extruded title standing on the sheet, cards float above it with
 // their shadows on the sheet, labels in the margins point at what matters,
-// and the ground either side is filled with wireframe trucks, depots, yards
-// and a drawing's notes (Roadside.tsx).
+// and the ground either side is a city: towers by the road and a skyline
+// behind them (Roadside.tsx).
 //
 // The page is real HTML, so it can be read, clicked and found by a screen
 // reader in order. The flat page (LandingPage.tsx) is one click away, and is
@@ -75,7 +75,7 @@ const DEG = Math.PI / 180;
 
 function viewFor(w: number, h: number): View {
   const narrow = w < 760;
-  const stripW = narrow ? Math.round(w * 0.92) : Math.round(Math.min(1000, Math.max(640, w * 0.58)));
+  const stripW = narrow ? Math.round(w * 0.92) : Math.round(Math.min(1180, Math.max(700, w * 0.66)));
   // The ground either side is wide enough to reach the screen's edges even
   // far down the road, where everything is drawn smaller.
   const margin = narrow ? 0 : 1400;

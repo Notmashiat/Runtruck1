@@ -1,10 +1,13 @@
-import { type CSSProperties, type ReactNode } from 'react';
+import { type CSSProperties } from 'react';
 
-// What fills the ground either side of the flythrough's strip (Flythrough.tsx),
-// so the page is never flanked by empty space: wireframe trucks, trailers and
-// warehouses standing by the road, line drawings of depots, container yards,
-// tank farms, cranes and skylines further out, and, flat on the ground,
-// compass rings, route networks and measured labels like a drawing's notes.
+// What fills the ground either side of the flythrough's strip (Flythrough.tsx):
+// a city. Right beside the road stand true 3D towers; behind them, blocks of
+// buildings drawn as line art that stands up to face the camera, larger the
+// further out they are, so the sides read as a skyline. A few measured notes
+// lie on the ground by the road, like a drawing's annotations.
+//
+// Buildings are drawn solid (their faces take the page's colour), so nearer
+// ones hide what is behind them instead of everything showing through.
 //
 // Every row of the page gets its own arrangement on each side, worked out
 // from the row's number, so it is the same on every visit. Things are placed
@@ -24,118 +27,131 @@ function seeded(seed: number) {
 }
 const pick = <T,>(rnd: () => number, from: readonly T[]): T => from[Math.floor(rnd() * from.length)];
 
-// — things standing right beside the road: true 3D wireframe boxes —
+// — towers right beside the road: true 3D boxes —
 
-// A wireframe box standing on the ground: w across, d along the road, h tall.
+// A box standing on the ground: w across, d along the road, h tall.
 function Box({ x, y, w, d, h }: { x: number; y: number; w: number; d: number; h: number }) {
   return (
     <div className="ft-box" style={{ left: x, top: y, width: w, height: d, '--h': `${h}px` } as CSSProperties}>
       <i className="is-floor" />
-      <i className="is-roof" />
       <i className="is-back" />
-      <i className="is-front" />
       <i className="is-left" />
       <i className="is-right" />
+      <i className="is-front" />
+      <i className="is-roof" />
     </div>
   );
 }
 
-const SOLIDS = ['truck', 'trailer', 'warehouse', 'stack', 'tower'] as const;
-const SOLID: Record<(typeof SOLIDS)[number], ReactNode> = {
-  // A tractor and its trailer, nose towards the camera.
-  truck: (
-    <>
-      <Box x={0} y={0} w={64} d={250} h={96} />
-      <Box x={4} y={262} w={56} d={64} h={78} />
-    </>
-  ),
-  trailer: <Box x={0} y={0} w={64} d={260} h={96} />,
-  warehouse: (
-    <>
-      <Box x={0} y={0} w={190} d={220} h={100} />
-      <Box x={30} y={230} w={130} d={36} h={8} />
-    </>
-  ),
-  stack: (
-    <>
-      <Box x={0} y={0} w={70} d={150} h={70} />
-      <Box x={0} y={0} w={70} d={150} h={140} />
-      <Box x={80} y={10} w={70} d={150} h={70} />
-    </>
-  ),
-  tower: (
-    <>
-      <Box x={0} y={0} w={90} d={90} h={230} />
-      <Box x={18} y={18} w={54} d={54} h={300} />
-    </>
-  ),
-};
-
-// — line drawings standing further out: boxes and cylinders in isometric view —
-
-const COS = Math.cos(Math.PI / 6);
-type Solid = { box: [number, number, number, number, number, number] } | { drum: [number, number, number, number] };
-
-// Draws solids (x, y on the ground, z up) as one path, and says how big it is.
-function drawing(solids: Solid[]): { d: string; w: number; h: number } {
-  const pts: [number, number][] = [];
-  const cmds: string[] = [];
-  const P = (x: number, y: number, z: number): [number, number] => [(x - y) * COS, (x + y) * 0.5 - z];
-  const line = (a: [number, number], b: [number, number]) => {
-    pts.push(a, b);
-    cmds.push(`M${a[0].toFixed(1)} ${a[1].toFixed(1)}L${b[0].toFixed(1)} ${b[1].toFixed(1)}`);
-  };
-  for (const s of solids) {
-    if ('box' in s) {
-      const [x, y, z, w, dp, h] = s.box;
-      const foot = [P(x, y, z), P(x + w, y, z), P(x + w, y + dp, z), P(x, y + dp, z)];
-      const top = [P(x, y, z + h), P(x + w, y, z + h), P(x + w, y + dp, z + h), P(x, y + dp, z + h)];
-      for (let i = 0; i < 4; i++) {
-        line(foot[i], foot[(i + 1) % 4]);
-        line(top[i], top[(i + 1) % 4]);
-        line(foot[i], top[i]);
-      }
-    } else {
-      // A drum: an ellipse top and bottom, joined at the sides.
-      const [x, y, r, h] = s.drum;
-      const rx = r * 1.2247;
-      const ry = r * 0.7071;
-      const [cx, cy] = P(x, y, 0);
-      for (const zz of [0, h]) {
-        cmds.push(`M${(cx - rx).toFixed(1)} ${(cy - zz).toFixed(1)}a${rx.toFixed(1)} ${ry.toFixed(1)} 0 1 0 ${(rx * 2).toFixed(1)} 0a${rx.toFixed(1)} ${ry.toFixed(1)} 0 1 0 ${(-rx * 2).toFixed(1)} 0`);
-        pts.push([cx - rx, cy - zz - ry], [cx + rx, cy - zz + ry]);
-      }
-      line([cx - rx, cy], [cx - rx, cy - h]);
-      line([cx + rx, cy], [cx + rx, cy - h]);
-    }
+// One or two towers, some with a narrower upper part.
+interface Tower { x: number; y: number; w: number; d: number; h: number; cap: number }
+function towers(rnd: () => number): Tower[] {
+  const list: Tower[] = [];
+  const count = rnd() < 0.55 ? 2 : 1;
+  for (let i = 0, x = 0; i < count; i++) {
+    const w = 70 + Math.round(rnd() * 60);
+    const d = 70 + Math.round(rnd() * 60);
+    const h = 150 + Math.round(rnd() * 260);
+    list.push({ x, y: Math.round(rnd() * 40), w, d, h, cap: rnd() < 0.45 ? 60 + Math.round(rnd() * 90) : 0 });
+    x += w + 26;
   }
-  const xs = pts.map((p) => p[0]);
-  const ys = pts.map((p) => p[1]);
-  const minX = Math.min(...xs) - 2;
-  const minY = Math.min(...ys) - 2;
-  // Moved so the drawing starts at 0, 0.
-  const d = cmds.join('').replace(/([ML])(-?[\d.]+) (-?[\d.]+)/g, (_, c: string, x: string, y: string) => `${c}${(Number(x) - minX).toFixed(1)} ${(Number(y) - minY).toFixed(1)}`);
-  return { d, w: Math.max(...xs) - minX + 2, h: Math.max(...ys) - minY + 2 };
+  return list;
 }
 
-const box = (x: number, y: number, z: number, w: number, d: number, h: number): Solid => ({ box: [x, y, z, w, d, h] });
-const drum = (x: number, y: number, r: number, h: number): Solid => ({ drum: [x, y, r, h] });
+function Towers({ of }: { of: Tower[] }) {
+  return (
+    <>
+      {of.map((t) => (
+        <div key={t.x}>
+          <Box x={t.x} y={t.y} w={t.w} d={t.d} h={t.h} />
+          {t.cap > 0 && <Box x={t.x + t.w * 0.2} y={t.y + t.d * 0.2} w={t.w * 0.6} d={t.d * 0.6} h={t.h + t.cap} />}
+        </div>
+      ))}
+    </>
+  );
+}
 
-const DRAWINGS = {
-  // A skyline of offices.
-  city: drawing([box(0, 0, 0, 44, 44, 170), box(54, 0, 0, 38, 38, 116), box(0, 54, 0, 46, 42, 84), box(58, 50, 0, 32, 32, 214), box(104, 8, 0, 42, 64, 62), box(100, 82, 0, 50, 36, 130)]),
-  // A container yard: stacks of boxes in rows.
-  yard: drawing([0, 1, 2].flatMap((r) => [0, 1, 2, 3].flatMap((c) => Array.from({ length: 1 + ((r * 2 + c * 3) % 3) }, (_, k) => box(c * 70, r * 34, k * 26, 62, 26, 26))))),
-  // A cross-dock: a long shed, dock doors, an office block.
-  depot: drawing([box(0, 0, 0, 220, 120, 54), ...Array.from({ length: 7 }, (_, i) => box(10 + i * 30, 120, 0, 20, 6, 30)), box(232, 16, 0, 46, 46, 96), box(-70, 150, 6, 110, 26, 30), box(60, 150, 6, 110, 26, 30)]),
-  // A tank farm.
-  tanks: drawing([drum(0, 0, 34, 70), drum(86, 0, 34, 96), drum(0, 86, 34, 54), drum(86, 86, 26, 120), box(150, 20, 0, 60, 90, 30)]),
-  // A gantry crane over a stack.
-  gantry: drawing([box(0, 0, 0, 10, 10, 150), box(170, 0, 0, 10, 10, 150), box(0, 70, 0, 10, 10, 150), box(170, 70, 0, 10, 10, 150), box(-20, 0, 150, 220, 80, 12), box(70, 24, 120, 34, 30, 30), box(40, 26, 0, 62, 26, 26), box(40, 26, 26, 62, 26, 26), box(108, 26, 0, 62, 26, 26)]),
-  // A rig parked up: trailer, cab, a second trailer beside it.
-  rig: drawing([box(0, 0, 14, 160, 34, 46), box(166, 2, 8, 36, 30, 44), box(0, 60, 14, 160, 34, 46), box(-6, -44, 0, 220, 4, 4)]),
-} as const;
-const DRAWN = Object.keys(DRAWINGS) as (keyof typeof DRAWINGS)[];
+// — city blocks further out: line art in isometric view —
+
+const COS = Math.cos(Math.PI / 6);
+const P = (x: number, y: number, z: number): [number, number] => [(x - y) * COS, (x + y) * 0.5 - z];
+const pts = (...p: [number, number][]) => p.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
+
+interface Building {
+  // Its three faces that can be seen (roof and the two nearer walls), and
+  // the floor lines across those walls.
+  faces: string[];
+  floors: string;
+  // How near it is: nearer ones are drawn later, over the ones behind.
+  near: number;
+}
+
+function building(x: number, y: number, z: number, w: number, d: number, h: number, spire: number): Building {
+  const top = z + h;
+  const faces = [
+    pts(P(x, y, top), P(x + w, y, top), P(x + w, y + d, top), P(x, y + d, top)),
+    pts(P(x + w, y, z), P(x + w, y + d, z), P(x + w, y + d, top), P(x + w, y, top)),
+    pts(P(x, y + d, z), P(x + w, y + d, z), P(x + w, y + d, top), P(x, y + d, top)),
+  ];
+  let floors = '';
+  for (let f = z + 22; f < top - 6; f += 22) {
+    const [a, b, c] = [P(x + w, y, f), P(x + w, y + d, f), P(x, y + d, f)];
+    floors += `M${a[0].toFixed(1)} ${a[1].toFixed(1)}L${b[0].toFixed(1)} ${b[1].toFixed(1)}L${c[0].toFixed(1)} ${c[1].toFixed(1)}`;
+  }
+  if (spire > 0) {
+    const [a, b] = [P(x + w / 2, y + d / 2, top), P(x + w / 2, y + d / 2, top + spire)];
+    floors += `M${a[0].toFixed(1)} ${a[1].toFixed(1)}L${b[0].toFixed(1)} ${b[1].toFixed(1)}`;
+  }
+  return { faces, floors, near: x + y + z * 0.001 };
+}
+
+interface Block {
+  buildings: Building[];
+  // The picture's frame: where it starts and how big it is.
+  box: string;
+  w: number;
+  h: number;
+}
+
+// A city block: lots on a grid, most with a building, some stepped, some with a spire.
+function block(seed: number, lots: number, tall: number): Block {
+  const rnd = seeded(seed);
+  const all: Building[] = [];
+  for (let r = 0; r < lots; r++) {
+    for (let c = 0; c < lots; c++) {
+      if (rnd() < 0.2) continue;
+      const w = 40 + rnd() * 26;
+      const d = 40 + rnd() * 26;
+      const x = c * 84 + rnd() * 10;
+      const y = r * 84 + rnd() * 10;
+      // A few towers, more mid-rises.
+      const h = rnd() < 0.3 ? tall * (0.6 + rnd() * 0.4) : tall * (0.15 + rnd() * 0.3);
+      const stepped = h > tall * 0.5 && rnd() < 0.5;
+      all.push(building(x, y, 0, w, d, stepped ? h * 0.7 : h, 0));
+      if (stepped) all.push(building(x + w * 0.2, y + d * 0.2, h * 0.7, w * 0.6, d * 0.6, h * 0.3, rnd() < 0.6 ? 30 + rnd() * 40 : 0));
+    }
+  }
+  all.sort((a, b) => a.near - b.near);
+  const size = lots * 84;
+  const [left, right] = [P(0, size, 0)[0] - 4, P(size, 0, 0)[0] + 4];
+  const [up, down] = [-tall - 80, size + 4];
+  return { buildings: all, box: `${left.toFixed(0)} ${up.toFixed(0)} ${(right - left).toFixed(0)} ${(down - up).toFixed(0)}`, w: right - left, h: down - up };
+}
+
+const BLOCKS: Block[] = [block(11, 3, 300), block(23, 3, 420), block(37, 4, 360), block(41, 3, 520), block(59, 4, 460), block(71, 2, 380)];
+
+function Skyline({ of, scale, style }: { of: Block; scale: number; style: CSSProperties }) {
+  return (
+    <svg className="ft-iso" style={style} viewBox={of.box} width={of.w * scale} height={of.h * scale}>
+      {of.buildings.map((b, i) => (
+        <g key={i}>
+          {b.faces.map((f) => <polygon key={f} points={f} />)}
+          <path d={b.floors} />
+        </g>
+      ))}
+    </svg>
+  );
+}
 
 // — notes flat on the ground —
 
@@ -144,50 +160,20 @@ const NOTES = [
   'ETA 14:20', 'Fresno, CA', 'Reno, NV', 'L-40218', '$2.61 / mi', 'Line haul', 'Fuel surcharge', 'Detention', 'Settlement', 'Net 30',
 ] as const;
 
-function Rings() {
-  return (
-    <svg className="ft-rings" viewBox="-100 -100 200 200" width="260" height="260">
-      <circle r="96" /><circle r="70" /><circle r="40" strokeDasharray="2 5" /><circle r="4" />
-      {Array.from({ length: 36 }, (_, i) => (
-        <line key={i} x1="0" y1={i % 3 === 0 ? -96 : -90} x2="0" y2="-84" transform={`rotate(${i * 10})`} />
-      ))}
-      <path d="M-100 0H100M0 -100V100" strokeDasharray="1 6" />
-    </svg>
-  );
-}
-
-// Stops joined by routes, like a network on a planner's map.
-function Network({ rnd }: { rnd: () => number }) {
-  const nodes = Array.from({ length: 8 }, () => [20 + rnd() * 300, 20 + rnd() * 220] as const);
-  const links = nodes.slice(1).map((n, i) => [nodes[Math.floor(rnd() * (i + 1))], n] as const);
-  return (
-    <svg className="ft-net" viewBox="0 0 340 260" width="340" height="260">
-      {links.map(([a, b], i) => <line key={i} x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} />)}
-      {nodes.map(([x, y], i) => <rect key={i} x={x - 4} y={y - 4} width="8" height="8" />)}
-    </svg>
-  );
-}
-
 function Side({ side, row, dense }: { side: 'left' | 'right'; row: number; dense: boolean }) {
   const rnd = seeded(row * 7919 + (side === 'left' ? 1 : 2) * 104729);
   const at = (d: number, top: number) => ({ '--d': `${Math.round(d)}px`, top: `${Math.round(top)}%` }) as CSSProperties;
-  const stand = (band: [number, number], scale: number, key: string) => {
-    const g = DRAWINGS[pick(rnd, DRAWN)];
-    return (
-      <svg key={key} className="ft-iso" style={at(band[0] + rnd() * (band[1] - band[0]), 15 + rnd() * 75)} viewBox={`0 0 ${g.w.toFixed(0)} ${g.h.toFixed(0)}`} width={g.w * scale} height={g.h * scale}>
-        <path d={g.d} />
-      </svg>
-    );
-  };
+  // Further out, the blocks are drawn bigger, so the skyline rises away from the road.
+  const skyline = (from: number, to: number, scale: number) => <Skyline of={pick(rnd, BLOCKS)} scale={scale} style={at(from + rnd() * (to - from), 20 + rnd() * 70)} />;
   return (
     <div className={`ft-side is-${side}`} aria-hidden="true">
-      {dense && <div className="ft-solid" style={at(330 + rnd() * 150, rnd() * 30)}>{SOLID[pick(rnd, SOLIDS)]}</div>}
-      {stand([620, 860], 1.25, 'b')}
-      {stand([1000, 1300], 1.8, 'c')}
-      {dense && stand([760, 1150], 1.4, 'd')}
-      <div className="ft-flat" style={at(60 + rnd() * 120, 86 + rnd() * 8)}><span className="ft-note">{pick(rnd, NOTES)}</span></div>
-      <div className="ft-flat" style={at(520 + rnd() * 500, 40 + rnd() * 50)}><span className="ft-note">{pick(rnd, NOTES)}</span></div>
-      {dense && <div className="ft-flat" style={at(540 + rnd() * 420, 30 + rnd() * 40)}>{rnd() < 0.5 ? <Rings /> : <Network rnd={rnd} />}</div>}
+      <div className="ft-flat" style={at(60 + rnd() * 100, 88 + rnd() * 8)}><span className="ft-note">{pick(rnd, NOTES)}</span></div>
+      {skyline(1050, 1300, 2.1)}
+      {skyline(720, 960, 1.55)}
+      {dense && skyline(880, 1150, 1.8)}
+      {dense && skyline(480, 640, 1.15)}
+      {dense && <div className="ft-solid" style={at(250 + rnd() * 90, rnd() * 25)}><Towers of={towers(rnd)} /></div>}
+      {dense && <div className="ft-solid" style={at(260 + rnd() * 100, 55 + rnd() * 25)}><Towers of={towers(rnd)} /></div>}
     </div>
   );
 }

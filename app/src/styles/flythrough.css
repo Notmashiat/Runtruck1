@@ -150,23 +150,42 @@
 .ft-callout.is-left .ft-callout-line::after { right: -3px; }
 .ft-callout.is-right .ft-callout-line::after { left: -3px; }
 
-/* — the ground either side of the strip (Roadside.tsx) —
+/* — the city either side of the strip (Roadside.tsx) —
    Each thing sits --d pixels out from the strip's edge. Solids are true 3D
-   wireframe boxes; drawings are line art standing up to face the camera;
-   flats lie on the ground. */
-.ft-side { position: absolute; top: 0; bottom: 0; width: var(--ft-margin); transform-style: preserve-3d; pointer-events: none; }
+   towers; skylines are line art standing up to face the camera; flats lie on
+   the ground. Faces take the page's colour, so nearer buildings hide the
+   ones behind, and carry a line for every floor. */
+.ft-side { position: absolute; top: 0; bottom: 0; width: var(--ft-margin); transform-style: preserve-3d; pointer-events: none; --ft-floor: color-mix(in srgb, var(--ft-wire) 50%, transparent); }
 .ft-side.is-left { right: 100%; }
 .ft-side.is-right { left: 100%; }
 .ft-side > * { position: absolute; }
 .ft-side.is-left > * { right: var(--d); }
 .ft-side.is-right > * { left: var(--d); }
-.ft-solid { width: 200px; height: 1px; transform-style: preserve-3d; }
+.ft-solid { width: 300px; height: 1px; transform-style: preserve-3d; }
+.ft-solid > div { transform-style: preserve-3d; }
+.ft-box { position: absolute; transform-style: preserve-3d; }
+.ft-box i { position: absolute; display: block; border: 1px solid var(--ft-wire); background-color: var(--ui-bg); }
+.ft-box .is-floor { inset: 0; }
+.ft-box .is-roof { inset: 0; transform: translateZ(var(--h)); }
+.ft-box .is-back, .ft-box .is-front {
+  left: 0; right: 0; height: var(--h); transform-origin: 50% 100%; transform: rotateX(-90deg);
+  background-image: repeating-linear-gradient(to bottom, transparent 0 21px, var(--ft-floor) 21px 22px);
+}
+.ft-box .is-back { top: calc(var(--h) * -1); }
+.ft-box .is-front { top: calc(100% - var(--h)); }
+.ft-box .is-left, .ft-box .is-right {
+  top: 0; bottom: 0; width: var(--h); transform-origin: 100% 50%; transform: rotateY(90deg);
+  background-image: repeating-linear-gradient(to right, transparent 0 21px, var(--ft-floor) 21px 22px);
+}
+.ft-box .is-left { left: calc(var(--h) * -1); }
+.ft-box .is-right { left: calc(100% - var(--h)); }
 .ft-iso {
-  overflow: visible; fill: none; stroke: var(--ft-wire); stroke-width: 1; vector-effect: non-scaling-stroke;
+  overflow: visible;
   transform-origin: 50% 100%;
   transform: translateY(-100%) rotateX(var(--ft-up, -1rad));
 }
-.ft-iso path { vector-effect: non-scaling-stroke; }
+.ft-iso polygon { fill: var(--ui-bg); stroke: var(--ft-wire); stroke-width: 1; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.ft-iso path { fill: none; stroke: var(--ft-floor); stroke-width: 1; vector-effect: non-scaling-stroke; }
 .ft-flat { transform: translateY(-50%); }
 .ft-note {
   display: inline-flex; align-items: center; gap: 12px; white-space: nowrap;
@@ -174,20 +193,6 @@
   color: color-mix(in srgb, var(--ft-label) 62%, transparent);
 }
 .ft-note::before, .ft-note::after { content: ""; width: 70px; height: 9px; border: solid var(--ft-wire); border-width: 0 1px; background: linear-gradient(var(--ft-wire), var(--ft-wire)) center / 100% 1px no-repeat; }
-.ft-net { display: block; overflow: visible; }
-.ft-net line { stroke: var(--ft-wire); stroke-width: 1; }
-.ft-net rect { fill: var(--ft-label); opacity: 0.7; }
-.ft-box { position: absolute; transform-style: preserve-3d; }
-.ft-box i { position: absolute; display: block; border: 1px solid var(--ft-wire); }
-.ft-box .is-floor { inset: 0; }
-.ft-box .is-roof { inset: 0; transform: translateZ(var(--h)); background: color-mix(in srgb, var(--ft-wire) 12%, transparent); }
-.ft-box .is-back, .ft-box .is-front { left: 0; right: 0; height: var(--h); transform-origin: 50% 100%; transform: rotateX(-90deg); }
-.ft-box .is-back { top: calc(var(--h) * -1); }
-.ft-box .is-front { top: calc(100% - var(--h)); }
-.ft-box .is-left, .ft-box .is-right { top: 0; bottom: 0; width: var(--h); transform-origin: 100% 50%; transform: rotateY(90deg); }
-.ft-box .is-left { left: calc(var(--h) * -1); }
-.ft-box .is-right { left: calc(100% - var(--h)); }
-.ft-rings { display: block; fill: none; stroke: var(--ft-wire); stroke-width: 0.8; overflow: visible; }
 
 /* — buttons (on the strip, in white cards and in the top bar) — */
 .ft-btn {
