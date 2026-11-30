@@ -1,14 +1,12 @@
 import { type CSSProperties } from 'react';
 
-// What fills the ground either side of the flythrough's strip (Flythrough.tsx):
-// a city laid out as plain geometry. Streets run alongside the road at even
-// spacing, and between them every row of the page has a line of lots. Some
-// lots carry a tower drawn in clean lines, some a geometric mark on the
-// ground, and the rest are left empty so the city can breathe.
+// What stands on the ground either side of the flythrough's strip
+// (Flythrough.tsx): a few towers drawn in clean lines, spaced well apart. The
+// lines on the ground itself are drawn by groundLines.ts.
 //
 // Nothing here can pass through anything else as the page scrolls: every
-// tower is a true 3D box standing inside its own lot, lots never overlap,
-// and nothing turns to face the camera.
+// tower is a true 3D box standing on its own lot, lots never overlap, and
+// nothing turns to face the camera.
 //
 // Each row's arrangement on each side is worked out from the row's number,
 // so it is the same on every visit. styles/flythrough.css draws the pieces.
@@ -26,9 +24,8 @@ function seeded(seed: number) {
 }
 
 // Where the middle of each line of lots is, in pixels out from the strip's
-// edge. Streets run halfway between them (the stylesheet draws those).
+// edge.
 const COLUMNS = [360, 600, 840, 1080, 1320];
-const MARKS = ['cross', 'diamond', 'rings'] as const;
 
 // A tower: a box standing on its lot, w across, d along the road, h tall.
 function Tower({ w, d, h }: { w: number; d: number; h: number }) {
@@ -40,18 +37,6 @@ function Tower({ w, d, h }: { w: number; d: number; h: number }) {
       <i className="is-front" />
       <i className="is-roof" />
     </div>
-  );
-}
-
-// A mark on an empty lot: its outline with a cross, a diamond or rings in it.
-function Mark({ kind }: { kind: (typeof MARKS)[number] }) {
-  return (
-    <svg className="ft-mark" viewBox="0 0 100 100" preserveAspectRatio="none">
-      <rect x="0.5" y="0.5" width="99" height="99" />
-      {kind === 'cross' && <path d="M0 0L100 100M100 0L0 100" />}
-      {kind === 'diamond' && <path d="M50 0L100 50L50 100L0 50Z" />}
-      {kind === 'rings' && <><ellipse cx="50" cy="50" rx="44" ry="44" /><ellipse cx="50" cy="50" rx="24" ry="24" /></>}
-    </svg>
   );
 }
 
@@ -68,11 +53,11 @@ function Side({ side, row, dense }: { side: 'left' | 'right'; row: number; dense
         const roll = rnd();
         // Towers stand taller the further they are from the road.
         const h = Math.round((70 + c * 48) * (0.7 + rnd() * 0.7));
-        const mark = MARKS[Math.floor(rnd() * MARKS.length)];
-        if (roll > 0.5) return null;
+        // Most lots are left empty.
+        if (roll > 0.3) return null;
         return (
           <div key={`${c}-${top}`} className="ft-lot" style={{ '--d': `${middle - w / 2}px`, top: `${top}%`, width: w, height: depth } as CSSProperties}>
-            {roll < 0.3 ? <Tower w={w} d={depth} h={h} /> : <Mark kind={mark} />}
+            <Tower w={w} d={depth} h={h} />
           </div>
         );
       }))}

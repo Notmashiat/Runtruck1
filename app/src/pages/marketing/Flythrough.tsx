@@ -6,6 +6,7 @@ import {
 import { LOGIN_REQUIRED } from '../../lib/account';
 import { applyTheme, getTheme, type Theme } from '../../lib/theme';
 import { placeRow, rowStarts, rowVisible, sectionAt, type Bend } from './flythroughPath';
+import { drawRings, ringsFor, type Camera, type LineLook, type Ring } from './groundLines';
 import { Roadside } from './Roadside';
 import { OPEN_APP, salesHref, trialHref } from './links';
 import '../../styles/flythrough.css';
@@ -16,8 +17,8 @@ import '../../styles/flythrough.css';
 // flies the camera forward along it. Each section has its own colour band
 // and a big extruded title standing on the sheet, cards float above it with
 // their shadows on the sheet, labels in the margins point at what matters,
-// and the ground either side is a city: towers by the road and a skyline
-// behind them (Roadside.tsx).
+// and the ground either side carries long curved lines (groundLines.ts) with
+// a few towers standing among them (Roadside.tsx).
 //
 // The page is real HTML, so it can be read, clicked and found by a screen
 // reader in order. The flat page (LandingPage.tsx) is one click away, and is
@@ -404,6 +405,7 @@ const EASE = 0.12;
 export function Flythrough({ onFlat }: { onFlat: () => void }) {
   const rootRef = useRef<HTMLDivElement>(null);
   const worldRef = useRef<HTMLDivElement>(null);
+  const linesRef = useRef<HTMLCanvasElement>(null);
   const rowEls = useRef<(HTMLDivElement | null)[]>([]);
   // What the scroll effect measured, kept for the click and focus handlers.
   const geo = useRef({ starts: [] as number[], sectionStarts: [] as number[], view: viewFor(1280, 800), target: 0 });
@@ -426,6 +428,12 @@ export function Flythrough({ onFlat }: { onFlat: () => void }) {
     let target = 0;
     let frame = 0;
     let shown = -1;
+    // The curved lines on the ground, drawn on a canvas behind the rows.
+    const canvas = linesRef.current;
+    const ctx = canvas?.getContext('2d') ?? null;
+    let rings: Ring[] = [];
+    let cam: Camera = { width: 0, height: 0, base: 0, eye: 0, tilt: 0, perspective: 1 };
+    let look: LineLook = { colour: '#000', fine: 0.15, strong: 0.3 };
 
     // Puts every row where it belongs for the camera's position.
     const draw = () => {
@@ -444,6 +452,7 @@ export function Flythrough({ onFlat }: { onFlat: () => void }) {
         // What stands on the row turns to keep facing the camera.
         el.style.setProperty('--ft-up', `${(p.tilt - view.tilt).toFixed(4)}rad`);
       });
+      if (ctx && !view.narrow) drawRings(ctx, rings, at, view.stripW / 2, view.bend, view.behind, view.ahead, cam, look);
       const now = sectionAt(sectionStarts, at, view.focus);
       if (now !== shown) {
         shown = now;
@@ -472,10 +481,26 @@ export function Flythrough({ onFlat }: { onFlat: () => void }) {
       }
     };
 
+    // The lines take the page's text colour, fainter by day than by night.
+    const colour = () => {
+      if (!canvas) return;
+      const dark = document.documentElement.dataset.theme === 'dark';
+      look = { colour: getComputedStyle(canvas).color, fine: dark ? 0.26 : 0.22, strong: dark ? 0.55 : 0.46 };
+    };
+
     // Measures the screen and the rows, and makes the page as long as the
     // flight, so the browser's own scrolling drives it.
     const measure = () => {
       view = viewFor(window.innerWidth, window.innerHeight);
+      // The stage is the screen less any scrollbar: its middle is the road's.
+      cam = { width: canvas?.clientWidth || window.innerWidth, height: canvas?.clientHeight || window.innerHeight, base: view.base, eye: view.eye, tilt: view.tilt, perspective: view.perspective };
+      if (canvas && ctx) {
+        const sharp = Math.min(2, window.devicePixelRatio || 1);
+        canvas.width = Math.round(cam.width * sharp);
+        canvas.height = Math.round(cam.height * sharp);
+        ctx.setTransform(sharp, 0, 0, sharp, 0, 0);
+      }
+      colour();
       root.style.setProperty('--ft-strip', `${view.stripW}px`);
       root.style.setProperty('--ft-margin', `${view.margin}px`);
       root.style.setProperty('--ft-perspective', `${view.perspective}px`);
@@ -485,6 +510,7 @@ export function Flythrough({ onFlat }: { onFlat: () => void }) {
       heights = els.map((el) => el?.offsetHeight ?? 0);
       starts = rowStarts(heights);
       sectionStarts = firstRow.map((r) => starts[r] ?? 0);
+      rings = ringsFor(view.stripW / 2, starts[starts.length - 1]);
       // Far enough for the last row to reach the reading point.
       const span = Math.max(0, starts[starts.length - 1] - view.focus * 0.15);
       root.style.height = `${Math.round(span + window.innerHeight)}px`;
@@ -498,12 +524,19 @@ export function Flythrough({ onFlat }: { onFlat: () => void }) {
     };
 
     measure();
+    // Day or night changes the lines' colour: draw them again.
+    const themed = new MutationObserver(() => {
+      colour();
+      draw();
+    });
+    themed.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
     const resized = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null;
     els.forEach((el) => el && resized?.observe(el));
     window.addEventListener('resize', measure);
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => {
       resized?.disconnect();
+      themed.disconnect();
       window.removeEventListener('resize', measure);
       window.removeEventListener('scroll', onScroll);
       if (frame) window.cancelAnimationFrame(frame);
@@ -546,6 +579,7 @@ export function Flythrough({ onFlat }: { onFlat: () => void }) {
   return (
     <div className="ft" ref={rootRef} onClick={onClick}>
       <main className="ft-stage" onFocus={onFocus}>
+        <canvas className="ft-lines" ref={linesRef} aria-hidden="true" />
         <div className="ft-world" ref={worldRef}>
           {rows.map((row, i) => (
             <div

@@ -18,7 +18,6 @@
   --ft-violet-deep: #2e0d73;
   --ft-accent: #ffd29a;
   --ft-wire: color-mix(in srgb, var(--ui-text) 26%, transparent);
-  --ft-grid: color-mix(in srgb, var(--ui-text) 7%, transparent);
   --ft-label: color-mix(in srgb, var(--ui-text) 82%, transparent);
   --ft-card-ink: #141619;
   position: relative;
@@ -31,7 +30,6 @@
 }
 :root[data-theme="dark"] .ft {
   --ft-wire: rgba(255, 255, 255, 0.24);
-  --ft-grid: rgba(255, 255, 255, 0.05);
   --ft-label: rgba(255, 255, 255, 0.86);
 }
 .ft *, .ft *::before, .ft *::after { box-sizing: border-box; }
@@ -54,13 +52,9 @@
   transform-style: preserve-3d;
   visibility: hidden;
 }
-/* The ground either side of the strip: a line across at the start of each row
-   (the streets along the road are drawn by .ft-side). */
-.ft-row::before {
-  content: ""; position: absolute; top: 0; bottom: 0;
-  left: calc(var(--ft-margin) * -1); right: calc(var(--ft-margin) * -1);
-  border-top: 1px solid var(--ft-grid);
-}
+/* The lines on the ground either side of the strip, drawn behind the rows
+   (groundLines.ts). They take this element's colour. */
+.ft-lines { position: absolute; inset: 0; width: 100%; height: 100%; color: var(--ui-text); pointer-events: none; }
 .ft-strip {
   /* A pixel longer than the row, so neighbouring rows meet without a seam. */
   position: relative; height: calc(100% + 1px);
@@ -147,19 +141,16 @@
 .ft-callout.is-left .ft-callout-line::after { right: -3px; }
 .ft-callout.is-right .ft-callout-line::after { left: -3px; }
 
-/* — the city either side of the strip (Roadside.tsx) —
-   Streets run alongside the road every 240px; between them each row has a
-   line of lots, --d pixels out from the strip's edge. A lot holds a tower (a
-   true 3D box whose faces take the page's colour, so it hides what is behind
-   it) or a mark drawn flat on the ground. Lots never overlap and nothing
-   turns as it moves, so nothing passes through anything else. */
+/* — the towers either side of the strip (Roadside.tsx) —
+   Each row has a line of lots, --d pixels out from the strip's edge, and a
+   few of them hold a tower: a true 3D box whose faces take the page's colour,
+   so it hides what is behind it. Lots never overlap and nothing turns as it
+   moves, so nothing passes through anything else. */
 .ft-side {
   position: absolute; top: 0; bottom: 0; width: var(--ft-margin); transform-style: preserve-3d; pointer-events: none;
   --ft-fine: color-mix(in srgb, var(--ft-wire) 45%, transparent);
-  background-image: linear-gradient(to right, var(--ft-grid) 1px, transparent 1px);
-  background-size: 240px 100%;
 }
-.ft-side.is-left { right: 100%; background-position: right top; }
+.ft-side.is-left { right: 100%; }
 .ft-side.is-right { left: 100%; }
 .ft-lot { position: absolute; transform: translateY(-50%); transform-style: preserve-3d; }
 .ft-side.is-left .ft-lot { right: var(--d); }
@@ -179,9 +170,6 @@
 }
 .ft-box .is-left { left: calc(var(--h) * -1); }
 .ft-box .is-right { left: calc(100% - var(--h)); }
-.ft-mark { display: block; width: 100%; height: 100%; overflow: visible; }
-.ft-mark * { fill: none; stroke: var(--ft-fine); stroke-width: 1; vector-effect: non-scaling-stroke; }
-.ft-mark rect { stroke: var(--ft-wire); }
 
 /* — buttons (on the strip, in white cards and in the top bar) — */
 .ft-btn {
@@ -340,7 +328,7 @@
   .ft-board-row > :nth-child(3), .ft-board-row > :nth-child(4) { display: none; }
 }
 @media (max-width: 759px) {
-  .ft-row::before, .ft-strip::before, .ft-strip::after, .ft-callout, .ft-side { display: none; }
+  .ft-lines, .ft-strip::before, .ft-strip::after, .ft-callout, .ft-side { display: none; }
   .ft-top { left: 10px; right: 10px; top: 10px; padding-left: 14px; }
   .ft-grid-2, .ft-grid-3, .ft-faq { grid-template-columns: minmax(0, 1fr); }
   .ft-board-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
