@@ -104,7 +104,7 @@
   font-size: clamp(58px, 8.2vw, 136px); font-weight: 700; line-height: 0.9; letter-spacing: -0.05em;
   pointer-events: none;
 }
-.ft-stand.is-big { font-size: clamp(72px, 11vw, 190px); }
+.ft-stand.is-big { font-size: clamp(72px, 11vw, 190px); font-weight: 900; }
 .ft-stand-face { position: relative; display: block; color: #fff; }
 .ft-stand-layer {
   position: absolute; left: 0; top: 0;

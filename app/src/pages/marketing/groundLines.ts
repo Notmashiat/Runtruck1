@@ -1,7 +1,9 @@
 // The ground of the flythrough (Flythrough.tsx), drawn on a canvas behind
 // the page: the coloured strip itself with the ticks along its edges, the
 // lines across at the start of each row, and the streets that run alongside
-// the road, with a streak of light travelling up each one now and then.
+// the road, with a streak of light travelling down each one, towards the
+// reader, now and then. The strip and the streets carry on beyond the far
+// end of the page, up the bend and off the top of the screen.
 //
 // Everything is drawn point by point along the sheet's true curve
 // (flythroughPath.ts), so the strip's edges and the streets are smooth lines
@@ -44,6 +46,14 @@ export function project(x: number, ahead: number, up: number, cam: Camera): Scre
   const scale = cam.perspective / (cam.perspective - toward);
   const eyeY = cam.eye * cam.height;
   return { x: cam.width / 2 + x * scale, y: eyeY + (cam.base + down - eyeY) * scale };
+}
+
+// How far ahead of the camera, on the flat ground, something has to stand
+// for a point `lift` pixels up it (it faces the camera) to show `y` pixels
+// from the top of the screen.
+export function aheadFor(y: number, lift: number, cam: Camera): number {
+  const eyeY = cam.eye * cam.height;
+  return (cam.base - y - lift) / (Math.cos(cam.tilt) + ((y - eyeY) * Math.sin(cam.tilt)) / cam.perspective);
 }
 
 // Where the streets run, in pixels out from the strip's edge: halfway
@@ -131,9 +141,13 @@ export function drawGround(ctx: CanvasRenderingContext2D, ground: Ground, cam: C
   ctx.clearRect(0, 0, cam.width, cam.height);
   const { at, half, bend, starts } = ground;
   const near = starts[0] ?? 0;
-  const from = Math.max(near, at - ground.behind);
-  const to = Math.min(starts[starts.length - 1] ?? 0, at + ground.ahead);
-  if (to <= from) return;
+  const far = starts[starts.length - 1] ?? 0;
+  // What can be seen, and how much of it has the strip on it: the strip
+  // starts at the page's near end and carries on past its far end.
+  const low = at - ground.behind;
+  const to = at + ground.ahead;
+  const from = Math.max(near, low);
+  if (to <= low) return;
   const middle = cam.width / 2;
   // Where the sheet's centre line shows at `d` along it, and how much
   // everything at that distance is scaled (null when behind the eye).
@@ -147,7 +161,7 @@ export function drawGround(ctx: CanvasRenderingContext2D, ground: Ground, cam: C
   ground.bands.forEach((band) => {
     // A pixel over at each end, so bands meet without a seam.
     const a = Math.max(from, band.from - 1);
-    const b = Math.min(to, band.to + 1);
+    const b = band.to >= far ? to : Math.min(to, band.to + 1);
     if (b <= a) return;
     const count = Math.max(1, Math.ceil((b - a) / STEP));
     const edge: { y: number; scale: number }[] = [];
@@ -190,11 +204,11 @@ export function drawGround(ctx: CanvasRenderingContext2D, ground: Ground, cam: C
   ctx.globalAlpha = look.tick;
   rungs(ticks, TICK.near, TICK.far);
 
-  // The streets. The sheet's shape is the same under every one: work it out
-  // once.
-  const count = Math.ceil((to - from) / STEP);
+  // The streets, which run the whole way, with or without strip beside
+  // them. The sheet's shape is the same under every one: work it out once.
+  const count = Math.ceil((to - low) / STEP);
   const shape: ({ y: number; scale: number } | null)[] = [];
-  for (let i = 0; i <= count; i += 1) shape.push(centre(from + ((to - from) * i) / count));
+  for (let i = 0; i <= count; i += 1) shape.push(centre(low + ((to - low) * i) / count));
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
   [-1, 1].forEach((side, s) => STREETS.forEach((out, j) => {
@@ -216,10 +230,13 @@ export function drawGround(ctx: CanvasRenderingContext2D, ground: Ground, cam: C
     ctx.globalAlpha = 1;
     if (seconds === null) return;
 
-    // The light: bright at its head, fading out behind it.
-    streakHeads(s * STREETS.length + j, seconds, from, to).forEach((head) => {
-      const a = Math.max(from, head - STREAK);
-      const b = Math.min(to, head);
+    // The light comes towards the reader: bright at its head, the near end,
+    // and fading out behind it. (streakHeads counts the other way, so it is
+    // asked about the same stretch seen from the far side.)
+    streakHeads(s * STREETS.length + j, seconds, -to, -low).forEach((mirrored) => {
+      const head = -mirrored;
+      const a = Math.max(low, head);
+      const b = Math.min(to, head + STREAK);
       if (b - a < 4) return;
       const points: ScreenPoint[] = [];
       const steps = Math.ceil((b - a) / STEP);
@@ -228,12 +245,13 @@ export function drawGround(ctx: CanvasRenderingContext2D, ground: Ground, cam: C
         if (c) points.push({ x: middle + x * c.scale, y: c.y });
       }
       if (points.length < 2) return;
-      const tail = points[0];
-      const tip = points[points.length - 1];
-      const fade = ctx.createLinearGradient(tail.x, tail.y, tip.x, tip.y);
-      // A streak cut short by the end of the sheet keeps its brightness there.
-      fade.addColorStop(0, `rgba(${look.light}, ${((a - (head - STREAK)) / STREAK).toFixed(3)})`);
-      fade.addColorStop(1, `rgba(${look.light}, ${(1 - (head - b) / STREAK).toFixed(3)})`);
+      const tip = points[0];
+      const tail = points[points.length - 1];
+      const fade = ctx.createLinearGradient(tip.x, tip.y, tail.x, tail.y);
+      // A streak cut short by the edge of what is drawn keeps its brightness
+      // there.
+      fade.addColorStop(0, `rgba(${look.light}, ${(1 - (a - head) / STREAK).toFixed(3)})`);
+      fade.addColorStop(1, `rgba(${look.light}, ${(1 - (b - head) / STREAK).toFixed(3)})`);
       ctx.beginPath();
       points.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
       ctx.strokeStyle = fade;

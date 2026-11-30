@@ -1,7 +1,7 @@
 // The streets beside the flythrough: where the ground shows on screen, and
 // where the streaks of light are.
 import { describe, expect, it } from 'vitest';
-import { STREAK, bandsOf, project, streakHeads, streakOf, type Camera } from './groundLines';
+import { STREAK, aheadFor, bandsOf, project, streakHeads, streakOf, type Camera } from './groundLines';
 
 const cam: Camera = { width: 1200, height: 800, base: 832, eye: 0.2, tilt: (64 * Math.PI) / 180, perspective: 1000 };
 
@@ -22,6 +22,18 @@ describe('the ground on screen', () => {
 
   it('leaves out what is behind the eye', () => {
     expect(project(0, -2000, 0, cam)).toBeNull();
+  });
+
+  it('finds how far ahead something stands to show at a height on screen', () => {
+    // The foot of something on the ground, at the middle of the screen.
+    const ahead = aheadFor(400, 0, cam);
+    expect(project(0, ahead, 0, cam)!.y).toBeCloseTo(400);
+    // The middle of something 120px tall that faces the camera: its foot
+    // shows lower by half its height, scaled as everything there is.
+    const stands = aheadFor(400, 60, cam);
+    const foot = project(0, stands, 0, cam)!;
+    const scale = project(1, stands, 0, cam)!.x - 600;
+    expect(foot.y - 60 * scale).toBeCloseTo(400);
   });
 });
 

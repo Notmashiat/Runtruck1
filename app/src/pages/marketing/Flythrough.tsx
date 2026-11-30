@@ -6,7 +6,7 @@ import {
 import { LOGIN_REQUIRED } from '../../lib/account';
 import { applyTheme, getTheme, type Theme } from '../../lib/theme';
 import { placeRow, rowStarts, rowVisible, sectionAt, type Bend } from './flythroughPath';
-import { bandsOf, drawGround, type Band, type Camera, type LineLook } from './groundLines';
+import { aheadFor, bandsOf, drawGround, type Band, type Camera, type LineLook } from './groundLines';
 import { Roadside } from './Roadside';
 import { OPEN_APP, salesHref, trialHref } from './links';
 import '../../styles/flythrough.css';
@@ -81,8 +81,9 @@ interface View {
   // How far ahead of the camera a section's start has to have gone for it
   // to be the one being read.
   focus: number;
-  // Where the page's top is to begin with, this far ahead of the camera:
-  // most of the way up the bend, near the top of the screen.
+  // Where the page's top is to begin with, this far ahead of the camera.
+  // Once the rows are measured it is set so that the page's title stands in
+  // the middle of the screen.
   lead: number;
   // How far ahead a section's start is put when flying to it.
   settle: number;
@@ -576,6 +577,12 @@ export function Flythrough({ onFlat }: { onFlat: () => void }) {
       world.style.transform = `rotateX(${view.tilt}rad)`;
       heights = els.map((el) => el?.offsetHeight ?? 0);
       starts = rowStarts(heights);
+      // The page opens with its title standing in the middle of the screen.
+      const title = els[0]?.querySelector<HTMLElement>('.ft-stand');
+      if (title) {
+        const stands = aheadFor(cam.height / 2, title.offsetHeight / 2, cam);
+        view.lead = Math.min(view.bend.flat, Math.max(cam.height * 0.2, stands)) + title.offsetTop + title.offsetHeight;
+      }
       sectionStarts = firstRow.map((r) => starts[r] ?? 0);
       colour();
       // Far enough for the last row to reach the reading point.
