@@ -10,8 +10,8 @@ handoff bundle in the repo root.
 - React Router for client-side routing (`/` marketing site, `/app/*` the operations app)
 - Plain CSS. The app (`/app/*`) uses its own light/dark, card-based UI (`src/styles/shell.css`, the
   `ui-*` classes, Inter). The marketing page (`/`, `src/pages/marketing`) opens as a 3D flythrough
-  (`Flythrough.tsx`, `flythroughPath.ts`, `src/styles/flythrough.css`): the page lies on a sheet the
-  camera flies along as you scroll. The streets either side are drawn on a canvas (`groundLines.ts`)
+  (`Flythrough.tsx`, `flythroughPath.ts`, `src/styles/flythrough.css`): the page lies on a sheet that
+  scrolling carries away up a bend, new rows coming in from the bottom of the screen. The streets either side are drawn on a canvas (`groundLines.ts`)
   so they curve smoothly, with streaks of light running up them. Its flat version (`LandingPage.tsx`, `src/styles/site.css`, the
   `mk-*` classes, with a scroll-driven scene from `lib/scrollFx.ts`) is one click away and is what
   "reduce motion" gets. What both say is in `src/data/site.ts`. `src/styles/industry.css` and `app.css` are the base styles from the

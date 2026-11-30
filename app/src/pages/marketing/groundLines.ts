@@ -80,8 +80,8 @@ export interface Band {
   colour: string;
 }
 
-// Joins neighbouring rows of the same colour into bands. `starts` has one
-// more entry than there are rows: where the sheet ends.
+// Joins neighbouring rows of the same colour into bands. `starts` is where
+// the rows meet, with one more entry than there are rows.
 export function bandsOf(starts: number[], colours: string[]): Band[] {
   const bands: Band[] = [];
   colours.forEach((colour, i) => {
@@ -112,7 +112,8 @@ export interface Ground {
   behind: number;
   ahead: number;
   bands: Band[];
-  // Where each row starts along the sheet, and last where the sheet ends.
+  // Where the rows meet along the sheet, nearest first: its near end, each
+  // join, and last its far end.
   starts: number[];
   // Whether there is ground beside the strip (not on a narrow screen).
   sides: boolean;
@@ -129,9 +130,9 @@ const TICK = { every: 24, near: 12, far: 26 };
 export function drawGround(ctx: CanvasRenderingContext2D, ground: Ground, cam: Camera, look: LineLook, seconds: number | null) {
   ctx.clearRect(0, 0, cam.width, cam.height);
   const { at, half, bend, starts } = ground;
-  const length = starts[starts.length - 1] ?? 0;
-  const from = Math.max(0, at - ground.behind);
-  const to = Math.min(length, at + ground.ahead);
+  const near = starts[0] ?? 0;
+  const from = Math.max(near, at - ground.behind);
+  const to = Math.min(starts[starts.length - 1] ?? 0, at + ground.ahead);
   if (to <= from) return;
   const middle = cam.width / 2;
   // Where the sheet's centre line shows at `d` along it, and how much
@@ -180,9 +181,9 @@ export function drawGround(ctx: CanvasRenderingContext2D, ground: Ground, cam: C
     });
     ctx.stroke();
   };
-  // A line across the ground where each row ends.
+  // A line across the ground at the far end of each row.
   ctx.globalAlpha = look.across;
-  rungs(starts.filter((d) => d > 0 && d >= from && d <= to), 0, ground.margin);
+  rungs(starts.filter((d) => d > near && d >= from && d <= to), 0, ground.margin);
   // Ticks along both edges of the strip.
   const ticks: number[] = [];
   for (let d = Math.ceil(from / TICK.every) * TICK.every; d <= to; d += TICK.every) ticks.push(d);

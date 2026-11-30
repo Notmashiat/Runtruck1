@@ -13,8 +13,11 @@ import '../../styles/flythrough.css';
 
 // The marketing page as a 3D flythrough. The whole page lies on one long
 // sheet on the ground, tilted away from the reader; ahead it bends up to
-// face the camera, so the next sections show in the distance. Scrolling
-// flies the camera forward along it. Each section has its own colour band
+// face the camera. The page reads the way a page does: its top is furthest
+// away, up the bend, and what comes next is nearer, below the bottom of the
+// screen. Scrolling carries the sheet away from the reader, so new rows come
+// in from the bottom of the screen and what has been read goes up the bend
+// and off the top. Each section has its own colour band
 // and a big extruded title standing on the sheet, cards float above it with
 // their shadows on the sheet, labels in the margins point at what matters,
 // and the ground either side is a city: towers and lots (Roadside.tsx)
@@ -26,8 +29,10 @@ import '../../styles/flythrough.css';
 //
 // How it works: every row of the page is a block of ordinary HTML. Each
 // frame, flythroughPath.ts works out where each row sits on the sheet for
-// how far the camera has travelled, and the row is moved there with a CSS
-// 3D transform. Nothing on the page is re-rendered while scrolling. The
+// how far the page has been carried, and the row is moved there with a CSS
+// 3D transform. (flythroughPath.ts measures along the sheet away from the
+// camera, and the page runs towards it, so the page's distances are handed
+// over negated.) Nothing on the page is re-rendered while scrolling. The
 // sheet's own colour, its edges and the lines on the ground are drawn on a
 // canvas behind the rows (groundLines.ts), so they curve smoothly where the
 // rows, being flat panels, would show corners.
@@ -73,10 +78,16 @@ interface View {
   bend: Bend;
   behind: number;
   ahead: number;
-  // How far ahead of the camera the reader reads: what decides the section.
+  // How far ahead of the camera a section's start has to have gone for it
+  // to be the one being read.
   focus: number;
-  // Where the camera starts: the page's start is this far ahead.
+  // Where the page's top is to begin with, this far ahead of the camera:
+  // most of the way up the bend, near the top of the screen.
   lead: number;
+  // How far ahead a section's start is put when flying to it.
+  settle: number;
+  // How far ahead the page's end stops when scrolled all the way.
+  rest: number;
 }
 
 const DEG = Math.PI / 180;
@@ -92,16 +103,20 @@ function viewFor(w: number, h: number): View {
   // far down the road, where everything is drawn smaller.
   const margin = narrow ? 0 : 1400;
   const tilt = (narrow ? 58 : 64) * DEG;
+  // How far ahead the sheet stays flat before it bends up.
+  const flat = h * (narrow ? 1.3 : 1.45);
   return {
     narrow, stripW, content, gutter, margin, tilt,
     perspective: narrow ? 800 : 1000,
     base: h * 1.04,
     eye: narrow ? 0.24 : 0.2,
-    bend: { flat: h * (narrow ? 1.3 : 1.45), radius: h * 0.6, angle: tilt },
+    bend: { flat, radius: h * 0.6, angle: tilt },
     behind: h * 1.2,
     ahead: h * 5,
-    focus: h * 0.6,
-    lead: h * 0.32,
+    focus: flat * 0.85,
+    lead: flat + h * 0.6 * tilt * 0.7,
+    settle: flat,
+    rest: h * 0.3,
   };
 }
 
@@ -450,11 +465,14 @@ export function Flythrough({ onFlat }: { onFlat: () => void }) {
     let look: LineLook = { colour: '#000', street: 0.17, across: 0.07, tick: 0.26, light: '31, 51, 255' };
     let tones = { blue: '#1f33ff', violet: '#6d28d9' };
     let bands: Band[] = [];
+    // Where the rows meet, measured away from the camera: the page's end
+    // first and its top (0) last.
+    let away: number[] = [];
     let glowing = 0;
     const ground = (seconds: number | null) => {
       if (!ctx || Number.isNaN(at)) return;
       drawGround(ctx, {
-        at, half: view.stripW / 2, margin: view.margin, bend: view.bend, behind: view.behind, ahead: view.ahead, bands, starts, sides: !view.narrow,
+        at: -at, half: view.stripW / 2, margin: view.margin, bend: view.bend, behind: view.behind, ahead: view.ahead, bands, starts: away, sides: !view.narrow,
       }, cam, look, seconds);
     };
     // With the canvas there, the rows leave the strip's colour to it.
@@ -466,19 +484,20 @@ export function Flythrough({ onFlat }: { onFlat: () => void }) {
         if (!el) return;
         const start = starts[i];
         const end = starts[i + 1];
-        if (!rowVisible(start, end, at, view.behind, view.ahead)) {
+        // The row's end is its near edge and its start its far one.
+        if (!rowVisible(-end, -start, -at, view.behind, view.ahead)) {
           if (el.style.visibility !== 'hidden') el.style.visibility = 'hidden';
           return;
         }
         const h = heights[i] || 1;
-        const p = placeRow(start, end, at, view.bend);
+        const p = placeRow(-end, -start, -at, view.bend);
         el.style.visibility = 'visible';
         el.style.transform = `translate3d(0, ${(-p.near.ahead - h).toFixed(2)}px, ${p.near.up.toFixed(2)}px) rotateX(${(-p.tilt).toFixed(4)}rad) scaleY(${(p.length / h).toFixed(4)})`;
         // What stands on the row turns to keep facing the camera.
         el.style.setProperty('--ft-up', `${(p.tilt - view.tilt).toFixed(4)}rad`);
       });
       if (still || document.hidden) ground(null);
-      const now = sectionAt(sectionStarts, at, view.focus);
+      const now = sectionAt(sectionStarts, at, -view.focus);
       if (now !== shown) {
         shown = now;
         setActive(now);
@@ -508,7 +527,7 @@ export function Flythrough({ onFlat }: { onFlat: () => void }) {
     };
 
     const follow = () => {
-      target = window.scrollY - view.lead;
+      target = window.scrollY + view.lead;
       geo.current.target = target;
       // A hidden tab gets no animation frames: jump straight there.
       if (document.hidden) {
@@ -531,7 +550,8 @@ export function Flythrough({ onFlat }: { onFlat: () => void }) {
       };
       const set = getComputedStyle(root);
       tones = { blue: set.getPropertyValue('--ft-blue').trim() || tones.blue, violet: set.getPropertyValue('--ft-violet').trim() || tones.violet };
-      bands = bandsOf(starts, rows.map((r) => tones[SECTIONS[r.section].tone]));
+      away = starts.map((d) => -d).reverse();
+      bands = bandsOf(away, rows.map((r) => tones[SECTIONS[r.section].tone]).reverse());
     };
 
     // Measures the screen and the rows, and makes the page as long as the
@@ -559,7 +579,7 @@ export function Flythrough({ onFlat }: { onFlat: () => void }) {
       sectionStarts = firstRow.map((r) => starts[r] ?? 0);
       colour();
       // Far enough for the last row to reach the reading point.
-      const span = Math.max(0, starts[starts.length - 1] - view.focus * 0.15);
+      const span = Math.max(0, starts[starts.length - 1] + view.rest - view.lead);
       root.style.height = `${Math.round(span + window.innerHeight)}px`;
       geo.current = { starts, sectionStarts, view, target };
       follow();
@@ -598,7 +618,7 @@ export function Flythrough({ onFlat }: { onFlat: () => void }) {
     const i = sectionIndex(id);
     if (i < 0) return;
     const { sectionStarts, view } = geo.current;
-    window.scrollTo({ top: Math.max(0, (sectionStarts[i] ?? 0) - view.focus * 0.55 + view.lead), behavior: 'smooth' });
+    window.scrollTo({ top: Math.max(0, (sectionStarts[i] ?? 0) + view.settle - view.lead), behavior: 'smooth' });
   };
 
   // Links to a place on this page fly there instead of jumping.
@@ -616,8 +636,8 @@ export function Flythrough({ onFlat }: { onFlat: () => void }) {
     const row = (e.target as HTMLElement).closest<HTMLElement>('[data-row]');
     if (!row) return;
     const { starts, view, target } = geo.current;
-    const want = (starts[Number(row.dataset.row)] ?? 0) - view.focus * 0.6;
-    if (Math.abs(target - want) > view.focus * 0.5) window.scrollTo({ top: Math.max(0, want + view.lead) });
+    const want = (starts[Number(row.dataset.row)] ?? 0) + view.settle * 0.8;
+    if (Math.abs(target - want) > view.settle * 0.35) window.scrollTo({ top: Math.max(0, want - view.lead) });
   };
 
   const toggleTheme = () => {
