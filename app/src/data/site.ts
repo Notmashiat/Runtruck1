@@ -15,12 +15,33 @@ export const contactHref = (subject: string, body = ''): string =>
 
 export const TRIAL = `${TRIAL_DAYS}-day free trial`;
 
-// — the scroll scene: one load, from booked to paid —
+// — the top of the page —
+
+export const HERO = {
+  eyebrow: 'Transportation management system',
+  title: 'Every load, from dispatch to paid.',
+  lede: 'RunTruck runs the whole office on one record per load: dispatch, fleet, customers, invoicing, driver pay and safety. Enter a load once and it carries through to the invoice and the pay run.',
+  facts: ['Priced per truck', 'Every feature on every plan', 'No charge per user'],
+};
+
+// A picture of the product: the load board, with sample loads.
+export const BOARD_LOADS = [
+  { id: 'L-40218', route: 'Fresno, CA → Reno, NV', driver: 'M. Hale', rate: '$2,390', status: 'In transit', chip: 'blue' },
+  { id: 'L-40219', route: 'Stockton, CA → Salt Lake City, UT', driver: 'D. Whitfield', rate: '$3,180', status: 'Dispatched', chip: 'blue' },
+  { id: 'L-40220', route: 'Sacramento, CA → Boise, ID', driver: 'E. Nakamura', rate: '$2,910', status: 'Needs POD', chip: 'amber' },
+  { id: 'L-40216', route: 'Oakland, CA → Portland, OR', driver: 'P. Raman', rate: '$3,540', status: 'Delivered', chip: 'green' },
+];
+export const BOARD_KPIS = [
+  { label: 'Active loads', value: '12' },
+  { label: 'Revenue this week', value: '$48.2k' },
+  { label: 'Rate per mile', value: '$2.61' },
+  { label: 'Ready to invoice', value: '3' },
+];
+
+// — one load, from booked to paid —
 
 export interface JourneyStep {
   key: string;
-  // When, as a share of the scene, this step takes over.
-  from: number;
   status: string;
   chip: 'gray' | 'blue' | 'amber' | 'green';
   title: string;
@@ -29,45 +50,36 @@ export interface JourneyStep {
 
 export const JOURNEY: JourneyStep[] = [
   {
-    key: 'booked', from: 0, status: 'Booked', chip: 'gray',
+    key: 'booked', status: 'Booked', chip: 'gray',
     title: 'A load comes in. Enter it once.',
     body: 'Customer, every stop with its appointment window, line haul, fuel surcharge and accessorials. That one record is what dispatch, billing and payroll all work from.',
   },
   {
-    key: 'dispatched', from: 0.14, status: 'Dispatched', chip: 'blue',
+    key: 'dispatched', status: 'Dispatched', chip: 'blue',
     title: 'Put a driver and a truck on it.',
     body: 'Assign the driver, tractor and trailer, or cover it with a partner carrier. The planner shows every truck’s week, with its loads and empty time.',
   },
   {
-    key: 'transit', from: 0.3, status: 'In transit', chip: 'blue',
+    key: 'transit', status: 'In transit', chip: 'blue',
     title: 'Everyone sees where it stands.',
     body: 'Update the status from the load’s page and send the driver the stops, times and reference as a text or an email. Every change is kept in the load’s history.',
   },
   {
-    key: 'delivered', from: 0.5, status: 'Delivered', chip: 'amber',
+    key: 'delivered', status: 'Delivered', chip: 'amber',
     title: 'Delivered, with the paperwork on the load.',
     body: 'Attach the signed proof of delivery to the load. The delivery day is recorded, and that is the day invoicing and driver pay go by.',
   },
   {
-    key: 'invoiced', from: 0.68, status: 'Invoiced', chip: 'blue',
+    key: 'invoiced', status: 'Invoiced', chip: 'blue',
     title: 'Invoice it without retyping anything.',
     body: 'The invoice is built from the load: line haul, fuel surcharge and accessorials. Send the PDF on your letterhead, or batch it for your factoring company.',
   },
   {
-    key: 'paid', from: 0.85, status: 'Paid', chip: 'green',
+    key: 'paid', status: 'Paid', chip: 'green',
     title: 'Get paid. Pay the driver.',
     body: 'Record the payment and the load counts toward the driver’s pay run: by mile, percentage, flat rate, hourly or salary, with a statement for every driver.',
   },
 ];
-
-// The step a share of the scene falls in.
-export const stepAt = (p: number): number => {
-  let at = 0;
-  JOURNEY.forEach((s, i) => {
-    if (p >= s.from) at = i;
-  });
-  return at;
-};
 
 // — what is in the product —
 

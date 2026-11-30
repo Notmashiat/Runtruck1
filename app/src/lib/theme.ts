@@ -12,6 +12,12 @@ export function getTheme(): Theme {
   return document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
 }
 
+// The theme someone has chosen, or null when they have never chosen one.
+export function savedTheme(): Theme | null {
+  const saved = readText(STORAGE_KEY);
+  return saved === 'dark' || saved === 'light' ? saved : null;
+}
+
 export function applyTheme(theme: Theme) {
   document.documentElement.dataset.theme = theme;
   // Only when it changed: this runs on every settings change.
