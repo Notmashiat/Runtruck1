@@ -58,7 +58,11 @@ const sectionIndex = (id: string) => SECTIONS.findIndex((s) => s.id === id);
 
 interface View {
   narrow: boolean;
+  // How wide the coloured strip is, how wide the column of content on it,
+  // and how much strip is left over each side of that column.
   stripW: number;
+  content: number;
+  gutter: number;
   margin: number;
   tilt: number;
   perspective: number;
@@ -79,13 +83,17 @@ const DEG = Math.PI / 180;
 
 function viewFor(w: number, h: number): View {
   const narrow = w < 760;
-  const stripW = narrow ? Math.round(w * 0.92) : Math.round(Math.min(1180, Math.max(700, w * 0.66)));
+  const content = narrow ? Math.round(w * 0.92) : Math.round(Math.min(1180, Math.max(700, w * 0.66)));
+  // The strip reaches one street (240px) beyond the content each side, or as
+  // far as the screen is wide if that is less.
+  const gutter = narrow ? 0 : Math.round(Math.min(240, Math.max(0, (w - content) / 2)));
+  const stripW = content + gutter * 2;
   // The ground either side is wide enough to reach the screen's edges even
   // far down the road, where everything is drawn smaller.
   const margin = narrow ? 0 : 1400;
   const tilt = (narrow ? 58 : 64) * DEG;
   return {
-    narrow, stripW, margin, tilt,
+    narrow, stripW, content, gutter, margin, tilt,
     perspective: narrow ? 800 : 1000,
     base: h * 1.04,
     eye: narrow ? 0.24 : 0.2,
@@ -539,6 +547,8 @@ export function Flythrough({ onFlat }: { onFlat: () => void }) {
         ctx.setTransform(sharp, 0, 0, sharp, 0, 0);
       }
       root.style.setProperty('--ft-strip', `${view.stripW}px`);
+      root.style.setProperty('--ft-content', `${view.content}px`);
+      root.style.setProperty('--ft-gutter', `${view.gutter}px`);
       root.style.setProperty('--ft-margin', `${view.margin}px`);
       root.style.setProperty('--ft-perspective', `${view.perspective}px`);
       root.style.setProperty('--ft-eye', `${view.eye * 100}%`);
