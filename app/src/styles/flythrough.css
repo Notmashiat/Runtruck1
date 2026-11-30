@@ -136,24 +136,47 @@
 /* — labels in the margins, with a line to the strip — */
 .ft-callout {
   position: absolute; display: flex; align-items: center; gap: 12px;
-  width: calc(var(--ft-margin) * 0.7 + var(--reach, 60px));
+  width: calc(270px + var(--reach, 60px));
   transform: translateY(-50%);
   color: var(--ft-label);
   pointer-events: none;
 }
 .ft-callout.is-left { right: calc(100% - var(--reach, 60px)); }
 .ft-callout.is-right { left: calc(100% - var(--reach, 60px)); flex-direction: row-reverse; }
-.ft-callout-label { flex: none; max-width: calc(var(--ft-margin) * 0.7 - 40px); font-size: 17px; font-weight: 600; line-height: 1.25; letter-spacing: -0.01em; }
+.ft-callout-label { flex: none; max-width: 230px; font-size: 17px; font-weight: 600; line-height: 1.25; letter-spacing: -0.01em; }
 .ft-callout.is-left .ft-callout-label { text-align: right; }
 .ft-callout-line { position: relative; flex: 1; height: 1px; background: currentColor; opacity: 0.7; }
 .ft-callout-line::after { content: ""; position: absolute; top: -3px; width: 7px; height: 7px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.28); }
 .ft-callout.is-left .ft-callout-line::after { right: -3px; }
 .ft-callout.is-right .ft-callout-line::after { left: -3px; }
 
-/* — wireframe trucks, trailers and warehouses beside the road — */
-.ft-scenery { position: absolute; width: 230px; height: 1px; transform-style: preserve-3d; pointer-events: none; }
-.ft-scenery.is-left { left: calc(var(--ft-margin) * -1 + var(--x)); }
-.ft-scenery.is-right { right: calc(var(--ft-margin) * -1 + var(--x)); }
+/* — the ground either side of the strip (Roadside.tsx) —
+   Each thing sits --d pixels out from the strip's edge. Solids are true 3D
+   wireframe boxes; drawings are line art standing up to face the camera;
+   flats lie on the ground. */
+.ft-side { position: absolute; top: 0; bottom: 0; width: var(--ft-margin); transform-style: preserve-3d; pointer-events: none; }
+.ft-side.is-left { right: 100%; }
+.ft-side.is-right { left: 100%; }
+.ft-side > * { position: absolute; }
+.ft-side.is-left > * { right: var(--d); }
+.ft-side.is-right > * { left: var(--d); }
+.ft-solid { width: 200px; height: 1px; transform-style: preserve-3d; }
+.ft-iso {
+  overflow: visible; fill: none; stroke: var(--ft-wire); stroke-width: 1; vector-effect: non-scaling-stroke;
+  transform-origin: 50% 100%;
+  transform: translateY(-100%) rotateX(var(--ft-up, -1rad));
+}
+.ft-iso path { vector-effect: non-scaling-stroke; }
+.ft-flat { transform: translateY(-50%); }
+.ft-note {
+  display: inline-flex; align-items: center; gap: 12px; white-space: nowrap;
+  font-size: 13px; font-weight: 600; letter-spacing: 0.16em; text-transform: uppercase;
+  color: color-mix(in srgb, var(--ft-label) 62%, transparent);
+}
+.ft-note::before, .ft-note::after { content: ""; width: 70px; height: 9px; border: solid var(--ft-wire); border-width: 0 1px; background: linear-gradient(var(--ft-wire), var(--ft-wire)) center / 100% 1px no-repeat; }
+.ft-net { display: block; overflow: visible; }
+.ft-net line { stroke: var(--ft-wire); stroke-width: 1; }
+.ft-net rect { fill: var(--ft-label); opacity: 0.7; }
 .ft-box { position: absolute; transform-style: preserve-3d; }
 .ft-box i { position: absolute; display: block; border: 1px solid var(--ft-wire); }
 .ft-box .is-floor { inset: 0; }
@@ -323,7 +346,7 @@
   .ft-board-row > :nth-child(3), .ft-board-row > :nth-child(4) { display: none; }
 }
 @media (max-width: 759px) {
-  .ft-row::before, .ft-strip::before, .ft-strip::after, .ft-callout, .ft-scenery { display: none; }
+  .ft-row::before, .ft-strip::before, .ft-strip::after, .ft-callout, .ft-side { display: none; }
   .ft-top { left: 10px; right: 10px; top: 10px; padding-left: 14px; }
   .ft-grid-2, .ft-grid-3, .ft-faq { grid-template-columns: minmax(0, 1fr); }
   .ft-board-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }

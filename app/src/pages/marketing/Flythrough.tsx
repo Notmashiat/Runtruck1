@@ -6,6 +6,7 @@ import {
 import { LOGIN_REQUIRED } from '../../lib/account';
 import { applyTheme, getTheme, type Theme } from '../../lib/theme';
 import { placeRow, rowStarts, rowVisible, sectionAt, type Bend } from './flythroughPath';
+import { Roadside } from './Roadside';
 import { OPEN_APP, salesHref, trialHref } from './links';
 import '../../styles/flythrough.css';
 
@@ -15,7 +16,8 @@ import '../../styles/flythrough.css';
 // flies the camera forward along it. Each section has its own colour band
 // and a big extruded title standing on the sheet, cards float above it with
 // their shadows on the sheet, labels in the margins point at what matters,
-// and wireframe trucks, trailers and warehouses stand along the sides.
+// and the ground either side is filled with wireframe trucks, depots, yards
+// and a drawing's notes (Roadside.tsx).
 //
 // The page is real HTML, so it can be read, clicked and found by a screen
 // reader in order. The flat page (LandingPage.tsx) is one click away, and is
@@ -74,7 +76,9 @@ const DEG = Math.PI / 180;
 function viewFor(w: number, h: number): View {
   const narrow = w < 760;
   const stripW = narrow ? Math.round(w * 0.92) : Math.round(Math.min(1000, Math.max(640, w * 0.58)));
-  const margin = narrow ? 0 : Math.max(340, Math.round((w - stripW) / 2 + 80));
+  // The ground either side is wide enough to reach the screen's edges even
+  // far down the road, where everything is drawn smaller.
+  const margin = narrow ? 0 : 1400;
   const tilt = (narrow ? 58 : 64) * DEG;
   return {
     narrow, stripW, margin, tilt,
@@ -120,62 +124,6 @@ function Float({ lift = 26, className = '', children }: { lift?: number; classNa
   return (
     <div className={`ft-float ${className}`} style={{ '--lift': `${lift}px` } as CSSProperties}>
       <div className="ft-float-in">{children}</div>
-    </div>
-  );
-}
-
-// A wireframe box standing on the ground: w across, d along the sheet, h tall.
-function Box({ x, y, w, d, h }: { x: number; y: number; w: number; d: number; h: number }) {
-  return (
-    <div className="ft-box" style={{ left: x, top: y, width: w, height: d, '--h': `${h}px` } as CSSProperties}>
-      <i className="is-floor" />
-      <i className="is-roof" />
-      <i className="is-back" />
-      <i className="is-front" />
-      <i className="is-left" />
-      <i className="is-right" />
-    </div>
-  );
-}
-
-// Wireframe things along the sides of the road, in margin coordinates
-// (x from the outer edge of the margin, y down the row).
-type Prop = 'truck' | 'trailer' | 'warehouse' | 'stack' | 'rings';
-function Scenery({ side, kind, x, y }: { side: 'left' | 'right'; kind: Prop; x: number; y: number }) {
-  const shapes: Record<Exclude<Prop, 'rings'>, ReactNode> = {
-    // A tractor and its trailer, nose towards the camera.
-    truck: (
-      <>
-        <Box x={0} y={0} w={64} d={250} h={96} />
-        <Box x={4} y={262} w={56} d={64} h={78} />
-      </>
-    ),
-    trailer: <Box x={0} y={0} w={64} d={260} h={96} />,
-    warehouse: (
-      <>
-        <Box x={0} y={0} w={190} d={240} h={110} />
-        <Box x={30} y={250} w={130} d={40} h={8} />
-      </>
-    ),
-    stack: (
-      <>
-        <Box x={0} y={0} w={70} d={150} h={70} />
-        <Box x={0} y={0} w={70} d={150} h={140} />
-        <Box x={80} y={10} w={70} d={150} h={70} />
-      </>
-    ),
-  };
-  return (
-    <div className={`ft-scenery is-${side}`} style={{ '--x': `${x}px`, top: y } as CSSProperties} aria-hidden="true">
-      {kind === 'rings' ? (
-        <svg className="ft-rings" viewBox="-100 -100 200 200" width="230" height="230">
-          <circle r="96" /><circle r="70" /><circle r="40" strokeDasharray="2 5" /><circle r="4" />
-          {Array.from({ length: 36 }, (_, i) => (
-            <line key={i} x1="0" y1={i % 3 === 0 ? -96 : -90} x2="0" y2="-84" transform={`rotate(${i * 10})`} />
-          ))}
-          <path d="M-100 0H100M0 -100V100" strokeDasharray="1 6" />
-        </svg>
-      ) : shapes[kind]}
     </div>
   );
 }
@@ -231,8 +179,6 @@ function rowsOf(): Row[] {
           <ul className="ft-ticks">{HERO.facts.map((f) => <li key={f}>{f}</li>)}</ul>
           <Callout side="left" top="22%">One record per load</Callout>
           <Callout side="right" top="62%">{HERO.facts[2]}</Callout>
-          <Scenery side="left" kind="truck" x={150} y={40} />
-          <Scenery side="right" kind="rings" x={90} y={10} />
         </div>
       ),
     },
@@ -259,8 +205,6 @@ function rowsOf(): Row[] {
           </Float>
           <Callout side="left" top="38%" reach={90}>The live load board</Callout>
           <Callout side="right" top="20%" reach={90}>Revenue and rate per mile</Callout>
-          <Scenery side="right" kind="warehouse" x={60} y={120} />
-          <Scenery side="left" kind="stack" x={120} y={260} />
         </div>
       ),
     },
@@ -285,8 +229,6 @@ function rowsOf(): Row[] {
           </div>
           <Callout side="left" top="70%">Booked</Callout>
           <Callout side="right" top="40%">Paid</Callout>
-          <Scenery side="left" kind="rings" x={120} y={60} />
-          <Scenery side="right" kind="truck" x={160} y={100} />
         </div>
       ),
     },
@@ -305,8 +247,6 @@ function rowsOf(): Row[] {
           ))}
           <Callout side="left" top="45%" reach={40}>{`${String(r * 2 + 1).padStart(2, '0')} · ${pair[0].status}`}</Callout>
           <Callout side="right" top="45%" reach={40}>{`${String(r * 2 + 2).padStart(2, '0')} · ${pair[1].status}`}</Callout>
-          {r === 1 && <Scenery side="left" kind="warehouse" x={70} y={20} />}
-          {r === 2 && <Scenery side="right" kind="stack" x={110} y={20} />}
         </div>
       ),
     })),
@@ -332,9 +272,6 @@ function rowsOf(): Row[] {
           ))}
           <Callout side="left" top="40%" reach={70}>{featureCallouts[r][0]}</Callout>
           <Callout side="right" top="55%" reach={70}>{featureCallouts[r][1]}</Callout>
-          {r === 0 && <Scenery side="right" kind="trailer" x={140} y={30} />}
-          {r === 1 && <Scenery side="left" kind="truck" x={130} y={10} />}
-          {r === 2 && <Scenery side="right" kind="rings" x={100} y={40} />}
         </div>
       ),
     })),
@@ -355,8 +292,6 @@ function rowsOf(): Row[] {
               <p>{f.label}</p>
             </div>
           ))}
-          <Scenery side="left" kind="stack" x={110} y={40} />
-          <Scenery side="right" kind="warehouse" x={70} y={30} />
         </div>
       ),
     },
@@ -377,8 +312,6 @@ function rowsOf(): Row[] {
           </div>
           <Callout side="left" top="38%">{AUDIENCES[0].name}</Callout>
           <Callout side="right" top="72%">{AUDIENCES[3].name}</Callout>
-          <Scenery side="right" kind="truck" x={150} y={60} />
-          <Scenery side="left" kind="trailer" x={170} y={200} />
         </div>
       ),
     },
@@ -404,7 +337,6 @@ function rowsOf(): Row[] {
           </div>
           <Callout side="left" top="58%" reach={70}>{INCLUDED[0]}</Callout>
           <Callout side="right" top="58%" reach={70}>No charge per user</Callout>
-          <Scenery side="left" kind="rings" x={110} y={80} />
         </div>
       ),
     },
@@ -425,8 +357,6 @@ function rowsOf(): Row[] {
               <p>{f.a}</p>
             </details>
           ))}
-          <Scenery side="right" kind="stack" x={120} y={60} />
-          <Scenery side="left" kind="warehouse" x={60} y={140} />
         </div>
       ),
     },
@@ -447,8 +377,6 @@ function rowsOf(): Row[] {
               {CONTACT_EMAIL ? OPEN_APP : LOGIN_REQUIRED ? 'Log in to your account' : 'Open RunTruck'}
             </Link>
           </div>
-          <Scenery side="left" kind="truck" x={150} y={20} />
-          <Scenery side="right" kind="truck" x={150} y={60} />
         </div>
       ),
     },
@@ -464,6 +392,9 @@ function rowsOf(): Row[] {
     },
   ];
 }
+
+// Short rows, which get less beside them.
+const SLIM = new Set(['product-head', 'also', 'included', 'footer']);
 
 // — the page —
 
@@ -625,6 +556,7 @@ export function Flythrough({ onFlat }: { onFlat: () => void }) {
               ref={(el) => { rowEls.current[i] = el; }}
             >
               <div className="ft-strip">{row.node}</div>
+              <Roadside row={i} dense={!SLIM.has(row.key)} />
             </div>
           ))}
         </div>
