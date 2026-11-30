@@ -1,7 +1,7 @@
 // The streets beside the flythrough: where the ground shows on screen, and
 // where the streaks of light are.
 import { describe, expect, it } from 'vitest';
-import { STREAK, project, streakHeads, streakOf, type Camera } from './groundLines';
+import { STREAK, bandsOf, project, streakHeads, streakOf, type Camera } from './groundLines';
 
 const cam: Camera = { width: 1200, height: 800, base: 832, eye: 0.2, tilt: (64 * Math.PI) / 180, perspective: 1000 };
 
@@ -22,6 +22,16 @@ describe('the ground on screen', () => {
 
   it('leaves out what is behind the eye', () => {
     expect(project(0, -2000, 0, cam)).toBeNull();
+  });
+});
+
+describe('the strip’s colours', () => {
+  it('joins neighbouring rows of one colour into a band', () => {
+    expect(bandsOf([0, 100, 250, 400, 900], ['blue', 'blue', 'violet', 'blue'])).toEqual([
+      { from: 0, to: 250, colour: 'blue' },
+      { from: 250, to: 400, colour: 'violet' },
+      { from: 400, to: 900, colour: 'blue' },
+    ]);
   });
 });
 

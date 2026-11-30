@@ -6,7 +6,7 @@ import {
 import { LOGIN_REQUIRED } from '../../lib/account';
 import { applyTheme, getTheme, type Theme } from '../../lib/theme';
 import { placeRow, rowStarts, rowVisible, sectionAt, type Bend } from './flythroughPath';
-import { drawStreets, type Camera, type LineLook } from './groundLines';
+import { bandsOf, drawGround, type Band, type Camera, type LineLook } from './groundLines';
 import { Roadside } from './Roadside';
 import { OPEN_APP, salesHref, trialHref } from './links';
 import '../../styles/flythrough.css';
@@ -27,7 +27,10 @@ import '../../styles/flythrough.css';
 // How it works: every row of the page is a block of ordinary HTML. Each
 // frame, flythroughPath.ts works out where each row sits on the sheet for
 // how far the camera has travelled, and the row is moved there with a CSS
-// 3D transform. Nothing on the page is re-rendered while scrolling.
+// 3D transform. Nothing on the page is re-rendered while scrolling. The
+// sheet's own colour, its edges and the lines on the ground are drawn on a
+// canvas behind the rows (groundLines.ts), so they curve smoothly where the
+// rows, being flat panels, would show corners.
 
 type Tone = 'blue' | 'violet';
 
@@ -428,24 +431,26 @@ export function Flythrough({ onFlat }: { onFlat: () => void }) {
     let target = 0;
     let frame = 0;
     let shown = -1;
-    // The streets, drawn on a canvas behind the rows. Their light keeps
-    // moving, so they are drawn every frame; for someone who has asked for
-    // less motion there is no light, and they are drawn only when the camera
-    // moves.
+    // The ground (the strip's colour and edges, the streets and their
+    // light), drawn on a canvas behind the rows. The light keeps moving, so
+    // it is drawn every frame; for someone who has asked for less motion
+    // there is no light, and it is drawn only when the camera moves.
     const canvas = linesRef.current;
     const ctx = canvas?.getContext('2d') ?? null;
     const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     let cam: Camera = { width: 0, height: 0, base: 0, eye: 0, tilt: 0, perspective: 1 };
-    let look: LineLook = { colour: '#000', strength: 0.1, light: '31, 51, 255' };
+    let look: LineLook = { colour: '#000', street: 0.17, across: 0.07, tick: 0.26, light: '31, 51, 255' };
+    let tones = { blue: '#1f33ff', violet: '#6d28d9' };
+    let bands: Band[] = [];
     let glowing = 0;
-    const streets = (seconds: number | null) => {
-      if (!ctx || view.narrow || Number.isNaN(at)) return;
-      drawStreets(ctx, { at, length: starts[starts.length - 1] ?? 0, half: view.stripW / 2, bend: view.bend, behind: view.behind, ahead: view.ahead }, cam, look, seconds);
+    const ground = (seconds: number | null) => {
+      if (!ctx || Number.isNaN(at)) return;
+      drawGround(ctx, {
+        at, half: view.stripW / 2, margin: view.margin, bend: view.bend, behind: view.behind, ahead: view.ahead, bands, starts, sides: !view.narrow,
+      }, cam, look, seconds);
     };
-    const glow = (now: number) => {
-      streets(now / 1000);
-      glowing = window.requestAnimationFrame(glow);
-    };
+    // With the canvas there, the rows leave the strip's colour to it.
+    if (ctx) root.classList.add('has-ground');
 
     // Puts every row where it belongs for the camera's position.
     const draw = () => {
@@ -464,7 +469,7 @@ export function Flythrough({ onFlat }: { onFlat: () => void }) {
         // What stands on the row turns to keep facing the camera.
         el.style.setProperty('--ft-up', `${(p.tilt - view.tilt).toFixed(4)}rad`);
       });
-      if (still || document.hidden) streets(null);
+      if (still || document.hidden) ground(null);
       const now = sectionAt(sectionStarts, at, view.focus);
       if (now !== shown) {
         shown = now;
@@ -473,12 +478,25 @@ export function Flythrough({ onFlat }: { onFlat: () => void }) {
     };
 
     // Eases the camera towards where the scroll says it should be.
-    const tick = () => {
-      frame = 0;
+    const step = () => {
       const gap = target - at;
       at = Number.isNaN(at) || Math.abs(gap) < 0.4 ? target : at + gap * EASE;
       draw();
+    };
+    // Without the light there is nothing to draw between scrolls: frames are
+    // asked for only while the camera is catching up.
+    const tick = () => {
+      frame = 0;
+      step();
       if (at !== target) frame = window.requestAnimationFrame(tick);
+    };
+    // With the light, every frame moves the camera (if it has somewhere to
+    // go) and then draws the ground, so the rows and the ground under them
+    // never disagree about where the camera is.
+    const glow = (now: number) => {
+      if (at !== target) step();
+      ground(now / 1000);
+      glowing = window.requestAnimationFrame(glow);
     };
 
     const follow = () => {
@@ -488,17 +506,24 @@ export function Flythrough({ onFlat }: { onFlat: () => void }) {
       if (document.hidden) {
         at = target;
         draw();
-      } else if (!frame) {
+      } else if (still && !frame) {
         frame = window.requestAnimationFrame(tick);
       }
     };
 
-    // The streets take the page's text colour. The light is white by night
-    // and the strip's blue by day.
+    // The lines take the page's text colour, and the strip the stylesheet's
+    // two colours. The light is white by night and the strip's blue by day.
     const colour = () => {
       if (!canvas) return;
       const dark = document.documentElement.dataset.theme === 'dark';
-      look = { colour: getComputedStyle(canvas).color, strength: dark ? 0.2 : 0.17, light: dark ? '255, 255, 255' : '31, 51, 255' };
+      look = {
+        colour: getComputedStyle(canvas).color,
+        street: dark ? 0.2 : 0.17, across: dark ? 0.05 : 0.07, tick: dark ? 0.24 : 0.26,
+        light: dark ? '255, 255, 255' : '31, 51, 255',
+      };
+      const set = getComputedStyle(root);
+      tones = { blue: set.getPropertyValue('--ft-blue').trim() || tones.blue, violet: set.getPropertyValue('--ft-violet').trim() || tones.violet };
+      bands = bandsOf(starts, rows.map((r) => tones[SECTIONS[r.section].tone]));
     };
 
     // Measures the screen and the rows, and makes the page as long as the
@@ -513,7 +538,6 @@ export function Flythrough({ onFlat }: { onFlat: () => void }) {
         canvas.height = Math.round(cam.height * sharp);
         ctx.setTransform(sharp, 0, 0, sharp, 0, 0);
       }
-      colour();
       root.style.setProperty('--ft-strip', `${view.stripW}px`);
       root.style.setProperty('--ft-margin', `${view.margin}px`);
       root.style.setProperty('--ft-perspective', `${view.perspective}px`);
@@ -523,6 +547,7 @@ export function Flythrough({ onFlat }: { onFlat: () => void }) {
       heights = els.map((el) => el?.offsetHeight ?? 0);
       starts = rowStarts(heights);
       sectionStarts = firstRow.map((r) => starts[r] ?? 0);
+      colour();
       // Far enough for the last row to reach the reading point.
       const span = Math.max(0, starts[starts.length - 1] - view.focus * 0.15);
       root.style.height = `${Math.round(span + window.innerHeight)}px`;
@@ -537,10 +562,10 @@ export function Flythrough({ onFlat }: { onFlat: () => void }) {
 
     measure();
     if (!still) glowing = window.requestAnimationFrame(glow);
-    // Day or night changes the streets' colour: draw them again.
+    // Day or night changes the lines' colour: draw them again.
     const themed = new MutationObserver(() => {
       colour();
-      if (still) streets(null);
+      if (still || document.hidden) ground(null);
     });
     themed.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
     const resized = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null;
@@ -551,6 +576,7 @@ export function Flythrough({ onFlat }: { onFlat: () => void }) {
       resized?.disconnect();
       themed.disconnect();
       if (glowing) window.cancelAnimationFrame(glowing);
+      root.classList.remove('has-ground');
       window.removeEventListener('resize', measure);
       window.removeEventListener('scroll', onScroll);
       if (frame) window.cancelAnimationFrame(frame);

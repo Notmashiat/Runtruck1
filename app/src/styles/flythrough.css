@@ -54,9 +54,14 @@
   transform-style: preserve-3d;
   visibility: hidden;
 }
-/* The streets along the road, drawn behind the rows (groundLines.ts). They
-   take this element's colour. */
+/* The ground, drawn behind the rows (groundLines.ts): the strip's colour and
+   the ticks along its edges, the lines across, and the streets. Its lines
+   take this element's colour. While it is there (.has-ground) the rows leave
+   all of that to it; the rules below for the same things are what shows if
+   the canvas cannot be drawn on. */
 .ft-lines { position: absolute; inset: 0; width: 100%; height: 100%; color: var(--ui-text); pointer-events: none; }
+.ft.has-ground .ft-strip { background: none; }
+.ft.has-ground .ft-row::before, .ft.has-ground .ft-strip::before, .ft.has-ground .ft-strip::after { display: none; }
 /* The ground either side of the strip: a line across at the start of each
    row. */
 .ft-row::before {
@@ -151,7 +156,7 @@
 .ft-callout.is-right .ft-callout-line::after { left: -3px; }
 
 /* — the city either side of the strip (Roadside.tsx) —
-   Streets run alongside the road every 240px (the canvas above draws them);
+   Streets run alongside the road every 240px (the canvas draws them);
    between them each row has a line of lots, --d pixels out from the strip's
    edge. A lot holds a tower (a
    true 3D box whose faces take the page's colour, so it hides what is behind
@@ -342,7 +347,7 @@
   .ft-board-row > :nth-child(3), .ft-board-row > :nth-child(4) { display: none; }
 }
 @media (max-width: 759px) {
-  .ft-lines, .ft-row::before, .ft-strip::before, .ft-strip::after, .ft-callout, .ft-side { display: none; }
+  .ft-row::before, .ft-strip::before, .ft-strip::after, .ft-callout, .ft-side { display: none; }
   .ft-top { left: 10px; right: 10px; top: 10px; padding-left: 14px; }
   .ft-grid-2, .ft-grid-3, .ft-faq { grid-template-columns: minmax(0, 1fr); }
   .ft-board-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }

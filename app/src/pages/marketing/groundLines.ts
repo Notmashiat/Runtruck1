@@ -1,10 +1,11 @@
-// The streets on the ground either side of the flythrough's strip
-// (Flythrough.tsx): lines that run alongside the road, with a streak of light
-// travelling up each one now and then.
+// The ground of the flythrough (Flythrough.tsx), drawn on a canvas behind
+// the page: the coloured strip itself with the ticks along its edges, the
+// lines across at the start of each row, and the streets that run alongside
+// the road, with a streak of light travelling up each one now and then.
 //
-// They are drawn on a canvas behind the page, point by point along the
-// sheet's true curve (flythroughPath.ts), so each street is one smooth line
-// where the sheet bends up. The rows of the page are flat panels: a line
+// Everything is drawn point by point along the sheet's true curve
+// (flythroughPath.ts), so the strip's edges and the streets are smooth lines
+// where the sheet bends up. The rows of the page are flat panels: anything
 // drawn on them gets a corner at every join.
 //
 // The streets run halfway between the lines of lots that Roadside.tsx lays
@@ -72,65 +73,143 @@ export function streakHeads(n: number, seconds: number, from: number, to: number
   return heads;
 }
 
-export interface LineLook {
-  // The streets' colour, and how strongly they are drawn (0 to 1).
+// A stretch of the strip in one colour, from `from` to `to` along the sheet.
+export interface Band {
+  from: number;
+  to: number;
   colour: string;
-  strength: number;
+}
+
+// Joins neighbouring rows of the same colour into bands. `starts` has one
+// more entry than there are rows: where the sheet ends.
+export function bandsOf(starts: number[], colours: string[]): Band[] {
+  const bands: Band[] = [];
+  colours.forEach((colour, i) => {
+    const last = bands[bands.length - 1];
+    if (last && last.colour === colour) last.to = starts[i + 1];
+    else bands.push({ from: starts[i], to: starts[i + 1], colour });
+  });
+  return bands;
+}
+
+export interface LineLook {
+  // The colour of the lines, and how strongly each kind is drawn (0 to 1).
+  colour: string;
+  street: number;
+  across: number;
+  tick: number;
   // The light's colour, as "r, g, b".
   light: string;
 }
 
 export interface Ground {
-  // How far the camera has travelled, and how long the sheet is.
+  // How far the camera has travelled.
   at: number;
-  length: number;
-  // Half the strip's width: the streets start beyond it.
+  // Half the strip's width, and how far the ground reaches beyond it.
   half: number;
+  margin: number;
   bend: Bend;
   behind: number;
   ahead: number;
+  bands: Band[];
+  // Where each row starts along the sheet, and last where the sheet ends.
+  starts: number[];
+  // Whether there is ground beside the strip (not on a narrow screen).
+  sides: boolean;
 }
 
-// How long a step along a street is, in pixels of ground.
+// How long a step along the sheet is, in pixels of ground.
 const STEP = 14;
+// The ticks along the strip's edges: how far apart, and from where to where
+// out from the edge.
+const TICK = { every: 24, near: 12, far: 26 };
 
-// Draws the streets, and their streaks of light as they are at `seconds`
-// (null draws the streets alone).
-export function drawStreets(ctx: CanvasRenderingContext2D, ground: Ground, cam: Camera, look: LineLook, seconds: number | null) {
+// Draws the ground, and the streets' streaks of light as they are at
+// `seconds` (null leaves the light out).
+export function drawGround(ctx: CanvasRenderingContext2D, ground: Ground, cam: Camera, look: LineLook, seconds: number | null) {
   ctx.clearRect(0, 0, cam.width, cam.height);
-  const { at, half, bend } = ground;
+  const { at, half, bend, starts } = ground;
+  const length = starts[starts.length - 1] ?? 0;
   const from = Math.max(0, at - ground.behind);
-  const to = Math.min(ground.length, at + ground.ahead);
+  const to = Math.min(length, at + ground.ahead);
   if (to <= from) return;
-
-  // The sheet's shape is the same under every street: work it out once, as
-  // seen down the centre line.
-  const count = Math.ceil((to - from) / STEP);
-  const shape: (ScreenPoint | null)[] = [];
-  for (let i = 0; i <= count; i += 1) {
-    const on = pointAt(from + ((to - from) * i) / count - at, bend);
-    shape.push(project(1, on.ahead, on.up, cam));
-  }
   const middle = cam.width / 2;
+  // Where the sheet's centre line shows at `d` along it, and how much
+  // everything at that distance is scaled (null when behind the eye).
+  const centre = (d: number) => {
+    const on = pointAt(d - at, bend);
+    const p = project(1, on.ahead, on.up, cam);
+    return p && { y: p.y, scale: p.x - middle };
+  };
 
+  // The strip: each band filled between its two edges.
+  ground.bands.forEach((band) => {
+    // A pixel over at each end, so bands meet without a seam.
+    const a = Math.max(from, band.from - 1);
+    const b = Math.min(to, band.to + 1);
+    if (b <= a) return;
+    const count = Math.max(1, Math.ceil((b - a) / STEP));
+    const edge: { y: number; scale: number }[] = [];
+    for (let i = 0; i <= count; i += 1) {
+      const c = centre(a + ((b - a) * i) / count);
+      if (c) edge.push(c);
+    }
+    if (edge.length < 2) return;
+    ctx.beginPath();
+    edge.forEach((c, i) => (i ? ctx.lineTo(middle - half * c.scale, c.y) : ctx.moveTo(middle - half * c.scale, c.y)));
+    for (let i = edge.length - 1; i >= 0; i -= 1) ctx.lineTo(middle + half * edge[i].scale, edge[i].y);
+    ctx.closePath();
+    ctx.fillStyle = band.colour;
+    ctx.fill();
+  });
+  if (!ground.sides) return;
+
+  ctx.strokeStyle = look.colour;
+  ctx.lineWidth = 1;
+  ctx.lineCap = 'butt';
+  // Lines out from the strip at `d`, from `near` to `far` beyond its edge.
+  const rungs = (ds: number[], near: number, far: number) => {
+    ctx.beginPath();
+    ds.forEach((d) => {
+      const c = centre(d);
+      if (!c) return;
+      [-1, 1].forEach((side) => {
+        ctx.moveTo(middle + side * (half + near) * c.scale, c.y);
+        ctx.lineTo(middle + side * (half + far) * c.scale, c.y);
+      });
+    });
+    ctx.stroke();
+  };
+  // A line across the ground where each row ends.
+  ctx.globalAlpha = look.across;
+  rungs(starts.filter((d) => d > 0 && d >= from && d <= to), 0, ground.margin);
+  // Ticks along both edges of the strip.
+  const ticks: number[] = [];
+  for (let d = Math.ceil(from / TICK.every) * TICK.every; d <= to; d += TICK.every) ticks.push(d);
+  ctx.globalAlpha = look.tick;
+  rungs(ticks, TICK.near, TICK.far);
+
+  // The streets. The sheet's shape is the same under every one: work it out
+  // once.
+  const count = Math.ceil((to - from) / STEP);
+  const shape: ({ y: number; scale: number } | null)[] = [];
+  for (let i = 0; i <= count; i += 1) shape.push(centre(from + ((to - from) * i) / count));
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
   [-1, 1].forEach((side, s) => STREETS.forEach((out, j) => {
     const x = side * (half + out);
     ctx.beginPath();
     let open = false;
-    shape.forEach((p) => {
-      if (!p) open = false;
-      // A point 1px off the centre line shows how much everything at that
-      // distance is scaled.
-      else if (open) ctx.lineTo(middle + x * (p.x - middle), p.y);
+    shape.forEach((c) => {
+      if (!c) open = false;
+      else if (open) ctx.lineTo(middle + x * c.scale, c.y);
       else {
-        ctx.moveTo(middle + x * (p.x - middle), p.y);
+        ctx.moveTo(middle + x * c.scale, c.y);
         open = true;
       }
     });
     ctx.strokeStyle = look.colour;
-    ctx.globalAlpha = look.strength;
+    ctx.globalAlpha = look.street;
     ctx.lineWidth = 1;
     ctx.stroke();
     ctx.globalAlpha = 1;
@@ -144,9 +223,8 @@ export function drawStreets(ctx: CanvasRenderingContext2D, ground: Ground, cam: 
       const points: ScreenPoint[] = [];
       const steps = Math.ceil((b - a) / STEP);
       for (let i = 0; i <= steps; i += 1) {
-        const on = pointAt(a + ((b - a) * i) / steps - at, bend);
-        const p = project(x, on.ahead, on.up, cam);
-        if (p) points.push(p);
+        const c = centre(a + ((b - a) * i) / steps);
+        if (c) points.push({ x: middle + x * c.scale, y: c.y });
       }
       if (points.length < 2) return;
       const tail = points[0];
@@ -162,4 +240,5 @@ export function drawStreets(ctx: CanvasRenderingContext2D, ground: Ground, cam: 
       ctx.stroke();
     });
   }));
+  ctx.globalAlpha = 1;
 }
