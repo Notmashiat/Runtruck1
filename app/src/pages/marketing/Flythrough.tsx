@@ -7,6 +7,8 @@ import { LOGIN_REQUIRED } from '../../lib/account';
 import { applyTheme, getTheme, type Theme } from '../../lib/theme';
 import { placeRow, rowStarts, rowVisible, sectionAt, type Bend } from './flythroughPath';
 import { aheadFor, bandsOf, drawGround, type Band, type Camera, type LineLook } from './groundLines';
+import { introLength } from './introTimeline';
+import { TruckIntro } from './TruckIntro';
 import { Roadside } from './Roadside';
 import { OPEN_APP, salesHref, trialHref } from './links';
 import '../../styles/flythrough.css';
@@ -22,6 +24,11 @@ import '../../styles/flythrough.css';
 // their shadows on the sheet, labels in the margins point at what matters,
 // and the ground either side is a city: towers and lots (Roadside.tsx)
 // between streets that light runs along (groundLines.ts).
+//
+// The way in is a photograph of a truck's front in the dark (TruckIntro.tsx):
+// it lies over the page for the first stretch of scrolling, its lamps come
+// on, and the page shows through its grille. The page itself stays still
+// until that is over.
 //
 // The page is real HTML, so it can be read, clicked and found by a screen
 // reader in order. The flat page (LandingPage.tsx) is one click away, and is
@@ -435,10 +442,12 @@ export function Flythrough({ onFlat }: { onFlat: () => void }) {
   const linesRef = useRef<HTMLCanvasElement>(null);
   const rowEls = useRef<(HTMLDivElement | null)[]>([]);
   // What the scroll effect measured, kept for the click and focus handlers.
-  const geo = useRef({ starts: [] as number[], sectionStarts: [] as number[], view: viewFor(1280, 800), target: 0 });
+  const geo = useRef({ starts: [] as number[], sectionStarts: [] as number[], view: viewFor(1280, 800), target: 0, intro: 0 });
   const [rows] = useState(rowsOf);
   const [active, setActive] = useState(0);
   const [moved, setMoved] = useState(false);
+  // Whether the truck is still over the page.
+  const [entering, setEntering] = useState(true);
   const [theme, setTheme] = useState<Theme>(() => getTheme());
 
   useLayoutEffect(() => {
@@ -455,6 +464,8 @@ export function Flythrough({ onFlat }: { onFlat: () => void }) {
     let target = 0;
     let frame = 0;
     let shown = -1;
+    // How much scrolling the way in takes, before the page starts to move.
+    let intro = 0;
     // The ground (the strip's colour and edges, the streets and their
     // light), drawn on a canvas behind the rows. The light keeps moving, so
     // it is drawn every frame; for someone who has asked for less motion
@@ -528,7 +539,7 @@ export function Flythrough({ onFlat }: { onFlat: () => void }) {
     };
 
     const follow = () => {
-      target = window.scrollY + view.lead;
+      target = Math.max(0, window.scrollY - intro) + view.lead;
       geo.current.target = target;
       // A hidden tab gets no animation frames: jump straight there.
       if (document.hidden) {
@@ -559,6 +570,7 @@ export function Flythrough({ onFlat }: { onFlat: () => void }) {
     // flight, so the browser's own scrolling drives it.
     const measure = () => {
       view = viewFor(window.innerWidth, window.innerHeight);
+      intro = introLength(window.innerHeight);
       // The stage is the screen less any scrollbar: its middle is the road's.
       cam = { width: canvas?.clientWidth || window.innerWidth, height: canvas?.clientHeight || window.innerHeight, base: view.base, eye: view.eye, tilt: view.tilt, perspective: view.perspective };
       if (canvas && ctx) {
@@ -587,14 +599,14 @@ export function Flythrough({ onFlat }: { onFlat: () => void }) {
       colour();
       // Far enough for the last row to reach the reading point.
       const span = Math.max(0, starts[starts.length - 1] + view.rest - view.lead);
-      root.style.height = `${Math.round(span + window.innerHeight)}px`;
-      geo.current = { starts, sectionStarts, view, target };
+      root.style.height = `${Math.round(intro + span + window.innerHeight)}px`;
+      geo.current = { starts, sectionStarts, view, target, intro };
       follow();
     };
 
     const onScroll = () => {
       follow();
-      if (window.scrollY > 40) setMoved(true);
+      if (window.scrollY > intro + 40) setMoved(true);
     };
 
     measure();
@@ -624,8 +636,8 @@ export function Flythrough({ onFlat }: { onFlat: () => void }) {
   const flyTo = (id: string) => {
     const i = sectionIndex(id);
     if (i < 0) return;
-    const { sectionStarts, view } = geo.current;
-    window.scrollTo({ top: Math.max(0, (sectionStarts[i] ?? 0) + view.settle - view.lead), behavior: 'smooth' });
+    const { sectionStarts, view, intro } = geo.current;
+    window.scrollTo({ top: intro + Math.max(0, (sectionStarts[i] ?? 0) + view.settle - view.lead), behavior: 'smooth' });
   };
 
   // Links to a place on this page fly there instead of jumping.
@@ -642,9 +654,9 @@ export function Flythrough({ onFlat }: { onFlat: () => void }) {
   const onFocus = (e: FocusEvent<HTMLElement>) => {
     const row = (e.target as HTMLElement).closest<HTMLElement>('[data-row]');
     if (!row) return;
-    const { starts, view, target } = geo.current;
+    const { starts, view, target, intro } = geo.current;
     const want = (starts[Number(row.dataset.row)] ?? 0) + view.settle * 0.8;
-    if (Math.abs(target - want) > view.settle * 0.35) window.scrollTo({ top: Math.max(0, want - view.lead) });
+    if (Math.abs(target - want) > view.settle * 0.35) window.scrollTo({ top: intro + Math.max(0, want - view.lead) });
   };
 
   const toggleTheme = () => {
@@ -654,7 +666,8 @@ export function Flythrough({ onFlat }: { onFlat: () => void }) {
   };
 
   return (
-    <div className="ft" ref={rootRef} onClick={onClick}>
+    <div className={`ft${entering ? ' is-entering' : ''}`} ref={rootRef} onClick={onClick}>
+      <TruckIntro onActive={setEntering} />
       <main className="ft-stage" onFocus={onFocus}>
         <canvas className="ft-lines" ref={linesRef} aria-hidden="true" />
         <div className="ft-world" ref={worldRef}>

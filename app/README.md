@@ -11,7 +11,10 @@ handoff bundle in the repo root.
 - Plain CSS. The app (`/app/*`) uses its own light/dark, card-based UI (`src/styles/shell.css`, the
   `ui-*` classes, Inter). The marketing page (`/`, `src/pages/marketing`) opens as a 3D flythrough
   (`Flythrough.tsx`, `flythroughPath.ts`, `src/styles/flythrough.css`): the page lies on a sheet that
-  scrolling carries away up a bend, new rows coming in from the bottom of the screen. The streets either side are drawn on a canvas (`groundLines.ts`)
+  scrolling carries away up a bend, new rows coming in from the bottom of the screen. The way in is a photograph of a
+  truck's front (`TruckIntro.tsx`, `introTimeline.ts`, `src/assets/intro/`; photo by cottonbro studio from
+  Pexels, free under the Pexels licence): scrolling switches its lamps on and the page shows through its
+  grille. The streets either side are drawn on a canvas (`groundLines.ts`)
   so they curve smoothly, with streaks of light running up them. Its flat version (`LandingPage.tsx`, `src/styles/site.css`, the
   `mk-*` classes, with a scroll-driven scene from `lib/scrollFx.ts`) is one click away and is what
   "reduce motion" gets. What both say is in `src/data/site.ts`. `src/styles/industry.css` and `app.css` are the base styles from the
