@@ -21,7 +21,6 @@
   --ft-accent: #ffd29a;
   --ft-wire: color-mix(in srgb, var(--ui-text) 26%, transparent);
   --ft-grid: color-mix(in srgb, var(--ui-text) 7%, transparent);
-  --ft-label: color-mix(in srgb, var(--ui-text) 82%, transparent);
   --ft-card-ink: #141619;
   position: relative;
   min-height: 100vh;
@@ -34,7 +33,6 @@
 :root[data-theme="dark"] .ft {
   --ft-wire: rgba(255, 255, 255, 0.24);
   --ft-grid: rgba(255, 255, 255, 0.05);
-  --ft-label: rgba(255, 255, 255, 0.86);
 }
 .ft *, .ft *::before, .ft *::after { box-sizing: border-box; }
 .ft a { color: inherit; text-decoration: none; }
@@ -144,10 +142,9 @@
 .ft-strip::after { right: -26px; }
 
 .ft-pad { position: relative; width: var(--ft-content, 100%); max-width: 100%; margin: 0 auto; padding: 44px clamp(22px, 4vw, 56px); transform-style: preserve-3d; }
-.ft-pad > h2, .ft-head h2 { font-size: clamp(30px, 3.4vw, 46px); line-height: 1.08; font-weight: 700; letter-spacing: -0.035em; max-width: 20ch; }
+.ft-pad > h2 { font-size: clamp(30px, 3.4vw, 46px); line-height: 1.08; font-weight: 700; letter-spacing: -0.035em; max-width: 20ch; }
 .ft-pad > h2 + * { margin-top: 76px; }
-.ft-grid-2, .ft-grid-3 { display: grid; gap: 18px; transform-style: preserve-3d; }
-.ft-grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.ft-grid-3 { display: grid; gap: 18px; transform-style: preserve-3d; }
 .ft-grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 
 /* — standing, extruded titles: the face in front, layers stepping back — */
@@ -193,31 +190,9 @@
 }
 .ft-card h3 { margin-top: 12px; font-size: 18px; line-height: 1.25; font-weight: 700; letter-spacing: -0.015em; }
 .ft-card p { margin-top: 8px; font-size: 15px; color: #42454f; }
-.ft-card-no { font-size: 13px; font-weight: 700; letter-spacing: 0.08em; color: var(--ft-blue); }
-.ft-row.is-violet .ft-card-no { color: var(--ft-violet); }
 
 /* — labels in the margins, with a line to the strip — */
-.ft-callout {
-  position: absolute; display: flex; align-items: center; gap: 12px;
-  /* The label stays on the ground beside the strip; the line crosses the
-     strip's gutter and reaches --reach into the content. */
-  --ft-in: calc(var(--ft-gutter, 0px) + var(--reach, 60px));
-  width: calc(270px + var(--ft-in));
-  transform: translateY(-50%);
-  color: var(--ft-label);
-  pointer-events: none;
-}
-.ft-callout.is-left { right: calc(100% - var(--reach, 60px)); }
-.ft-callout.is-right { left: calc(100% - var(--reach, 60px)); flex-direction: row-reverse; }
-.ft-callout-label { flex: none; max-width: 230px; font-size: 17px; font-weight: 600; line-height: 1.25; letter-spacing: -0.01em; }
-.ft-callout.is-left .ft-callout-label { text-align: right; }
-.ft-callout-line { position: relative; flex: 1; height: 1px; opacity: 0.7; }
 /* The line is white where it runs over the strip. */
-.ft-callout.is-left .ft-callout-line { background: linear-gradient(to left, #fff 0 var(--ft-in), currentColor var(--ft-in) 100%); }
-.ft-callout.is-right .ft-callout-line { background: linear-gradient(to right, #fff 0 var(--ft-in), currentColor var(--ft-in) 100%); }
-.ft-callout-line::after { content: ""; position: absolute; top: -3px; width: 7px; height: 7px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.28); }
-.ft-callout.is-left .ft-callout-line::after { right: -3px; }
-.ft-callout.is-right .ft-callout-line::after { left: -3px; }
 
 /* — the city either side of the strip (Roadside.tsx) —
    Streets run alongside the road every 240px (the canvas draws them);
@@ -277,21 +252,6 @@
 .ft-hero h1 em, .ft-route h2 em { font-style: normal; color: var(--ft-accent); }
 .ft-lede { margin: 22px auto 0 !important; max-width: 58ch; font-size: clamp(16px, 1.5vw, 19px); color: rgba(255, 255, 255, 0.86); }
 .ft-cta { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 28px; }
-.ft-ticks { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 24px; margin-top: 24px !important; font-size: 14px; color: rgba(255, 255, 255, 0.82); }
-.ft-ticks li::before { content: "✓"; margin-right: 8px; font-weight: 700; color: var(--ft-accent); }
-
-.ft-board { overflow: hidden; border-radius: 16px; color: var(--ft-card-ink); background: #fff; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.4); }
-.ft-board-bar { display: flex; align-items: center; gap: 6px; padding: 12px 16px; border-bottom: 1px solid #e6e7ee; }
-.ft-board-bar span { width: 10px; height: 10px; border-radius: 50%; background: #d9dbe5; }
-.ft-board-bar em { margin-left: 10px; font-size: 12px; font-style: normal; font-weight: 600; color: #676a78; }
-.ft-board-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; background: #e6e7ee; }
-.ft-board-kpis div { padding: 14px 16px; background: #fff; }
-.ft-board-kpis small { display: block; font-size: 12px; color: #676a78; }
-.ft-board-kpis strong { display: block; margin-top: 2px; font-size: 22px; letter-spacing: -0.02em; }
-.ft-board-table { font-size: 13px; }
-.ft-board-row { display: grid; grid-template-columns: 0.8fr 2.2fr 1.1fr 0.8fr 1fr; gap: 10px; align-items: center; padding: 10px 16px; border-top: 1px solid #eef0f4; }
-.ft-board-row.is-head { font-size: 12px; font-weight: 600; color: #676a78; background: #f6f6fa; }
-.ft-board-row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* — how it works: the route, with a sign at each stage — */
 .ft-route h2 { margin: 0 auto; text-align: center; }
@@ -320,11 +280,6 @@
 .ft-pills li { padding: 9px 16px; border-radius: 999px; font-size: 14px; font-weight: 600; background: rgba(255, 255, 255, 0.14); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.28); }
 .ft-pills li::before { content: "✓"; margin-right: 8px; color: var(--ft-accent); }
 
-.ft-facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; transform-style: preserve-3d; }
-.ft-fact { position: relative; height: 250px; transform-style: preserve-3d; }
-.ft-fact .ft-stand { bottom: 86px; font-size: clamp(56px, 6vw, 104px); }
-.ft-fact p { position: absolute; left: 0; right: 0; bottom: 10px; font-size: 15px; text-align: center; color: rgba(255, 255, 255, 0.86); }
-
 .ft-plan-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
 .ft-plan-head h3 { margin: 0; }
 .ft-plan-head span { font-size: 13px; color: #676a78; }
@@ -332,14 +287,6 @@
 .ft-price strong { font-size: 42px; letter-spacing: -0.04em; }
 .ft-price span { font-size: 14px; color: #676a78; }
 .ft-plan.is-featured { box-shadow: 0 0 0 3px var(--ft-accent); }
-
-.ft-faq { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
-.ft-faq details { padding: 18px 20px; }
-.ft-faq summary { cursor: pointer; font-size: 16px; font-weight: 700; list-style: none; }
-.ft-faq summary::-webkit-details-marker { display: none; }
-.ft-faq summary::after { content: "+"; float: right; margin-left: 12px; color: var(--ft-violet); }
-.ft-faq details[open] summary::after { content: "–"; }
-.ft-faq details p { margin-top: 10px; }
 
 .ft-start { text-align: center; padding-top: 20px; padding-bottom: 70px; }
 .ft-start h2 { margin: 0 auto; }
@@ -413,15 +360,11 @@
   .ft-top nav { display: none; }
   .ft-top .ft-btn.is-ghost { display: none; }
   .ft-grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .ft-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .ft-board-row { grid-template-columns: 0.9fr 2fr 1fr; }
-  .ft-board-row > :nth-child(3), .ft-board-row > :nth-child(4) { display: none; }
 }
 @media (max-width: 759px) {
-  .ft-row::before, .ft-strip::before, .ft-strip::after, .ft-callout, .ft-side { display: none; }
+  .ft-row::before, .ft-strip::before, .ft-strip::after, .ft-side { display: none; }
   .ft-top { left: 10px; right: 10px; top: 10px; padding-left: 14px; }
-  .ft-grid-2, .ft-grid-3, .ft-faq { grid-template-columns: minmax(0, 1fr); }
-  .ft-board-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ft-grid-3 { grid-template-columns: minmax(0, 1fr); }
   .ft-opening { height: 240px; }
   .ft-opening.is-first { height: 300px; }
   .ft-stand { bottom: 74px; }

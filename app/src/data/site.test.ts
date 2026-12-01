@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { progressOf } from '../lib/scrollFx';
 import { PLANS, TRIAL_DAYS, monthlyPrice, type ClientCompany } from './companies';
-import { FAQS, FEATURES, JOURNEY, PRICING, contactHref, stepAt } from './site';
+import { FEATURES, HERO, JOURNEY, PRICING, TRIAL, contactHref, stepAt } from './site';
 
 describe('scroll progress', () => {
   // A 5,000px section on a 1,000px screen: the scene is pinned for 4,000px.
@@ -54,12 +54,18 @@ describe('what the page says', () => {
   });
 
   it('quotes the real length of the trial', () => {
-    expect(FAQS.some((f) => f.a.includes(`${TRIAL_DAYS} days`))).toBe(true);
+    expect(TRIAL).toContain(`${TRIAL_DAYS}-day`);
   });
 
   it('has no empty entries', () => {
-    for (const x of [...FEATURES, ...JOURNEY]) expect(x.title && x.body).toBeTruthy();
-    for (const f of FAQS) expect(f.q && f.a).toBeTruthy();
+    for (const x of JOURNEY) expect(x.title && x.body).toBeTruthy();
+    for (const f of FEATURES) expect(f.trim()).toBeTruthy();
+    expect(HERO.lede).toBeTruthy();
+  });
+
+  it('keeps to the least it needs to say', () => {
+    expect(HERO.lede.length).toBeLessThan(100);
+    expect(new Set(FEATURES).size).toBe(FEATURES.length);
   });
 
   it('sends the trial buttons to the Get started section until there is a contact address', () => {

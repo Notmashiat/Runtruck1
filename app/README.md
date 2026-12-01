@@ -16,7 +16,8 @@ handoff bundle in the repo root.
   truck's front (`src/assets/intro/truck-front.webp`), its lamps come on, and their light becomes the page. The streets either side are drawn on a canvas (`groundLines.ts`)
   so they curve smoothly, with streaks of light running up them. Its flat version (`LandingPage.tsx`, `src/styles/site.css`, the
   `mk-*` classes, with a scroll-driven scene from `lib/scrollFx.ts`) is one click away and is what
-  "reduce motion" gets. What both say is in `src/data/site.ts`. `src/styles/industry.css` and `app.css` are the base styles from the
+  "reduce motion" gets. What both say is in `src/data/site.ts`, kept to the least a
+  visitor needs. The landing page has its own theme (dark unless switched there; `lib/theme.ts`), apart from the app's. `src/styles/industry.css` and `app.css` are the base styles from the
   original design handoff
 - Static in-memory mock data (`src/data/mock.ts`) — no backend, matching the original prototype
 
