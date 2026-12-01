@@ -42,6 +42,106 @@
 .ft p { margin: 0; }
 .ft ul { margin: 0; padding: 0; list-style: none; }
 
+/* — the way in (TruckIntro.tsx): a cover, and a window onto a truck's grille —
+   A layer fixed over the stage and under the top bar. The cover is the
+   page's own background with three words on it; over it lies the window,
+   which TruckIntro.tsx clips to a line, then a tall panel, then the whole
+   screen. --light is how far the truck's lamps are on (0 to 1) and --wash
+   how far their light has spread over the grille; --art is the width of the
+   picture of the grille, which everything drawn over it is sized from. */
+.ti { position: fixed; inset: 0; z-index: 10; overflow: hidden; --light: 0; --wash: 0; --apart: 0; --shown: 1; }
+.ti-cover {
+  position: absolute; inset: 0; color: var(--ui-text);
+  background:
+    radial-gradient(120% 70% at 50% 0%, color-mix(in srgb, var(--ft-blue) 10%, transparent), transparent 70%),
+    var(--ui-bg);
+}
+.ti-note {
+  position: absolute; left: max(22px, 4vw); top: 96px; margin: 0;
+  font-size: 12px; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ui-muted);
+  opacity: var(--shown);
+}
+/* The three words: they draw apart, to their own sides, as the window opens. */
+.ti-word {
+  position: absolute; white-space: nowrap;
+  font-size: clamp(54px, 11.5vw, 190px); font-weight: 900; line-height: 0.9; letter-spacing: -0.055em;
+  opacity: var(--shown);
+  transform: translateX(calc(var(--side) * var(--apart) * 22vw));
+}
+.ti-word.is-1 { left: max(22px, 4vw); top: 22%; }
+.ti-word.is-2 { right: max(22px, 4vw); top: 43%; }
+.ti-word.is-3 { left: max(22px, 4vw); top: 64%; color: var(--ft-blue); }
+.ti-hint {
+  position: absolute; left: 50%; bottom: 26px; transform: translateX(-50%); margin: 0;
+  display: flex; flex-direction: column; align-items: center; gap: 10px;
+  font-size: 12px; font-weight: 600; letter-spacing: 0.24em; text-transform: uppercase; color: var(--ui-muted);
+  opacity: var(--hint, 1);
+}
+.ti-hint::after { content: ""; width: 1px; height: 34px; background: currentColor; }
+
+/* The window: the dark, and the picture of the grille in the middle of it. */
+.ti-window { position: absolute; inset: 0; background: #030405; clip-path: inset(50% calc(50% - 1px)); }
+.ti-art { position: absolute; will-change: transform; }
+.ti-grille { display: block; width: 100%; height: 100%; }
+/* What is lit, drawn over the picture and added to it as light. Places are
+   shares of the picture, which is 1600 units a side. */
+.ti-blade, .ti-lamp, .ti-spill { position: absolute; opacity: var(--light); pointer-events: none; }
+/* The blades down each side of the grille's opening: bars of white light. */
+.ti-blade {
+  top: 50%; width: calc(var(--art) * 0.0082); height: calc(var(--art) * 0.3655); border-radius: 999px;
+  background: linear-gradient(90deg, #cfe0ff, #fff 45%, #fff 55%, #cfe0ff);
+  box-shadow:
+    0 0 calc(var(--art) * 0.006) calc(var(--art) * 0.002) #fff,
+    0 0 calc(var(--art) * 0.03) calc(var(--art) * 0.008) rgba(196, 218, 255, 0.75),
+    0 0 calc(var(--art) * 0.11) calc(var(--art) * 0.03) rgba(150, 186, 255, 0.34);
+}
+/* As their light spreads (--wash), the blades widen into walls of light. */
+.ti-blade.is-left { left: 31.556%; transform: translate(-50%, -50%) rotate(-2.647deg) scaleX(calc(1 + var(--wash) * 9)); }
+.ti-blade.is-right { left: 68.444%; transform: translate(-50%, -50%) rotate(2.647deg) scaleX(calc(1 + var(--wash) * 9)); }
+/* The headlamps at either edge: two burning lenses each and their glow. */
+.ti-lamp { top: 58.9%; width: 0; height: 0; mix-blend-mode: screen; }
+.ti-lamp.is-left { left: 14.1%; }
+.ti-lamp.is-right { left: 85.9%; }
+.ti-lamp i { position: absolute; left: 0; top: 0; display: block; border-radius: 50%; transform: translate(-50%, -50%); }
+.ti-lamp i:first-child {
+  width: calc(var(--art) * 0.5); height: calc(var(--art) * 0.5);
+  transform: translate(-50%, -50%) scale(calc(1 + var(--wash) * 2.2));
+  background: radial-gradient(closest-side, rgba(226, 238, 255, 0.7), rgba(180, 208, 255, 0.22) 34%, rgba(160, 196, 255, 0.05) 64%, rgba(160, 196, 255, 0) 100%);
+}
+.ti-lamp i:last-child {
+  width: calc(var(--art) * 0.15); height: calc(var(--art) * 0.06);
+  background: radial-gradient(closest-side, #fff 0 40%, rgba(232, 242, 255, 0.9) 62%, rgba(200, 222, 255, 0) 100%);
+}
+/* The light the blades throw across the bars and the surround: a soft pool
+   round each blade, with no edge to it. */
+.ti-spill {
+  left: 14%; top: 14%; width: 72%; height: 72%; mix-blend-mode: screen;
+  background:
+    radial-gradient(17% 44% at 24.4% 50%, rgba(176, 204, 255, 0.34), rgba(176, 204, 255, 0.1) 55%, rgba(176, 204, 255, 0) 100%),
+    radial-gradient(17% 44% at 75.6% 50%, rgba(176, 204, 255, 0.34), rgba(176, 204, 255, 0.1) 55%, rgba(176, 204, 255, 0) 100%),
+    radial-gradient(40% 40% at 50% 50%, rgba(150, 186, 255, 0.1), rgba(150, 186, 255, 0) 100%);
+}
+/* The light becoming the page: the page's own background colour, coming up
+   evenly over the grille while the lamps' glow spreads. */
+.ti-wash { position: absolute; inset: 0; pointer-events: none; background: var(--ui-bg); opacity: var(--wash); }
+.ti-skip {
+  position: absolute; right: 16px; bottom: 16px; height: 38px; padding: 0 16px; border-radius: 999px;
+  font: inherit; font-size: 13px; font-weight: 600; color: var(--ui-text); cursor: pointer;
+  background: color-mix(in srgb, var(--ui-card) 82%, transparent); border: 1px solid var(--ui-border);
+  backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+}
+.ti-skip:hover { background: var(--ui-card); }
+.ti-skip:focus-visible { outline: 2px solid var(--ft-blue); outline-offset: 2px; }
+/* While it is there, the page's own section index and hint wait. */
+.ft-index, .ft-hint { transition: opacity 0.4s ease; }
+.ft.is-entering .ft-index, .ft.is-entering .ft-hint { opacity: 0; pointer-events: none; }
+@media (max-width: 759px) {
+  .ti-note { top: 84px; right: 22px; line-height: 1.5; }
+  .ti-word.is-1 { top: 24%; }
+  .ti-word.is-2 { top: 42%; }
+  .ti-word.is-3 { top: 60%; }
+}
+
 /* — the stage, the ground and the rows — */
 .ft-stage {
   position: fixed; inset: 0; overflow: hidden;

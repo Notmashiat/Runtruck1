@@ -1,0 +1,163 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1600" width="1600" height="1600">
+  <!-- The front of a modern truck, close in on its grille, lamps off: a satin
+       black surround, five gloss-black bars across a dark mesh, a bright
+       metal blade down each side of the opening, and the dark glass of a
+       headlamp at either edge. TruckIntro.tsx draws the light over it. -->
+  <defs>
+    <linearGradient id="body" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#050608"/>
+      <stop offset="0.2" stop-color="#14171c"/>
+      <stop offset="0.42" stop-color="#1d2128"/>
+      <stop offset="0.7" stop-color="#101216"/>
+      <stop offset="1" stop-color="#040506"/>
+    </linearGradient>
+    <radialGradient id="sheen" cx="0.5" cy="0.16" r="0.62">
+      <stop offset="0" stop-color="#aeb9cc" stop-opacity="0.2"/>
+      <stop offset="0.45" stop-color="#8c97ab" stop-opacity="0.06"/>
+      <stop offset="1" stop-color="#8c97ab" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="surround" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3a3e46"/>
+      <stop offset="0.05" stop-color="#22252b"/>
+      <stop offset="0.5" stop-color="#0d0e11"/>
+      <stop offset="0.94" stop-color="#17191d"/>
+      <stop offset="1" stop-color="#2b2e35"/>
+    </linearGradient>
+    <linearGradient id="surroundSide" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#4a4f58" stop-opacity="0.7"/>
+      <stop offset="0.07" stop-color="#4a4f58" stop-opacity="0"/>
+      <stop offset="0.93" stop-color="#4a4f58" stop-opacity="0"/>
+      <stop offset="1" stop-color="#4a4f58" stop-opacity="0.7"/>
+    </linearGradient>
+    <linearGradient id="bar" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#7c838e"/>
+      <stop offset="0.05" stop-color="#3b3f47"/>
+      <stop offset="0.2" stop-color="#1b1d22"/>
+      <stop offset="0.62" stop-color="#0b0c0e"/>
+      <stop offset="0.9" stop-color="#030304"/>
+      <stop offset="1" stop-color="#16181c"/>
+    </linearGradient>
+    <linearGradient id="barGloss" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#fff" stop-opacity="0"/>
+      <stop offset="0.3" stop-color="#fff" stop-opacity="0.1"/>
+      <stop offset="0.5" stop-color="#fff" stop-opacity="0.2"/>
+      <stop offset="0.7" stop-color="#fff" stop-opacity="0.08"/>
+      <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="blade" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#3c4048"/>
+      <stop offset="0.45" stop-color="#aeb4bd"/>
+      <stop offset="0.6" stop-color="#d7dbe1"/>
+      <stop offset="1" stop-color="#4a4e56"/>
+    </linearGradient>
+    <linearGradient id="lens" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2a2e36"/>
+      <stop offset="0.25" stop-color="#0b0c0f"/>
+      <stop offset="1" stop-color="#050506"/>
+    </linearGradient>
+    <radialGradient id="edges" cx="0.5" cy="0.5" r="0.72">
+      <stop offset="0.5" stop-color="#000" stop-opacity="0"/>
+      <stop offset="1" stop-color="#000" stop-opacity="0.85"/>
+    </radialGradient>
+    <pattern id="mesh" width="34" height="58.9" patternUnits="userSpaceOnUse">
+      <rect width="34" height="58.9" fill="#020203"/>
+      <path d="M17 0L34 9.8V29.4L17 39.3L0 29.4V9.8ZM17 39.3V58.9M0 29.4L-17 39.3M34 29.4L51 39.3" fill="none" stroke="#17191d" stroke-width="2.4"/>
+    </pattern>
+    <filter id="soft" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation="14"/></filter>
+    <filter id="softer" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="34"/></filter>
+    <filter id="hair" x="-5%" y="-50%" width="110%" height="200%"><feGaussianBlur stdDeviation="1.2"/></filter>
+    <filter id="grain" x="0" y="0" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="2" seed="7" result="n"/>
+      <feColorMatrix in="n" type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 0.07 0"/>
+    </filter>
+    <clipPath id="opening"><path d="M520 466H1080Q1128 466 1125 514L1099 1090Q1096 1134 1052 1134H548Q504 1134 501 1090L475 514Q472 466 520 466Z"/></clipPath>
+  </defs>
+
+  <!-- the bodywork: hood above, bumper below -->
+  <rect width="1600" height="1600" fill="url(#body)"/>
+  <rect width="1600" height="1600" fill="url(#sheen)"/>
+  <!-- the hood's creases, running up and out from the grille -->
+  <path d="M452 400C420 250 380 110 330 0M1148 400C1180 250 1220 110 1270 0" fill="none" stroke="#000" stroke-opacity="0.55" stroke-width="5"/>
+  <path d="M458 400C426 250 386 110 336 0M1142 400C1174 250 1214 110 1264 0" fill="none" stroke="#6b7482" stroke-opacity="0.28" stroke-width="2"/>
+  <!-- the shut line over the bumper, and the bumper's intake -->
+  <path d="M0 1246C400 1262 1200 1262 1600 1246" fill="none" stroke="#000" stroke-width="9"/>
+  <path d="M0 1254C400 1270 1200 1270 1600 1254" fill="none" stroke="#59616e" stroke-opacity="0.3" stroke-width="2"/>
+  <rect x="470" y="1330" width="660" height="124" rx="30" fill="#020203"/>
+  <g fill="#15171b">
+    <rect x="492" y="1352" width="616" height="16" rx="8"/>
+    <rect x="492" y="1384" width="616" height="16" rx="8"/>
+    <rect x="492" y="1416" width="616" height="16" rx="8"/>
+  </g>
+  <rect x="470" y="1330" width="660" height="124" rx="30" fill="none" stroke="#3b4049" stroke-opacity="0.5" stroke-width="2"/>
+
+  <!-- the headlamps: dark glass at either edge -->
+  <g id="lampL">
+    <path d="M70 900C150 850 280 838 372 872C392 880 398 902 392 930L380 990C374 1014 356 1026 332 1024L120 1004C84 1000 62 978 60 948C58 926 60 908 70 900Z" fill="url(#lens)"/>
+    <path d="M70 900C150 850 280 838 372 872" fill="none" stroke="#7d8694" stroke-opacity="0.5" stroke-width="2.5"/>
+    <circle cx="170" cy="944" r="40" fill="#08090b" stroke="#343841" stroke-width="3"/>
+    <circle cx="170" cy="944" r="22" fill="#111317" stroke="#4a4f59" stroke-opacity="0.7" stroke-width="2"/>
+    <circle cx="282" cy="940" r="34" fill="#08090b" stroke="#343841" stroke-width="3"/>
+    <circle cx="282" cy="940" r="18" fill="#111317" stroke="#4a4f59" stroke-opacity="0.7" stroke-width="2"/>
+    <path d="M92 884C170 852 276 846 362 870" fill="none" stroke="#565c67" stroke-width="7" stroke-linecap="round"/>
+  </g>
+  <use href="#lampL" transform="translate(1600 0) scale(-1 1)"/>
+
+  <!-- the grille: its surround, with the shadow it stands in -->
+  <path d="M480 420H1120Q1180 420 1176 480L1144 1120Q1140 1180 1080 1180H520Q460 1180 456 1120L424 480Q420 420 480 420Z" fill="#000" opacity="0.7" filter="url(#soft)" transform="translate(0 16)"/>
+  <path d="M480 420H1120Q1180 420 1176 480L1144 1120Q1140 1180 1080 1180H520Q460 1180 456 1120L424 480Q420 420 480 420Z" fill="url(#surround)"/>
+  <path d="M480 420H1120Q1180 420 1176 480L1144 1120Q1140 1180 1080 1180H520Q460 1180 456 1120L424 480Q420 420 480 420Z" fill="url(#surroundSide)"/>
+  <path d="M482 423H1118Q1172 423 1173 468" fill="none" stroke="#aab2bf" stroke-opacity="0.55" stroke-width="2" filter="url(#hair)"/>
+  <text x="800" y="452" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="19" font-weight="700" letter-spacing="9" fill="#7a818c" fill-opacity="0.75">RUNTRUCK</text>
+
+  <!-- the opening: mesh in the dark, then the bars -->
+  <path d="M520 466H1080Q1128 466 1125 514L1099 1090Q1096 1134 1052 1134H548Q504 1134 501 1090L475 514Q472 466 520 466Z" fill="url(#mesh)"/>
+  <g clip-path="url(#opening)">
+    <!-- the surround's shadow falling into the opening -->
+    <rect x="440" y="440" width="720" height="70" fill="#000" opacity="0.8" filter="url(#soft)"/>
+    <g id="bars">
+      <g>
+        <rect x="510.5" y="514" width="579" height="92" rx="24" fill="#000" opacity="0.9" filter="url(#soft)"/>
+        <rect x="510.5" y="500.7" width="579" height="92" rx="24" fill="url(#bar)"/>
+        <rect x="530" y="503.5" width="540" height="5" rx="2.5" fill="url(#barGloss)" filter="url(#hair)"/>
+        <rect x="510.5" y="500.7" width="579" height="46" rx="24" fill="url(#barGloss)" opacity="0.32"/>
+      </g>
+      <g>
+        <rect x="516.2" y="640.6" width="567.6" height="92" rx="24" fill="#000" opacity="0.9" filter="url(#soft)"/>
+        <rect x="516.2" y="627.3" width="567.6" height="92" rx="24" fill="url(#bar)"/>
+        <rect x="536" y="630.1" width="528" height="5" rx="2.5" fill="url(#barGloss)" filter="url(#hair)"/>
+        <rect x="516.2" y="627.3" width="567.6" height="46" rx="24" fill="url(#barGloss)" opacity="0.3"/>
+      </g>
+      <g>
+        <rect x="521.9" y="767.3" width="556.2" height="92" rx="24" fill="#000" opacity="0.9" filter="url(#soft)"/>
+        <rect x="521.9" y="754" width="556.2" height="92" rx="24" fill="url(#bar)"/>
+        <rect x="542" y="756.8" width="516" height="5" rx="2.5" fill="url(#barGloss)" filter="url(#hair)"/>
+        <rect x="521.9" y="754" width="556.2" height="46" rx="24" fill="url(#barGloss)" opacity="0.28"/>
+      </g>
+      <g>
+        <rect x="527.6" y="894" width="544.8" height="92" rx="24" fill="#000" opacity="0.9" filter="url(#soft)"/>
+        <rect x="527.6" y="880.7" width="544.8" height="92" rx="24" fill="url(#bar)"/>
+        <rect x="548" y="883.5" width="504" height="5" rx="2.5" fill="url(#barGloss)" filter="url(#hair)"/>
+        <rect x="527.6" y="880.7" width="544.8" height="46" rx="24" fill="url(#barGloss)" opacity="0.25"/>
+      </g>
+      <g>
+        <rect x="533.3" y="1020.6" width="533.4" height="92" rx="24" fill="#000" opacity="0.9" filter="url(#soft)"/>
+        <rect x="533.3" y="1007.3" width="533.4" height="92" rx="24" fill="url(#bar)"/>
+        <rect x="554" y="1010.1" width="492" height="5" rx="2.5" fill="url(#barGloss)" filter="url(#hair)"/>
+        <rect x="533.3" y="1007.3" width="533.4" height="46" rx="24" fill="url(#barGloss)" opacity="0.22"/>
+      </g>
+    </g>
+  </g>
+  <!-- the blades down each side of the opening -->
+  <path d="M491.4 508L518.4 1092" fill="none" stroke="#000" stroke-opacity="0.8" stroke-width="22" stroke-linecap="round" filter="url(#hair)"/>
+  <path d="M1108.6 508L1081.6 1092" fill="none" stroke="#000" stroke-opacity="0.8" stroke-width="22" stroke-linecap="round" filter="url(#hair)"/>
+  <path d="M491.4 508L518.4 1092" fill="none" stroke="url(#blade)" stroke-width="13" stroke-linecap="round"/>
+  <path d="M1108.6 508L1081.6 1092" fill="none" stroke="url(#blade)" stroke-width="13" stroke-linecap="round"/>
+  <!-- the inner lip of the surround -->
+  <path d="M520 466H1080Q1128 466 1125 514L1099 1090Q1096 1134 1052 1134H548Q504 1134 501 1090L475 514Q472 466 520 466Z" fill="none" stroke="#000" stroke-width="5"/>
+  <path d="M548 1137H1052Q1098 1137 1102 1092" fill="none" stroke="#8d95a2" stroke-opacity="0.4" stroke-width="2" filter="url(#hair)"/>
+
+  <!-- a soft light across the whole front, the dark at the edges, and grain -->
+  <ellipse cx="800" cy="330" rx="620" ry="150" fill="#b9c4d8" opacity="0.07" filter="url(#softer)"/>
+  <rect width="1600" height="1600" fill="url(#edges)"/>
+  <rect width="1600" height="1600" filter="url(#grain)"/>
+</svg>
