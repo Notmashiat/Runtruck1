@@ -32,7 +32,11 @@
   background: color-mix(in srgb, var(--ui-bg) 78%, transparent);
   backdrop-filter: saturate(1.6) blur(14px); -webkit-backdrop-filter: saturate(1.6) blur(14px);
   border-bottom: 1px solid color-mix(in srgb, var(--ui-border) 70%, transparent);
+  transition: transform 0.35s cubic-bezier(0.2, 0.7, 0.2, 1);
 }
+/* Out of the way while the page is scrolled down; back when it is scrolled
+   up, or when something in it has the keyboard's focus. */
+.mk-nav.is-away:not(:focus-within) { transform: translateY(-100%); }
 .mk-nav-in { display: flex; align-items: center; gap: 10px; height: 60px; }
 .mk-brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 700; font-size: 16px; letter-spacing: -0.01em; }
 .mk-nav nav { display: flex; gap: 4px; margin: 0 auto; }

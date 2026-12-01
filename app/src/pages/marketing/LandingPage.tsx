@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import {
   CONTACT_EMAIL, FEATURES, HERO, PRICING, TRIAL,
 } from '../../data/site';
-import { prefersReducedMotion, useReveal } from '../../lib/scrollFx';
+import { prefersReducedMotion, useBarAway, useReveal } from '../../lib/scrollFx';
 import { readText, writeText } from '../../lib/storage';
 import { wearLandingTheme } from '../../lib/theme';
 import '../../styles/site.css';
@@ -53,9 +53,10 @@ const nth = (i: number) => ({ '--i': i }) as CSSProperties;
 
 function FlatLanding({ on3d }: { on3d: () => void }) {
   const root = useReveal<HTMLDivElement>();
+  const barAway = useBarAway();
   return (
     <div className="mk" ref={root}>
-      <header className="mk-nav">
+      <header className={`mk-nav${barAway ? ' is-away' : ''}`}>
         <div className="mk-wrap mk-nav-in">
           <a className="mk-brand" href="#top"><span className="ui-brand-mark" />RunTruck</a>
           <nav aria-label="Sections">

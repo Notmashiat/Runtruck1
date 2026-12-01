@@ -302,7 +302,11 @@
   background: color-mix(in srgb, var(--ui-card) 74%, transparent);
   border: 1px solid color-mix(in srgb, var(--ui-border) 80%, transparent);
   backdrop-filter: saturate(1.5) blur(16px); -webkit-backdrop-filter: saturate(1.5) blur(16px);
+  transition: transform 0.35s cubic-bezier(0.2, 0.7, 0.2, 1), opacity 0.25s ease;
 }
+/* Out of the way while the page is scrolled down; back when it is scrolled
+   up, or when something in it has the keyboard's focus. */
+.ft-top.is-away:not(:focus-within) { transform: translateY(calc(-100% - 18px)); opacity: 0; pointer-events: none; }
 .ft-top nav { display: flex; gap: 2px; margin: 0 auto; }
 .ft-top nav a { padding: 7px 12px; border-radius: 999px; font-size: 14px; font-weight: 500; color: var(--ui-text-2); }
 .ft-top nav a:hover { color: var(--ui-text); background: var(--ui-hover); }

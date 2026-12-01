@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState, type CSSProperties, type FocusEvent,
 import { Link } from 'react-router-dom';
 import { CONTACT_EMAIL, FEATURES, HERO, JOURNEY, PRICING, TRIAL } from '../../data/site';
 import { LOGIN_REQUIRED } from '../../lib/account';
+import { useBarAway } from '../../lib/scrollFx';
 import { getTheme, setLandingTheme, type Theme } from '../../lib/theme';
 import { placeRow, rowStarts, rowVisible, sectionAt, type Bend } from './flythroughPath';
 import { aheadFor, bandsOf, drawGround, type Band, type Camera, type LineLook } from './groundLines';
@@ -302,6 +303,9 @@ export function Flythrough({ onFlat }: { onFlat: () => void }) {
   const [rows] = useState(rowsOf);
   const [active, setActive] = useState(0);
   const [moved, setMoved] = useState(false);
+  // The top bar goes while the page is scrolled down, and comes back when it
+  // is scrolled up.
+  const barAway = useBarAway();
   // Whether the way in is still playing over the page.
   const [entering, setEntering] = useState(introPending);
   const [theme, setTheme] = useState<Theme>(() => getTheme());
@@ -541,7 +545,7 @@ export function Flythrough({ onFlat }: { onFlat: () => void }) {
         </div>
       </main>
 
-      <header className="ft-top">
+      <header className={`ft-top${barAway ? ' is-away' : ''}`}>
         <a className="ft-brand" href="#top"><span className="ui-brand-mark" />RunTruck</a>
         <nav aria-label="Sections">
           <a href="#journey">How it works</a>

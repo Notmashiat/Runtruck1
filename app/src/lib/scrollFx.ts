@@ -2,7 +2,7 @@
 // screen as a number the stylesheet can animate from, and a fade-in for
 // things as they come into view. No library: one scroll listener each,
 // throttled to the screen's refresh.
-import { useEffect, useRef, type RefObject } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 
 export const prefersReducedMotion = () =>
   typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -91,4 +91,38 @@ export function useReveal<T extends HTMLElement>(): RefObject<T | null> {
     return () => seen.disconnect();
   }, []);
   return ref;
+}
+
+// — a top bar that gets out of the way —
+
+// Whether a top bar should be out of the way, given whether it was, where
+// the page is scrolled to and how far it has moved since the last time this
+// was decided (positive is down). It goes when the page is scrolled down,
+// comes back as soon as it is scrolled up, and is always there near the top
+// of the page. A pixel or two either way changes nothing.
+export const NEAR_TOP = 80;
+export const NUDGE = 6;
+export function barAway(was: boolean, y: number, moved: number): boolean {
+  if (y < NEAR_TOP) return false;
+  if (moved > NUDGE) return true;
+  if (moved < -NUDGE) return false;
+  return was;
+}
+
+// True while the page's top bar should be out of the way (see barAway).
+export function useBarAway(): boolean {
+  const [away, setAway] = useState(false);
+  useEffect(() => {
+    let last = window.scrollY;
+    const onScroll = () => {
+      const y = window.scrollY;
+      const moved = y - last;
+      setAway((was) => barAway(was, y, moved));
+      // Small movements add up until they amount to a real one.
+      if (y < NEAR_TOP || Math.abs(moved) > NUDGE) last = y;
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+  return away;
 }
