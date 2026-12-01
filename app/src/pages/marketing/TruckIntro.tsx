@@ -1,17 +1,15 @@
-import { useEffect, useRef, type CSSProperties } from 'react';
+import { useEffect, useRef } from 'react';
 import photo from '../../assets/intro/truck-front.webp';
 import {
-  DURATION, LAMPS, SKIP_TO, clipAt, frameFor, leftAt, lightAt, markIntroPlayed, washAt, wordsAt, zoomAt,
+  DURATION, LAMPS, SKIP_TO, frameFor, leftAt, lightAt, markIntroPlayed, showAt, washAt, zoomAt,
 } from './introTimeline';
 
 // The way into the flythrough (Flythrough.tsx). It plays by itself when the
-// page opens, over the website: a plain cover with three words on it; a line
-// opens down its middle and widens into a window onto the front of a truck in
-// the dark, lamps off; the words draw apart and fade and the window grows to
-// fill the screen; the truck's lamps come on; then, slowly, the website's own
-// background colour comes up over the picture as the lamps' glow spreads,
-// and the whole thing fades to leave the website. introTimeline.ts says what
-// happens when.
+// page opens, over the website: the screen is black; slowly the front of a
+// truck comes up out of the dark, a little dimmed, its lamps off; the lamps
+// come on; then, slowly, the website's own background colour comes up over
+// the picture as the lamps' glow spreads, and the whole thing fades to leave
+// the website. introTimeline.ts says what happens when.
 //
 // It plays once per page load. Scrolling, a key or the Skip button cuts to
 // its last fade. While the tab is hidden it waits.
@@ -20,12 +18,10 @@ import {
 // on. Lamps off is made here: the picture is dimmed and each headlamp is
 // covered by a soft patch of dark, which lifts as the lamps come on.
 
-const WORDS = ['Dispatch', 'Deliver', 'Get paid'];
 const SKIP_KEYS = new Set(['Escape', 'ArrowDown', 'PageDown', ' ', 'End']);
 
 export function TruckIntro({ onActive }: { onActive: (active: boolean) => void }) {
   const rootRef = useRef<HTMLDivElement>(null);
-  const windowRef = useRef<HTMLDivElement>(null);
   const shotRef = useRef<HTMLDivElement>(null);
   const photoRef = useRef<HTMLImageElement>(null);
   const active = useRef(onActive);
@@ -37,10 +33,9 @@ export function TruckIntro({ onActive }: { onActive: (active: boolean) => void }
 
   useEffect(() => {
     const root = rootRef.current;
-    const win = windowRef.current;
     const shot = shotRef.current;
     const img = photoRef.current;
-    if (!root || !win || !shot || !img) return;
+    if (!root || !shot || !img) return;
     let frame = 0;
     let p = 0;
     let before = 0;
@@ -58,13 +53,10 @@ export function TruckIntro({ onActive }: { onActive: (active: boolean) => void }
     };
 
     const draw = () => {
-      const words = wordsAt(p);
       root.style.opacity = leftAt(p).toFixed(4);
-      root.style.setProperty('--apart', words.apart.toFixed(4));
-      root.style.setProperty('--shown', words.shown.toFixed(4));
+      root.style.setProperty('--show', showAt(p).toFixed(4));
       root.style.setProperty('--light', lightAt(p).toFixed(4));
       root.style.setProperty('--wash', washAt(p).toFixed(4));
-      win.style.clipPath = clipAt(p);
       shot.style.transform = `scale(${zoomAt(p).toFixed(4)})`;
     };
 
@@ -130,24 +122,16 @@ export function TruckIntro({ onActive }: { onActive: (active: boolean) => void }
 
   return (
     <div className="ti" ref={rootRef}>
-      <div className="ti-cover" aria-hidden="true">
-        <p className="ti-note">RunTruck · Transportation management for trucking companies</p>
-        {WORDS.map((w, i) => (
-          <span key={w} className={`ti-word is-${i + 1}`} style={{ '--side': i === 1 ? 1 : -1 } as CSSProperties}>{w}</span>
+      <div className="ti-shot" ref={shotRef} aria-hidden="true">
+        <img className="ti-photo" ref={photoRef} src={photo} alt="" decoding="async" />
+        {LAMPS.map((l) => (
+          <span key={l.x} className="ti-lamp" style={{ left: `${l.x * 100}%`, top: `${l.y * 100}%` }}>
+            <i className="ti-dark" />
+            <i className="ti-glow" />
+          </span>
         ))}
       </div>
-      <div className="ti-window" ref={windowRef} aria-hidden="true">
-        <div className="ti-shot" ref={shotRef}>
-          <img className="ti-photo" ref={photoRef} src={photo} alt="" decoding="async" />
-          {LAMPS.map((l) => (
-            <span key={l.x} className="ti-lamp" style={{ left: `${l.x * 100}%`, top: `${l.y * 100}%` }}>
-              <i className="ti-dark" />
-              <i className="ti-glow" />
-            </span>
-          ))}
-        </div>
-        <div className="ti-wash" />
-      </div>
+      <div className="ti-wash" aria-hidden="true" />
       <button type="button" className="ti-skip" onClick={() => skipRef.current()}>Skip intro</button>
     </div>
   );

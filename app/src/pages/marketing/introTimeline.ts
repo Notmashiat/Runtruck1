@@ -2,12 +2,9 @@
 // page opens, once, and takes DURATION seconds. `p` is how far through it is,
 // 0 at the start and 1 when it is over.
 //
-//   0.00–0.06  the cover, still
-//   0.06–0.14  a thin line opens down the middle of the cover
-//   0.14–0.30  the line widens into a tall window onto the front of a truck
-//              in the dark, lamps off, and the cover's three words draw
-//              apart and fade
-//   0.30–0.44  the window grows to fill the screen
+//   0.00–0.07  black
+//   0.07–0.42  slowly, the front of a truck comes up out of the dark, a
+//              little dimmed, its lamps off
 //   0.47–0.63  the truck's lamps come on
 //   0.68–0.92  slowly, the website's own background colour comes up over
 //              the picture while the lamps' glow spreads
@@ -32,27 +29,8 @@ export const markIntroPlayed = (): void => {
   played = true;
 };
 
-// How much of the truck shows, as a CSS clip-path for the window onto it.
-export function clipAt(p: number): string {
-  const line = smooth(span(p, 0.06, 0.14));
-  const open = smooth(span(p, 0.14, 0.3));
-  const full = smooth(span(p, 0.3, 0.44));
-  // Top and bottom: nothing, then a tall line, a little taller as a window,
-  // then the edges of the screen.
-  const top = lerp(lerp(50, 18, line), 13, open) * (1 - full);
-  // The sides: a 2px line, then a window a fifth of the screen wide, then
-  // the edges.
-  const side = lerp(50, 39, open) * (1 - full);
-  const hair = (1 - open) * (1 - full);
-  const round = lerp(2, 22, open) * (1 - full);
-  return `inset(${top.toFixed(3)}% calc(${side.toFixed(3)}% - ${hair.toFixed(3)}px) round ${round.toFixed(2)}px)`;
-}
-
-// The words on the cover: how far they have drawn apart (0 to 1) and how
-// much of them is left (1 to 0).
-export function wordsAt(p: number): { apart: number; shown: number } {
-  return { apart: smooth(span(p, 0.12, 0.42)), shown: 1 - span(p, 0.2, 0.36) };
-}
+// How much of the truck has come up out of the dark (0 to 1).
+export const showAt = (p: number): number => smooth(span(p, 0.07, 0.42));
 
 // How far on the lamps are (0 to 1). Until they are, the picture is dimmed.
 export const lightAt = (p: number): number => smooth(span(p, 0.47, 0.63));
@@ -63,9 +41,10 @@ export const washAt = (p: number): number => smooth(span(p, 0.68, 0.92));
 // How much of the whole opening is left (1 to 0).
 export const leftAt = (p: number): number => 1 - smooth(span(p, SKIP_TO, 1));
 
-// How close the picture is: a little closer at first, easing back to its own
-// size as the window opens on it, then drifting closer again very slowly.
-export const zoomAt = (p: number): number => lerp(1.1, 1, smooth(span(p, 0.08, 0.46))) + 0.04 * span(p, 0.46, 1);
+// How close the picture is: a little closer as it comes up, easing back to
+// its own size by the time the lamps are on, then drifting closer again very
+// slowly.
+export const zoomAt = (p: number): number => lerp(1.08, 1, smooth(span(p, 0.07, 0.63))) + 0.04 * span(p, 0.63, 1);
 
 // — the picture —
 

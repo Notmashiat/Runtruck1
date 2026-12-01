@@ -26,9 +26,8 @@ import '../../styles/flythrough.css';
 // between streets that light runs along (groundLines.ts).
 //
 // When the page is first opened, the way in (TruckIntro.tsx) plays over it
-// by itself: a cover, a window that opens in it onto a truck in the dark,
-// the truck's lamps coming on, and their light becoming the page's own
-// background.
+// by itself: black, a truck coming up out of the dark, its lamps coming on,
+// and their light becoming the page's own background.
 //
 // The page is real HTML, so it can be read, clicked and found by a screen
 // reader in order. The flat page (LandingPage.tsx) is one click away, and is
@@ -486,7 +485,9 @@ export function Flythrough({ onFlat }: { onFlat: () => void }) {
       }, cam, look, seconds);
     };
     // With the canvas there, the rows leave the strip's colour to it.
-    if (ctx) root.classList.add('has-ground');
+    // (Marked with an attribute, not a class: React owns the class, and
+    // rewrites it when the way in ends.)
+    if (ctx) root.setAttribute('data-ground', '');
 
     // Puts every row where it belongs for the camera's position.
     const draw = () => {
@@ -622,7 +623,7 @@ export function Flythrough({ onFlat }: { onFlat: () => void }) {
       resized?.disconnect();
       themed.disconnect();
       if (glowing) window.cancelAnimationFrame(glowing);
-      root.classList.remove('has-ground');
+      root.removeAttribute('data-ground');
       window.removeEventListener('resize', measure);
       window.removeEventListener('scroll', onScroll);
       if (frame) window.cancelAnimationFrame(frame);

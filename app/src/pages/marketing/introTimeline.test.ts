@@ -1,8 +1,8 @@
-// The way into the flythrough: the window onto the truck opens and grows,
-// then the lamps come on, then it all becomes the website.
+// The way into the flythrough: black, the truck comes up out of the dark,
+// its lamps come on, and then it all becomes the website.
 import { describe, expect, it } from 'vitest';
 import {
-  DURATION, LAMPS, SKIP_TO, clipAt, frameFor, introPending, leftAt, lightAt, markIntroPlayed, washAt, wordsAt, zoomAt,
+  DURATION, LAMPS, SKIP_TO, frameFor, introPending, leftAt, lightAt, markIntroPlayed, showAt, washAt, zoomAt,
 } from './introTimeline';
 
 describe('how long it takes', () => {
@@ -18,42 +18,28 @@ describe('how long it takes', () => {
   });
 });
 
-describe('the window onto the truck', () => {
-  it('is shut to begin with, while the cover is read', () => {
-    expect(clipAt(0)).toBe('inset(50.000% calc(50.000% - 1.000px) round 2.00px)');
-    expect(clipAt(0.06)).toBe(clipAt(0));
+describe('the truck', () => {
+  it('is not there to begin with: the screen is black', () => {
+    expect(showAt(0)).toBe(0);
+    expect(showAt(0.07)).toBe(0);
   });
 
-  it('is a tall hairline before it widens', () => {
-    expect(clipAt(0.14)).toBe('inset(18.000% calc(50.000% - 1.000px) round 2.00px)');
+  it('comes up slowly: over more than two seconds', () => {
+    expect(showAt(0.25)).toBeGreaterThan(0);
+    expect(showAt(0.25)).toBeLessThan(1);
+    expect(showAt(0.42)).toBe(1);
+    expect((0.42 - 0.07) * DURATION).toBeGreaterThan(2);
   });
 
-  it('is a tall window a fifth of the screen wide, with rounded corners', () => {
-    expect(clipAt(0.3)).toBe('inset(13.000% calc(39.000% - 0.000px) round 22.00px)');
-  });
-
-  it('ends up as the whole screen', () => {
-    expect(clipAt(0.44)).toBe('inset(0.000% calc(0.000% - 0.000px) round 0.00px)');
-    expect(clipAt(1)).toBe(clipAt(0.44));
-  });
-});
-
-describe('the cover', () => {
-  it('has its words in place until the window starts to widen, and gone before it fills the screen', () => {
-    expect(wordsAt(0)).toEqual({ apart: 0, shown: 1 });
-    expect(wordsAt(0.36).shown).toBe(0);
-    expect(wordsAt(0.42).apart).toBe(1);
-  });
-});
-
-describe('the light', () => {
-  it('is off, the truck dimmed, until the window has filled the screen', () => {
-    expect(lightAt(0.44)).toBe(0);
+  it('is all there, lamps off, before the lamps come on', () => {
+    expect(lightAt(0.42)).toBe(0);
     expect(lightAt(0.47)).toBe(0);
     expect(lightAt(0.55)).toBeGreaterThan(0);
     expect(lightAt(0.63)).toBe(1);
   });
+});
 
+describe('the light', () => {
   it('is fully on for a moment before the website starts to come up', () => {
     expect(washAt(0.68)).toBe(0);
     expect(washAt(0.8)).toBeGreaterThan(0);
@@ -75,9 +61,9 @@ describe('the light', () => {
 });
 
 describe('the picture', () => {
-  it('eases back to its own size as the window opens, then drifts closer', () => {
-    expect(zoomAt(0)).toBeCloseTo(1.1);
-    expect(zoomAt(0.46)).toBeCloseTo(1);
+  it('eases back to its own size as the lamps come on, then drifts closer', () => {
+    expect(zoomAt(0)).toBeCloseTo(1.08);
+    expect(zoomAt(0.63)).toBeCloseTo(1);
     expect(zoomAt(1)).toBeCloseTo(1.04);
   });
 

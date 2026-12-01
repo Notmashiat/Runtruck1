@@ -42,43 +42,16 @@
 .ft p { margin: 0; }
 .ft ul { margin: 0; padding: 0; list-style: none; }
 
-/* — the way in (TruckIntro.tsx): a cover, and a window onto a truck in the
-   dark —
-   A layer fixed over the stage and under the top bar, which plays by itself
-   when the page opens. The cover is the page's own background with three
-   words on it; over it lies the window, which TruckIntro.tsx clips to a
-   line, then a tall panel, then the whole screen. --light is how far the
-   truck's lamps are on (0 to 1) and --wash how far the page's background
-   has come up over the picture; --shot is the photograph's width, which
-   everything drawn over it is sized from. */
-.ti { position: fixed; inset: 0; z-index: 10; overflow: hidden; --light: 0; --wash: 0; --apart: 0; --shown: 1; }
-.ti-cover {
-  position: absolute; inset: 0; color: var(--ui-text);
-  background:
-    radial-gradient(120% 70% at 50% 0%, color-mix(in srgb, var(--ft-blue) 10%, transparent), transparent 70%),
-    var(--ui-bg);
-}
-.ti-note {
-  position: absolute; left: max(22px, 4vw); top: 96px; margin: 0;
-  font-size: 12px; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ui-muted);
-  opacity: var(--shown);
-}
-/* The three words: they draw apart, to their own sides, as the window opens. */
-.ti-word {
-  position: absolute; white-space: nowrap;
-  font-size: clamp(54px, 11.5vw, 190px); font-weight: 900; line-height: 0.9; letter-spacing: -0.055em;
-  opacity: var(--shown);
-  transform: translateX(calc(var(--side) * var(--apart) * 22vw));
-}
-.ti-word.is-1 { left: max(22px, 4vw); top: 22%; }
-.ti-word.is-2 { right: max(22px, 4vw); top: 43%; }
-.ti-word.is-3 { left: max(22px, 4vw); top: 64%; color: var(--ft-blue); }
-
-/* The window: black, and the photograph in the middle of it. The
-   photograph's own surroundings are black, so its edges do not show; they
-   are faded all the same, for the screens it does not cover. */
-.ti-window { position: absolute; inset: 0; background: #000; clip-path: inset(50% calc(50% - 1px)); }
-.ti-shot { position: absolute; will-change: transform; }
+/* — the way in (TruckIntro.tsx): a truck coming up out of the dark —
+   A black layer fixed over the stage and under the top bar, which plays by
+   itself when the page opens. --show is how far the truck has come up out of
+   the dark (0 to 1), --light how far its lamps are on, and --wash how far
+   the page's background has come up over the picture; --shot is the
+   photograph's width, which everything drawn over it is sized from. */
+.ti { position: fixed; inset: 0; z-index: 10; overflow: hidden; background: #000; --show: 0; --light: 0; --wash: 0; }
+/* The photograph. Its own surroundings are black, so its edges do not show;
+   they are faded all the same, for the screens it does not cover. */
+.ti-shot { position: absolute; will-change: transform, opacity; opacity: var(--show); }
 /* The top and bottom of the photograph fade into the black round it. */
 .ti-shot::after {
   content: ""; position: absolute; inset: -1px 0; pointer-events: none;
@@ -114,21 +87,16 @@
 .ti-wash { position: absolute; inset: 0; pointer-events: none; background: var(--ui-bg); opacity: var(--wash); }
 .ti-skip {
   position: absolute; right: 16px; bottom: 16px; height: 38px; padding: 0 16px; border-radius: 999px;
-  font: inherit; font-size: 13px; font-weight: 600; color: var(--ui-text); cursor: pointer;
-  background: color-mix(in srgb, var(--ui-card) 82%, transparent); border: 1px solid var(--ui-border);
-  backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+  font: inherit; font-size: 13px; font-weight: 600; color: rgba(255, 255, 255, 0.86); cursor: pointer;
+  background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.22);
+  /* It goes as the page comes up, where it could no longer be read. */
+  opacity: calc(1 - var(--wash));
 }
-.ti-skip:hover { background: var(--ui-card); }
-.ti-skip:focus-visible { outline: 2px solid var(--ft-blue); outline-offset: 2px; }
+.ti-skip:hover { background: rgba(255, 255, 255, 0.16); }
+.ti-skip:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 /* While it is there, the page's own section index and hint wait. */
 .ft-index, .ft-hint { transition: opacity 0.4s ease; }
 .ft.is-entering .ft-index, .ft.is-entering .ft-hint { opacity: 0; pointer-events: none; }
-@media (max-width: 759px) {
-  .ti-note { top: 84px; right: 22px; line-height: 1.5; }
-  .ti-word.is-1 { top: 24%; }
-  .ti-word.is-2 { top: 42%; }
-  .ti-word.is-3 { top: 60%; }
-}
 
 /* — the stage, the ground and the rows — */
 .ft-stage {
@@ -146,12 +114,12 @@
 }
 /* The ground, drawn behind the rows (groundLines.ts): the strip's colour and
    the ticks along its edges, the lines across, and the streets. Its lines
-   take this element's colour. While it is there (.has-ground) the rows leave
+   take this element's colour. While it is there ([data-ground]) the rows leave
    all of that to it; the rules below for the same things are what shows if
    the canvas cannot be drawn on. */
 .ft-lines { position: absolute; inset: 0; width: 100%; height: 100%; color: var(--ui-text); pointer-events: none; }
-.ft.has-ground .ft-strip { background: none; }
-.ft.has-ground .ft-row::before, .ft.has-ground .ft-strip::before, .ft.has-ground .ft-strip::after { display: none; }
+.ft[data-ground] .ft-strip { background: none; }
+.ft[data-ground] .ft-row::before, .ft[data-ground] .ft-strip::before, .ft[data-ground] .ft-strip::after { display: none; }
 /* The ground either side of the strip: a line across at the start of each
    row. */
 .ft-row::before {
