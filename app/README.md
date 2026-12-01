@@ -12,8 +12,8 @@ handoff bundle in the repo root.
   `ui-*` classes, Inter). The marketing page (`/`, `src/pages/marketing`) opens as a 3D flythrough
   (`Flythrough.tsx`, `flythroughPath.ts`, `src/styles/flythrough.css`): the page lies on a sheet that
   scrolling carries away up a bend, new rows coming in from the bottom of the screen. The way in (`TruckIntro.tsx`,
-  `introTimeline.ts`) is a cover that opens, by scrolling, onto a truck's grille (`src/assets/intro/grille.svg`);
-  the truck's lamps come on and their light becomes the page. The streets either side are drawn on a canvas (`groundLines.ts`)
+  `introTimeline.ts`) plays by itself when the page opens: a cover opens onto a photograph of a truck's
+  front in the dark (`src/assets/intro/truck-front.webp`), its lamps come on, and their light becomes the page. The streets either side are drawn on a canvas (`groundLines.ts`)
   so they curve smoothly, with streaks of light running up them. Its flat version (`LandingPage.tsx`, `src/styles/site.css`, the
   `mk-*` classes, with a scroll-driven scene from `lib/scrollFx.ts`) is one click away and is what
   "reduce motion" gets. What both say is in `src/data/site.ts`. `src/styles/industry.css` and `app.css` are the base styles from the

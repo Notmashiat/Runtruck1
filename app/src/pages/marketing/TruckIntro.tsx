@@ -1,28 +1,35 @@
 import { useEffect, useRef, type CSSProperties } from 'react';
-import grille from '../../assets/intro/grille.svg';
-import { clipAt, frameFor, hintAt, introLength, leftAt, lightAt, progressAt, washAt, wordsAt, zoomAt } from './introTimeline';
+import photo from '../../assets/intro/truck-front.webp';
+import {
+  DURATION, LAMPS, SKIP_TO, clipAt, frameFor, leftAt, lightAt, markIntroPlayed, washAt, wordsAt, zoomAt,
+} from './introTimeline';
 
-// The way into the flythrough (Flythrough.tsx), played by scrolling. It lies
-// over the website to begin with: a plain cover with three words on it. A
-// line opens down its middle and widens into a window onto the front of a
-// truck, close in on its grille; the words draw apart and fade; the window
-// grows to fill the screen, and as it does the truck's lamps come on. Their
-// light then spreads, in the website's own background colour, until it has
-// covered the grille, and fades to leave the website. Every step follows the
-// scroll (introTimeline.ts); stop scrolling and everything stops. Scrolling
-// back up plays it backwards.
+// The way into the flythrough (Flythrough.tsx). It plays by itself when the
+// page opens, over the website: a plain cover with three words on it; a line
+// opens down its middle and widens into a window onto the front of a truck in
+// the dark, lamps off; the words draw apart and fade and the window grows to
+// fill the screen; the truck's lamps come on; then, slowly, the website's own
+// background colour comes up over the picture as the lamps' glow spreads,
+// and the whole thing fades to leave the website. introTimeline.ts says what
+// happens when.
 //
-// The grille is a drawing (assets/intro/grille.svg) with its lamps off; the
-// light is drawn over it here (the blades down each side of the grille, the
-// headlamps, and what they throw on the bars).
+// It plays once per page load. Scrolling, a key or the Skip button cuts to
+// its last fade. While the tab is hidden it waits.
+//
+// The picture is a photograph supplied for the purpose, taken with the lamps
+// on. Lamps off is made here: the picture is dimmed and each headlamp is
+// covered by a soft patch of dark, which lifts as the lamps come on.
 
 const WORDS = ['Dispatch', 'Deliver', 'Get paid'];
+const SKIP_KEYS = new Set(['Escape', 'ArrowDown', 'PageDown', ' ', 'End']);
 
 export function TruckIntro({ onActive }: { onActive: (active: boolean) => void }) {
   const rootRef = useRef<HTMLDivElement>(null);
   const windowRef = useRef<HTMLDivElement>(null);
-  const artRef = useRef<HTMLDivElement>(null);
+  const shotRef = useRef<HTMLDivElement>(null);
+  const photoRef = useRef<HTMLImageElement>(null);
   const active = useRef(onActive);
+  const skipRef = useRef<() => void>(() => undefined);
 
   useEffect(() => {
     active.current = onActive;
@@ -31,66 +38,95 @@ export function TruckIntro({ onActive }: { onActive: (active: boolean) => void }
   useEffect(() => {
     const root = rootRef.current;
     const win = windowRef.current;
-    const art = artRef.current;
-    if (!root || !win || !art) return;
+    const shot = shotRef.current;
+    const img = photoRef.current;
+    if (!root || !win || !shot || !img) return;
     let frame = 0;
-    let last = -1;
-    let on: boolean | null = null;
+    let p = 0;
+    let before = 0;
+    let started = false;
+    let done = false;
 
-    // Puts the picture of the grille where it belongs on this screen.
+    // Puts the photograph where it belongs on this screen.
     const place = () => {
       const f = frameFor(root.clientWidth, root.clientHeight);
-      art.style.left = `${f.left.toFixed(1)}px`;
-      art.style.top = `${f.top.toFixed(1)}px`;
-      art.style.width = `${f.side.toFixed(1)}px`;
-      art.style.height = `${f.side.toFixed(1)}px`;
-      art.style.setProperty('--art', `${f.side.toFixed(1)}px`);
+      shot.style.left = `${f.left.toFixed(1)}px`;
+      shot.style.top = `${f.top.toFixed(1)}px`;
+      shot.style.width = `${f.width.toFixed(1)}px`;
+      shot.style.height = `${f.height.toFixed(1)}px`;
+      shot.style.setProperty('--shot', `${f.width.toFixed(1)}px`);
     };
 
-    // Sets everything to where the scroll says it should be.
-    const apply = () => {
-      frame = 0;
-      const p = progressAt(window.scrollY, window.innerHeight);
-      const left = leftAt(p);
-      const showing = left > 0;
-      if (showing !== on) {
-        on = showing;
-        root.style.visibility = showing ? 'visible' : 'hidden';
-        active.current(showing);
-      }
-      if (!showing || p === last) return;
-      last = p;
+    const draw = () => {
       const words = wordsAt(p);
-      root.style.opacity = left.toFixed(4);
+      root.style.opacity = leftAt(p).toFixed(4);
       root.style.setProperty('--apart', words.apart.toFixed(4));
       root.style.setProperty('--shown', words.shown.toFixed(4));
-      root.style.setProperty('--hint', hintAt(p).toFixed(4));
       root.style.setProperty('--light', lightAt(p).toFixed(4));
       root.style.setProperty('--wash', washAt(p).toFixed(4));
       win.style.clipPath = clipAt(p);
-      art.style.transform = `scale(${zoomAt(p).toFixed(4)})`;
+      shot.style.transform = `scale(${zoomAt(p).toFixed(4)})`;
     };
-    const onScroll = () => {
-      if (!frame) frame = window.requestAnimationFrame(apply);
+
+    const finish = () => {
+      if (done) return;
+      done = true;
+      markIntroPlayed();
+      root.style.visibility = 'hidden';
+      active.current(false);
     };
-    const onResize = () => {
-      place();
-      last = -1;
-      onScroll();
+
+    // Moves the opening on by the time since the last frame. A long gap (the
+    // tab was hidden) counts as one frame, so it carries on from where it was.
+    const tick = (now: number) => {
+      frame = 0;
+      const gap = before ? Math.min(0.05, (now - before) / 1000) : 0;
+      before = now;
+      p = Math.min(1, p + gap / DURATION);
+      draw();
+      if (p >= 1) finish();
+      else frame = window.requestAnimationFrame(tick);
+    };
+
+    const start = () => {
+      if (started || done) return;
+      started = true;
+      frame = window.requestAnimationFrame(tick);
+    };
+
+    const skip = () => {
+      if (done) return;
+      p = Math.max(p, SKIP_TO);
+      start();
+    };
+    skipRef.current = skip;
+    const onKey = (e: KeyboardEvent) => {
+      if (SKIP_KEYS.has(e.key)) skip();
     };
 
     place();
-    apply();
-    window.addEventListener('scroll', onScroll, { passive: true });
-    window.addEventListener('resize', onResize);
+    draw();
+    // It starts once the photograph is in, or after a moment if that is slow.
+    const wait = window.setTimeout(start, 1200);
+    if (img.complete) start();
+    else img.addEventListener('load', start, { once: true });
+
+    window.addEventListener('resize', place);
+    window.addEventListener('wheel', skip, { passive: true });
+    window.addEventListener('touchmove', skip, { passive: true });
+    window.addEventListener('keydown', onKey);
     return () => {
-      window.removeEventListener('scroll', onScroll);
-      window.removeEventListener('resize', onResize);
+      window.clearTimeout(wait);
+      img.removeEventListener('load', start);
+      window.removeEventListener('resize', place);
+      window.removeEventListener('wheel', skip);
+      window.removeEventListener('touchmove', skip);
+      window.removeEventListener('keydown', onKey);
       if (frame) window.cancelAnimationFrame(frame);
+      // Leaving the page part-way counts as having seen it.
+      if (started) markIntroPlayed();
     };
   }, []);
-
-  const skip = () => window.scrollTo({ top: introLength(window.innerHeight), behavior: 'smooth' });
 
   return (
     <div className="ti" ref={rootRef}>
@@ -99,20 +135,20 @@ export function TruckIntro({ onActive }: { onActive: (active: boolean) => void }
         {WORDS.map((w, i) => (
           <span key={w} className={`ti-word is-${i + 1}`} style={{ '--side': i === 1 ? 1 : -1 } as CSSProperties}>{w}</span>
         ))}
-        <p className="ti-hint">Scroll</p>
       </div>
       <div className="ti-window" ref={windowRef} aria-hidden="true">
-        <div className="ti-art" ref={artRef}>
-          <img className="ti-grille" src={grille} alt="" decoding="async" />
-          <span className="ti-spill" />
-          <span className="ti-lamp is-left"><i /><i /></span>
-          <span className="ti-lamp is-right"><i /><i /></span>
-          <span className="ti-blade is-left" />
-          <span className="ti-blade is-right" />
+        <div className="ti-shot" ref={shotRef}>
+          <img className="ti-photo" ref={photoRef} src={photo} alt="" decoding="async" />
+          {LAMPS.map((l) => (
+            <span key={l.x} className="ti-lamp" style={{ left: `${l.x * 100}%`, top: `${l.y * 100}%` }}>
+              <i className="ti-dark" />
+              <i className="ti-glow" />
+            </span>
+          ))}
         </div>
         <div className="ti-wash" />
       </div>
-      <button type="button" className="ti-skip" onClick={skip}>Skip intro</button>
+      <button type="button" className="ti-skip" onClick={() => skipRef.current()}>Skip intro</button>
     </div>
   );
 }
