@@ -1,0 +1,31 @@
+[
+ {
+  "mode": "redesign",
+  "depth": "full",
+  "scope": "page",
+  "shape": "narrative-workflow",
+  "theme": "brand",
+  "axes": "light/grotesk-sans/chromatic-yellow",
+  "hero": "Poster",
+  "nav": "floating bar",
+  "footer": "mast",
+  "imagery": "screenshots 7 (playwright), owner photo 1",
+  "photos": [],
+  "entry": "miniature town",
+  "sections": [
+   "Pinned miniature journey (hero + 6 steps)",
+   "Split (features + dashboard)",
+   "Grid (pricing)",
+   "Band (start, photo)",
+   "Footer mast"
+  ],
+  "signature": "a miniature town one load crosses as you scroll, the RunTruck screen for each step beside it",
+  "waived": [
+   "80",
+   "47c",
+   "82"
+  ],
+  "prompt": "transportation management software for trucking companies: redesign the landing page in pale pine, burgundy and butter yellow, in the style of an isometric miniature logistics reel",
+  "date": "2026-12-01"
+ }
+]

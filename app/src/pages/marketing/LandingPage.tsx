@@ -1,142 +1,138 @@
-import { useLayoutEffect, useState, type CSSProperties } from 'react';
+import { useLayoutEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   CONTACT_EMAIL, FEATURES, HERO, PRICING, TRIAL,
 } from '../../data/site';
-import { prefersReducedMotion, useBarAway, useReveal } from '../../lib/scrollFx';
-import { readText, writeText } from '../../lib/storage';
+import { useBarAway } from '../../lib/scrollFx';
 import { wearLandingTheme } from '../../lib/theme';
-import '../../styles/site.css';
 import { LOGIN_REQUIRED } from '../../lib/account';
 import { OPEN_APP, salesHref, trialHref } from './links';
-import { Flythrough } from './Flythrough';
-import { JourneyScene } from './JourneyScene';
+import { JourneyWorld } from './JourneyWorld';
+import dashboard from '../../assets/screens/dashboard.webp';
+import truckFront from '../../assets/intro/truck-front.webp';
+import '../../styles/landing.css';
 
-// The public marketing page ('/'). It opens as a 3D flythrough
-// (Flythrough.tsx): the page laid out on a sheet the camera flies along as
-// you scroll. The flat page below is one click away from it, and is what
-// people get who have "reduce motion" switched on; the choice is remembered
-// in this browser.
+// The public marketing page ('/'), in the brand's three colours: pale pine
+// paper, deep burgundy and butter yellow (styles/landing.css).
 //
-// The flat page wears the app's own look (Inter, the card surfaces and the
-// colours of styles/shell.css, light or dark) so the page and the product
-// feel like one thing. What both say lives in data/site.ts; the flat page's
-// scroll scene is JourneyScene.tsx and its styles are styles/site.css.
-
-type View = '3d' | 'flat';
-const VIEW_KEY = 'runtruck-landing-view';
-
-function firstView(): View {
-  const saved = readText(VIEW_KEY);
-  if (saved === '3d' || saved === 'flat') return saved;
-  return prefersReducedMotion() ? 'flat' : '3d';
-}
+// It opens on a miniature town that one load crosses as the page is
+// scrolled (JourneyWorld.tsx): each step of the load, from booked to paid,
+// with the RunTruck screen that does it. Then what is in the product, the
+// prices and how to start. What the page says lives in data/site.ts.
+//
+// The 3D flythrough (Flythrough.tsx) and the flat page that came before
+// this one are no longer shown; their files are kept.
 
 export function LandingPage() {
-  const [view, setView] = useState<View>(firstView);
-  // The landing page wears its own theme (dark unless switched to day here),
-  // and hands the app's back when it is left. It is put on before the first
-  // render too, so what is drawn first reads the right one.
+  // The landing page wears its own theme and hands the app's back when it is
+  // left. It is put on before the first render too, so what is drawn first
+  // reads the right one.
   useState(wearLandingTheme);
   useLayoutEffect(() => wearLandingTheme(), []);
-  const choose = (next: View) => {
-    writeText(VIEW_KEY, next);
-    setView(next);
-    window.scrollTo(0, 0);
-  };
-  return view === '3d' ? <Flythrough onFlat={() => choose('flat')} /> : <FlatLanding on3d={() => choose('3d')} />;
-}
-
-
-// Reveal order within a group: each item fades up a moment after the one before.
-const nth = (i: number) => ({ '--i': i }) as CSSProperties;
-
-function FlatLanding({ on3d }: { on3d: () => void }) {
-  const root = useReveal<HTMLDivElement>();
+  // Marks the document as scripted, so what waits for a scroll (the step
+  // cards and screens) is only hidden once there is something to show it.
+  useLayoutEffect(() => {
+    document.documentElement.classList.add('js');
+    return () => document.documentElement.classList.remove('js');
+  }, []);
   const barAway = useBarAway();
+  const headline = HERO.title.map((t) => t.text).join('');
+
   return (
-    <div className="mk" ref={root}>
-      <header className={`mk-nav${barAway ? ' is-away' : ''}`}>
-        <div className="mk-wrap mk-nav-in">
-          <a className="mk-brand" href="#top"><span className="ui-brand-mark" />RunTruck</a>
-          <nav aria-label="Sections">
+    <div className="hm">
+      <a className="hm-skip" href="#top">Skip to content</a>
+      <header className={`hm-nav${barAway ? ' is-away' : ''}`}>
+        <div className="hm-nav-in">
+          <a className="hm-brand" href="#top" aria-label="RunTruck, back to the top"><span className="hm-mark" aria-hidden="true" />RunTruck</a>
+          <nav className="hm-links" aria-label="Sections">
             <a href="#journey">How it works</a>
             <a href="#product">Product</a>
             <a href="#pricing">Pricing</a>
           </nav>
-          <button type="button" className="ui-btn mk-nav-3d" onClick={on3d}>3D view</button>
-          <Link className="ui-btn mk-nav-login" to="/login">{OPEN_APP}</Link>
-          <a className="ui-btn ui-btn-primary mk-nav-cta" href={trialHref}>Start free trial</a>
+          <div className="hm-nav-act">
+            <Link className="hm-btn hm-btn-quiet" to="/login">{OPEN_APP}</Link>
+            <a className="hm-btn" href={trialHref}>Start free trial</a>
+          </div>
         </div>
       </header>
 
       <main id="top">
-        <section className="mk-hero mk-wrap">
-          <p className="mk-eyebrow" data-reveal>{HERO.eyebrow}</p>
-          <h1 data-reveal style={nth(1)}>{HERO.title.map((t) => (t.accent ? <span key={t.text}>{t.text}</span> : t.text))}</h1>
-          <p className="mk-lede" data-reveal style={nth(2)}>{HERO.lede}</p>
-          <div className="mk-cta" data-reveal style={nth(3)}>
-            <a className="ui-btn ui-btn-primary mk-btn-lg" href={trialHref}>Start your {TRIAL}</a>
-            <a className="ui-btn mk-btn-lg" href="#journey">See how it works</a>
+        <JourneyWorld>
+          <h1>{headline}</h1>
+          <p className="lead">{HERO.lede}</p>
+          <div className="hm-actions">
+            <a className="hm-btn" href={trialHref}>Start your {TRIAL}</a>
+            <a className="hm-btn hm-btn-quiet" href="#journey">See how it works</a>
+          </div>
+        </JourneyWorld>
+
+        <section id="product" className="hm-product">
+          <div className="container hm-product-in">
+            <div className="hm-product-text">
+              <h2>Everything the office runs on, in one place.</h2>
+              <ul className="hm-features">
+                {FEATURES.map((f) => <li key={f}>{f}</li>)}
+              </ul>
+            </div>
+            <figure className="hm-dash">
+              <div className="hm-dash-shot" data-slot="dashboard" data-kind="product" data-alt="The RunTruck dashboard">
+                <img src={dashboard} width={1368} height={826} loading="lazy" decoding="async" alt="The RunTruck dashboard: revenue, loads delivered and active trucks for the week, total profit by day, on-time delivery, top lanes by profit and on-time delivery by customer." />
+              </div>
+              <figcaption>The dashboard, the week at a glance</figcaption>
+            </figure>
           </div>
         </section>
 
-        <JourneyScene />
-
-        <section id="product" className="mk-section mk-wrap">
-          <p className="mk-eyebrow" data-reveal>The product</p>
-          <h2 className="mk-h2" data-reveal style={nth(1)}>Everything the office runs on, in one place.</h2>
-          <ul className="mk-also" data-reveal style={nth(2)}>
-            {FEATURES.map((f) => <li key={f}>{f}</li>)}
-          </ul>
-        </section>
-
-        <section id="pricing" className="mk-section mk-wrap">
-          <p className="mk-eyebrow" data-reveal>Pricing</p>
-          <h2 className="mk-h2" data-reveal style={nth(1)}>One price per truck. Nothing held back.</h2>
-          <div className="mk-grid-3 mk-plans">
-            {PRICING.map((p, i) => (
-              <article key={p.name} className={`mk-card mk-plan${p.featured ? ' is-featured' : ''}`} data-reveal style={nth(i)}>
-                <div className="mk-plan-head">
+        <section id="pricing" className="hm-pricing">
+          <div className="container">
+            <h2>One price per truck. Nothing held back.</h2>
+            <div className="hm-plans">
+              {PRICING.map((p) => (
+                <article key={p.name} className={`hm-plan${p.featured ? ' is-featured' : ''}`}>
                   <h3>{p.name}</h3>
-                  <span>{p.fits}</span>
-                </div>
-                <div className="mk-price"><strong>{p.price}</strong><span>{p.unit}</span></div>
-                <p>{p.note}</p>
-                <a className={`ui-btn${p.featured ? ' ui-btn-primary' : ''} mk-btn-block`} href={p.name === 'Enterprise' ? salesHref : trialHref}>{p.cta}</a>
-              </article>
-            ))}
+                  <p className="hm-fits">{p.fits}</p>
+                  <p className="hm-price"><strong>{p.price}</strong><span>{p.unit}</span></p>
+                  <p className="hm-note">{p.note}</p>
+                  <a className={`hm-btn${p.featured ? '' : ' hm-btn-quiet'}`} href={p.name === 'Enterprise' ? salesHref : trialHref}>{p.cta}</a>
+                </article>
+              ))}
+            </div>
           </div>
         </section>
 
-        <section id="start" className="mk-section mk-wrap">
-          <div className="mk-start" data-reveal>
-            <h2 className="mk-h2">Run your next load on RunTruck.</h2>
-            <p>
-              Tell us your company name and how many trucks you run. We set up your company, send your login,
-              and your {TRIAL} begins.
-            </p>
-            <div className="mk-cta">
-              {CONTACT_EMAIL && <a className="ui-btn ui-btn-primary mk-btn-lg" href={trialHref}>Start your {TRIAL}</a>}
-              <Link className={`ui-btn mk-btn-lg${CONTACT_EMAIL ? '' : ' ui-btn-primary'}`} to="/login">{CONTACT_EMAIL ? OPEN_APP : LOGIN_REQUIRED ? 'Log in to your account' : 'Open RunTruck'}</Link>
+        <section id="start" className="hm-start">
+          <div className="container hm-start-in">
+            <div className="hm-start-text">
+              <h2>Run your next load on RunTruck.</h2>
+              <p>
+                Tell us your company name and how many trucks you run. We set up your company, send your login,
+                and your {TRIAL} begins.
+              </p>
+              <div className="hm-actions">
+                {CONTACT_EMAIL && <a className="hm-btn" href={trialHref}>Start your {TRIAL}</a>}
+                <Link className={`hm-btn${CONTACT_EMAIL ? ' hm-btn-quiet' : ''}`} to="/login">{CONTACT_EMAIL ? OPEN_APP : LOGIN_REQUIRED ? 'Log in to your account' : 'Open RunTruck'}</Link>
+              </div>
+            </div>
+            <div className="hm-start-photo" data-slot="truck" data-alt="A truck at night, its lamps on">
+              <img src={truckFront} width={2000} height={1058} loading="lazy" decoding="async" alt="" />
             </div>
           </div>
         </section>
       </main>
 
-      <footer className="mk-footer">
-        <div className="mk-wrap mk-footer-in">
-          <div>
-            <span className="mk-brand"><span className="ui-brand-mark" />RunTruck</span>
+      <footer className="hm-footer">
+        <div className="container">
+          <p className="hm-mast" aria-hidden="true">RunTruck</p>
+          <div className="hm-footer-row">
             <p>The transportation management system for trucking companies.</p>
+            <nav aria-label="Footer">
+              <a href="#journey">How it works</a>
+              <a href="#product">Product</a>
+              <a href="#pricing">Pricing</a>
+              <Link to="/login">{OPEN_APP}</Link>
+            </nav>
+            <small>© {new Date().getFullYear()} RunTruck</small>
           </div>
-          <nav aria-label="Footer">
-            <a href="#journey">How it works</a>
-            <a href="#product">Product</a>
-            <a href="#pricing">Pricing</a>
-            <Link to="/login">{OPEN_APP}</Link>
-          </nav>
-          <small>© {new Date().getFullYear()} RunTruck</small>
         </div>
       </footer>
     </div>
