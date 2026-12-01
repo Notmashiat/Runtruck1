@@ -48,7 +48,7 @@ export const JOURNEY: JourneyStep[] = [
     body: 'Assign the driver, tractor and trailer, or cover it with a partner carrier. The planner shows every truck’s week, with its loads and empty time.',
   },
   {
-    key: 'transit', from: 0.3, status: 'In transit', chip: 'blue',
+    key: 'transit', from: 0.3, status: 'En route', chip: 'blue',
     title: 'Everyone sees where it stands.',
     body: 'Update the status from the load’s page and send the driver the stops, times and reference as a text or an email. Every change is kept in the load’s history.',
   },

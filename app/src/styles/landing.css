@@ -2,6 +2,7 @@
  * paper: oklch(95.7% 0.036 82.2) · accent: oklch(84.9% 0.173 86.8) · display: Rethink Sans · body: Inter · hero: Poster · nav: floating bar · footer: mast · signature: a miniature town one load crosses as you scroll, the RunTruck screen for each step beside it
  * axes: light/grotesk-sans/chromatic-yellow · posture: full palette (field burgundy, signal yellow, paper pale pine, ink) · contrast: pass · fold: pass · v2.0.0 */
 /* Hallmark · pre-emit critique: P4 H4 E4 S5 R3 V5 · weakest: R, the town is a lot of drawing; kept every building low and pale so the burgundy trucks and the app screens carry the eye */
+/* Hallmark · note · motion: the camera flies between stops (rising on the way, ease in and out), the truck drives there; the town's own life is one ambient loop with a visible pause (Pause the town), off by default under reduced motion, where the camera cuts; Play the load steps on by itself and stops on any other control */
 /* Hallmark · waive 80 · a miniature town of boxes, named in its aria-label · the owner asked for the reel's trucking miniature, the page's signature */
 /* Hallmark · waive 47c · the town is boxes, not a picture of RunTruck · every RunTruck screen on the page is a real screenshot of the app */
 /* Hallmark · note · tokens carry an --hm- prefix and the base rules are scoped to .hm instead of imported, because the app shares this document and its own :root tokens use the same names */
@@ -49,6 +50,9 @@
   --hm-mt-glass-t: oklch(62% 0.07 22); --hm-mt-glass-l: oklch(55% 0.075 20); --hm-mt-glass-r: oklch(47% 0.075 18);
   --hm-mt-hill-t: oklch(94% 0.045 88); --hm-mt-hill-l: oklch(87% 0.06 84); --hm-mt-hill-r: oklch(80% 0.065 78);
   --hm-mt-pallet-t: oklch(72% 0.09 66); --hm-mt-pallet-l: oklch(64% 0.09 60); --hm-mt-pallet-r: oklch(56% 0.085 56);
+  --hm-mt-smoke: oklch(90% 0.01 80);
+  --hm-mt-cloud: oklch(99% 0.008 85 / 0.92);
+  --hm-mt-cloudshade: oklch(22% 0.035 18 / 0.07);
   --hm-mt-asphalt: oklch(80% 0.022 60);
   --hm-mt-lane: oklch(97% 0.04 90);
   --hm-mt-shadow: oklch(22% 0.035 18 / 0.09);
@@ -155,9 +159,22 @@ html:has(.hm) { scroll-padding-top: 96px; scrollbar-color: var(--hm-doc-muted) v
 .mt-road.mt-t, .mt-asphalt { fill: var(--hm-mt-asphalt); }
 .mt-lane { fill: var(--hm-mt-lane); }
 .mt-shadow { fill: var(--hm-mt-shadow); }
-.jw-truck > g { display: none; }
-.jw-truck[data-heading="x"] > [data-face="x"], .jw-truck[data-heading="-y"] > [data-face="-y"],
-.jw-truck[data-heading="y"] > [data-face="y"], .jw-truck[data-heading="-x"] > [data-face="-x"] { display: inline; }
+.jw-mover > g { display: none; }
+.jw-mover[data-heading="x"] > [data-face="x"], .jw-mover[data-heading="-y"] > [data-face="-y"],
+.jw-mover[data-heading="y"] > [data-face="y"], .jw-mover[data-heading="-x"] > [data-face="-x"] { display: inline; }
+.jw-lift[data-carrying="no"] .jw-pallet { display: none; }
+.jw-smoke circle { fill: var(--hm-mt-smoke); }
+.jw-clouds ellipse { fill: var(--hm-mt-cloud); }
+.mt-cloudshade { fill: var(--hm-mt-cloudshade); }
+
+/* Tilt-shift: the top and bottom of the scene a little out of focus, the
+   way a photograph of a model is. */
+.jw-tilt { position: absolute; inset-inline: 0; height: 22%; pointer-events: none; display: none; }
+.jw-tilt-top { top: 0; mask-image: linear-gradient(to bottom, black, transparent); }
+.jw-tilt-bottom { bottom: 0; mask-image: linear-gradient(to top, black, transparent); }
+@supports (backdrop-filter: blur(1px)) {
+  @media (min-width: 60.01rem) { .jw-tilt { display: block; backdrop-filter: blur(2.5px); } }
+}
 
 .jw-place { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; }
 .jw-pin {
@@ -174,7 +191,7 @@ html:has(.hm) { scroll-padding-top: 96px; scrollbar-color: var(--hm-doc-muted) v
 .jw-ui {
   position: absolute; inset: 0; pointer-events: none;
   display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); grid-template-rows: minmax(0, 1fr) auto;
-  grid-template-areas: "cards screen" "steps steps";
+  grid-template-areas: "cards screen" "dock dock";
   column-gap: var(--hm-space-2xl); row-gap: var(--hm-space-lg);
   max-width: var(--hm-container); margin-inline: auto;
   padding: calc(var(--hm-nav-h) + var(--hm-space-xl)) var(--hm-gutter) var(--hm-space-lg);
@@ -211,8 +228,8 @@ html:has(.hm) { scroll-padding-top: 96px; scrollbar-color: var(--hm-doc-muted) v
 .jw-shot { aspect-ratio: var(--ar, 1368 / 972); border-radius: var(--hm-radius-shot); box-shadow: var(--hm-shadow-card); outline: 1px solid var(--hm-outline-shot); outline-offset: -1px; }
 .jw-screen figcaption { justify-self: start; padding: var(--hm-space-2xs) var(--hm-space-sm); border: 1px solid var(--hm-color-rule); border-radius: var(--hm-radius-pill); background: var(--hm-color-paper); font-size: var(--hm-text-sm); color: var(--hm-color-ink-2); }
 
-.jw-steps { grid-area: steps; }
-.jw-steps ol { display: flex; gap: var(--hm-space-xs); margin: 0; padding: 0; list-style: none; overflow-x: auto; scrollbar-width: none; }
+.jw-dock { grid-area: dock; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--hm-space-sm) var(--hm-space-lg); }
+.jw-steps { display: flex; gap: var(--hm-space-xs); margin: 0; padding: 0; list-style: none; overflow-x: auto; scrollbar-width: none; }
 .jw-steps button {
   display: inline-flex; align-items: center; gap: var(--hm-space-xs);
   min-height: 44px; padding: 0 var(--hm-space-md);
@@ -225,28 +242,78 @@ html:has(.hm) { scroll-padding-top: 96px; scrollbar-color: var(--hm-doc-muted) v
 .jw-steps button:active { background: var(--hm-color-paper-2); }
 .jw-steps button:focus-visible { outline: 2px solid var(--hm-color-focus); outline-offset: 2px; }
 .jw-steps button:disabled { opacity: 0.55; cursor: not-allowed; }
-.jw-steps .is-done button { color: var(--hm-color-field); }
-.jw-steps .is-on button { background: var(--hm-color-accent); border-color: var(--hm-color-accent); color: var(--hm-color-accent-ink); }
+.jw-steps .is-done button { color: var(--hm-color-field); border-color: var(--hm-color-field); }
+.jw-steps .is-on button { background: var(--hm-color-field); border-color: var(--hm-color-field); color: var(--hm-color-on-field); }
+.jw-acts { display: flex; flex-wrap: wrap; gap: var(--hm-space-xs); }
+.jw-acts .hm-btn { min-height: 44px; padding-inline: var(--hm-space-md); font-size: var(--hm-text-sm); background-color: var(--hm-color-accent); }
+.jw-acts .hm-btn-quiet { background-color: var(--hm-color-paper); }
+.jw-acts .hm-btn-quiet:hover { background-color: var(--hm-color-paper-2); }
+.jw-acts .hm-btn[aria-pressed="true"] { border-color: var(--hm-color-field); color: var(--hm-color-field); }
+.jw-next { min-width: 12rem; }
+.hm-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* The control the step is about, marked on the RunTruck screen: a ring
+   round it, and a pointer that moves to it and presses. */
+.jw-shot-in { position: absolute; left: 0; top: 0; width: 100%; }
+.jw-shot-in > img { width: 100%; max-width: none; height: auto; }
+.jw-spot { position: absolute; z-index: 2; border-radius: 10px; outline: 3px solid var(--hm-color-field); outline-offset: 2px; pointer-events: none; }
+.jw-pointer { position: absolute; z-index: 3; display: none; font-size: 22px; line-height: 1; color: var(--hm-color-ink); pointer-events: none; }
+.jw-pointer svg { stroke: var(--hm-color-paper); stroke-width: 28px; paint-order: stroke; overflow: visible; }
+@media (prefers-reduced-motion: no-preference) {
+  .jw-pointer { display: block; opacity: 0; }
+  .jw-screen.is-on .jw-pointer { animation: jw-point 1.1s var(--hm-ease-out) 0.35s both; }
+  .jw-screen.is-on .jw-spot { animation: jw-ring 0.5s var(--hm-ease-out) 1.2s both; }
+  .jw-stage.is-still .jw-screen.is-on .jw-pointer { animation: none; opacity: 0; }
+  .jw-stage.is-still .jw-screen.is-on .jw-spot { animation: none; }
+}
+@keyframes jw-point {
+  0% { opacity: 0; transform: translate(90px, 70px); }
+  25% { opacity: 1; }
+  75% { opacity: 1; transform: translate(0, 0) scale(1); }
+  85% { transform: translate(0, 0) scale(0.82); }
+  100% { opacity: 1; transform: translate(0, 0) scale(1); }
+}
+@keyframes jw-ring {
+  from { opacity: 0; transform: scale(1.06); }
+  to { opacity: 1; transform: none; }
+}
+
+/* The card's words come in one after another. */
+@media (prefers-reduced-motion: no-preference) {
+  .jw-card.is-on > * { animation: jw-rise var(--hm-dur-long) var(--hm-ease-out) both; }
+  .jw-card.is-on > :nth-child(2) { animation-delay: 60ms; }
+  .jw-card.is-on > :nth-child(3) { animation-delay: 120ms; }
+  .jw-card.is-on > :nth-child(4) { animation-delay: 180ms; }
+}
+@keyframes jw-rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 
 @media (max-width: 60rem) {
   .jw-ui {
     grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto;
-    grid-template-areas: "screen" "cards" "steps";
+    grid-template-areas: "screen" "cards" "dock";
     padding-top: calc(var(--hm-nav-h) + var(--hm-space-lg)); row-gap: var(--hm-space-sm);
   }
   .jw-screens { align-self: start; max-width: 520px; }
   .jw-screen figcaption { display: none; }
   /* On a phone, the top-left of each screen at a size its words can be read. */
   .hm .jw-shot { aspect-ratio: 16 / 10; }
-  .hm .jw-shot > img { width: 190%; max-width: none; height: auto; inset: 0 auto auto 0; object-fit: fill; }
+  .jw-shot-in { width: var(--zoom); left: var(--ox); top: var(--oy); }
   .jw-card { padding: var(--hm-space-lg); max-width: none; }
   .jw-card p:not(.jw-load) { font-size: var(--hm-text-sm); }
   .jw-hero h1 { font-size: clamp(2.25rem, 7vw, 3.25rem); }
 }
+@media (max-width: 60rem) {
+  .jw-dock { gap: var(--hm-space-xs); }
+  .jw-toggle span, .jw-back span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .jw-toggle, .jw-back { width: 44px; padding: 0; justify-content: center; }
+  .jw-acts { flex-wrap: nowrap; width: 100%; }
+  .jw-next { flex: 1; min-width: 0; }
+  .jw-toggle + .jw-toggle { display: none; }
+}
 @media (max-width: 40rem) {
   .jw-steps span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .jw-steps button { padding: 0; width: 44px; justify-content: center; }
-  .jw-steps ol { justify-content: space-between; }
+  .jw-steps { width: 100%; justify-content: space-between; }
 }
 
 /* — the product — */
@@ -306,5 +373,6 @@ html:has(.hm) { scroll-padding-top: 96px; scrollbar-color: var(--hm-doc-muted) v
 /* — motion off — */
 @media (prefers-reduced-motion: reduce) {
   .hm-nav, .hm-btn, .jw-card, .jw-screen, .jw-steps button { transition-duration: 0.01ms; transition-delay: 0s; }
+  .jw-pointer { display: none; }
   .hm-nav.is-away { transform: none; opacity: 1; }
 }

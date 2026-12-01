@@ -55,70 +55,99 @@ const GRID: [number, number][] = [[0, 0], [1, 0], [1, -1], [2, -1], [2, -2], [3,
 export const CENTRES: Pt[] = GRID.map(([gx, gy]) => ({ x: gx * TILE + TILE / 2, y: gy * TILE + TILE / 2 }));
 
 export type Heading = 'x' | '-y' | 'y' | '-x';
-const SEGMENTS: Heading[] = CENTRES.slice(1).map((c, i) => (c.x > CENTRES[i].x ? 'x' : '-y'));
-export const ROUTE_LENGTH = SEGMENTS.length * TILE;
 
-// Where the truck is, and which way it faces, this far along the road from
-// the first tile's centre.
-export function onRoute(distance: number): { at: Pt; heading: Heading } {
-  const d = Math.min(Math.max(distance, 0), ROUTE_LENGTH);
-  const seg = Math.min(Math.floor(d / TILE), SEGMENTS.length - 1);
-  const along = d - seg * TILE;
-  const from = CENTRES[seg];
-  const heading = SEGMENTS[seg];
-  return { at: heading === 'x' ? { x: from.x + along, y: from.y } : { x: from.x, y: from.y - along }, heading };
+const clamp01 = (n: number) => (n > 1 ? 1 : n > 0 ? n : 0);
+const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+
+// A path along the road: its corners and how far along each one is.
+export interface Path { points: Pt[]; at: number[]; length: number }
+function path(points: Pt[]): Path {
+  const at = [0];
+  for (let i = 1; i < points.length; i++) at.push(at[i - 1] + Math.abs(points[i].x - points[i - 1].x) + Math.abs(points[i].y - points[i - 1].y));
+  return { points, at, length: at[at.length - 1] };
 }
+
+const headingOf = (a: Pt, b: Pt): Heading => (b.x > a.x ? 'x' : b.x < a.x ? '-x' : b.y > a.y ? 'y' : '-y');
+const BACK: Record<Heading, Heading> = { x: '-x', '-x': 'x', y: '-y', '-y': 'y' };
+
+// Where on a path a distance falls, and which way it runs there (or the
+// other way, for something driving it backwards).
+export function along(route: Path, distance: number, backwards = false): { at: Pt; heading: Heading } {
+  const d = Math.min(Math.max(distance, 0), route.length);
+  let i = 1;
+  while (i < route.at.length - 1 && route.at[i] < d) i++;
+  const a = route.points[i - 1], b = route.points[i];
+  const span = route.at[i] - route.at[i - 1] || 1;
+  const t = (d - route.at[i - 1]) / span;
+  const heading = headingOf(a, b);
+  return { at: { x: lerp(a.x, b.x, t), y: lerp(a.y, b.y, t) }, heading: backwards ? BACK[heading] : heading };
+}
+
+// The road keeps to the right. Every bend turns the same way, so the lanes
+// are the centre line moved the same way at every inside corner.
+const LANE = 3;
+const first = CENTRES[0], last = CENTRES[CENTRES.length - 1];
+// Your truck's lane, from the office out to home.
+export const OUR_LANE = path([
+  { x: first.x, y: first.y + LANE },
+  ...CENTRES.slice(1, -1).map((c) => ({ x: c.x + LANE, y: c.y + LANE })),
+  { x: last.x + LANE, y: last.y },
+]);
+// The oncoming lane, from one edge of the town to the other.
+export const ONCOMING = path([
+  { x: first.x - TILE / 2, y: first.y - LANE },
+  ...CENTRES.slice(1, -1).map((c) => ({ x: c.x - LANE, y: c.y - LANE })),
+  { x: last.x - LANE, y: last.y - TILE / 2 },
+]);
+export const ROUTE_LENGTH = OUR_LANE.length;
+export const onRoute = (distance: number) => along(OUR_LANE, distance);
 
 // — the camera —
 
 // What the camera looks at for the opening and for each of the load's six
-// steps: a point in the world, how close it is, and where on the screen that
-// point is held (as a share of the width and height). With the step's app
-// screen on the right, the world is looked at left of centre.
-// `side` is 0 for the opening, where nothing sits beside the world, and 1
-// where a step's app screen takes the right of the screen.
+// steps: a point in the world and how close it is. `side` is 0 for the
+// opening, where nothing sits beside the world, and 1 where a step's app
+// screen takes the right of the screen, so the world is held left of centre.
 export interface Shot { x: number; y: number; zoom: number; side: number }
 export const SHOTS: Shot[] = [
   { x: 105, y: 40, zoom: 0.92, side: 0 }, // the opening: the office and the yard
   { x: 40, y: 40, zoom: 1.2, side: 1 }, // booked: the office
   { x: 140, y: 40, zoom: 1.15, side: 1 }, // dispatched: the yard
-  { x: 255, y: -55, zoom: 1.05, side: 1 }, // in transit: over the hills
+  { x: 255, y: -55, zoom: 1.05, side: 1 }, // en route: over the hills
   { x: 245, y: -160, zoom: 1.15, side: 1 }, // delivered: the Reno warehouse
   { x: 335, y: -165, zoom: 1.1, side: 1 }, // invoiced: the customer's tower
   { x: 340, y: -265, zoom: 1.15, side: 1 }, // paid: home
 ];
-
-// How far along the road the truck is at each shot. It waits by the office,
-// pulls out when it is dispatched, then keeps up with the camera.
-const TRUCK_AT = [0.62 * TILE, 0.62 * TILE, TILE, 3 * TILE, 4 * TILE, 5 * TILE, 6 * TILE];
-
 export const STOPS = SHOTS.length; // the opening and six steps
 
-// The camera glides between two shots and then holds: of each stretch of
-// scrolling, the first and last fifth stay put.
-const ease = (t: number) => {
-  const k = Math.min(Math.max((t - 0.2) / 0.6, 0), 1);
-  return k * k * (3 - 2 * k);
-};
-const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+// How far along its lane the truck is at each stop. It waits by the office,
+// pulls out to the yard's corner when it is dispatched, then drives on to
+// each place the camera goes.
+export const TRUCK_AT = [0.62 * OUR_LANE.at[1], 0.62 * OUR_LANE.at[1], OUR_LANE.at[1], OUR_LANE.at[3], OUR_LANE.at[4], OUR_LANE.at[5], OUR_LANE.at[6]];
 
-// The scene for a share of the scroll, 0 (the opening) to 1 (the last step held).
-export function sceneAt(p: number): { shot: Shot; truck: number; stop: number } {
-  const span = 1 / STOPS;
-  const clamped = Math.min(Math.max(p, 0), 1);
-  const from = Math.min(Math.floor(clamped / span), STOPS - 1);
-  const to = Math.min(from + 1, STOPS - 1);
-  const t = ease((clamped - from * span) / span);
-  const a = SHOTS[from], b = SHOTS[to];
+// Scrolling through the scene: each stop has an equal stretch of the page.
+export const stopOf = (p: number) => Math.min(Math.floor(clamp01(p) * STOPS), STOPS - 1);
+// How far through its own stretch the scroll is, 0 to 1.
+export const withinStop = (p: number) => clamp01(clamp01(p) * STOPS - stopOf(p));
+// The share of the scroll in the middle of a stop's stretch.
+export const shareOf = (stop: number) => (stop + 0.5) / STOPS;
+
+// Moving between stops is a flight, the way a camera crane would do it:
+// slow away, quick through the middle, slow to rest, rising (zooming out) on
+// the way and coming down on arrival. Further hops rise higher and take longer.
+export const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
+export const flightTime = (hops: number) => (hops <= 0 ? 0 : Math.min(2.4, 1.15 + 0.3 * (hops - 1)));
+export function flightAt(from: Shot, to: Shot, t: number, hops: number): Shot {
+  const k = clamp01(t);
+  const e = easeInOut(k);
+  const rise = Math.min(0.34, 0.16 + 0.06 * (hops - 1));
   return {
-    shot: { x: lerp(a.x, b.x, t), y: lerp(a.y, b.y, t), zoom: lerp(a.zoom, b.zoom, t), side: lerp(a.side, b.side, t) },
-    truck: lerp(TRUCK_AT[from], TRUCK_AT[to], t),
-    stop: Math.min(Math.round(clamped / span), STOPS - 1),
+    x: lerp(from.x, to.x, e),
+    y: lerp(from.y, to.y, e),
+    zoom: lerp(from.zoom, to.zoom, e) * (1 - rise * Math.sin(Math.PI * k)),
+    side: lerp(from.side, to.side, e),
   };
 }
-
-// The share of the scroll at which the camera has settled on a stop.
-export const shareOf = (stop: number) => (stop + 0.05) / STOPS;
 
 // — what stands on each tile —
 
@@ -201,6 +230,7 @@ function buildings(): Box[] {
   [12, 19, 26, 33].forEach((dy) => add(f(42, dy, 0, 0.4, 5, 6.5, 'dark')));
   add(f(14, 14, 13, 6, 5, 3, 'roof'), f(26, 14, 13, 6, 5, 3, 'roof'));
   add(...parked(2, 58, 20, 'x'));
+  add(f(51, 38, 0, 4, 4, 2.4, 'pallet'), f(51, 38, 2.4, 4, 4, 2.4, 'pallet'), f(55.5, 38, 0, 4, 4, 2.4, 'pallet'));
   add(...tree(f, 70, 74), ...tree(f, 84, 64, 0.8), ...tree(f, 20, 70), ...tree(f, 32, 86, 0.9));
 
   // 3 · the open road: hills and trees.
@@ -218,6 +248,7 @@ function buildings(): Box[] {
   add(r(6, 38.4, 8, 34, 4, 0.8, 'sun'));
   add(...parked(4, 17.5, 54, 'y'));
   add(r(62, 8, 0, 4, 4, 3, 'pallet'), r(67, 8, 0, 4, 4, 3, 'pallet'), r(62, 13, 0, 4, 4, 3, 'pallet'), r(62, 8, 3, 4, 4, 3, 'pallet'));
+  add(r(38, 47, 0, 4, 4, 2.4, 'pallet'), r(38, 47, 2.4, 4, 4, 2.4, 'pallet'), r(38, 51.5, 0, 4, 4, 2.4, 'pallet'));
   add(...tree(r, 86, 18), ...tree(r, 70, 72), ...tree(r, 86, 86, 0.9));
 
   // 5 · the customer: a tower, where the invoice goes.
@@ -316,3 +347,102 @@ export function buildWorld(): World {
 // Where to put a label above a point in the world, on the drawing.
 export const labelAt = (tile: number, x: number, y: number, z: number): Pt =>
   iso(GRID[tile][0] * TILE + x, GRID[tile][1] * TILE + y, z);
+
+// — the life of the town —
+//
+// Small things that move on their own while the camera holds: oncoming
+// traffic, a forklift at each warehouse, people walking, clouds. Each is a
+// model drawn once per heading (like the truck) and moved by a transform.
+
+const headings: Heading[] = ['x', '-y', 'y', '-x'];
+const model = (boxes: Box[]) => Object.fromEntries(headings.map((h) => [h, drawOrder(turned(boxes, h))])) as Record<Heading, Face[]>;
+
+// A car and a van, facing +x about their own centre.
+const car = (body: Mat): Box[] => [
+  { x: -2.8, y: -1.3, z: 0.1, w: 5.6, d: 2.6, h: 0.4, mat: 'dark' },
+  { x: -3, y: -1.5, z: 0.5, w: 6, d: 3, h: 1.4, mat: body },
+  { x: -1.8, y: -1.3, z: 1.9, w: 3.2, d: 2.6, h: 1.1, mat: 'glass' },
+];
+const van = (body: Mat): Box[] => [
+  { x: -3.3, y: -1.4, z: 0.1, w: 6.6, d: 2.8, h: 0.4, mat: 'dark' },
+  { x: -3.5, y: -1.6, z: 0.5, w: 7, d: 3.2, h: 3.4, mat: body },
+  { x: 3.5, y: -1.3, z: 2.3, w: 0.2, d: 2.6, h: 1.2, mat: 'glass' },
+];
+export const TRAFFIC_MODELS = [model(car('white')), model(van('sun')), model(car('wine')), model(van('white')), model(car('sun'))];
+
+// The oncoming traffic: which model, where along the lane it starts and
+// how fast it goes (world units a second). It runs the lane end to end, the
+// town's far edge to its near one, and comes round again.
+export const TRAFFIC = [
+  { model: 0, start: 0, speed: 16 },
+  { model: 1, start: 0.21, speed: 12 },
+  { model: 2, start: 0.43, speed: 17 },
+  { model: 3, start: 0.64, speed: 13 },
+  { model: 4, start: 0.85, speed: 15 },
+];
+export function trafficAt(i: number, seconds: number): { at: Pt; heading: Heading; fade: number } {
+  const v = TRAFFIC[i];
+  const run = (v.start * ONCOMING.length + v.speed * seconds) % ONCOMING.length;
+  const d = ONCOMING.length - run; // oncoming: from the far end back to the start
+  const { at, heading } = along(ONCOMING, d, true);
+  // In and out of sight at the town's edges.
+  const fade = Math.min(1, run / 18, d / 18);
+  return { at, heading, fade };
+}
+
+// A forklift, facing +x, and the pallet on its forks.
+export const FORKLIFT = model([
+  { x: -1.6, y: -1, z: 0.3, w: 2.6, d: 2, h: 1.7, mat: 'sun' },
+  { x: -1.3, y: -0.8, z: 2, w: 1.4, d: 1.6, h: 1.5, mat: 'dark' },
+  { x: 1, y: -0.9, z: 0.3, w: 0.3, d: 1.8, h: 3.8, mat: 'dark' },
+  { x: 1.3, y: -0.7, z: 0.3, w: 1.7, d: 1.4, h: 0.2, mat: 'dark' },
+]);
+export const LOAD_ON_FORKS = model([{ x: 1.4, y: -1, z: 0.5, w: 2, d: 2, h: 1.8, mat: 'pallet' }]);
+
+// A person in a hi-vis vest, facing +x.
+export const PERSON = model([
+  { x: -0.35, y: -0.35, z: 0, w: 0.7, d: 0.7, h: 1.6, mat: 'dark' },
+  { x: -0.4, y: -0.45, z: 1.6, w: 0.8, d: 0.9, h: 1.2, mat: 'sun' },
+  { x: -0.3, y: -0.3, z: 2.8, w: 0.6, d: 0.6, h: 0.6, mat: 'roof' },
+]);
+
+// Things that go to and fro between two points on a tile: forklifts
+// fetching pallets to a trailer (carrying on the way out), people walking.
+// `period` is the seconds for the round trip; each waits a moment at either end.
+export interface Shuttle { tile: number; from: Pt; to: Pt; period: number; offset: number }
+const spot = (tile: number, x: number, y: number): Pt => ({ x: GRID[tile][0] * TILE + x, y: GRID[tile][1] * TILE + y });
+export const FORKLIFTS: Shuttle[] = [
+  { tile: 2, from: spot(2, 48, 36), to: spot(2, 48, 26), period: 7, offset: 0 }, // Fresno, into the reefer
+  { tile: 4, from: spot(4, 36, 45), to: spot(4, 23, 45), period: 8, offset: 2.5 }, // Reno, out of the trailer
+];
+export const WALKERS: Shuttle[] = [
+  { tile: 0, from: spot(0, 20, 40), to: spot(0, 44, 40), period: 18, offset: 0 },
+  { tile: 1, from: spot(1, 62, 22), to: spot(1, 62, 40), period: 14, offset: 5 },
+  { tile: 4, from: spot(4, 46, 30), to: spot(4, 46, 12), period: 16, offset: 3 },
+  { tile: 6, from: spot(6, 14, 36), to: spot(6, 36, 36), period: 15, offset: 8 },
+  { tile: 2, from: spot(2, 60, 34), to: spot(2, 76, 34), period: 13, offset: 1 },
+];
+// Where a shuttle is: there and back, easing at each end and resting a
+// little before turning. `out` is true on the way from `from` to `to`.
+export function shuttleAt(s: Shuttle, seconds: number): { at: Pt; heading: Heading; out: boolean } {
+  const t = (((seconds + s.offset) % s.period) + s.period) % s.period / s.period;
+  const out = t < 0.5;
+  const leg = out ? t * 2 : (t - 0.5) * 2;
+  const k = easeInOut(clamp01((leg - 0.12) / 0.76));
+  const a = out ? s.from : s.to, b = out ? s.to : s.from;
+  return { at: { x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k) }, heading: headingOf(a, b), out };
+}
+
+// Clouds drifting over the town at a height, their shadows on the ground.
+export const CLOUDS = [
+  { x: -60, y: 20, size: 1.2, speed: 2.2 },
+  { x: 160, y: -120, size: 0.9, speed: 1.6 },
+  { x: 300, y: -40, size: 1.4, speed: 1.9 },
+];
+export const CLOUD_HEIGHT = 70;
+const WORLD_SPAN = 480;
+export function cloudAt(i: number, seconds: number): Pt {
+  const c = CLOUDS[i];
+  const x = ((c.x + 80 + c.speed * seconds) % WORLD_SPAN + WORLD_SPAN) % WORLD_SPAN - 80;
+  return { x, y: c.y - x * 0.6 };
+}
