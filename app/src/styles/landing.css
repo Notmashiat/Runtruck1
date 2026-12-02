@@ -2,7 +2,7 @@
  * paper: oklch(95.7% 0.036 82.2) · accent: oklch(84.9% 0.173 86.8) · display: Rethink Sans · body: Inter · hero: Poster · nav: floating bar · footer: mast · signature: a miniature town one load crosses as you scroll, the RunTruck screen for each step beside it
  * axes: light/grotesk-sans/chromatic-yellow · posture: full palette (field burgundy, signal yellow, paper pale pine, ink) · contrast: pass · fold: pass · v2.0.0 */
 /* Hallmark · pre-emit critique: P4 H4 E4 S5 R3 V5 · weakest: R, the town is a lot of drawing; kept every building low and pale so the burgundy trucks and the app screens carry the eye */
-/* Hallmark · note · motion: the camera flies between stops (rising on the way, ease in and out), the truck drives there; the town's own life is one ambient loop with a visible pause (Pause the town), off by default under reduced motion, where the camera cuts; Play the load steps on by itself and stops on any other control */
+/* Hallmark · note · motion: the camera never zooms; it holds on each place and travels to the next (ease in and out), the truck driving there; the drawing is made at the size it is shown, so it stays sharp; the town's own life is one ambient loop with a visible pause (Pause the town), off by default under reduced motion, where the camera cuts; Play the load steps on by itself and stops on any other control */
 /* Hallmark · waive 80 · a miniature town of boxes, named in its aria-label · the owner asked for the reel's trucking miniature, the page's signature */
 /* Hallmark · waive 47c · the town is boxes, not a picture of RunTruck · every RunTruck screen on the page is a real screenshot of the app */
 /* Hallmark · note · tokens carry an --hm- prefix and the base rules are scoped to .hm instead of imported, because the app shares this document and its own :root tokens use the same names */
@@ -48,8 +48,14 @@
   --hm-mt-sun-t: oklch(90% 0.16 92); --hm-mt-sun-l: oklch(84.9% 0.173 86.8); --hm-mt-sun-r: oklch(75% 0.16 76);
   --hm-mt-dark-t: oklch(34% 0.04 20); --hm-mt-dark-l: oklch(28% 0.035 20); --hm-mt-dark-r: oklch(22% 0.03 20);
   --hm-mt-glass-t: oklch(62% 0.07 22); --hm-mt-glass-l: oklch(55% 0.075 20); --hm-mt-glass-r: oklch(47% 0.075 18);
-  --hm-mt-hill-t: oklch(94% 0.045 88); --hm-mt-hill-l: oklch(87% 0.06 84); --hm-mt-hill-r: oklch(80% 0.065 78);
+  --hm-mt-hill-t: oklch(87% 0.065 86); --hm-mt-hill-l: oklch(76% 0.075 80); --hm-mt-hill-r: oklch(67% 0.075 72);
   --hm-mt-pallet-t: oklch(72% 0.09 66); --hm-mt-pallet-l: oklch(64% 0.09 60); --hm-mt-pallet-r: oklch(56% 0.085 56);
+  --hm-mt-pine-t: oklch(70% 0.11 96); --hm-mt-pine-l: oklch(59% 0.1 92); --hm-mt-pine-r: oklch(50% 0.09 86);
+  --hm-mt-panel-t: oklch(40% 0.05 24); --hm-mt-panel-l: oklch(32% 0.04 22); --hm-mt-panel-r: oklch(27% 0.035 20);
+  --hm-mt-wheat: oklch(90% 0.11 90); --hm-mt-soil: oklch(84% 0.05 66); --hm-mt-pasture: oklch(92% 0.06 98);
+  --hm-mt-plaza: oklch(92% 0.025 76); --hm-mt-rail: oklch(40% 0.03 30);
+  --hm-mt-blade: oklch(99% 0.01 85);
+  --hm-haze: oklch(95.7% 0.036 82.2 / 0.7);
   --hm-mt-smoke: oklch(90% 0.01 80);
   --hm-mt-cloud: oklch(99% 0.008 85 / 0.92);
   --hm-mt-cloudshade: oklch(22% 0.035 18 / 0.07);
@@ -144,37 +150,46 @@ html:has(.hm) { scroll-padding-top: 96px; scrollbar-color: var(--hm-doc-muted) v
 .jw-mark { position: absolute; left: 0; top: calc(0.15 * 7 * 90dvh); width: 1px; height: 1px; scroll-margin-top: 0; }
 .jw-stage { position: sticky; top: 0; height: 100dvh; overflow: clip; background: var(--hm-color-paper); }
 .jw-board { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
-.jw-map { overflow: visible; }
+.jw-map { overflow: visible; will-change: transform; } /* each layer painted on its own, so what moves never repaints the world */
+.jw-life { position: absolute; left: 0; top: 0; pointer-events: none; }
 
-.mt-t { fill: var(--hm-mt-ground-t); }
-.mt-ground.mt-t { fill: var(--hm-mt-ground-t); } .mt-ground.mt-l { fill: var(--hm-mt-ground-l); } .mt-ground.mt-r { fill: var(--hm-mt-ground-r); }
-.mt-white.mt-t { fill: var(--hm-mt-white-t); } .mt-white.mt-l { fill: var(--hm-mt-white-l); } .mt-white.mt-r { fill: var(--hm-mt-white-r); }
-.mt-roof.mt-t { fill: var(--hm-mt-roof-t); } .mt-roof.mt-l { fill: var(--hm-mt-roof-l); } .mt-roof.mt-r { fill: var(--hm-mt-roof-r); }
-.mt-wine.mt-t { fill: var(--hm-mt-wine-t); } .mt-wine.mt-l { fill: var(--hm-mt-wine-l); } .mt-wine.mt-r { fill: var(--hm-mt-wine-r); }
-.mt-sun.mt-t { fill: var(--hm-mt-sun-t); } .mt-sun.mt-l { fill: var(--hm-mt-sun-l); } .mt-sun.mt-r { fill: var(--hm-mt-sun-r); }
-.mt-dark.mt-t { fill: var(--hm-mt-dark-t); } .mt-dark.mt-l { fill: var(--hm-mt-dark-l); } .mt-dark.mt-r { fill: var(--hm-mt-dark-r); }
-.mt-glass.mt-t { fill: var(--hm-mt-glass-t); } .mt-glass.mt-l { fill: var(--hm-mt-glass-l); } .mt-glass.mt-r { fill: var(--hm-mt-glass-r); }
-.mt-hill.mt-t { fill: var(--hm-mt-hill-t); } .mt-hill.mt-l { fill: var(--hm-mt-hill-l); } .mt-hill.mt-r { fill: var(--hm-mt-hill-r); }
-.mt-pallet.mt-t { fill: var(--hm-mt-pallet-t); } .mt-pallet.mt-l { fill: var(--hm-mt-pallet-l); } .mt-pallet.mt-r { fill: var(--hm-mt-pallet-r); }
-.mt-road.mt-t, .mt-asphalt { fill: var(--hm-mt-asphalt); }
-.mt-lane { fill: var(--hm-mt-lane); }
-.mt-shadow { fill: var(--hm-mt-shadow); }
+/* Each face fills and strokes in its colour, so neighbouring faces meet with no hairline between them. */
+.jw-map polygon { fill: var(--c); stroke: var(--c); stroke-width: 0.6; stroke-linejoin: round; }
+.mt-ground.mt-t { --c: var(--hm-mt-ground-t); } .mt-ground.mt-l { --c: var(--hm-mt-ground-l); } .mt-ground.mt-r { --c: var(--hm-mt-ground-r); }
+.mt-white.mt-t { --c: var(--hm-mt-white-t); } .mt-white.mt-l { --c: var(--hm-mt-white-l); } .mt-white.mt-r { --c: var(--hm-mt-white-r); }
+.mt-roof.mt-t { --c: var(--hm-mt-roof-t); } .mt-roof.mt-l { --c: var(--hm-mt-roof-l); } .mt-roof.mt-r { --c: var(--hm-mt-roof-r); }
+.mt-wine.mt-t { --c: var(--hm-mt-wine-t); } .mt-wine.mt-l { --c: var(--hm-mt-wine-l); } .mt-wine.mt-r { --c: var(--hm-mt-wine-r); }
+.mt-sun.mt-t { --c: var(--hm-mt-sun-t); } .mt-sun.mt-l { --c: var(--hm-mt-sun-l); } .mt-sun.mt-r { --c: var(--hm-mt-sun-r); }
+.mt-dark.mt-t { --c: var(--hm-mt-dark-t); } .mt-dark.mt-l { --c: var(--hm-mt-dark-l); } .mt-dark.mt-r { --c: var(--hm-mt-dark-r); }
+.mt-glass.mt-t { --c: var(--hm-mt-glass-t); } .mt-glass.mt-l { --c: var(--hm-mt-glass-l); } .mt-glass.mt-r { --c: var(--hm-mt-glass-r); }
+.mt-hill.mt-t { --c: var(--hm-mt-hill-t); } .mt-hill.mt-l { --c: var(--hm-mt-hill-l); } .mt-hill.mt-r { --c: var(--hm-mt-hill-r); }
+.mt-pallet.mt-t { --c: var(--hm-mt-pallet-t); } .mt-pallet.mt-l { --c: var(--hm-mt-pallet-l); } .mt-pallet.mt-r { --c: var(--hm-mt-pallet-r); }
+.mt-pine.mt-t { --c: var(--hm-mt-pine-t); } .mt-pine.mt-l { --c: var(--hm-mt-pine-l); } .mt-pine.mt-r { --c: var(--hm-mt-pine-r); }
+.mt-panel.mt-t { --c: var(--hm-mt-panel-t); } .mt-panel.mt-l { --c: var(--hm-mt-panel-l); } .mt-panel.mt-r { --c: var(--hm-mt-panel-r); }
+.mt-asphalt { --c: var(--hm-mt-asphalt); }
+.mt-lane { --c: var(--hm-mt-lane); }
+.mt-wheat { --c: var(--hm-mt-wheat); }
+.mt-soil { --c: var(--hm-mt-soil); }
+.mt-pasture { --c: var(--hm-mt-pasture); }
+.mt-plaza { --c: var(--hm-mt-plaza); }
+.mt-rail { --c: var(--hm-mt-rail); }
+.jw-map .mt-shadow { fill: var(--hm-mt-shadow); stroke: none; }
 .jw-mover > g { display: none; }
 .jw-mover[data-heading="x"] > [data-face="x"], .jw-mover[data-heading="-y"] > [data-face="-y"],
 .jw-mover[data-heading="y"] > [data-face="y"], .jw-mover[data-heading="-x"] > [data-face="-x"] { display: inline; }
 .jw-lift[data-carrying="no"] .jw-pallet { display: none; }
 .jw-smoke circle { fill: var(--hm-mt-smoke); }
 .jw-clouds ellipse { fill: var(--hm-mt-cloud); }
+.jw-blades rect, .jw-blades circle { fill: var(--hm-mt-blade); stroke: var(--hm-mt-roof-r); stroke-width: 0.6; }
+.jw-map { shape-rendering: geometricPrecision; }
 .mt-cloudshade { fill: var(--hm-mt-cloudshade); }
 
-/* Tilt-shift: the top and bottom of the scene a little out of focus, the
-   way a photograph of a model is. */
-.jw-tilt { position: absolute; inset-inline: 0; height: 22%; pointer-events: none; display: none; }
-.jw-tilt-top { top: 0; mask-image: linear-gradient(to bottom, black, transparent); }
-.jw-tilt-bottom { bottom: 0; mask-image: linear-gradient(to top, black, transparent); }
-@supports (backdrop-filter: blur(1px)) {
-  @media (min-width: 60.01rem) { .jw-tilt { display: block; backdrop-filter: blur(2.5px); } }
-}
+/* A haze at the top and bottom of the scene, the paper's own colour, so the
+   world fades into the page the way a model does into its table. (A blur
+   would have to be redrawn every frame anything moves under it.) */
+.jw-tilt { position: absolute; inset-inline: 0; height: 18%; pointer-events: none; }
+.jw-tilt-top { top: 0; background: linear-gradient(to bottom, var(--hm-haze), transparent); }
+.jw-tilt-bottom { bottom: 0; background: linear-gradient(to top, var(--hm-haze), transparent); }
 
 .jw-place { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; }
 .jw-pin {

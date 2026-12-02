@@ -1,9 +1,9 @@
-// The landing page's miniature town: stops, camera flights, the truck's lane
-// and the town's own life.
+// The landing page's miniature world: stops, camera flights, the truck's
+// round trip and the world's own life.
 import { describe, expect, it } from 'vitest';
 import {
-  CENTRES, FORKLIFTS, ONCOMING, OUR_LANE, ROUTE_LENGTH, SHOTS, STOPS, TRAFFIC, TRUCK_AT,
-  buildWorld, flightAt, flightTime, onRoute, shareOf, shuttleAt, stopOf, trafficAt, withinStop,
+  FORKLIFTS, LOOP, ONCOMING, OUR_LANE, ROUTE_LENGTH, SHOTS, STOPS, TRAFFIC, TRUCK_AT,
+  along, bandOf, buildWorld, distanceTo, flightAt, flightTime, onRoute, shareOf, shuttleAt, stopOf, trafficAt, trainAt,
 } from './miniature';
 
 describe('scrolling through the stops', () => {
@@ -12,67 +12,66 @@ describe('scrolling through the stops', () => {
     expect(stopOf(1)).toBe(STOPS - 1);
     for (let s = 0; s < STOPS; s++) expect(stopOf(shareOf(s))).toBe(s);
   });
-
-  it('knows how far through a stop’s stretch the page is', () => {
-    expect(withinStop(shareOf(2))).toBeCloseTo(0.5);
-    expect(withinStop(2 / STOPS + 0.001)).toBeLessThan(0.05);
-  });
 });
 
 describe('a camera flight', () => {
   it('leaves from one shot and lands exactly on the next', () => {
-    expect(flightAt(SHOTS[1], SHOTS[2], 0, 1)).toEqual(SHOTS[1]);
-    expect(flightAt(SHOTS[1], SHOTS[2], 1, 1)).toEqual(SHOTS[2]);
+    expect(flightAt(SHOTS[2], SHOTS[3], 0)).toEqual(SHOTS[2]);
+    expect(flightAt(SHOTS[2], SHOTS[3], 1)).toEqual(SHOTS[3]);
   });
 
-  it('rises on the way, higher for a longer hop', () => {
-    const one = flightAt(SHOTS[1], SHOTS[2], 0.5, 1).zoom;
-    const three = flightAt(SHOTS[1], SHOTS[4], 0.5, 3).zoom;
-    expect(one).toBeLessThan(Math.min(SHOTS[1].zoom, SHOTS[2].zoom));
-    expect(three / ((SHOTS[1].zoom + SHOTS[4].zoom) / 2)).toBeLessThan(one / ((SHOTS[1].zoom + SHOTS[2].zoom) / 2));
+  it('only travels: there is no zoom to change', () => {
+    expect(Object.keys(flightAt(SHOTS[0], SHOTS[1], 0.5)).sort()).toEqual(['side', 'x', 'y']);
   });
 
   it('takes longer the further it goes, within limits', () => {
-    expect(flightTime(0)).toBe(0);
-    expect(flightTime(2)).toBeGreaterThan(flightTime(1));
-    expect(flightTime(6)).toBeLessThanOrEqual(2.4);
+    expect(flightTime(SHOTS[1], SHOTS[1])).toBe(0);
+    expect(flightTime(SHOTS[2], SHOTS[3])).toBeGreaterThan(flightTime(SHOTS[1], SHOTS[2]));
+    SHOTS.forEach((a) => SHOTS.forEach((b) => expect(flightTime(a, b)).toBeLessThanOrEqual(2.6)));
   });
 });
 
 describe('the truck', () => {
-  it('drives its own lane, beside the road’s centre line', () => {
-    CENTRES.slice(1, -1).forEach((c, i) => {
-      const at = onRoute(OUR_LANE.at[i + 1]).at;
-      expect(Math.abs(at.x - c.x) + Math.abs(at.y - c.y)).toBe(6);
-    });
+  it('drives on the right, beside the road’s centre line', () => {
+    const lane = OUR_LANE.points.slice(0, LOOP.length);
+    lane.forEach((p, i) => expect(Math.max(Math.abs(p.x - LOOP[i].x), Math.abs(p.y - LOOP[i].y))).toBe(3));
   });
 
-  it('stays on the road past either end', () => {
-    expect(onRoute(-50).at).toEqual(OUR_LANE.points[0]);
-    expect(onRoute(ROUTE_LENGTH + 50).at).toEqual(OUR_LANE.points[OUR_LANE.points.length - 1]);
+  it('only ever moves on round the loop, and ends at home', () => {
+    TRUCK_AT.slice(1).forEach((d, i) => expect(d).toBeGreaterThanOrEqual(TRUCK_AT[i]));
+    const home = onRoute(TRUCK_AT[TRUCK_AT.length - 1]).at;
+    expect(Math.abs(home.x - 300)).toBeLessThan(5);
+    expect(TRUCK_AT[TRUCK_AT.length - 1]).toBeLessThan(ROUTE_LENGTH);
+  });
+
+  it('finds the nearest point of its lane', () => {
+    const p = along(OUR_LANE, 500).at;
+    expect(distanceTo(OUR_LANE, p)).toBeCloseTo(500, 5);
   });
 
   it('faces the way the road runs', () => {
     expect(onRoute(TRUCK_AT[0]).heading).toBe('x');
-    expect(onRoute(OUR_LANE.at[1] + 10).heading).toBe('-y');
-  });
-
-  it('only ever moves on toward home, and gets there', () => {
-    TRUCK_AT.slice(1).forEach((d, i) => expect(d).toBeGreaterThanOrEqual(TRUCK_AT[i]));
-    expect(TRUCK_AT[TRUCK_AT.length - 1]).toBe(ROUTE_LENGTH);
+    expect(onRoute(TRUCK_AT[4]).heading).toBe('-x');
   });
 });
 
-describe('the town’s life', () => {
-  it('keeps oncoming traffic on the road, coming round again', () => {
-    TRAFFIC.forEach((_, i) => {
-      const v = trafficAt(i, 37);
-      expect(v.fade).toBeGreaterThanOrEqual(0);
-      expect(v.fade).toBeLessThanOrEqual(1);
-      const loop = trafficAt(i, 37 + ONCOMING.length / TRAFFIC[i].speed);
-      expect(loop.at.x).toBeCloseTo(v.at.x, 5);
-      expect(loop.at.y).toBeCloseTo(v.at.y, 5);
+describe('the world’s life', () => {
+  it('sends traffic round the loop and back to where it began', () => {
+    const v = TRAFFIC.find((t) => t.lane === ONCOMING)!;
+    const now = trafficAt(v, 37), later = trafficAt(v, 37 + ONCOMING.length / v.speed);
+    expect(later.at.x).toBeCloseTo(now.at.x, 5);
+    expect(later.at.y).toBeCloseTo(now.at.y, 5);
+    TRAFFIC.forEach((t) => {
+      const m = trafficAt(t, 12.5);
+      expect(m.fade).toBeGreaterThanOrEqual(0);
+      expect(m.fade).toBeLessThanOrEqual(1);
     });
+  });
+
+  it('runs the train off one edge and on at the other', () => {
+    expect(trainAt(0).fade).toBe(0);
+    const mid = trainAt(20);
+    expect(mid.fade).toBe(1);
   });
 
   it('sends a forklift out laden and back empty, between its two ends', () => {
@@ -84,11 +83,15 @@ describe('the town’s life', () => {
   });
 });
 
-describe('the town', () => {
-  it('is drawn once, with a size to hold it', () => {
-    const world = buildWorld();
-    expect(world.objects.length).toBeGreaterThan(100);
-    expect(world.width).toBeGreaterThan(1000);
-    expect(world.height).toBeGreaterThan(500);
+describe('the world', () => {
+  const world = buildWorld();
+  it('is drawn once, a whole country of it', () => {
+    const standing = world.bands.reduce((n, b) => n + b.length, 0);
+    expect(standing).toBeGreaterThan(2000);
+    expect(world.flats.length).toBeGreaterThan(500);
+  });
+
+  it('has a band of depth for everything that moves in it', () => {
+    expect(world.bands.length).toBeGreaterThan(bandOf(1000, 1000));
   });
 });
