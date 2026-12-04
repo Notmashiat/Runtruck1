@@ -705,6 +705,17 @@ export const RELEASES: Release[] = [
       },
     ],
   },
+  {
+    id: '1.51',
+    date: '2026-12-04',
+    title: 'Light and dark, as ink',
+    changes: [
+      {
+        id: 'theme-ink', kind: 'Updated', section: 'Everywhere', title: 'One light / dark switch, and the change floods in like ink (live for every company)',
+        details: 'The sun and moon beside Settings are now one switch: click it (or press Space or Enter on it) to go from light to dark and back; its knob slides to the one in use. Each switch floods the page with the other theme like ink spreading through water, out from the switch: fingers run ahead, droplets land before the front, and a few torn streaks of the old theme linger and dissolve, in about a second and a half. With reduce motion on in the device’s settings, or in a browser that cannot do it, the theme simply changes.',
+      },
+    ],
+  },
 ];
 
 export const releaseIndex = (id: string) => RELEASES.findIndex((r) => r.id === id);
