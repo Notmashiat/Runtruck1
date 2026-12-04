@@ -76,7 +76,7 @@ const CLAIMS_2026: Claim[] = [
 ];
 
 // The demo records, moved to today's date.
-// Demo records exist only in RunTruck's own workspace (Company ID 1); a client company starts empty.
+// Demo records exist only in Kyngpyn's own workspace (Company ID 1); a client company starts empty.
 export const MAINTENANCE: WorkOrder[] = !IS_DEMO ? [] : shiftDemo(MAINTENANCE_2026);
 export const VIOLATIONS: Violation[] = !IS_DEMO ? [] : shiftDemo(VIOLATIONS_2026);
 export const CLAIMS: Claim[] = !IS_DEMO ? [] : shiftDemo(CLAIMS_2026);

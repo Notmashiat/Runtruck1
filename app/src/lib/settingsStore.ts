@@ -23,7 +23,7 @@ function parse(raw: string | null): Stored {
   }
 }
 
-// How a company's settings start: RunTruck's workspace has the demo
+// How a company's settings start: Kyngpyn's workspace has the demo
 // company; a client company starts from its own details in the client
 // register, and each account from its own name and email.
 export function defaultSettings(): Settings {

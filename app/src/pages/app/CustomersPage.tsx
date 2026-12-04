@@ -85,7 +85,7 @@ function CustomerManager() {
       const theirLoads = loadsOf.get(c.name) ?? [];
       const theirInvoices = invoicesOf.get(c.name) ?? [];
       const unpaid = theirInvoices.filter((i) => !i.draft && !i.paid);
-      // Loads and revenue: history from before RunTruck plus loads added here since.
+      // Loads and revenue: history from before Kyngpyn plus loads added here since.
       const added = theirLoads.filter((l) => l.createdAt && l.createdAt > c.created);
       const usage = usageOf(c, theirLoads, theirInvoices, year);
       return {
@@ -118,7 +118,7 @@ function CustomerManager() {
     ? [
         { label: 'Inactive customers', value: String(inactive.length), note: 'Kept on file; not in pickers' },
         { label: 'Moved by a person', value: String(inactive.filter((c) => c.inactiveEntry && c.inactiveEntry.by !== AUTO_BY).length), note: 'With the reason they gave' },
-        { label: 'Not used for a year', value: String(inactive.filter((c) => c.inactiveEntry?.by === AUTO_BY).length), note: 'Moved by RunTruck' },
+        { label: 'Not used for a year', value: String(inactive.filter((c) => c.inactiveEntry?.by === AUTO_BY).length), note: 'Moved by Kyngpyn' },
       ]
     : [
         { label: 'Accounts', value: String(active.length), note: `${active.filter((c) => c.standing === 'Key account').length} key accounts · ${active.filter((c) => c.standing === 'At risk').length} at risk` },

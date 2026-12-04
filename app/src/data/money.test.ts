@@ -94,11 +94,11 @@ describe('what was paid', () => {
     run('PR-0', '2025-12-19', 'Paid', [line('E-1', 700, 600)]),
   ];
 
-  it('counts paid runs of the year, plus pay from before RunTruck', () => {
+  it('counts paid runs of the year, plus pay from before Kyngpyn', () => {
     expect(paidSummary(runs, [ann], '2026').get('E-1')).toEqual({ gross: 6000, net: 800, lastPaid: '2026-09-04' });
   });
 
-  it('does not add last year’s "before RunTruck" figure to this year', () => {
+  it('does not add last year’s "before Kyngpyn" figure to this year', () => {
     const old = { ...ann, ytdBeforeYear: 2025 } as Employee;
     expect(paidSummary(runs, [old], '2026').get('E-1')?.gross).toBe(1000);
   });

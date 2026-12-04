@@ -6,12 +6,12 @@ import { onStorageChange, removeKeysWithPrefix, writeJson } from './storage';
 
 // The client companies (runtruck-1-companies) and every Company ID ever
 // issued (runtruck-1-company-ids). An ID stays issued when its company is
-// deleted, so no Company ID is ever given out twice. These are RunTruck's
+// deleted, so no Company ID is ever given out twice. These are Kyngpyn's
 // own registers, kept under Company ID 1 whoever is signed in.
 
 const KEY = 'companies';
 const IDS_KEY = 'company-ids';
-// IDs RunTruck used before client companies existed.
+// IDs Kyngpyn used before client companies existed.
 const RESERVED = [OWNER_COMPANY_ID, '30017'];
 
 function read<T>(key: string, fallback: T): T {
@@ -70,7 +70,7 @@ export function useCompanies(): ClientCompany[] {
 
 export const companyById = (id: string) => companies.find((c) => c.companyId === id);
 
-// 'RunTruck' for Company ID 1, otherwise the client's name.
+// 'Kyngpyn' for Company ID 1, otherwise the client's name.
 export function companyName(id: string): string {
   return id === OWNER_COMPANY_ID ? OWNER_COMPANY_NAME : companyById(id)?.name ?? `Company ${id}`;
 }
@@ -108,7 +108,7 @@ export function deleteCompany(id: string) {
 
 // A deleted company's records ('runtruck-<id>-…') and attached files. Left
 // behind, they would use up the storage every other company shares and stay
-// readable on this computer. RunTruck's own workspace is never purged.
+// readable on this computer. Kyngpyn's own workspace is never purged.
 export function purgeCompanyData(id: string) {
   if (!/^\d+$/.test(id) || id === OWNER_COMPANY_ID) return;
   removeKeysWithPrefix(`runtruck-${id}-`);

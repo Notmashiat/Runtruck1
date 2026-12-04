@@ -553,7 +553,7 @@ export function RequestDocDialog({ driverId, documents, onClose }: { driverId?: 
   const text = message || `Hi ${first}, please send a current copy of your ${docs.join(', ').toLowerCase() || 'documents'} by ${fmtDate(due)} for your driver qualification file. Thank you.`;
   return (
     <SmallDialog label="Request documents" title={driver?.name ?? 'Driver'} confirm="Save request" disabled={!driver || docs.length === 0 || !due} onClose={onClose}
-      intro="Saved as an open request with a due date. Email opens your email app with the message ready; RunTruck does not send messages yet."
+      intro="Saved as an open request with a due date. Email opens your email app with the message ready; Kyngpyn does not send messages yet."
       onConfirm={() => {
         if (!driver) return;
         const r: DocRequest = { id: nextRequestId(docRequests), driverId: driver.id, driver: driver.name, documents: docs, due, via, message: text, status: 'Requested', doneOn: '', created: new Date().toISOString(), by: USER.name };

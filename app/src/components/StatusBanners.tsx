@@ -8,7 +8,7 @@ import { describeError, useErrorLog } from '../lib/errorLog';
 import { storageUsage, useStorageProblem } from '../lib/storage';
 
 // Warns while saving is not working, and before storage runs out.
-// RunTruck keeps its records in this browser (lib/storage.ts); if the
+// Kyngpyn keeps its records in this browser (lib/storage.ts); if the
 // browser refuses a save, the person has to know before they close the tab.
 const NEARLY_FULL = 0.8;
 const CHECK_EVERY_MS = 60_000;
@@ -24,7 +24,7 @@ export function StorageBanner() {
   if (problem === 'full') {
     return (
       <div className="ui-banner is-danger" role="alert">
-        <strong>Your latest changes are not saved.</strong> RunTruck keeps its records in this browser and that space is full. Keep this tab open,{' '}
+        <strong>Your latest changes are not saved.</strong> Kyngpyn keeps its records in this browser and that space is full. Keep this tab open,{' '}
         <Link to="/app/settings/export">export your data</Link>, then delete records you no longer need.
       </div>
     );
@@ -32,14 +32,14 @@ export function StorageBanner() {
   if (problem === 'blocked') {
     return (
       <div className="ui-banner is-danger" role="alert">
-        <strong>Your changes are not being saved.</strong> This browser is blocking storage for RunTruck (private browsing, or site data turned off), so they will be lost when the tab closes.
+        <strong>Your changes are not being saved.</strong> This browser is blocking storage for Kyngpyn (private browsing, or site data turned off), so they will be lost when the tab closes.
       </div>
     );
   }
   if (share >= NEARLY_FULL) {
     return (
       <div className="ui-banner" role="status">
-        <strong>Storage is {Math.min(100, Math.round(share * 100))}% full.</strong> RunTruck keeps its records in this browser; when the space runs out, new changes cannot be saved.{' '}
+        <strong>Storage is {Math.min(100, Math.round(share * 100))}% full.</strong> Kyngpyn keeps its records in this browser; when the space runs out, new changes cannot be saved.{' '}
         <Link to="/app/settings/export">Export your data</Link> and delete records you no longer need.
       </div>
     );
@@ -58,7 +58,7 @@ export function TrialBanner() {
   return (
     <div className="ui-banner" role="status">
       <strong>Your free trial ends {left === 1 ? 'today' : left === 2 ? 'tomorrow' : `in ${left - 1} days`} ({day}).</strong>{' '}
-      After that nobody at {company.name} can sign in until the account is renewed. Nothing is deleted. Contact RunTruck to keep going.
+      After that nobody at {company.name} can sign in until the account is renewed. Nothing is deleted. Contact Kyngpyn to keep going.
     </div>
   );
 }

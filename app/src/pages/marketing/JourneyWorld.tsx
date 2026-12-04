@@ -18,13 +18,13 @@ import delivered from '../../assets/screens/delivered.webp';
 import invoiced from '../../assets/screens/invoiced.webp';
 import paid from '../../assets/screens/paid.webp';
 
-// The top of the landing page: one load's round trip, told as a living
-// miniature world. It opens on your office and yard with the page's
-// headline. Each step of the load is a stop: scrolling a stretch further, or
+// How it works, on the landing page: one load's round trip, told as a
+// living miniature world. It opens on your office and yard with a line on
+// what follows. Each step of the load is a stop: scrolling a stretch further, or
 // pressing the step's button ("Move to Dispatched", "Move to En route", the
-// same words as the button in RunTruck), flies the camera across the world
+// same words as the button in Kyngpyn), flies the camera across the world
 // to the next place while your truck drives there; the card says what
-// happens and the RunTruck screen for that step comes in beside it, a
+// happens and the Kyngpyn screen for that step comes in beside it, a
 // pointer showing the control that does it. The world lives while the
 // camera holds: traffic both ways, a goods train, forklifts loading, people
 // walking, wind turbines turning, clouds and their shadows.
@@ -40,12 +40,12 @@ import paid from '../../assets/screens/paid.webp';
 // world keeps still unless asked to move.
 
 const SCREENS: { src: string; h: number; caption: string; alt: string; spot: [number, number, number, number]; point: [number, number] }[] = [
-  { src: booked, h: 1032, caption: 'Loads, the Booked tab', spot: [0.506, 0.688, 0.211, 0.07], point: [0.6, 0.72], alt: 'RunTruck’s Loads page on the Booked tab: a load with its stops, customer, commodity, weight, equipment and rate, and the button that moves it to Dispatched.' },
-  { src: dispatched, h: 1128, caption: 'The planner, every truck’s week', spot: [0.398, 0.882, 0.17, 0.078], point: [0.47, 0.915], alt: 'RunTruck’s planner: each truck and driver as a row across the week, with the loads booked on it and the empty days between, the Fresno to Reno load on truck T-114.' },
+  { src: booked, h: 1032, caption: 'Loads, the Booked tab', spot: [0.506, 0.688, 0.211, 0.07], point: [0.6, 0.72], alt: 'Kyngpyn’s Loads page on the Booked tab: a load with its stops, customer, commodity, weight, equipment and rate, and the button that moves it to Dispatched.' },
+  { src: dispatched, h: 1128, caption: 'The planner, every truck’s week', spot: [0.398, 0.882, 0.17, 0.078], point: [0.47, 0.915], alt: 'Kyngpyn’s planner: each truck and driver as a row across the week, with the loads booked on it and the empty days between, the Fresno to Reno load on truck T-114.' },
   { src: transit, h: 786, caption: 'The load’s own page', spot: [0.028, 0.462, 0.452, 0.17], point: [0.3, 0.53], alt: 'The page of the Fresno to Reno load: miles, line haul, driver pay and margin, then the pickup at Northgate Cold Storage marked complete, the fuel stop and the delivery.' },
-  { src: delivered, h: 993, caption: 'Accounting, delivered and not yet invoiced', spot: [0.006, 0.232, 0.988, 0.114], point: [0.64, 0.29], alt: 'RunTruck’s Uninvoiced list: delivered loads with their customer, route, delivery day, whether the proof of delivery is attached, and the amount.' },
-  { src: invoiced, h: 736, caption: 'Accounting, open invoices', spot: [0.006, 0.341, 0.988, 0.112], point: [0.87, 0.4], alt: 'RunTruck’s open invoices: each with its customer, load, issue and due dates, amount and whether it is a draft or sent.' },
-  { src: paid, h: 909, caption: 'Payroll, pay runs and drivers', spot: [0.006, 0.254, 0.988, 0.122], point: [0.94, 0.315], alt: 'RunTruck’s payroll: pay runs with their period, pay date, gross and net marked paid, and each driver with how they are paid.' },
+  { src: delivered, h: 993, caption: 'Accounting, delivered and not yet invoiced', spot: [0.006, 0.232, 0.988, 0.114], point: [0.64, 0.29], alt: 'Kyngpyn’s Uninvoiced list: delivered loads with their customer, route, delivery day, whether the proof of delivery is attached, and the amount.' },
+  { src: invoiced, h: 736, caption: 'Accounting, open invoices', spot: [0.006, 0.341, 0.988, 0.112], point: [0.87, 0.4], alt: 'Kyngpyn’s open invoices: each with its customer, load, issue and due dates, amount and whether it is a draft or sent.' },
+  { src: paid, h: 909, caption: 'Payroll, pay runs and drivers', spot: [0.006, 0.254, 0.988, 0.122], point: [0.94, 0.315], alt: 'Kyngpyn’s payroll: pay runs with their period, pay date, gross and net marked paid, and each driver with how they are paid.' },
 ];
 
 // On a phone each screen is shown larger than its frame, so its words can
@@ -66,7 +66,7 @@ function phoneCrop(s: (typeof SCREENS)[number]): CSSProperties {
 
 const ICONS: IconDefinition[] = [faClipboardList, faTruckFast, faRoute, faFileSignature, faFileInvoiceDollar, faMoneyBillWave];
 
-// What the forward button says at each stop: RunTruck's own words for the
+// What the forward button says at each stop: Kyngpyn's own words for the
 // next step. From the last step it starts the load again.
 const NEXT = ['Book the load', 'Move to Dispatched', 'Move to En route', 'Move to Delivered', 'Create invoice', 'Record payment', 'Run it again'];
 const backLabel = (stop: number) => (stop <= 1 ? 'Back to the start' : `Back to ${JOURNEY[stop - 2].status}`);
@@ -405,7 +405,7 @@ export function JourneyWorld({ children }: { children: ReactNode }) {
   };
   return (
     <section className="jw" ref={section} aria-label="One load, from booked to paid">
-      {/* "How it works" lands on the first step. */}
+      {/* "How it works" lands at the start of the section. */}
       <span id="journey" className="jw-mark" aria-hidden="true" />
       <div className={`jw-stage${lively ? '' : ' is-still'}`} ref={stage} data-stop={stop}>
         <div className="jw-board" ref={board} style={{ width: Math.round(world.width * scale), height: Math.round(world.height * scale) }}>
@@ -461,7 +461,7 @@ export function JourneyWorld({ children }: { children: ReactNode }) {
             ))}
           </div>
 
-          <div className="jw-dock" role="group" aria-label="Move the load through RunTruck" onKeyDown={onKeys}>
+          <div className="jw-dock" role="group" aria-label="Move the load through Kyngpyn" onKeyDown={onKeys}>
             <ol className="jw-steps">
               {JOURNEY.map((s, i) => (
                 <li key={s.key} className={i === step ? 'is-on' : i < step ? 'is-done' : undefined}>

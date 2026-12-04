@@ -10,7 +10,7 @@ import { currentRelease } from '../../../lib/releases';
 import { matchesQuery } from '../../../lib/search';
 import { STORAGE_LIMIT, storageUsage } from '../../../lib/storage';
 
-// Developer › Error log: every problem RunTruck caught on this device, newest
+// Developer › Error log: every problem Kyngpyn caught on this device, newest
 // first, with what a developer needs to trace it (lib/errorLog.ts). A person
 // who hits a problem sees its reference (ERR-…) and can copy the same
 // details from the message on their screen.
@@ -19,7 +19,7 @@ const KIND: Record<ErrorKind, { label: string; tag: string; about: string }> = {
   script: { label: 'Action', tag: 'tag-outline', about: 'A click or timer failed; the screen stayed up.' },
   promise: { label: 'Background', tag: 'tag-outline', about: 'Work in the background failed and nothing caught it.' },
   storage: { label: 'Storage', tag: 'tag-accent', about: 'Something could not be saved to or read from this browser.' },
-  update: { label: 'Download', tag: 'tag-neutral', about: 'A screen could not be downloaded (offline, or RunTruck was updated).' },
+  update: { label: 'Download', tag: 'tag-neutral', about: 'A screen could not be downloaded (offline, or Kyngpyn was updated).' },
 };
 
 export function ErrorLogTab() {
@@ -50,7 +50,7 @@ export function ErrorLogTab() {
     <>
       <Kpis items={kpis} />
       <div className="ui-note" style={{ marginBottom: 16 }}>
-        This is what <strong>this browser</strong> recorded. RunTruck has no server yet, so a problem on a client’s computer is recorded on theirs: ask them for the reference on their screen (ERR-…) and the details from “Copy error details”. When a server is added, lib/errorLog.ts is the one place to send these to it.
+        This is what <strong>this browser</strong> recorded. Kyngpyn has no server yet, so a problem on a client’s computer is recorded on theirs: ask them for the reference on their screen (ERR-…) and the details from “Copy error details”. When a server is added, lib/errorLog.ts is the one place to send these to it.
       </div>
       <Card
         title="Error log"

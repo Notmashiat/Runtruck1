@@ -53,7 +53,7 @@ function Payroll() {
 
   // Year to date and last paid for everyone, worked out once per change to
   // the pay runs (not once per table row): paid runs this year, held pay left
-  // out, plus what was paid before RunTruck when that was this year.
+  // out, plus what was paid before Kyngpyn when that was this year.
   const paid = useMemo(() => paidSummary(payRuns, employees, year), [payRuns, employees, year]);
   const ytdOf = (id: string) => paid.get(id) ?? { gross: 0, net: 0, lastPaid: '' };
   const lastPaid = (id: string) => paid.get(id)?.lastPaid ?? '';
@@ -297,7 +297,7 @@ function Payroll() {
                             <Fact k="Payout">{`${e.method}${e.bank ? ` · ${e.bank}` : ''}${e.accountLast4 ? ` ····${e.accountLast4}` : ''}`}</Fact>
                             <Fact k="Contact">{[e.email, e.phone].filter(Boolean).join(' · ')}<div className="ui-stop-meta">{[e.street, e.city, [e.state, e.zip].filter(Boolean).join(' ')].filter(Boolean).join(', ')}</div></Fact>
                             {DRIVER_ROLES.includes(e.role) && <Fact k="Loads counted for">{e.driver || e.name}</Fact>}
-                            <Fact k="Year to date">{`${usd0(ytdOf(e.id).gross)} gross`}<div className="ui-stop-meta">{usd0(ytdOf(e.id).net)} net through RunTruck</div></Fact>
+                            <Fact k="Year to date">{`${usd0(ytdOf(e.id).gross)} gross`}<div className="ui-stop-meta">{usd0(ytdOf(e.id).net)} net through Kyngpyn</div></Fact>
                             <Fact k="Every pay">{e.recurring.length ? e.recurring.map((i) => `${i.label} ${i.kind === 'Deduction' ? '-' : '+'}${usd(i.amount)}`).join(' · ') : ''}</Fact>
                             {e.emergencyContact && <Fact k="Emergency contact">{e.emergencyContact}</Fact>}
                             {e.notes && <Fact k="Notes">{e.notes}</Fact>}

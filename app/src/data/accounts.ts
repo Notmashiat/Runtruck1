@@ -1,4 +1,4 @@
-// RunTruck login accounts: who they are, which Company ID they belong to and
+// Kyngpyn login accounts: who they are, which Company ID they belong to and
 // which parts of the app they may open. Every account has the Dashboard (and
 // its own Profile, Security and Appearance settings); everything else is
 // granted section by section, and tab by tab inside sections that have tabs.
@@ -19,7 +19,7 @@ export interface Account {
   name: string;
   title: string;
   phone: string;
-  // The login email (unique across RunTruck). Only a super admin changes it.
+  // The login email (unique across Kyngpyn). Only a super admin changes it.
   email: string;
   password: PasswordRecord & { by?: 'admin' | 'self' };
   perms: string[];
@@ -78,8 +78,8 @@ const every = (section: string) => {
 const some = (section: string, ...tabs: string[]) => [section, ...tabs.map((t) => `${section}/${t}`)];
 
 export const ACCOUNT_TYPES: { type: AccountType; about: string; preset: string[] }[] = [
-  { type: 'Super admin', about: 'Runs RunTruck: every section and setting, plus Developer. Always under Company ID 1 (RunTruck).', preset: ALL_PERMS },
-  { type: 'Company admin', about: 'Runs their company’s RunTruck: every section and company setting.', preset: ALL_PERMS },
+  { type: 'Super admin', about: 'Runs Kyngpyn: every section and setting, plus Developer. Always under Company ID 1 (Kyngpyn).', preset: ALL_PERMS },
+  { type: 'Company admin', about: 'Runs their company’s Kyngpyn: every section and company setting.', preset: ALL_PERMS },
   { type: 'Dispatcher', about: 'Books and runs loads with the fleet.', preset: [...every('loads'), ...every('planner'), ...every('fleet'), 'crm', 'facilities'] },
   { type: 'Broker / sales agent', about: 'Finds freight and customers and books loads.', preset: ['loads', 'planner', 'crm', 'facilities'] },
   { type: 'Accounting & billing', about: 'Invoices, collections, payroll and bills.', preset: ['loads', 'crm', ...every('accounting'), ...(PAYROLL_IN_HR ? some('hr', 'payroll') : []), ...some('settings', 'invoicing', 'messages')] },

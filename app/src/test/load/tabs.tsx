@@ -71,7 +71,7 @@ export function tabs(storage: MemoryStorage) {
     if (pending.length) await deliver();
   };
 
-  // Open RunTruck in a new tab as an account.
+  // Open Kyngpyn in a new tab as an account.
   const open = async (name: string, companyId: string, memberId: string): Promise<Tab> =>
     as(name, async () => {
       const now = Date.now();

@@ -206,7 +206,7 @@ export function ReminderDialog({ invoiceIds, onClose }: { invoiceIds?: string[];
                 <div className="ui-note"><strong>Text preview:</strong> {groups[0].text}</div>
               )}
               {tried && problems.length > 0 && <div className="ui-errors">{problems.join(' · ')}</div>}
-              <div className="ui-note">RunTruck does not send email or texts itself yet: after Send, each message opens in your email or messaging app, filled in. The reminder{feeOn ? ' and late fee are' : ' is'} recorded on each invoice.</div>
+              <div className="ui-note">Kyngpyn does not send email or texts itself yet: after Send, each message opens in your email or messaging app, filled in. The reminder{feeOn ? ' and late fee are' : ' is'} recorded on each invoice.</div>
             </>
           )}
         </section>

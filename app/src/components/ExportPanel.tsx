@@ -176,7 +176,7 @@ export function ExportPanel() {
   const [f, setF] = useState<ExportFilters>(NO_FILTERS);
   const [format, setFormat] = useState<ExportFormat>('pdf');
   const [landscape, setLandscape] = useState(true);
-  const [name, setName] = useState(`RunTruck export ${todayIso()}`);
+  const [name, setName] = useState(`Kyngpyn export ${todayIso()}`);
   const [reviewing, setReviewing] = useState(false);
   const [done, setDone] = useState('');
 
@@ -196,7 +196,7 @@ export function ExportPanel() {
 
   if (sets.length === 0) {
     return (
-      <Group title="Nothing to export" about="Your account does not have access to any records yet. Ask a RunTruck super admin for access.">
+      <Group title="Nothing to export" about="Your account does not have access to any records yet. Ask a Kyngpyn super admin for access.">
         <div />
       </Group>
     );

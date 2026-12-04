@@ -35,7 +35,7 @@ interface Row {
   account?: Account;
 }
 
-// The owner's name from their Profile (kept with RunTruck's settings).
+// The owner's name from their Profile (kept with Kyngpyn's settings).
 function ownerName(): string {
   if (MEMBER_ID === OWNER_MEMBER_ID) return getSettings().profile.name;
   const own = readRegistry<Partial<Settings>>(`member-${OWNER_MEMBER_ID}-settings`) ?? readRegistry<Partial<Settings>>('settings');
@@ -58,7 +58,7 @@ function Fact({ k, children }: { k: string; children: ReactNode }) {
   );
 }
 
-// Developer › Accounts: every RunTruck login, its company and what it may
+// Developer › Accounts: every Kyngpyn login, its company and what it may
 // open. Super admins can see and change any of them at any time.
 export function AccountsTab() {
   const { query } = useAppShell();
@@ -83,7 +83,7 @@ export function AccountsTab() {
 
   const kpis = [
     { label: 'Active accounts', value: String(all.length), note: 'Can log in' },
-    { label: 'Super admins', value: String(all.filter((r) => r.type === 'Super admin').length), note: 'Company ID 1 · RunTruck' },
+    { label: 'Super admins', value: String(all.filter((r) => r.type === 'Super admin').length), note: 'Company ID 1 · Kyngpyn' },
     { label: 'Client accounts', value: String(all.filter((r) => r.companyId !== OWNER_COMPANY_ID).length), note: `${new Set(all.filter((r) => r.companyId !== OWNER_COMPANY_ID).map((r) => r.companyId)).size} companies` },
     { label: 'Deactivated', value: String(accounts.filter((a) => a.status === 'Deactivated').length), note: 'In the Deactivated tab' },
   ];
@@ -128,7 +128,7 @@ export function AccountsTab() {
                         <div className="ui-batch">
                           <div className="ui-batch-head">
                             <div className="ui-stop-meta" style={{ marginTop: 0 }}>
-                              {r.owner ? 'RunTruck’s owner account. Its email and password change in its own Settings › Security.' : `Created ${when(r.account?.created)}`}
+                              {r.owner ? 'Kyngpyn’s owner account. Its email and password change in its own Settings › Security.' : `Created ${when(r.account?.created)}`}
                             </div>
                             <div style={{ flex: 1 }} />
                             {r.account && r.accountId !== session?.memberId && (

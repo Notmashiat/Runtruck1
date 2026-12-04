@@ -14,7 +14,7 @@ import { getSettings } from './lib/settingsStore';
 // Each screen is its own download, fetched the first time it is opened, so
 // an account never loads the code of a section it may not open, and the
 // public site does not load the app. lazyNamed (lib/lazyPage.ts) reloads once
-// if a screen will not download because RunTruck was updated meanwhile.
+// if a screen will not download because Kyngpyn was updated meanwhile.
 const AppLayout = page(() => import('./components/AppLayout'), 'AppLayout');
 const MessagesWindowPage = page(() => import('./pages/MessagesWindowPage'), 'MessagesWindowPage');
 
@@ -129,7 +129,7 @@ export default function App() {
         {section('safety', [
           ['maintenance', MaintenanceTab], ['driver-documents', DriverDocumentsTab], ['unit-documents', UnitDocumentsTab], ['violations', ViolationsTab], ['settlements', ClaimSettlementsTab],
         ])}
-        {/* Developer is RunTruck's own console: super admins under Company ID 1 only. */}
+        {/* Developer is Kyngpyn's own console: super admins under Company ID 1 only. */}
         {section('developer', [['account-manager', AccountManagerTab], ['clients', ClientsTab], ['accounts', AccountsTab], ['deactivated', DeactivatedTab], ['releases', ReleasesTab], ['errors', ErrorLogTab]])}
       </Route>
       {/* Section URLs from before the sidebar was reorganised, so old links still land. They

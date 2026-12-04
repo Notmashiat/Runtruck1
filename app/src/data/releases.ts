@@ -1,4 +1,4 @@
-// RunTruck's releases: what each version adds or changes. Super admins
+// Kyngpyn's releases: what each version adds or changes. Super admins
 // (Company ID 1) always run the newest code, so they can try it first; a
 // client company only gets a release once a super admin deploys it in
 // Developer › Releases.
@@ -36,7 +36,7 @@ export const RELEASES: Release[] = [
   {
     id: '1.0',
     date: '2026-10-01',
-    title: 'RunTruck as every company has it today',
+    title: 'Kyngpyn as every company has it today',
     baseline: true,
     changes: [
       { id: 'base-loads', kind: 'New', section: 'Loads', title: 'Load board and load details', details: 'New Load form, editing, status, stops and documents.' },
@@ -538,7 +538,7 @@ export const RELEASES: Release[] = [
       },
       {
         id: 'multi-window', kind: 'Updated', section: 'Everywhere', title: 'Several windows at once (live for every company)',
-        details: 'RunTruck can be open in several windows or tabs of the same browser — for example Loads in one and Fleet in the other. A change saved in one shows in the others straight away. Signing in without "Keep me signed in" now covers every window opened while one is still open, and logging out in one window logs the others out too; once every window is closed, that sign-in ends as before.',
+        details: 'Kyngpyn can be open in several windows or tabs of the same browser — for example Loads in one and Fleet in the other. A change saved in one shows in the others straight away. Signing in without "Keep me signed in" now covers every window opened while one is still open, and logging out in one window logs the others out too; once every window is closed, that sign-in ends as before.',
       },
     ],
   },
@@ -613,7 +613,7 @@ export const RELEASES: Release[] = [
     changes: [
       {
         id: 'messenger-popout', kind: 'New', section: 'Everywhere', title: 'Pop Messages out into its own window (live for every company)',
-        details: 'A new button next to the collapse arrow opens Messages in a slim window of its own at the right of the screen, so it can stay open beside RunTruck or on another screen. Chats stay in step between the two. While it is popped out the Messages bar says so and brings the window forward. Open load, Open truck and saving an attachment to a load happen in the RunTruck window, which comes to the front; the button at the top of the window puts Messages back in RunTruck. If the browser blocks pop-ups, RunTruck says so.',
+        details: 'A new button next to the collapse arrow opens Messages in a slim window of its own at the right of the screen, so it can stay open beside Kyngpyn or on another screen. Chats stay in step between the two. While it is popped out the Messages bar says so and brings the window forward. Open load, Open truck and saving an attachment to a load happen in the Kyngpyn window, which comes to the front; the button at the top of the window puts Messages back in Kyngpyn. If the browser blocks pop-ups, Kyngpyn says so.',
       },
     ],
   },

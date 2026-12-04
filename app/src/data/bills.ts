@@ -243,7 +243,7 @@ export function reviveBills(raw: unknown): BillRecord[] | null {
   }));
 }
 
-// — demo bills (RunTruck's own workspace only) —
+// — demo bills (Kyngpyn's own workspace only) —
 
 const base = (b: Partial<BillRecord> & Pick<BillRecord, 'id' | 'vendor' | 'category' | 'amount' | 'issued' | 'terms' | 'due'>): BillRecord => ({
   billNumber: '', description: '', truck: '', trailer: '', driver: '', load: '', terminal: '', method: 'ACH', autopay: false,

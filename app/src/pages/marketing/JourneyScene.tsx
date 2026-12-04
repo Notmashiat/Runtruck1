@@ -39,7 +39,7 @@ function Wheel({ x }: { x: number }) {
 
 function Truck() {
   return (
-    <svg className="mk-truck" viewBox="0 0 700 172" role="img" aria-label="A RunTruck tractor-trailer">
+    <svg className="mk-truck" viewBox="0 0 700 172" role="img" aria-label="A Kyngpyn tractor-trailer">
       {/* trailer */}
       <rect x="8" y="16" width="476" height="106" rx="8" fill="#ffffff" stroke="#cfd6e2" strokeWidth="2" />
       <rect x="8" y="102" width="476" height="7" fill="#1e5eff" />
@@ -158,7 +158,7 @@ export function JourneyScene() {
                 </article>
               ))}
             </div>
-            <aside className="mk-loadcard" aria-label="The load, as RunTruck shows it">
+            <aside className="mk-loadcard" aria-label="The load, as Kyngpyn shows it">
               <div className="mk-loadcard-head">
                 <strong>L-40218</strong>
                 <span className={`ui-chip ui-chip-${now.chip}`}>{now.status}</span>

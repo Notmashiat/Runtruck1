@@ -28,11 +28,11 @@ const SECTIONS: { key: SectionKey; title: string; about: string }[] = [
   { key: 'profile', title: 'Profile', about: 'Your name and contact details, used in the app and on emails you send.' },
   { key: 'company', title: 'Company', about: 'Your carrier details, printed on invoices and in emails.' },
   { key: 'invoicing', title: 'Invoicing & payments', about: 'Invoice numbers, terms, surcharges, late fees and how customers pay you.' },
-  { key: 'messages', title: 'Messages', about: 'The emails and texts RunTruck prepares for invoices and reminders.' },
-  { key: 'integrations', title: 'Integrations', about: 'Connect your own text-message provider so RunTruck can text loads to drivers.' },
+  { key: 'messages', title: 'Messages', about: 'The emails and texts Kyngpyn prepares for invoices and reminders.' },
+  { key: 'integrations', title: 'Integrations', about: 'Connect your own text-message provider so Kyngpyn can text loads to drivers.' },
   { key: 'operations', title: 'Operations', about: 'Terminals, warning thresholds and detention defaults.' },
   { key: 'alerts', title: 'Alerts', about: 'What the dashboard’s Needs attention list shows.' },
-  { key: 'team', title: 'Team', about: 'Who works in RunTruck and what they do.' },
+  { key: 'team', title: 'Team', about: 'Who works in Kyngpyn and what they do.' },
   { key: 'security', title: 'Security', about: 'Your password and this browser’s sign-in.' },
   { key: 'appearance', title: 'Appearance', about: 'Theme, colour, text size, spacing and where the app opens.' },
   { key: 'export', title: 'Export data', about: 'Download the records you have access to as a PDF, Word, Excel or CSV file.' },
@@ -174,7 +174,7 @@ function Profile() {
           </Field>
         </div>
       </Group>
-      <Group title="Account" about="Quote these when you contact RunTruck support.">
+      <Group title="Account" about="Quote these when you contact Kyngpyn support.">
         <dl className="set-ids">
           <div><dt>Account ID</dt><dd>{USER.memberId}</dd></div>
           <div><dt>Company ID</dt><dd>{USER.companyId}</dd></div>
@@ -411,7 +411,7 @@ function Messages() {
 
 // Release 1.21: the company's Twilio account, for texting loads to drivers
 // (New Load › Dispatch to driver). The Auth Token stays in this company's
-// settings and is sent only to RunTruck's own server function with each text.
+// settings and is sent only to Kyngpyn's own server function with each text.
 function Integrations() {
   const sec = useSection('integrations');
   const d = sec.draft;
@@ -430,7 +430,7 @@ function Integrations() {
   const test = async () => {
     setTesting('sending');
     setTestError('');
-    const error = await sendText(testTo, `RunTruck test message from ${saved.company.name || 'your company'}: texting drivers is connected.`, saved.integrations);
+    const error = await sendText(testTo, `Kyngpyn test message from ${saved.company.name || 'your company'}: texting drivers is connected.`, saved.integrations);
     setTesting(error ? 'idle' : 'sent');
     setTestError(error ?? '');
   };
@@ -503,7 +503,7 @@ function Operations() {
         <button type="button" className="ui-btn" style={{ alignSelf: 'flex-start' }} onClick={() => sec.set('terminals', [...terminals, ''])}>+ Add terminal</button>
         <p className="ui-stop-meta">Renaming a terminal does not change drivers and trucks already set to the old name.</p>
       </Group>
-      <Group title="Warnings" about="When RunTruck flags something on the Drivers page, Safety and the dashboard.">
+      <Group title="Warnings" about="When Kyngpyn flags something on the Drivers page, Safety and the dashboard.">
         <div className="ui-form-grid">
           <Field label="Hours-of-service warning (hours left)" help="On-duty drivers below this are “at risk”." error={err(sec.tried, !num(d.hosWarnHours, 0, 11), '0–11')}>
             <input className="ui-input" inputMode="decimal" value={d.hosWarnHours} onChange={(e) => sec.set('hosWarnHours', e.target.value)} />
@@ -643,7 +643,7 @@ function Team() {
               {isEmail(e.email) && !me(e) && (
                 <button
                   type="button" className="ui-btn"
-                  onClick={() => launch(mailtoHref(e.email, `Join ${s.company.name} on RunTruck`, `Hi ${e.name.split(' ')[0] || 'there'},\n\nI've added you to ${s.company.name} on RunTruck as ${e.role}.\n\n${s.profile.name}`))}
+                  onClick={() => launch(mailtoHref(e.email, `Join ${s.company.name} on Kyngpyn`, `Hi ${e.name.split(' ')[0] || 'there'},\n\nI've added you to ${s.company.name} on Kyngpyn as ${e.role}.\n\n${s.profile.name}`))}
                 >
                   Email an invite ↗
                 </button>
@@ -693,7 +693,7 @@ function Security() {
 
   return (
     <>
-      <Group title="Signed in" about={isSuperAdmin() ? 'A RunTruck super admin: every part of RunTruck, plus Developer.' : `Your ${me()?.type ?? 'RunTruck'} account at ${USER.company}.`}>
+      <Group title="Signed in" about={isSuperAdmin() ? 'A Kyngpyn super admin: every part of Kyngpyn, plus Developer.' : `Your ${me()?.type ?? 'Kyngpyn'} account at ${USER.company}.`}>
         <dl className="set-ids">
           <div><dt>Email</dt><dd>{session?.email || accountEmail() || '—'}</dd></div>
           <div><dt>Company ID</dt><dd>{session?.companyId ?? '—'}</dd></div>
@@ -710,7 +710,7 @@ function Security() {
         <LoginEmail when={when} />
       ) : (
         <Group title="Login email" about={`You log in with ${accountEmail()}.`}>
-          <div className="ui-note">To change your login email, contact a RunTruck super admin. You can change your password below.</div>
+          <div className="ui-note">To change your login email, contact a Kyngpyn super admin. You can change your password below.</div>
         </Group>
       )}
       <Group title="Change password" about={`At least ${MIN_PASSWORD} characters, with letters and a number. Last changed: ${changed ? when(changed) : 'never (starting password)'}.`}>
@@ -727,7 +727,7 @@ function Security() {
         </div>
         <div><button type="button" className="ui-btn ui-btn-primary" disabled={busy} onClick={submit}>{busy ? 'Saving…' : 'Change password'}</button></div>
         {done && <div className="ui-note">{done}</div>}
-        <p className="ui-stop-meta">RunTruck has no server yet: accounts and passwords are kept on this browser until they move to RunTruck’s servers.</p>
+        <p className="ui-stop-meta">Kyngpyn has no server yet: accounts and passwords are kept on this browser until they move to Kyngpyn’s servers.</p>
       </Group>
     </>
   );
@@ -775,7 +775,7 @@ function LoginEmail({ when }: { when: (iso?: string) => string }) {
       </div>
       <div><button type="button" className="ui-btn ui-btn-primary" disabled={busy} onClick={submit}>{busy ? 'Saving…' : 'Change login email'}</button></div>
       {done && <div className="ui-note">{done}</div>}
-      <p className="ui-stop-meta">Your contact email in Profile stays as it is. Like the password, the login email is kept on this browser until accounts move to RunTruck’s servers.</p>
+      <p className="ui-stop-meta">Your contact email in Profile stays as it is. Like the password, the login email is kept on this browser until accounts move to Kyngpyn’s servers.</p>
     </Group>
   );
 }
@@ -824,7 +824,7 @@ function Appearance() {
           <Segmented options={['Comfortable', 'Compact'] as Density[]} value={a.density} onChange={(v) => set('density', v)} label="Table spacing" />
         </div>
         <div className="dash-opt">
-          <div><strong>Start page</strong><span>Where RunTruck opens.</span></div>
+          <div><strong>Start page</strong><span>Where Kyngpyn opens.</span></div>
           <select className="ui-input" style={{ width: 180 }} value={a.startPage} onChange={(e) => set('startPage', e.target.value as Settings['appearance']['startPage'])}>
             {START_PAGES.filter((p) => can(p.key)).map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}
           </select>
@@ -839,7 +839,7 @@ function DataSection() {
   const [, update] = useSettings();
   const fileRef = useRef<HTMLInputElement>(null);
   const [message, setMessage] = useState('');
-  // Logins (session, passwords, accounts), RunTruck's client register and
+  // Logins (session, passwords, accounts), Kyngpyn's client register and
   // which release each client runs are never backed up, restored or reset
   // here; nor is any other company's data, or this device's error log.
   const isLogin = (k: string) => k === 'runtruck-session' || k === 'runtruck-login-fails'
@@ -851,7 +851,7 @@ function DataSection() {
     for (const k of keys()) {
       try { data[k] = JSON.parse(localStorage.getItem(k) ?? 'null'); } catch { data[k] = localStorage.getItem(k); }
     }
-    const blob = new Blob([JSON.stringify({ app: 'RunTruck', exported: new Date().toISOString(), data }, null, 2)], { type: 'application/json' });
+    const blob = new Blob([JSON.stringify({ app: 'Kyngpyn', exported: new Date().toISOString(), data }, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
@@ -867,8 +867,8 @@ function DataSection() {
     try {
       const parsed = JSON.parse(await file.text()) as { app?: string; data?: Record<string, unknown> };
       const entries = Object.entries(parsed.data ?? {}).filter(([k]) => k.startsWith('runtruck-') && !isLogin(k) && isOwnKey(currentKey(k)));
-      if (parsed.app !== 'RunTruck' || entries.length === 0) {
-        setMessage('That file is not a backup of this company’s RunTruck.');
+      if (parsed.app !== 'Kyngpyn' || entries.length === 0) {
+        setMessage('That file is not a backup of this company’s Kyngpyn.');
         return;
       }
       if (!window.confirm(`Replace what is stored in this browser with the backup (${entries.length} parts)? The page will reload.`)) return;
@@ -898,7 +898,7 @@ function DataSection() {
   const resetRecords = () => {
     const everything = 'loads, fleet, facilities, customers, invoices, batches, bills, payroll, HR, safety and planner records, and the dashboard layout';
     if (!window.confirm(`${IS_DEMO ? `Put every record (${everything}) back to the demo data` : `Delete every record: ${everything}`}? This cannot be undone${IS_DEMO ? '' : '; download a backup first if you may need them'}. Your settings are kept. The page will reload.`)) return;
-    // Settings and RunTruck's client companies are not demo data: they stay.
+    // Settings and Kyngpyn's client companies are not demo data: they stay.
     const keep = (k: string) => k.endsWith('-settings') || k === 'runtruck-theme' || k.endsWith('-companies') || k.endsWith('-company-ids');
     for (const k of keys()) if (!keep(k)) localStorage.removeItem(k);
     window.location.reload();
@@ -911,7 +911,7 @@ function DataSection() {
 
   return (
     <>
-      <Group title="Stored in this browser" about="RunTruck keeps your records in this browser until accounts and cloud sync arrive. Back up before clearing browser data or switching computers.">
+      <Group title="Stored in this browser" about="Kyngpyn keeps your records in this browser until accounts and cloud sync arrive. Back up before clearing browser data or switching computers.">
         <div className="set-counts">
           {counts.map(([k, n]) => <div key={k}><strong>{n}</strong><span>{k}</span></div>)}
         </div>
@@ -931,7 +931,7 @@ function DataSection() {
             <button type="button" className="ui-btn ui-btn-danger" onClick={resetRecords}>Reset records</button>
           </div>
           <div className="dash-opt">
-            <div><strong>Reset all settings</strong><span>Everything on this page back to how RunTruck started.</span></div>
+            <div><strong>Reset all settings</strong><span>Everything on this page back to how Kyngpyn started.</span></div>
             <button type="button" className="ui-btn ui-btn-danger" onClick={() => { if (window.confirm('Reset every setting to its default?')) { update(() => defaultSettings()); setMessage('Settings reset.'); } }}>Reset settings</button>
           </div>
         </div>

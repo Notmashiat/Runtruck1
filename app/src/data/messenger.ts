@@ -2,7 +2,7 @@
 // office and the drivers, and a group for each truck (its driver and the
 // dispatchers) that Dispatch to driver posts the load summary to. This
 // reference build has no server, so chats live in this browser
-// (lib/messengerStore.ts), seeded with demo conversations in RunTruck's own
+// (lib/messengerStore.ts), seeded with demo conversations in Kyngpyn's own
 // workspace. The production build sends them over its backend.
 import type { BillDocument } from './bills';
 

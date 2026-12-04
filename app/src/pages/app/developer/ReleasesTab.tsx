@@ -77,7 +77,7 @@ function DeployDialog({ version, onClose }: { version: Version; onClose: () => v
 
   return (
     <Shell
-      label="Deploy to paid accounts" title={`RunTruck ${version.id} · ${version.title}`} onClose={onClose}
+      label="Deploy to paid accounts" title={`Kyngpyn ${version.id} · ${version.title}`} onClose={onClose}
       foot={(close) => (
         <>
           <div style={{ flex: 1 }} />
@@ -94,7 +94,7 @@ function DeployDialog({ version, onClose }: { version: Version; onClose: () => v
         </>
       )}
     >
-      <p className="ui-p" style={{ margin: 0 }}>Every account in the companies below gets these changes the next time it opens RunTruck.</p>
+      <p className="ui-p" style={{ margin: 0 }}>Every account in the companies below gets these changes the next time it opens Kyngpyn.</p>
       {included.map((v) => (
         <div key={v.id}>
           <div className="ui-label" style={{ marginBottom: 6 }}>{v.id} · {v.title}</div>
@@ -192,7 +192,7 @@ function ManageDialog({ version, onClose }: { version: Version; onClose: () => v
 
   return (
     <Shell
-      label="Roll back / redeploy" title={`RunTruck ${version.id} · ${version.title}`} onClose={onClose}
+      label="Roll back / redeploy" title={`Kyngpyn ${version.id} · ${version.title}`} onClose={onClose}
       foot={(close) => (
         <>
           <div className="ui-stop-meta" style={{ marginTop: 0 }}>
@@ -317,7 +317,7 @@ export function ReleasesTab() {
                     <input type="checkbox" aria-label={`Select ${v.id} to merge`} checked={picked.includes(v.id)} onChange={(e) => setPicked(e.target.checked ? [...picked, v.id] : picked.filter((x) => x !== v.id))} />
                   )}
                   <div>
-                    <div className="rel-version">RunTruck {v.id}</div>
+                    <div className="rel-version">Kyngpyn {v.id}</div>
                     <div className="ui-stop-meta">
                       {v.title} · written {fmtDate(v.date)}
                       {v.merge ? ` · merged from ${v.releases.map((r) => r.id).join(' + ')}` : ''}

@@ -1,15 +1,16 @@
-/* Hallmark · shape: narrative-workflow · genre: modern-minimal · theme: brand · redesign: full
- * paper: oklch(95.7% 0.036 82.2) · accent: oklch(84.9% 0.173 86.8) · display: Rethink Sans · body: Inter · hero: Poster · nav: floating bar · footer: mast · signature: a miniature town one load crosses as you scroll, the RunTruck screen for each step beside it
+/* Hallmark · shape: marquee-hero (draw 835fca) · genre: modern-minimal · theme: brand · redesign: full
+ * paper: oklch(95.7% 0.036 82.2) · accent: oklch(84.9% 0.173 86.8) · display: Rethink Sans · body: Inter · wordmark: the owner's logo, drawn as strokes · hero: Corridor · nav: edge-aligned (a floating bar) · footer: index columns · signature: the logo's coupling at the size of the screen, the headline held between the truck's chevron and the trailer's as it backs in; then a miniature world one load crosses
  * axes: light/grotesk-sans/chromatic-yellow · posture: full palette (field burgundy, signal yellow, paper pale pine, ink) · contrast: pass · fold: pass · v2.0.0 */
-/* Hallmark · pre-emit critique: P4 H4 E4 S5 R3 V5 · weakest: R, the town is a lot of drawing; kept every building low and pale so the burgundy trucks and the app screens carry the eye */
-/* Hallmark · note · motion: the camera never zooms; it holds on each place and travels to the next (ease in and out), the truck driving there; the drawing is made at the size it is shown, so it stays sharp; the town's own life is one ambient loop with a visible pause (Pause the town), off by default under reduced motion, where the camera cuts; Play the load steps on by itself and stops on any other control */
-/* Hallmark · waive 80 · a miniature town of boxes, named in its aria-label · the owner asked for the reel's trucking miniature, the page's signature */
-/* Hallmark · waive 47c · the town is boxes, not a picture of RunTruck · every RunTruck screen on the page is a real screenshot of the app */
+/* Hallmark · pre-emit critique: P4 H5 E4 S5 R4 V5 · weakest: E, the coupling hero rests on one motion; it is drawn from the owner's own logo, plays once on load and is simply there with reduced motion */
+/* Hallmark · note · draw 835fca taken with three swaps: no period switch on the pricing table (one monthly price per truck is all Kyngpyn bills), the code sample is the product's own screens (not a developer tool), and the close is the hero's action again rather than a code sample */
+/* Hallmark · note · motion: the hero's truck draws in and the trailer backs in once, on load; in How it works the camera never zooms, holds on each place and travels to the next, the truck driving there; the world's own life is one ambient loop with a visible pause (Pause the town), off by default under reduced motion, where the camera cuts */
+/* Hallmark · waive 80 · a miniature town of boxes, named in its aria-label · the owner asked for the reel's trucking miniature, the How it works section */
+/* Hallmark · waive 47c · the town is boxes, not a picture of Kyngpyn · every Kyngpyn screen on the page is a real screenshot of the app */
 /* Hallmark · note · tokens carry an --hm- prefix and the base rules are scoped to .hm instead of imported, because the app shares this document and its own :root tokens use the same names */
 /* Hallmark · dropped onClick={on3d}, onFlat={() => choose('flat')} · the owner asked for this page in place of the 3D view and the flat page; Flythrough.tsx and site.css are kept */
+/* Hallmark · dropped the truck photograph in the start band · the owner asked for it to go */
 /* Hallmark · waive 82 · the 84 marks are lane dashes, not a count of anything · the load's driver follows them; without them the route reads as a path, not a road */
-/* Hallmark · finish-review: subagent · 8 findings · 6 resolved, 1 answered (pins cut by the frame edge: the town runs on past it, as in the reference), 1 open for the owner (the trial email address) · gap: none */
-/* Hallmark · dismissed 28a · the first screen's largest things are the headline and the drawn town; the dashboard image is far below the fold */
+/* Hallmark · dismissed 28a · the first screen's largest things are the headline and the logo's chevrons; the dashboard image is far below the fold */
 
 /* — tokens, prefixed --hm- so they never meet the app's own — */
 :root {
@@ -135,8 +136,8 @@ html:has(.hm) { scroll-padding-top: 96px; scrollbar-color: var(--hm-doc-muted) v
   background: var(--hm-color-paper); border: 1px solid var(--hm-color-rule); border-radius: var(--hm-radius-card);
   box-shadow: var(--hm-shadow-nav);
 }
-.hm-brand { display: inline-flex; align-items: center; gap: var(--hm-space-xs); font: 600 var(--hm-text-xl)/1 var(--hm-font-display); letter-spacing: -0.03em; text-decoration: none; color: var(--hm-color-field); }
-.hm-mark { width: 22px; height: 22px; border-radius: 6px; background: var(--hm-color-field); box-shadow: inset 0 -6px 0 var(--hm-color-accent); }
+.hm-brand { display: inline-flex; align-items: center; color: var(--hm-color-ink); text-decoration: none; border-radius: 6px; }
+.hm-logo { height: 26px; width: auto; }
 .hm-links { display: flex; gap: var(--hm-space-lg); }
 .hm-links a { font-size: var(--hm-text-sm); font-weight: 500; text-decoration: none; color: var(--hm-color-ink-2); white-space: nowrap; }
 .hm-links a:hover { color: var(--hm-color-field); text-decoration: underline; }
@@ -145,9 +146,44 @@ html:has(.hm) { scroll-padding-top: 96px; scrollbar-color: var(--hm-doc-muted) v
 @media (max-width: 60rem) { .hm-links { display: none; } }
 @media (max-width: 40rem) { .hm-nav-act .hm-btn-quiet { display: none; } .hm-nav-in { padding-left: var(--hm-space-md); } }
 
+/* — the hero: the logo's coupling at the size of the screen. The truck's
+   chevron on the left, the trailer's on the right, the headline between;
+   on load the truck draws itself in and the trailer backs in to it. — */
+.hm-hero { min-height: max(640px, 100svh); display: grid; align-items: center; padding-block: calc(var(--hm-nav-h) + var(--hm-space-2xl)) var(--hm-space-2xl); }
+.hm-hero-in { width: 100%; max-width: var(--hm-container); margin-inline: auto; padding-inline: var(--hm-gutter); display: grid; grid-template-columns: minmax(0, 3.5fr) minmax(0, 6.5fr) minmax(0, 2.25fr); align-items: center; gap: var(--hm-space-xl); }
+.hm-couple { display: block; width: 100%; height: auto; overflow: visible; fill: none; stroke-width: 21; stroke-linecap: round; stroke-linejoin: round; }
+.hm-truck { stroke: var(--hm-color-field); }
+.hm-trailer { stroke: var(--hm-color-accent); }
+.hm-hero-text { display: grid; justify-items: center; gap: var(--hm-space-lg); text-align: center; }
+.hm-hero h1 { max-width: 14ch; font-size: clamp(3rem, 5.4vw, 5.75rem); line-height: 1; letter-spacing: -0.035em; color: var(--hm-color-ink); }
+.hm-hero .lead { max-width: 40ch; color: var(--hm-color-ink-2); }
+.hm-hero .hm-actions { justify-content: center; }
+.hm-terms { font-size: var(--hm-text-sm); color: var(--hm-color-muted); }
+.hm .hm-hero-mark { display: none; width: 64px; height: auto; color: var(--hm-color-field); }
+.hm-hero-mark .kp-trailer { stroke: var(--hm-color-accent); }
+@media (prefers-reduced-motion: no-preference) {
+  .hm-truck path { stroke-dasharray: 1 1; stroke-dashoffset: 1; animation: kp-draw 1.1s cubic-bezier(0.65, 0, 0.35, 1) 0.15s forwards; }
+  .hm-trailer { animation: hm-back-in 1.5s cubic-bezier(0.16, 1, 0.3, 1) 0.75s both; }
+  .hm-truck { animation: hm-take-up 0.7s cubic-bezier(0.65, 0, 0.35, 1) 1.95s; }
+  .hm-hero-text > * { animation: jw-rise 0.7s var(--hm-ease-out) both; }
+  .hm-hero-text > :nth-child(2) { animation-delay: 0.25s; } .hm-hero-text > :nth-child(3) { animation-delay: 0.33s; }
+  .hm-hero-text > :nth-child(4) { animation-delay: 0.41s; } .hm-hero-text > :nth-child(5) { animation-delay: 0.49s; }
+}
+@keyframes hm-back-in { from { opacity: 0; transform: translateX(40vw); } 20% { opacity: 1; } to { opacity: 1; transform: none; } }
+@keyframes hm-take-up { 0%, 100% { transform: none; } 50% { transform: translateX(10px); } }
+@media (max-width: 60rem) {
+  .hm-hero { min-height: auto; padding-top: calc(var(--hm-nav-h) + var(--hm-space-3xl)); }
+  .hm-hero-in { grid-template-columns: minmax(0, 1fr); }
+  .hm .hm-couple { display: none; }
+  .hm-hero-text { justify-items: start; text-align: left; }
+  .hm-hero .hm-actions { justify-content: flex-start; }
+  .hm .hm-hero-mark { display: block; }
+}
+
 /* — the miniature: one load, booked to paid — */
 .jw { position: relative; height: calc(100dvh + 7 * 90dvh); }
-.jw-mark { position: absolute; left: 0; top: calc(0.15 * 7 * 90dvh); width: 1px; height: 1px; scroll-margin-top: 0; }
+/* Sits as far down as the page's scroll padding, so a link to it puts the stage's top at the screen's. */
+.jw-mark { position: absolute; left: 0; top: 96px; width: 1px; height: 1px; }
 .jw-stage { position: sticky; top: 0; height: 100dvh; overflow: clip; background: var(--hm-color-paper); }
 .jw-board { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
 .jw-map { overflow: visible; will-change: transform; } /* each layer painted on its own, so what moves never repaints the world */
@@ -226,8 +262,7 @@ html:has(.hm) { scroll-padding-top: 96px; scrollbar-color: var(--hm-doc-muted) v
 .jw-card p { color: var(--hm-color-ink-2); max-width: 46ch; }
 .jw-hero { width: min(600px, 100%); max-width: none; gap: var(--hm-space-lg); }
 @media (min-width: 60.01rem) { .jw-hero { width: 600px; } }
-.jw-hero h1 { color: var(--hm-color-ink); }
-.jw-hero .lead { color: var(--hm-color-ink-2); }
+.jw-hero h2 { color: var(--hm-color-field); }
 .jw-load { display: flex; align-items: center; gap: var(--hm-space-sm); font-size: var(--hm-text-sm); font-weight: 500; color: var(--hm-color-muted); }
 .jw-chip { padding: var(--hm-space-2xs) var(--hm-space-sm); border-radius: var(--hm-radius-pill); background: var(--hm-color-field); color: var(--hm-color-on-field); font-weight: 600; }
 .jw-chip.is-booked { background: var(--hm-color-paper-3); color: var(--hm-color-ink); }
@@ -267,7 +302,7 @@ html:has(.hm) { scroll-padding-top: 96px; scrollbar-color: var(--hm-doc-muted) v
 .jw-next { min-width: 12rem; }
 .hm-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-/* The control the step is about, marked on the RunTruck screen: a ring
+/* The control the step is about, marked on the Kyngpyn screen: a ring
    round it, and a pointer that moves to it and presses. */
 .jw-shot-in { position: absolute; left: 0; top: 0; width: 100%; }
 .jw-shot-in > img { width: 100%; max-width: none; height: auto; }
@@ -315,7 +350,6 @@ html:has(.hm) { scroll-padding-top: 96px; scrollbar-color: var(--hm-doc-muted) v
   .jw-shot-in { width: var(--zoom); left: var(--ox); top: var(--oy); }
   .jw-card { padding: var(--hm-space-lg); max-width: none; }
   .jw-card p:not(.jw-load) { font-size: var(--hm-text-sm); }
-  .jw-hero h1 { font-size: clamp(2.25rem, 7vw, 3.25rem); }
 }
 @media (max-width: 60rem) {
   .jw-dock { gap: var(--hm-space-xs); }
@@ -343,47 +377,64 @@ html:has(.hm) { scroll-padding-top: 96px; scrollbar-color: var(--hm-doc-muted) v
 .hm-dash figcaption { font-size: var(--hm-text-sm); color: var(--hm-color-muted); }
 @media (max-width: 60rem) { .hm-product-in { grid-template-columns: minmax(0, 1fr); gap: var(--hm-space-2xl); } }
 
-/* — pricing — */
-.hm-pricing { padding-block: var(--hm-section-gap-s) var(--hm-section-gap-l); }
+/* — pricing, as a table — */
+.hm-pricing { padding-block: var(--hm-section-gap-s) var(--hm-section-gap); }
 .hm-pricing h2 { margin-bottom: var(--hm-space-2xl); }
-.hm-plans { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 2px solid var(--hm-color-field); }
-.hm-plan { display: grid; grid-template-rows: auto auto auto 1fr auto; gap: var(--hm-space-sm); padding: var(--hm-space-xl) var(--hm-space-xl) 0; border-left: 1px solid var(--hm-color-rule); }
-.hm-plan:first-child { padding-left: 0; border-left: 0; }
-.hm-plan:last-child { padding-right: 0; }
-.hm-plan h3 { font-size: var(--hm-text-2xl); }
-.hm-fits { font-size: var(--hm-text-sm); color: var(--hm-color-muted); }
-.hm-price { display: grid; gap: var(--hm-space-2xs); margin-top: var(--hm-space-md); }
-.hm-price strong { font: 500 var(--hm-text-display-s)/1 var(--hm-font-display); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; color: var(--hm-color-field); }
-.hm-price span { font-size: var(--hm-text-sm); color: var(--hm-color-muted); }
-.hm-note { color: var(--hm-color-ink-2); }
-.hm-plan .hm-btn { justify-self: start; margin-top: var(--hm-space-lg); }
+.hm-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.hm-table th, .hm-table td { padding: var(--hm-space-lg) var(--hm-space-lg) var(--hm-space-lg) 0; border-bottom: 1px solid var(--hm-color-rule); text-align: left; vertical-align: middle; }
+.hm-table thead th { padding-block: var(--hm-space-sm); border-bottom: 2px solid var(--hm-color-field); font-size: var(--hm-text-sm); font-weight: 500; color: var(--hm-color-muted); white-space: nowrap; }
+.hm-table tbody th { font: 500 var(--hm-text-2xl)/1.1 var(--hm-font-display); letter-spacing: -0.02em; }
+.hm-table td:last-child { padding-right: 0; text-align: right; }
+.hm-table .hm-price strong { font: 500 var(--hm-text-3xl)/1 var(--hm-font-display); letter-spacing: -0.03em; color: var(--hm-color-field); }
+.hm-table .hm-price span { font-size: var(--hm-text-sm); color: var(--hm-color-muted); }
 @media (max-width: 60rem) {
-  .hm-plans { grid-template-columns: minmax(0, 1fr); }
-  .hm-plan { padding: var(--hm-space-xl) 0; border-left: 0; border-top: 1px solid var(--hm-color-rule); }
-  .hm-plan:first-child { border-top: 0; }
+  .hm-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .hm-table tr, .hm-table th, .hm-table td { display: block; }
+  .hm-table tr { padding-block: var(--hm-space-lg); border-bottom: 1px solid var(--hm-color-rule); }
+  .hm-table th, .hm-table td { padding: var(--hm-space-2xs) 0; border: 0; text-align: left; }
+  .hm-table td:last-child { padding-top: var(--hm-space-md); text-align: left; }
+  .hm-table td[data-label]::before { content: attr(data-label); display: block; font-size: var(--hm-text-sm); color: var(--hm-color-muted); }
 }
 
-/* — how to start: the burgundy band — */
+/* — questions, as rows that open — */
+.hm-faq { padding-block: var(--hm-section-gap-s) var(--hm-section-gap-l); }
+.hm-faq-in { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); gap: var(--hm-space-2xl) var(--hm-gap-columns); align-items: start; }
+.hm-faq h2 { color: var(--hm-color-field); }
+.hm-faq-list details { border-top: 1px solid var(--hm-color-rule); }
+.hm-faq-list details:last-child { border-bottom: 1px solid var(--hm-color-rule); }
+.hm-faq-list summary { display: flex; justify-content: space-between; align-items: center; gap: var(--hm-space-lg); min-height: 72px; padding-block: var(--hm-space-md); list-style: none; cursor: pointer; font: 500 var(--hm-text-title)/1.3 var(--hm-font-display); letter-spacing: -0.01em; }
+.hm-faq-list summary::-webkit-details-marker { display: none; }
+.hm-faq-list summary::after { content: "+"; flex: none; font: 400 var(--hm-text-2xl)/1 var(--hm-font-body); color: var(--hm-color-field); }
+.hm-faq-list details[open] summary::after { content: "\2212"; }
+.hm-faq-list summary:hover { color: var(--hm-color-field); }
+.hm-faq-list summary:focus-visible { outline: 2px solid var(--hm-color-focus); outline-offset: 2px; }
+.hm-faq-list details p { max-width: 60ch; padding-bottom: var(--hm-space-lg); color: var(--hm-color-ink-2); }
+@media (max-width: 60rem) { .hm-faq-in { grid-template-columns: minmax(0, 1fr); } }
+
+/* — how to start: the burgundy band, the logo's mark beside it — */
 .hm-start { padding-block: var(--hm-section-gap-s); background: var(--hm-color-field); color: var(--hm-color-on-field); }
-.hm-start-in { display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 6fr); gap: var(--hm-space-3xl); align-items: center; }
+.hm-start-in { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); gap: var(--hm-space-3xl); align-items: center; }
+.hm-start-mark { width: min(240px, 100%); height: auto; justify-self: center; color: var(--hm-color-on-field); }
+.hm-start-mark .kp-trailer { stroke: var(--hm-color-accent); }
 .hm-start-text { display: grid; gap: var(--hm-space-lg); }
 .hm-start h2 { color: var(--hm-color-on-field); }
 .hm-start p { max-width: 52ch; font-size: var(--hm-text-lg); }
 .hm-start :focus-visible, .hm-start .hm-btn:focus-visible { outline-color: var(--hm-color-focus-on-field); }
 .hm-start .hm-btn-quiet { border-color: var(--hm-color-on-field); color: var(--hm-color-on-field); }
 .hm-start .hm-btn-quiet:hover { background: var(--hm-color-field-2); }
-.hm .hm-start-photo { aspect-ratio: 4 / 3; border-radius: var(--hm-radius-card); background: var(--hm-color-field-2); }
-.hm-start-photo > img { mix-blend-mode: screen; object-position: 50% 45%; }
-@media (max-width: 60rem) { .hm-start-in { grid-template-columns: minmax(0, 1fr); gap: var(--hm-space-2xl); } }
+@media (max-width: 60rem) { .hm-start-in { grid-template-columns: minmax(0, 1fr); gap: var(--hm-space-xl); } .hm-start-mark { width: 120px; justify-self: start; } }
 
-/* — the footer: the wordmark as a mast — */
+/* — the footer: index columns under the logo — */
 .hm-footer { padding-block: var(--hm-section-gap-s) var(--hm-space-xl); }
-.hm-mast { font: 600 clamp(4.5rem, 17vw, 16rem)/0.86 var(--hm-font-display); letter-spacing: -0.05em; color: var(--hm-color-field); }
-.hm-footer-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--hm-space-lg) var(--hm-space-2xl); margin-top: var(--hm-space-xl); padding-top: var(--hm-space-lg); border-top: 1px solid var(--hm-color-rule); }
-.hm-footer-row nav { display: flex; flex-wrap: wrap; gap: var(--hm-space-lg); margin-left: auto; }
-.hm-footer-row nav a { text-decoration: none; white-space: nowrap; }
-.hm-footer-row nav a:hover { text-decoration: underline; color: var(--hm-color-field); }
-.hm-footer-row small { font-size: var(--hm-text-sm); color: var(--hm-color-muted); }
+.hm-footer-cols { display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 3fr) minmax(0, 3fr); gap: var(--hm-space-2xl) var(--hm-gap-columns); }
+.hm-footer-logo { height: 40px; width: auto; color: var(--hm-color-ink); }
+.hm-footer-brand p { margin-top: var(--hm-space-md); max-width: 46ch; color: var(--hm-color-ink-2); }
+.hm-footer nav { display: flex; flex-direction: column; align-items: flex-start; gap: var(--hm-space-sm); }
+.hm .hm-footer-head { margin: 0 0 var(--hm-space-2xs); max-width: none; font: 500 var(--hm-text-sm)/1.4 var(--hm-font-body); letter-spacing: 0; color: var(--hm-color-muted); }
+.hm-footer nav a { text-decoration: none; white-space: nowrap; }
+.hm-footer nav a:hover { text-decoration: underline; color: var(--hm-color-field); }
+.hm-legal { display: block; margin-top: var(--hm-space-2xl); padding-top: var(--hm-space-lg); border-top: 1px solid var(--hm-color-rule); font-size: var(--hm-text-sm); color: var(--hm-color-muted); }
+@media (max-width: 60rem) { .hm-footer-cols { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .hm-footer-brand { grid-column: 1 / -1; } }
 
 /* — motion off — */
 @media (prefers-reduced-motion: reduce) {

@@ -7,6 +7,7 @@ import { ThemeSwitch } from './ThemeSwitch';
 import { usePersisted } from '../lib/persist';
 import { pendingVersions, useReleaseState } from '../lib/releases';
 import { NavIcon } from './NavIcons';
+import { KyngpynMark } from './Logo';
 
 const NARROW = '(max-width: 760px)';
 const isNarrow = () => typeof window !== 'undefined' && window.matchMedia?.(NARROW).matches;
@@ -39,8 +40,8 @@ export function Sidebar() {
       {!collapsed && <div className="ui-sidebar-scrim" onClick={() => setCollapsed(true)} aria-hidden="true" />}
       <aside id="app-sidebar" className={`ui-sidebar${collapsed ? ' is-collapsed' : ''}`}>
         <div className="ui-brand">
-          <span className="ui-brand-mark" />
-          <span className="ui-brand-name">RunTruck</span>
+          <KyngpynMark className="ui-brand-mark" />
+          <span className="ui-brand-name">Kyngpyn</span>
           <button
             type="button"
             className="ui-collapse"
@@ -85,7 +86,7 @@ export function Sidebar() {
             <span className="ui-avatar" aria-hidden="true">{initials(USER.name)}</span>
             <div className="ui-user-text">
               <div className="ui-user-name">{USER.name}</div>
-              <div className="ui-user-meta">{superAdmin ? 'Super admin · RunTruck' : `${me()?.type ?? USER.role} · ${USER.company}`}</div>
+              <div className="ui-user-meta">{superAdmin ? 'Super admin · Kyngpyn' : `${me()?.type ?? USER.role} · ${USER.company}`}</div>
             </div>
           </div>
           {/* Release 1.48: light / dark sits beside Settings. */}

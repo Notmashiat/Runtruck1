@@ -1,5 +1,5 @@
 // The marketing page: the scroll scene's arithmetic, and that what the page
-// says matches what RunTruck bills.
+// says matches what Kyngpyn bills.
 import { describe, expect, it } from 'vitest';
 import { progressOf } from '../lib/scrollFx';
 import { PLANS, TRIAL_DAYS, monthlyPrice, type ClientCompany } from './companies';
@@ -45,7 +45,7 @@ describe('the load’s journey', () => {
 });
 
 describe('what the page says', () => {
-  it('quotes the prices RunTruck bills', () => {
+  it('quotes the prices Kyngpyn bills', () => {
     const company = (plan: 'Starter' | 'Growth', trucks: number) => ({ plan, trucks, customPrice: null }) as unknown as ClientCompany;
     expect(PRICING[0].price).toBe(`$${PLANS.Starter.perTruck}`);
     expect(PRICING[0].note).toContain(`$${monthlyPrice(company('Starter', 10))} a month`);

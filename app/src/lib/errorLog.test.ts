@@ -47,7 +47,7 @@ describe('error log', () => {
 
   it('describes an entry as text a person can send to support', () => {
     const text = describeError(reportError(new Error('boom'), { kind: 'screen', where: 'Top bar' }));
-    expect(text).toContain('RunTruck error ERR-');
+    expect(text).toContain('Kyngpyn error ERR-');
     expect(text).toContain('Where: Top bar');
     expect(text).toContain('Company ID: 1');
     expect(text).toContain('Message: boom');

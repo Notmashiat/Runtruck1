@@ -60,7 +60,7 @@ function companySections(isNew: boolean, others: ClientCompany[]): SectionSpec[]
     },
     {
       title: 'Address',
-      help: 'The main office, and the time zone their RunTruck runs in.',
+      help: 'The main office, and the time zone their Kyngpyn runs in.',
       fields: [
         { key: 'street', label: 'Street address', wide: true, required: true },
         { key: 'city', label: 'City', required: true },
@@ -72,14 +72,14 @@ function companySections(isNew: boolean, others: ClientCompany[]): SectionSpec[]
     },
     {
       title: 'Contacts',
-      help: 'Who RunTruck deals with. These are contacts, not logins: accounts are added to the company separately.',
+      help: 'Who Kyngpyn deals with. These are contacts, not logins: accounts are added to the company separately.',
       fields: [
         { key: 'contact', label: 'Main contact', required: true },
         { key: 'contactTitle', label: 'Title', placeholder: 'e.g. Owner, Operations manager' },
         { key: 'contactEmail', label: 'Contact email', type: 'email', required: true },
         { key: 'contactPhone', label: 'Contact phone', type: 'tel', required: true, check: PHONE },
-        { key: 'billingName', label: 'Billing contact', help: 'If someone else pays the RunTruck bill.' },
-        { key: 'billingEmail', label: 'Billing email', type: 'email', required: true, help: 'RunTruck invoices and receipts go here.' },
+        { key: 'billingName', label: 'Billing contact', help: 'If someone else pays the Kyngpyn bill.' },
+        { key: 'billingEmail', label: 'Billing email', type: 'email', required: true, help: 'Kyngpyn invoices and receipts go here.' },
       ],
     },
     {

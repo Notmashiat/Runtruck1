@@ -234,7 +234,7 @@ export function invoiceDoc(inv: InvoiceRecord): PdfDoc {
     const pageNo = `${fit(inv.id, 120, 7.5)}  ·  Page ${i + 1} of ${count}`;
     doc.text(L, PAGE_H - 30, fit(getSettings().invoicing.footer, W - textWidth(pageNo, 7.5) - 16, 8.5, true), { size: 8.5, bold: true, color: INK });
     doc.text(R, PAGE_H - 30, pageNo, { size: 7.5, color: MUTED, align: 'right' });
-    doc.text(PAGE_W / 2, PAGE_H - 18, fit([COMPANY.legal, COMPANY.dot, COMPANY.mc, 'Issued with RunTruck TMS'].filter(Boolean).join(' · '), W, 7), { size: 7, color: '#9ca3af', align: 'center' });
+    doc.text(PAGE_W / 2, PAGE_H - 18, fit([COMPANY.legal, COMPANY.dot, COMPANY.mc, 'Issued with Kyngpyn TMS'].filter(Boolean).join(' · '), W, 7), { size: 7, color: '#9ca3af', align: 'center' });
   });
   doc.goToPage(count - 1);
   return doc;

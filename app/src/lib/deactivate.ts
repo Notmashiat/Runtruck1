@@ -14,7 +14,7 @@ import { companyReleaseIndex, versionAt } from './releases';
 // any of them can be. A reactivated account joins its company's current
 // version.
 
-// The version a company runs now (RunTruck's own always runs the newest).
+// The version a company runs now (Kyngpyn's own always runs the newest).
 export function companyVersionId(companyId: string): string {
   if (companyId === OWNER_COMPANY_ID) return versionAt(RELEASES.length - 1).id;
   const c = companyById(companyId);

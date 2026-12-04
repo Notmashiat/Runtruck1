@@ -520,5 +520,5 @@ const DETAILS: FormValues[] = [
   }),
 ];
 
-// Demo records exist only in RunTruck's own workspace (Company ID 1); a client company starts empty.
+// Demo records exist only in Kyngpyn's own workspace (Company ID 1); a client company starts empty.
 export const FACILITY_SEED: Facility[] = !IS_DEMO ? [] : DETAILS.map((d, i) => facilityFromForm(d, `FAC-${101 + i}`));

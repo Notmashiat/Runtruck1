@@ -45,11 +45,11 @@ function accountSections(isNew: boolean, accountId: string, self: boolean, compa
     },
     {
       title: 'Login',
-      help: 'How they sign in. They can change their password later; only a RunTruck super admin can change their email.',
+      help: 'How they sign in. They can change their password later; only a Kyngpyn super admin can change their email.',
       fields: [
         {
           key: 'email', label: 'Login email', type: 'email', required: true, wide: true,
-          check: (value) => (emailTaken(value, accountId) ? 'Another RunTruck account already uses this email' : null),
+          check: (value) => (emailTaken(value, accountId) ? 'Another Kyngpyn account already uses this email' : null),
         },
         {
           key: 'password', label: isNew ? 'Password' : 'New password', type: 'password', required: isNew,
@@ -76,7 +76,7 @@ function accountSections(isNew: boolean, accountId: string, self: boolean, compa
       title: 'Access',
       help: 'Every account has the Dashboard and its own Profile, Security and Appearance settings. Tick everything else it may open; sections with tabs ask which tabs.',
       when: (v) => !isSuper(v),
-      naText: 'Super admins have every section, tab and setting, plus Developer. They always belong to Company ID 1 (RunTruck).',
+      naText: 'Super admins have every section, tab and setting, plus Developer. They always belong to Company ID 1 (Kyngpyn).',
       fields: [
         { key: sectionField, label: 'Sections', type: 'checks', options: PERM_TREE.map((n) => n.label) },
         ...PERM_TREE.filter((n) => n.children.length).map((n) => ({

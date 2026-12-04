@@ -74,7 +74,7 @@ export interface Employee {
   withholdingPct: number;
   // Taken or added every pay.
   recurring: PayItem[];
-  // Gross paid before RunTruck pay runs, in the year `ytdBeforeYear` (it
+  // Gross paid before Kyngpyn pay runs, in the year `ytdBeforeYear` (it
   // counts toward that year's total only, not every year after).
   ytdBefore: number;
   ytdBeforeYear?: number;
@@ -270,7 +270,7 @@ const beforeYear = (e: Employee) => e.ytdBeforeYear ?? Number(e.created.slice(0,
 export const paidDay = (r: PayRun, l: PayLine) => l.paidOn ?? r.payDate;
 
 // What everyone was paid in a year, in one pass over the pay runs: paid runs
-// only, held pay left out, plus what an employee was paid before RunTruck
+// only, held pay left out, plus what an employee was paid before Kyngpyn
 // when that was in the same year.
 export function paidSummary(payRuns: PayRun[], employees: Employee[], year: string): Map<string, PaidSummary> {
   const out = new Map<string, PaidSummary>();
@@ -372,7 +372,7 @@ export function employeeFromForm(v: FormValues, id: string, recurring: PayItem[]
     payBasis: str(v, 'payBasis') as PayBasis, rate: num(v, 'rate'), hoursPerPeriod: num(v, 'hoursPerPeriod') || 80,
     frequency: str(v, 'frequency') as PayFrequency, method: str(v, 'method'), bank: str(v, 'bank'), accountLast4: str(v, 'accountLast4'),
     withholdingPct: str(v, 'workerType').startsWith('W-2') ? num(v, 'withholdingPct') : 0, recurring, ytdBefore: num(v, 'ytdBefore'),
-    // The year the "before RunTruck" figure is for: kept, unless the figure was changed (then it is for this year).
+    // The year the "before Kyngpyn" figure is for: kept, unless the figure was changed (then it is for this year).
     ytdBeforeYear: prev && prev.ytdBefore === num(v, 'ytdBefore') ? prev.ytdBeforeYear ?? Number(prev.created.slice(0, 4)) : Number(todayIso().slice(0, 4)),
     emergencyContact: str(v, 'emergencyContact'), notes: str(v, 'notes'), documents,
     status: prev?.status ?? 'Active', log: prev ? prev.log : [{ at: now, by, action: 'Added', reason: 'Added to payroll' }],
@@ -392,7 +392,7 @@ export function reviveRuns(raw: unknown): PayRun[] | null {
   }));
 }
 
-// — demo payroll (RunTruck's own workspace only) —
+// — demo payroll (Kyngpyn's own workspace only) —
 
 const made = (iso: string) => `${iso}T12:00:00.000Z`;
 const item = (label: string, kind: ItemKind, amount: number): PayItem => ({ id: `PI-${label.replace(/\W/g, '').toLowerCase()}`, label, kind, amount });
@@ -400,7 +400,7 @@ const person = (p: Partial<Employee> & Pick<Employee, 'id' | 'name' | 'role' | '
   workerType: 'W-2 employee', email: '', phone: '', street: '', city: 'Modesto', state: 'CA', zip: '95354', driver: '', hoursPerPeriod: 80,
   method: 'Direct deposit', bank: 'Valley Commerce Bank', accountLast4: '', withholdingPct: 18, recurring: [], ytdBefore: 0, emergencyContact: '',
   notes: '', documents: [], status: 'Active', created: made(shiftIso('2026-01-05')),
-  log: [{ at: made(shiftIso('2026-01-05')), by: 'Rosa Medina', action: 'Added', reason: 'Imported into RunTruck' }],
+  log: [{ at: made(shiftIso('2026-01-05')), by: 'Rosa Medina', action: 'Added', reason: 'Imported into Kyngpyn' }],
   ...p,
 });
 
@@ -420,7 +420,7 @@ const DEMO_EMPLOYEES = (): Employee[] => [
   person({
     id: 'EMP-1013', name: 'Carl Jensen', role: 'Company driver', driver: 'Carl Jensen', payBasis: 'Per mile', rate: 0.57, frequency: 'Weekly', hired: '2022-05-02', accountLast4: '6003', ytdBefore: 28700, status: 'Archived',
     log: [
-      { at: made(shiftIso('2026-01-05')), by: 'Rosa Medina', action: 'Added', reason: 'Imported into RunTruck' },
+      { at: made(shiftIso('2026-01-05')), by: 'Rosa Medina', action: 'Added', reason: 'Imported into Kyngpyn' },
       { at: made(shiftIso('2026-07-17')), by: 'Rosa Medina', action: 'Archived', reason: 'Resigned · Moved to a local carrier closer to home.' },
     ],
   }),

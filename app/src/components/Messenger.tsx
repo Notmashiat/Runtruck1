@@ -180,7 +180,7 @@ export function Messenger({ mode = 'docked' }: { mode?: 'docked' | 'window' }) {
   const office = useMemo(() => getSettings().team.filter((t) => t.active).map((t) => ({ name: t.name, role: t.role })), []);
   const truckLinks = useMemo(() => trucks.map((t) => ({ unit: t.unit, driver: t.driver && t.driver !== 'Unassigned' ? t.driver : '', archived: t.archived })), [trucks]);
 
-  // The first time: demo chats (RunTruck's own workspace) or empty ones.
+  // The first time: demo chats (Kyngpyn's own workspace) or empty ones.
   useEffect(() => {
     if (getMessenger()) return;
     const linked = loads.filter((l) => /^T-/.test(l.unit)).slice(0, 2);
@@ -237,7 +237,7 @@ export function Messenger({ mode = 'docked' }: { mode?: 'docked' | 'window' }) {
   const detach = () => {
     const w = popOut();
     if (!w) {
-      toast('Your browser blocked the Messages window. Allow pop-ups for RunTruck, then try again.', 'info');
+      toast('Your browser blocked the Messages window. Allow pop-ups for Kyngpyn, then try again.', 'info');
       return;
     }
     popped = w;
@@ -250,7 +250,7 @@ export function Messenger({ mode = 'docked' }: { mode?: 'docked' | 'window' }) {
     mainWindow()?.focus();
     window.close();
   };
-  // Pages and saving to a load happen in the RunTruck window.
+  // Pages and saving to a load happen in the Kyngpyn window.
   const go = (to: string) => {
     if (!inWindow) { navigate(to); return; }
     if (mainWindow()) { post({ type: 'navigate', to }); mainWindow()?.focus(); } else window.open(to, '_blank');
@@ -299,7 +299,7 @@ export function Messenger({ mode = 'docked' }: { mode?: 'docked' | 'window' }) {
 
   // The buttons at the top right of every view.
   const actions: ReactNode = inWindow ? (
-    <button type="button" className="ms-icon" aria-label="Put Messages back in RunTruck" title="Put back in RunTruck" onClick={dock}><Fa icon={faDownLeftAndUpRightToCenter} /></button>
+    <button type="button" className="ms-icon" aria-label="Put Messages back in Kyngpyn" title="Put back in Kyngpyn" onClick={dock}><Fa icon={faDownLeftAndUpRightToCenter} /></button>
   ) : (
     <>
       <button type="button" className="ms-icon" aria-label="Open Messages in its own window" title="Open in its own window" onClick={detach}><Fa icon={faUpRightFromSquare} /></button>

@@ -1,5 +1,5 @@
 // Screens are downloaded the first time they are opened (see App.tsx). When
-// RunTruck is updated, the files an open tab knows about no longer exist on
+// Kyngpyn is updated, the files an open tab knows about no longer exist on
 // the server, so opening a new screen in that tab fails to download. The
 // fix is to reload once, which fetches the new version; if the download
 // still fails (offline), the error boundary explains and offers a reload.
@@ -7,7 +7,7 @@ import { lazy, type ComponentType } from 'react';
 import { isLoadFailure } from './errorLog';
 
 const RELOADS_KEY = 'runtruck-reloads';
-// Right after RunTruck is updated, a new file can take a little while to
+// Right after Kyngpyn is updated, a new file can take a little while to
 // reach every server, so one failed download is not the end: try the download
 // again in place, then reload up to three times in two minutes (waiting a bit
 // longer each time) before the error boundary explains and offers a reload.

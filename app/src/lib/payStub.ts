@@ -63,7 +63,7 @@ function statement(p: PdfDoc, run: PayRun, line: PayLine, e: Employee | undefine
   p.text(M, y, `Year to date (${run.payDate.slice(0, 4)}, through this pay)`, { size: 10, bold: true });
   y += 16;
   row('Gross pay', usd(ytd.gross));
-  row('Net pay (RunTruck pay runs)', usd(ytd.net));
+  row('Net pay (Kyngpyn pay runs)', usd(ytd.net));
   if (line.note) {
     y += 6;
     p.text(M, y, `Note: ${line.note}`, { size: 9, color: '#374151' });

@@ -59,6 +59,6 @@ const ONBOARDING_2026: Onboarding[] = [
 ];
 
 // The demo records, moved to today's date.
-// Demo records exist only in RunTruck's own workspace (Company ID 1); a client company starts empty.
+// Demo records exist only in Kyngpyn's own workspace (Company ID 1); a client company starts empty.
 export const CONTRACTS: Contract[] = !IS_DEMO ? [] : shiftDemo(CONTRACTS_2026);
 export const ONBOARDING: Onboarding[] = !IS_DEMO ? [] : shiftDemo(ONBOARDING_2026);

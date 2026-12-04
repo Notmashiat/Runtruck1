@@ -297,7 +297,7 @@ export function pdf(doc: ExportDoc): PdfDoc {
   const pages = p.pages.length;
   for (let i = 0; i < pages; i++) {
     p.goToPage(i);
-    p.text(M, H - M + 6, `${doc.title} · RunTruck`, { size: 7, color: '#9ca3af' });
+    p.text(M, H - M + 6, `${doc.title} · Kyngpyn`, { size: 7, color: '#9ca3af' });
     p.text(W - M, H - M + 6, `Page ${i + 1} of ${pages}`, { size: 7, color: '#9ca3af', align: 'right' });
   }
   return p;
@@ -331,7 +331,7 @@ function save(data: Uint8Array | string, filename: string, ext: string) {
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
-const safeName = (s: string) => s.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim() || 'RunTruck export';
+const safeName = (s: string) => s.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim() || 'Kyngpyn export';
 
 // Build the file in the chosen format and download it. Several tables as CSV
 // come as a .zip with one CSV each. Returns the file name.

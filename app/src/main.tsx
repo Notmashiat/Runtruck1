@@ -48,7 +48,7 @@ for (const [name, step] of [
 // sees a message with a Reload button rather than an empty window.
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <ErrorBoundary where="RunTruck" variant="app">
+    <ErrorBoundary where="Kyngpyn" variant="app">
       <BrowserRouter>
         <App />
       </BrowserRouter>

@@ -9,7 +9,7 @@ export const PAYROLL_IN_HR = isLive('payroll-in-hr');
 export const PAYROLL_SECTION: ViewKey = PAYROLL_IN_HR ? 'hr' : 'accounting';
 export const PAYROLL_PATH = `/app/${PAYROLL_SECTION}/payroll`;
 
-// Mock data for the RunTruck app. Static in-memory data, matching the
+// Mock data for the Kyngpyn app. Static in-memory data, matching the
 // dataset defined in the original Claude Design prototype.
 
 export interface NavGroup {
@@ -169,7 +169,7 @@ export interface Carrier {
   dot: string;
 }
 
-// Demo records exist only in RunTruck's own workspace (Company ID 1); a client company starts empty.
+// Demo records exist only in Kyngpyn's own workspace (Company ID 1); a client company starts empty.
 // A client company's own fleet is filled in from Settings › Company.
 export const CARRIERS: Carrier[] = !IS_DEMO ? [{ name: 'Own fleet', mc: '', dot: '' }] : [
   { name: 'Sunridge Freight (own fleet)', mc: 'MC 812044', dot: 'DOT 2291176' },

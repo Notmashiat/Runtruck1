@@ -11,7 +11,7 @@ import { readJson, removeKey, writeJson } from './storage';
 import { MIN_PASSWORD, makePasswordRecord, passwordFits, passwordProblems as problemsFor, type PasswordRecord } from './password';
 
 // Logging in. There are two kinds of account:
-// - RunTruck's owner (Account ID 100482731, Company ID 1). Until the password
+// - Kyngpyn's owner (Account ID 100482731, Company ID 1). Until the password
 //   is changed in Settings › Security it is the starting password below.
 // - Accounts made in Developer › Create account (lib/accountStore.ts), each
 //   with its own login email, password, Company ID and permissions.
@@ -106,7 +106,7 @@ function meFor(memberId: string, companyId: string): Me | null {
   return { accountId: a.accountId, companyId: a.companyId, type: a.type, email: a.email, perms: a.type === 'Super admin' ? ALL_PERMS : a.perms, owner: false };
 }
 
-// A client company whose accounts may not use RunTruck: removed, deactivated,
+// A client company whose accounts may not use Kyngpyn: removed, deactivated,
 // paused, cancelled, or on a free trial that has ended. The same rule decides
 // who may log in and whose open session keeps working, so pausing a company
 // (or a trial running out) takes effect at once.
@@ -119,7 +119,7 @@ export function me(): Me | null {
   return currentSession() ? meFor(MEMBER_ID, COMPANY_ID) : null;
 }
 
-// A super admin: RunTruck staff under Company ID 1. Only they see Developer.
+// A super admin: Kyngpyn staff under Company ID 1. Only they see Developer.
 export function isSuperAdmin(): boolean {
   const m = me();
   return Boolean(m && m.type === 'Super admin' && m.companyId === OWNER_COMPANY_ID);
@@ -346,7 +346,7 @@ export function emailTaken(email: string, exceptId?: string): boolean {
 }
 
 // Only super admins change a login email (their own here; anyone's in
-// Developer). Everyone else asks a RunTruck super admin.
+// Developer). Everyone else asks a Kyngpyn super admin.
 export async function changeLoginEmail(current: string, next: string): Promise<'ok' | 'wrong-current' | 'invalid' | 'taken' | 'not-allowed' | 'not-saved'> {
   const m = me();
   if (!m || !isSuperAdmin()) return 'not-allowed';

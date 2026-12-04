@@ -6,18 +6,18 @@
 // writes its own company's data. Logging in or out reloads the page, so
 // nothing from another company is left in memory.
 //
-// Company ID 1 is RunTruck itself: its super admins, and the built-in demo
+// Company ID 1 is Kyngpyn itself: its super admins, and the built-in demo
 // records. Client companies start with no records at all.
 // No imports: other modules read this before anything else loads.
 
 export const OWNER_COMPANY_ID = '1';
-export const OWNER_COMPANY_NAME = 'RunTruck';
-// RunTruck's owner account (the first super admin).
+export const OWNER_COMPANY_NAME = 'Kyngpyn';
+// Kyngpyn's owner account (the first super admin).
 export const OWNER_MEMBER_ID = '100482731';
 
 const SESSION_KEY = 'runtruck-session';
 
-// Company IDs RunTruck's own workspace had before; what was saved under them
+// Company IDs Kyngpyn's own workspace had before; what was saved under them
 // moves to Company ID 1.
 const FORMER_IDS = ['30017'];
 
@@ -88,8 +88,8 @@ export function storedSession(): { companyId: string; memberId: string } | null 
 
 // — logging in switched off —
 //
-// While false, RunTruck has no login page: opening the site with no session
-// saved opens it as RunTruck's owner (a super admin, Company ID 1), and
+// While false, Kyngpyn has no login page: opening the site with no session
+// saved opens it as Kyngpyn's owner (a super admin, Company ID 1), and
 // /login goes straight into the app. The accounts, passwords and sign-in
 // code are all kept; set this back to true to bring the login page back.
 // A session already saved in this browser (a client account that logged in
@@ -205,10 +205,10 @@ const signedIn = storedSession();
 // for the life of the page.
 export const COMPANY_ID = signedIn?.companyId ?? OWNER_COMPANY_ID;
 export const MEMBER_ID = signedIn?.memberId ?? OWNER_MEMBER_ID;
-// Only RunTruck's own workspace has the demo records.
+// Only Kyngpyn's own workspace has the demo records.
 export const IS_DEMO = COMPANY_ID === OWNER_COMPANY_ID;
 
-// Demo records in RunTruck's workspace; nothing in a client company's.
+// Demo records in Kyngpyn's workspace; nothing in a client company's.
 export function demoOnly<T>(value: T, empty: T): T {
   return IS_DEMO ? value : empty;
 }
@@ -227,7 +227,7 @@ export function isOwnKey(key: string): boolean {
   return GLOBAL.has(key) || key.startsWith(`runtruck-${COMPANY_ID}-`);
 }
 
-// Read a company key. In RunTruck's workspace, anything saved before keys
+// Read a company key. In Kyngpyn's workspace, anything saved before keys
 // were per company moves over on first read.
 export function readScoped(key: string): string | null {
   const scoped = scopedKey(key);
@@ -245,7 +245,7 @@ export function readScoped(key: string): string | null {
   }
 }
 
-// RunTruck's own registers (client companies, accounts) live under Company
+// Kyngpyn's own registers (client companies, accounts) live under Company
 // ID 1 whichever account is signed in: 'accounts' → 'runtruck-1-accounts'.
 export function registryKey(name: string): string {
   return `runtruck-${OWNER_COMPANY_ID}-${name}`;

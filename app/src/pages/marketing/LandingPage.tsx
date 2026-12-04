@@ -1,24 +1,26 @@
 import { useLayoutEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  CONTACT_EMAIL, FEATURES, HERO, PRICING, TRIAL,
+  CONTACT_EMAIL, FEATURES, HERO, PRICING, QUESTIONS, TRIAL,
 } from '../../data/site';
 import { useBarAway } from '../../lib/scrollFx';
 import { wearLandingTheme } from '../../lib/theme';
 import { LOGIN_REQUIRED } from '../../lib/account';
+import { KyngpynLogo, KyngpynMark, TRAILER, TRUCK } from '../../components/Logo';
 import { OPEN_APP, salesHref, trialHref } from './links';
 import { JourneyWorld } from './JourneyWorld';
 import dashboard from '../../assets/screens/dashboard.webp';
-import truckFront from '../../assets/intro/truck-front.webp';
 import '../../styles/landing.css';
 
 // The public marketing page ('/'), in the brand's three colours: pale pine
 // paper, deep burgundy and butter yellow (styles/landing.css).
 //
-// It opens on a miniature town that one load crosses as the page is
-// scrolled (JourneyWorld.tsx): each step of the load, from booked to paid,
-// with the RunTruck screen that does it. Then what is in the product, the
-// prices and how to start. What the page says lives in data/site.ts.
+// It opens on the logo's own idea at the size of the screen: the truck's
+// chevron on the left and the trailer's on the right, the headline coupled
+// between them; on load the truck draws itself in and the trailer backs in.
+// Then How it works, the miniature world one load crosses (JourneyWorld.tsx),
+// the product, the prices as a table, the questions owners ask, and how to
+// start. What the page says lives in data/site.ts.
 //
 // The 3D flythrough (Flythrough.tsx) and the flat page that came before
 // this one are no longer shown; their files are kept.
@@ -43,7 +45,7 @@ export function LandingPage() {
       <a className="hm-skip" href="#top">Skip to content</a>
       <header className={`hm-nav${barAway ? ' is-away' : ''}`}>
         <div className="hm-nav-in">
-          <a className="hm-brand" href="#top" aria-label="RunTruck, back to the top"><span className="hm-mark" aria-hidden="true" />RunTruck</a>
+          <a className="hm-brand" href="#top" aria-label="Kyngpyn, back to the top"><KyngpynLogo className="hm-logo" title="Kyngpyn" /></a>
           <nav className="hm-links" aria-label="Sections">
             <a href="#journey">How it works</a>
             <a href="#product">Product</a>
@@ -57,13 +59,30 @@ export function LandingPage() {
       </header>
 
       <main id="top">
-        <JourneyWorld>
-          <h1>{headline}</h1>
-          <p className="lead">{HERO.lede}</p>
-          <div className="hm-actions">
-            <a className="hm-btn" href={trialHref}>Start your {TRIAL}</a>
-            <a className="hm-btn hm-btn-quiet" href="#journey">See how it works</a>
+        <section className="hm-hero" aria-labelledby="hero-head">
+          <div className="hm-hero-in">
+            <svg className="hm-couple hm-truck" viewBox="0 0 86 151" aria-hidden="true">
+              <path d={TRUCK} pathLength={1} />
+            </svg>
+            <div className="hm-hero-text">
+              <KyngpynMark className="hm-hero-mark" animate />
+              <h1 id="hero-head">{headline}</h1>
+              <p className="lead">{HERO.lede}</p>
+              <div className="hm-actions">
+                <a className="hm-btn" href={trialHref}>Start your {TRIAL}</a>
+                <a className="hm-btn hm-btn-quiet" href="#journey">See how it works</a>
+              </div>
+              <p className="hm-terms">Your trial begins the day we set up your company.</p>
+            </div>
+            <svg className="hm-couple hm-trailer" viewBox="73 31 55 89" aria-hidden="true">
+              <path d={TRAILER} />
+            </svg>
           </div>
+        </section>
+
+        <JourneyWorld>
+          <h2>Follow one load, booked to paid.</h2>
+          <p>Scroll, or press the button below. The load crosses the country, and each step shows the Kyngpyn screen that does it.</p>
         </JourneyWorld>
 
         <section id="product" className="hm-product">
@@ -75,8 +94,8 @@ export function LandingPage() {
               </ul>
             </div>
             <figure className="hm-dash">
-              <div className="hm-dash-shot" data-slot="dashboard" data-kind="product" data-alt="The RunTruck dashboard">
-                <img src={dashboard} width={1368} height={826} loading="lazy" decoding="async" alt="The RunTruck dashboard: revenue, loads delivered and active trucks for the week, total profit by day, on-time delivery, top lanes by profit and on-time delivery by customer." />
+              <div className="hm-dash-shot" data-slot="dashboard" data-kind="product" data-alt="The Kyngpyn dashboard">
+                <img src={dashboard} width={1368} height={826} loading="lazy" decoding="async" alt="The Kyngpyn dashboard: revenue, loads delivered and active trucks for the week, total profit by day, on-time delivery, top lanes by profit and on-time delivery by customer." />
               </div>
               <figcaption>The dashboard, the week at a glance</figcaption>
             </figure>
@@ -86,15 +105,34 @@ export function LandingPage() {
         <section id="pricing" className="hm-pricing">
           <div className="container">
             <h2>One price per truck. Nothing held back.</h2>
-            <div className="hm-plans">
-              {PRICING.map((p) => (
-                <article key={p.name} className={`hm-plan${p.featured ? ' is-featured' : ''}`}>
-                  <h3>{p.name}</h3>
-                  <p className="hm-fits">{p.fits}</p>
-                  <p className="hm-price"><strong>{p.price}</strong><span>{p.unit}</span></p>
-                  <p className="hm-note">{p.note}</p>
-                  <a className={`hm-btn${p.featured ? '' : ' hm-btn-quiet'}`} href={p.name === 'Enterprise' ? salesHref : trialHref}>{p.cta}</a>
-                </article>
+            <table className="hm-table">
+              <thead>
+                <tr><th scope="col">Plan</th><th scope="col">Fleet</th><th scope="col">Price</th><th scope="col">What it comes to</th><th scope="col"><span className="hm-sr">Start</span></th></tr>
+              </thead>
+              <tbody>
+                {PRICING.map((p) => (
+                  <tr key={p.name} className={p.featured ? 'is-featured' : undefined}>
+                    <th scope="row">{p.name}</th>
+                    <td data-label="Fleet">{p.fits}</td>
+                    <td data-label="Price" className="hm-price"><strong>{p.price}</strong> <span>{p.unit}</span></td>
+                    <td data-label="What it comes to">{p.note}</td>
+                    <td><a className={`hm-btn${p.featured ? '' : ' hm-btn-quiet'}`} href={p.name === 'Enterprise' ? salesHref : trialHref}>{p.cta}</a></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section id="questions" className="hm-faq">
+          <div className="container hm-faq-in">
+            <h2>Before you start.</h2>
+            <div className="hm-faq-list">
+              {QUESTIONS.map((item) => (
+                <details key={item.q}>
+                  <summary>{item.q}</summary>
+                  <p>{item.a}</p>
+                </details>
               ))}
             </div>
           </div>
@@ -102,19 +140,17 @@ export function LandingPage() {
 
         <section id="start" className="hm-start">
           <div className="container hm-start-in">
+            <KyngpynMark className="hm-start-mark" />
             <div className="hm-start-text">
-              <h2>Run your next load on RunTruck.</h2>
+              <h2>Run your next load on Kyngpyn.</h2>
               <p>
                 Tell us your company name and how many trucks you run. We set up your company, send your login,
                 and your {TRIAL} begins.
               </p>
               <div className="hm-actions">
                 {CONTACT_EMAIL && <a className="hm-btn" href={trialHref}>Start your {TRIAL}</a>}
-                <Link className={`hm-btn${CONTACT_EMAIL ? ' hm-btn-quiet' : ''}`} to="/login">{CONTACT_EMAIL ? OPEN_APP : LOGIN_REQUIRED ? 'Log in to your account' : 'Open RunTruck'}</Link>
+                <Link className={`hm-btn${CONTACT_EMAIL ? ' hm-btn-quiet' : ''}`} to="/login">{CONTACT_EMAIL ? OPEN_APP : LOGIN_REQUIRED ? 'Log in to your account' : 'Open Kyngpyn'}</Link>
               </div>
-            </div>
-            <div className="hm-start-photo" data-slot="truck" data-alt="A truck at night, its lamps on">
-              <img src={truckFront} width={2000} height={1058} loading="lazy" decoding="async" alt="" />
             </div>
           </div>
         </section>
@@ -122,17 +158,25 @@ export function LandingPage() {
 
       <footer className="hm-footer">
         <div className="container">
-          <p className="hm-mast" aria-hidden="true">RunTruck</p>
-          <div className="hm-footer-row">
-            <p>The transportation management system for trucking companies.</p>
+          <div className="hm-footer-cols">
+            <div className="hm-footer-brand">
+              <KyngpynLogo className="hm-footer-logo" title="Kyngpyn" />
+              <p>The transportation management system for trucking companies.</p>
+            </div>
             <nav aria-label="Footer">
+              <h2 className="hm-footer-head">The product</h2>
               <a href="#journey">How it works</a>
               <a href="#product">Product</a>
               <a href="#pricing">Pricing</a>
-              <Link to="/login">{OPEN_APP}</Link>
+              <a href="#questions">Questions</a>
             </nav>
-            <small>© {new Date().getFullYear()} RunTruck</small>
+            <nav aria-label="Your account">
+              <h2 className="hm-footer-head">Your account</h2>
+              <Link to="/login">{OPEN_APP}</Link>
+              <a href={trialHref}>Start free trial</a>
+            </nav>
           </div>
+          <small className="hm-legal">© {new Date().getFullYear()} Kyngpyn</small>
         </div>
       </footer>
     </div>

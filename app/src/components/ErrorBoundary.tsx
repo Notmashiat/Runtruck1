@@ -4,7 +4,7 @@ import { describeError, isLoadFailure, reportError, type ErrorEntry } from '../l
 // Keeps one broken part of the screen from taking the rest down.
 //
 // React removes the whole screen when a component throws while drawing,
-// unless a boundary above it catches the error. RunTruck wraps each
+// unless a boundary above it catches the error. Kyngpyn wraps each
 // independent part — the app, the sidebar, the top bar, the page, a tab, a
 // form, a dashboard widget — so a fault in one leaves the others working.
 // The fault is recorded (lib/errorLog.ts) and the person sees what happened,
@@ -79,7 +79,7 @@ export class ErrorBoundary extends Component<Props, State> {
     if (variant === 'strip') {
       return (
         <div className="ui-fault is-strip" role="alert">
-          <span><strong>{this.props.where}</strong> hit a problem{reference ? ` (${reference})` : ''}. The rest of RunTruck still works.</span>
+          <span><strong>{this.props.where}</strong> hit a problem{reference ? ` (${reference})` : ''}. The rest of Kyngpyn still works.</span>
           <span className="ui-fault-actions">{actions}</span>
         </div>
       );
@@ -87,19 +87,19 @@ export class ErrorBoundary extends Component<Props, State> {
 
     return (
       <div className={`ui-fault${variant === 'app' ? ' is-app' : ''}`} role="alert">
-        <h2 className="ui-h2" style={{ margin: 0 }}>{offline ? 'This page could not be loaded' : variant === 'app' ? 'RunTruck hit a problem' : 'This page hit a problem'}</h2>
+        <h2 className="ui-h2" style={{ margin: 0 }}>{offline ? 'This page could not be loaded' : variant === 'app' ? 'Kyngpyn hit a problem' : 'This page hit a problem'}</h2>
         <p className="ui-p" style={{ margin: 0 }}>
           {offline
-            ? 'Check your connection, then reload. If RunTruck was just updated, reloading gets the new version.'
+            ? 'Check your connection, then reload. If Kyngpyn was just updated, reloading gets the new version.'
             : variant === 'app'
               ? 'Something went wrong while drawing the screen. Your saved data is not affected. Reload to carry on.'
-              : 'Something went wrong while drawing this page. Your saved data is not affected, and the rest of RunTruck still works: use the menu to go elsewhere, or try again.'}
+              : 'Something went wrong while drawing this page. Your saved data is not affected, and the rest of Kyngpyn still works: use the menu to go elsewhere, or try again.'}
         </p>
         <div className="ui-fault-actions">{actions}</div>
         {entry && (
           <p className="ui-stop-meta" style={{ margin: 0 }}>
             Reference <strong>{entry.id}</strong> · {entry.message}
-            <br />If it keeps happening, send the copied details to RunTruck support.
+            <br />If it keeps happening, send the copied details to Kyngpyn support.
           </p>
         )}
       </div>

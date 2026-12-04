@@ -25,7 +25,7 @@ function guessKind(name: string, kinds: string[]): string {
   return hit ? hit[1] : OTHER;
 }
 
-// The one way RunTruck attaches documents: drop files on the box or browse
+// The one way Kyngpyn attaches documents: drop files on the box or browse
 // for them, say what each one is (when there are document types), then
 // attach. Nothing is saved until Attach. With `only`, it attaches one file
 // as that document (e.g. Replace W-9).

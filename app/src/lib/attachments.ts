@@ -30,7 +30,7 @@ async function blobOf(d: BillDocument): Promise<Blob | null> {
 
 // The only kinds of file shown inside the browser. Anything else is
 // downloaded instead: a web page or an SVG picture can carry a script, and
-// opened in a tab it would run as RunTruck, with this company's records.
+// opened in a tab it would run as Kyngpyn, with this company's records.
 const SHOWN_IN_TAB = new Set(['application/pdf', 'image/png', 'image/jpeg', 'image/gif', 'image/webp']);
 export const opensInTab = (d: Pick<BillDocument, 'type'>) => SHOWN_IN_TAB.has((d.type || '').toLowerCase().split(';')[0].trim());
 
@@ -60,7 +60,7 @@ export async function openDocument(d: BillDocument) {
   // Served as the allowed type on the record, whatever the file itself claims.
   const url = URL.createObjectURL(new Blob([blob], { type }));
   if (tab) {
-    // The new tab gets no handle back to RunTruck.
+    // The new tab gets no handle back to Kyngpyn.
     try {
       tab.opener = null;
     } catch {

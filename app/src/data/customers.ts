@@ -33,7 +33,7 @@ export const CUSTOMER_NEEDS = ['Appointments required', 'Hazmat', 'TWIC / port a
 export const ON_FILE = ['Signed shipping agreement', 'Credit application', 'W-9', 'Rate agreement', 'Certificate of insurance sent', 'Routing guide'];
 export const INACTIVE_REASONS = ['No longer shipping with us', 'Went with another carrier', 'Credit or payment problems', 'Business closed or sold', 'Duplicate account', 'Other'];
 export const AUTO_INACTIVE_DAYS = 365;
-export const AUTO_BY = 'RunTruck (automatic)';
+export const AUTO_BY = 'Kyngpyn (automatic)';
 
 export interface CustomerLog {
   at: string;
@@ -87,9 +87,9 @@ export interface CustomerRecord {
   notes: string;
   documents: BillDocument[];
   status: CustomerStatus;
-  // Before RunTruck: loads, revenue and on-time rate carried over.
+  // Before Kyngpyn: loads, revenue and on-time rate carried over.
   history?: { loads: number; revenue: number; onTime: number };
-  // When the customer last shipped before RunTruck, if earlier than any load here.
+  // When the customer last shipped before Kyngpyn, if earlier than any load here.
   lastUsedBefore?: string;
   log: CustomerLog[];
   created: string;
@@ -115,10 +115,10 @@ export function isoOfShort(s: string, year: string): string {
 }
 
 // The last time a customer was used: its latest load or invoice, when it was
-// added or reactivated, or its last shipment before RunTruck.
+// added or reactivated, or its last shipment before Kyngpyn.
 export function usageOf(c: CustomerRecord, loads: { customer: string; pickup: string; delivery: string }[], invoices: { customer: string; issued: string }[], year: string): Usage {
   const dates: [string, string][] = [[dayOf(c.created), 'added to CRM']];
-  if (c.lastUsedBefore) dates.push([c.lastUsedBefore, 'shipment before RunTruck']);
+  if (c.lastUsedBefore) dates.push([c.lastUsedBefore, 'shipment before Kyngpyn']);
   for (const l of loads) if (l.customer === c.name) dates.push([isoOfShort(l.delivery, year) || isoOfShort(l.pickup, year), 'load']);
   for (const i of invoices) if (i.customer === c.name && i.issued) dates.push([i.issued, 'invoice']);
   for (const e of c.log) if (e.action === 'Reactivated') dates.push([dayOf(e.at), 'reactivated']);
@@ -222,7 +222,7 @@ export function reviveCustomers(raw: unknown): CustomerRecord[] | null {
   }));
 }
 
-// — demo customers (RunTruck's own workspace only) —
+// — demo customers (Kyngpyn's own workspace only) —
 
 const blank: Omit<CustomerRecord, 'id' | 'name' | 'contact' | 'terms' | 'standing' | 'created' | 'log'> = {
   legalName: '', type: 'Shipper', industry: '', since: '', salesRep: 'Rosa Medina', mc: '', dot: '', ein: '', website: '',
@@ -244,7 +244,7 @@ const DEMO = (): CustomerRecord[] => [
     invoiceInstructions: 'PO number on every invoice; attach signed POD.', equipment: ['Reefer', 'Dry van'], commodities: 'Frozen produce, dairy',
     lanes: 'Fresno → Reno, Bakersfield → Phoenix', needs: ['Appointments required', 'Food-grade trailers'], instructions: 'Reefer pre-cooled to -10°F; continuous run.',
     onFile: ['Signed shipping agreement', 'Credit application', 'W-9', 'Rate agreement'], history: { loads: 184, revenue: 412000, onTime: 96 },
-    created: made(shiftIso('2026-01-05')), log: [{ at: made(shiftIso('2026-01-05')), by: 'Rosa Medina', action: 'Created', reason: 'Imported into RunTruck' }],
+    created: made(shiftIso('2026-01-05')), log: [{ at: made(shiftIso('2026-01-05')), by: 'Rosa Medina', action: 'Created', reason: 'Imported into Kyngpyn' }],
   },
   {
     ...blank, id: 'CUS-1002', name: 'Bayline Distribution', legalName: 'Bayline Distribution LLC', type: 'Distributor', industry: 'Consumer goods', standing: 'Key account', since: '2021-09-15',
@@ -253,7 +253,7 @@ const DEMO = (): CustomerRecord[] => [
     street: '455 W Weber Ave', city: 'Stockton', state: 'CA', zip: '95203', terms: 'Net 30', creditLimit: 45000, invoiceDelivery: 'Customer AP portal',
     equipment: ['Dry van'], commodities: 'Palletized dry goods, beverages', lanes: 'Stockton → Salt Lake City, Fresno → Portland', needs: ['Appointments required'],
     onFile: ['Signed shipping agreement', 'W-9'], history: { loads: 151, revenue: 338000, onTime: 94 },
-    created: made(shiftIso('2026-01-05')), log: [{ at: made(shiftIso('2026-01-05')), by: 'Rosa Medina', action: 'Created', reason: 'Imported into RunTruck' }],
+    created: made(shiftIso('2026-01-05')), log: [{ at: made(shiftIso('2026-01-05')), by: 'Rosa Medina', action: 'Created', reason: 'Imported into Kyngpyn' }],
   },
   {
     ...blank, id: 'CUS-1003', name: 'Cascade Building Supply', legalName: 'Cascade Building Supply Co.', type: 'Distributor', industry: 'Building materials', standing: 'Growing', since: '2023-02-10',
@@ -262,7 +262,7 @@ const DEMO = (): CustomerRecord[] => [
     street: '9100 Folsom Blvd', city: 'Sacramento', state: 'CA', zip: '95826', terms: 'Net 45', creditLimit: 30000,
     equipment: ['Flatbed', 'Step deck'], commodities: 'Lumber, steel coil', lanes: 'Sacramento → Boise, Redding → Seattle', needs: ['Driver assist / unload'],
     instructions: 'Tarps and 8 straps minimum on lumber.', onFile: ['Signed shipping agreement', 'W-9'], history: { loads: 77, revenue: 196000, onTime: 91 },
-    created: made(shiftIso('2026-01-05')), log: [{ at: made(shiftIso('2026-01-05')), by: 'Rosa Medina', action: 'Created', reason: 'Imported into RunTruck' }],
+    created: made(shiftIso('2026-01-05')), log: [{ at: made(shiftIso('2026-01-05')), by: 'Rosa Medina', action: 'Created', reason: 'Imported into Kyngpyn' }],
   },
   {
     ...blank, id: 'CUS-1004', name: 'Harbor Point Retail', legalName: 'Harbor Point Retail Group', type: 'Retailer', industry: 'Retail', standing: 'Growing', since: '2024-05-20',
@@ -271,7 +271,7 @@ const DEMO = (): CustomerRecord[] => [
     street: '1 Harbor Point Plaza', city: 'Oakland', state: 'CA', zip: '94607', terms: 'Net 30', creditLimit: 20000, invoiceDelivery: 'Customer AP portal',
     equipment: ['Dry van'], commodities: 'Consumer goods', lanes: 'Oakland → Portland', needs: ['Appointments required', 'TWIC / port access'],
     onFile: ['Signed shipping agreement', 'Routing guide'], history: { loads: 44, revenue: 121000, onTime: 89 },
-    created: made(shiftIso('2026-01-05')), log: [{ at: made(shiftIso('2026-01-05')), by: 'Rosa Medina', action: 'Created', reason: 'Imported into RunTruck' }],
+    created: made(shiftIso('2026-01-05')), log: [{ at: made(shiftIso('2026-01-05')), by: 'Rosa Medina', action: 'Created', reason: 'Imported into Kyngpyn' }],
   },
   {
     ...blank, id: 'CUS-1005', name: 'Sierra Ag Partners', legalName: 'Sierra Agricultural Partners', industry: 'Agriculture', standing: 'At risk', since: '2022-08-01',
@@ -280,7 +280,7 @@ const DEMO = (): CustomerRecord[] => [
     street: '4300 Kiernan Ave', city: 'Modesto', state: 'CA', zip: '95356', terms: 'Net 60', creditLimit: 25000, payMethod: 'Check', invoiceDelivery: 'Mail',
     equipment: ['Dry van', 'Reefer'], commodities: 'Almonds, walnuts', lanes: 'Modesto → Denver, Modesto → Salt Lake City',
     notes: 'Pays late; keep under the credit limit.', onFile: ['Credit application', 'W-9'], history: { loads: 62, revenue: 154000, onTime: 82 },
-    created: made(shiftIso('2026-01-05')), log: [{ at: made(shiftIso('2026-01-05')), by: 'Rosa Medina', action: 'Created', reason: 'Imported into RunTruck' }],
+    created: made(shiftIso('2026-01-05')), log: [{ at: made(shiftIso('2026-01-05')), by: 'Rosa Medina', action: 'Created', reason: 'Imported into Kyngpyn' }],
   },
   {
     ...blank, id: 'CUS-1006', name: 'Vantage Home Goods', legalName: 'Vantage Home Goods Inc.', type: 'Retailer', industry: 'Home goods & furniture', standing: 'Growing', since: '2025-01-15',
@@ -289,7 +289,7 @@ const DEMO = (): CustomerRecord[] => [
     street: '2750 Lakeside Dr', city: 'Reno', state: 'NV', zip: '89509', terms: 'Net 30', creditLimit: 15000,
     equipment: ['Dry van'], commodities: 'Furniture, home goods', lanes: 'Stockton → Las Vegas, Sacramento → Denver', onFile: ['W-9'],
     history: { loads: 29, revenue: 74000, onTime: 93 },
-    created: made(shiftIso('2026-01-05')), log: [{ at: made(shiftIso('2026-01-05')), by: 'Rosa Medina', action: 'Created', reason: 'Imported into RunTruck' }],
+    created: made(shiftIso('2026-01-05')), log: [{ at: made(shiftIso('2026-01-05')), by: 'Rosa Medina', action: 'Created', reason: 'Imported into Kyngpyn' }],
   },
   // Moved to inactive by a user.
   {
@@ -299,17 +299,17 @@ const DEMO = (): CustomerRecord[] => [
     history: { loads: 38, revenue: 91000, onTime: 95 }, status: 'Inactive', lastUsedBefore: shiftIso('2026-05-30'),
     created: made(shiftIso('2026-01-05')),
     log: [
-      { at: made(shiftIso('2026-01-05')), by: 'Rosa Medina', action: 'Created', reason: 'Imported into RunTruck' },
+      { at: made(shiftIso('2026-01-05')), by: 'Rosa Medina', action: 'Created', reason: 'Imported into Kyngpyn' },
       { at: made(shiftIso('2026-06-12')), by: 'Rosa Medina', action: 'Moved to inactive', reason: 'Went with another carrier · Moved their Oregon freight to an in-house fleet.' },
     ],
   },
-  // Not used for over a year: RunTruck moves it to inactive by itself.
+  // Not used for over a year: Kyngpyn moves it to inactive by itself.
   {
     ...blank, id: 'CUS-1008', name: 'Desert Sun Produce', legalName: 'Desert Sun Produce LLC', industry: 'Agriculture', standing: 'Growing', since: '2023-06-01',
     contact: 'Maria Soto', email: 'maria@desertsun.example', phone: '(760) 555-0190', billTo: 'Desert Sun Produce', billingEmail: 'ap@desertsun.example',
     street: '410 Date Palm Dr', city: 'Indio', state: 'CA', zip: '92201', terms: 'Net 15', equipment: ['Reefer'], commodities: 'Citrus, melons',
     history: { loads: 21, revenue: 47000, onTime: 90 }, lastUsedBefore: shiftIso('2025-07-18'),
-    created: `${shiftIso('2025-07-18')}T12:00:00.000Z`, log: [{ at: `${shiftIso('2025-07-18')}T12:00:00.000Z`, by: 'Rosa Medina', action: 'Created', reason: 'Imported into RunTruck' }],
+    created: `${shiftIso('2025-07-18')}T12:00:00.000Z`, log: [{ at: `${shiftIso('2025-07-18')}T12:00:00.000Z`, by: 'Rosa Medina', action: 'Created', reason: 'Imported into Kyngpyn' }],
   },
 ];
 

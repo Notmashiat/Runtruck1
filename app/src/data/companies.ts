@@ -1,5 +1,5 @@
-// RunTruck's own client register (Developer › Account manager and Clients):
-// every company that uses RunTruck, its unique Company ID and its
+// Kyngpyn's own client register (Developer › Account manager and Clients):
+// every company that uses Kyngpyn, its unique Company ID and its
 // subscription. Creating a company creates no accounts; login accounts are
 // assigned to a Company ID in Developer › Create account (data/accounts.ts).
 import { isoDateAt } from '../lib/clock';
@@ -10,7 +10,7 @@ export type Plan = 'Starter' | 'Growth' | 'Enterprise';
 export type BillingCycle = 'Monthly' | 'Annual';
 export type SubscriptionStatus = 'Active' | 'Trial' | 'Past due' | 'Paused' | 'Cancelled';
 
-// The plans on the RunTruck pricing page.
+// The plans on the Kyngpyn pricing page.
 export const PLANS: Record<Plan, { perTruck: number | null; fits: string; maxTrucks: number }> = {
   Starter: { perTruck: 39, fits: 'Up to 15 trucks', maxTrucks: 15 },
   Growth: { perTruck: 32, fits: '16–100 trucks', maxTrucks: 100 },

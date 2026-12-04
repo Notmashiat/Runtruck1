@@ -101,7 +101,7 @@ function employeeSections(drivers: string[], taken: string[]): SectionSpec[] {
         { key: 'frequency', label: 'Pay schedule', type: 'select', required: true, options: PAY_FREQUENCIES },
         { key: 'driver', label: 'Driver on loads', type: 'select', options: drivers, show: isDriver, help: 'Whose delivered loads count toward pay. Defaults to their name.' },
         { key: 'withholdingPct', label: 'Tax withholding estimate (%)', type: 'number', show: (v) => val(v, 'workerType').startsWith('W-2') },
-        { key: 'ytdBefore', label: 'Gross paid this year before RunTruck ($)', type: 'number', help: 'So year-to-date totals are right.' },
+        { key: 'ytdBefore', label: 'Gross paid this year before Kyngpyn ($)', type: 'number', help: 'So year-to-date totals are right.' },
       ],
     },
     {

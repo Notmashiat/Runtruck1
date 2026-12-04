@@ -24,7 +24,7 @@ import { Tag } from './Tag';
 // service orders, and the time each truck stands empty — with a red dot and a
 // Connect load box when that is today or tomorrow. A single-truck view shows
 // one truck's week and how it compares with the week before. Built from the
-// dispatch-matrix concept, in RunTruck's own look.
+// dispatch-matrix concept, in Kyngpyn's own look.
 
 type Range = 7 | 14;
 type Show = 'all' | 'empty' | 'moving' | 'shop';

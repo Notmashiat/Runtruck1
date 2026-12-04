@@ -394,7 +394,7 @@ const OFFICE: Template[] = [
   ['Paperwork', 'Direct deposit form', '', true],
   ['Paperwork', 'Employee handbook acknowledged', '', true],
   ['Paperwork', 'Emergency contact on file', '', true],
-  ['Orientation', 'RunTruck account set up (Settings › Team)', '', true],
+  ['Orientation', 'Kyngpyn account set up (Settings › Team)', '', true],
   ['Orientation', 'Equipment issued (laptop, phone, keys)', '', false],
   ['Orientation', 'Training / shadowing', '', true],
   ['Orientation', '30 / 60 / 90-day check-ins booked', '', false],
@@ -502,7 +502,7 @@ export function reviveOnboarding(raw: unknown): OnboardingRecord[] | null {
   }));
 }
 
-// — demo records (RunTruck's own workspace only) —
+// — demo records (Kyngpyn's own workspace only) —
 
 const d = (iso: string) => shiftIso(iso);
 

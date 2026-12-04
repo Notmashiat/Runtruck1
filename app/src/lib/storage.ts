@@ -1,4 +1,4 @@
-// The one place RunTruck reads and writes saved data.
+// The one place Kyngpyn reads and writes saved data.
 //
 // Today everything is kept in this browser (localStorage for records and
 // settings, IndexedDB for attached files — lib/fileStore.ts). Every module
@@ -121,7 +121,7 @@ export function useStorageProblem(): StorageProblem | null {
 // Browsers give a site about 5 million characters of localStorage.
 export const STORAGE_LIMIT = 5_000_000;
 
-// How much of this browser's storage RunTruck uses (characters, and the share of the limit).
+// How much of this browser's storage Kyngpyn uses (characters, and the share of the limit).
 export function storageUsage(): { used: number; share: number } {
   let used = 0;
   try {

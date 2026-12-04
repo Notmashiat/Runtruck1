@@ -1,5 +1,5 @@
 // Load test: accounts working at the same time in tabs that share a browser.
-// (Accounts on different computers do not share anything until RunTruck has
+// (Accounts on different computers do not share anything until Kyngpyn has
 // a server; see ARCHITECTURE.md.)
 import { beforeEach, describe, expect, it } from 'vitest';
 import { markOf, useMemoryFiles, useMemoryStorage, type MemoryStorage } from './harness';

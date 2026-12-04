@@ -199,7 +199,7 @@ export class PdfDoc {
     objects[2] = `<< /Type /Pages /Kids [${pageIds.map((id) => `${id} 0 R`).join(' ')}] /Count ${pageIds.length} >>`;
     objects[3] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>';
     objects[4] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>';
-    objects[5] = `<< /Title (${bytes(sanitize(this.title))}) /Producer (RunTruck) /Creator (RunTruck TMS) >>`;
+    objects[5] = `<< /Title (${bytes(sanitize(this.title))}) /Producer (Kyngpyn) /Creator (Kyngpyn TMS) >>`;
     streams.forEach((s, i) => {
       objects[6 + i * 2] = `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${this.w} ${this.h}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${7 + i * 2} 0 R >>`;
       objects[7 + i * 2] = `<< /Length ${s.length} >>\nstream\n${s}\nendstream`;

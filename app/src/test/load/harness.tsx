@@ -1,7 +1,7 @@
 // The load test's tools: a browser with room for many companies, and a way
 // to "be" one account of one company for a while.
 //
-// RunTruck decides whose data is open once, as its code loads (lib/account.ts
+// Kyngpyn decides whose data is open once, as its code loads (lib/account.ts
 // reads the saved session). So each simulated session saves a session, loads
 // the app's code afresh (vi.resetModules) and mounts the real data provider
 // (context/AppShellContext.tsx), exactly as opening the site while signed in
@@ -98,7 +98,7 @@ const signIn = (companyId: string, memberId: string) => {
   }));
 };
 
-// Open RunTruck as one account, do `work`, and close it again (which is when
+// Open Kyngpyn as one account, do `work`, and close it again (which is when
 // a tab's last changes reach storage). Returns what `work` returns.
 export async function asAccount<T>(companyId: string, memberId: string, work: (session: Session) => Promise<T>): Promise<T> {
   signIn(companyId, memberId);

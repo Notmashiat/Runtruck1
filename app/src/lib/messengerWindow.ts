@@ -1,7 +1,7 @@
 // Messages in a window of its own (release 1.43): the messenger pops out into
 // a slim browser window at the right of the screen. Chats stay in step through
 // the shared store (lib/messengerStore.ts); this channel carries the rest
-// between the pop-out and the RunTruck window: open a page there, save an
+// between the pop-out and the Kyngpyn window: open a page there, save an
 // attachment to a load there (it needs the room), put Messages back, and a
 // heartbeat so the app knows Messages is popped out.
 import type { BillDocument } from '../data/bills';
@@ -52,7 +52,7 @@ export function popOut(): Window | null {
   return w;
 }
 
-// The RunTruck window that opened this pop-out, if it is still there.
+// The Kyngpyn window that opened this pop-out, if it is still there.
 export function mainWindow(): Window | null {
   try {
     return window.opener && !(window.opener as Window).closed ? (window.opener as Window) : null;

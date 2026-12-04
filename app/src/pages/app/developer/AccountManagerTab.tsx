@@ -53,7 +53,7 @@ export function AccountManagerTab() {
   const kpis = [
     { label: 'Client companies', value: String(companies.length), note: `${paying.length} paying · ${companies.filter((c) => c.status === 'Trial').length} in trial` },
     { label: 'Login accounts', value: String(accounts), note: 'Assigned to companies' },
-    { label: 'Trucks on RunTruck', value: String(companies.reduce((n, c) => n + c.trucks, 0)), note: 'Across all companies' },
+    { label: 'Trucks on Kyngpyn', value: String(companies.reduce((n, c) => n + c.trucks, 0)), note: 'Across all companies' },
     { label: 'Monthly recurring revenue', value: usd0(mrr), note: 'Paying companies' },
   ];
 

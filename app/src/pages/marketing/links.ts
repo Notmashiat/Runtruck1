@@ -7,5 +7,5 @@ import { LOGIN_REQUIRED } from '../../lib/account';
 export const OPEN_APP = LOGIN_REQUIRED ? 'Log in' : 'Open app';
 
 const ASK = 'Company name:\nNumber of trucks:\nYour name:\nPhone:';
-export const trialHref = contactHref('RunTruck free trial', ASK);
-export const salesHref = contactHref('RunTruck for a larger fleet', ASK);
+export const trialHref = contactHref('Kyngpyn free trial', ASK);
+export const salesHref = contactHref('Kyngpyn for a larger fleet', ASK);

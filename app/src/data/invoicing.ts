@@ -90,7 +90,7 @@ export interface BillTo {
 
 export const FACTORING: string[] = !IS_DEMO ? [] : ['TriPoint Capital (factoring)'];
 
-// Demo records exist only in RunTruck's own workspace (Company ID 1); a client company starts empty.
+// Demo records exist only in Kyngpyn's own workspace (Company ID 1); a client company starts empty.
 export const BILLING: Record<string, BillTo> = !IS_DEMO ? {} : {
   'Northgate Foods': { name: 'Northgate Foods', attn: 'Accounts Payable · Dana Ruiz', street: '1200 N Blackstone Ave', city: 'Fresno', state: 'CA', zip: '93703', email: 'ap@northgatefoods.example', phone: '(559) 555-0101' },
   'Bayline Distribution': { name: 'Bayline Distribution', attn: 'Owen Petrakis, Payables', street: '455 W Weber Ave', city: 'Stockton', state: 'CA', zip: '95203', email: 'payables@bayline.example', phone: '(209) 555-0130' },

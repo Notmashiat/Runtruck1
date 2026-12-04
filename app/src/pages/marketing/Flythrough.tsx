@@ -28,7 +28,7 @@ import '../../styles/flythrough.css';
 // by itself: black, a truck coming up out of the dark, its lamps coming on,
 // and their light becoming the page's own background.
 //
-// It says the least it needs to: what RunTruck is, the journey of a load,
+// It says the least it needs to: what Kyngpyn is, the journey of a load,
 // what is in it, what it costs, and how to start.
 //
 // The page is real HTML, so it can be read, clicked and found by a screen
@@ -56,7 +56,7 @@ interface Section {
 }
 
 const SECTIONS: Section[] = [
-  { id: 'top', label: 'Overview', word: 'RunTruck', tone: 'blue' },
+  { id: 'top', label: 'Overview', word: 'Kyngpyn', tone: 'blue' },
   { id: 'journey', label: 'How it works', word: 'Booked → Paid', tone: 'blue' },
   { id: 'product', label: 'Product', word: 'The office', tone: 'violet' },
   { id: 'pricing', label: 'Pricing', word: `${PRICING[0].price} a truck`, tone: 'blue' },
@@ -259,14 +259,14 @@ function rowsOf(): Row[] {
       section: s('start'), key: 'start',
       node: (
         <div className="ft-pad ft-start">
-          <h2>Run your next load on RunTruck.</h2>
+          <h2>Run your next load on Kyngpyn.</h2>
           <p className="ft-lede">
             Tell us your company name and how many trucks you run. We set up your company, send your login, and your {TRIAL} begins.
           </p>
           <div className="ft-cta">
             {CONTACT_EMAIL && <a className="ft-btn is-solid" href={trialHref}>Start your {TRIAL}</a>}
             <Link className={`ft-btn${CONTACT_EMAIL ? '' : ' is-solid'}`} to="/login">
-              {CONTACT_EMAIL ? OPEN_APP : LOGIN_REQUIRED ? 'Log in to your account' : 'Open RunTruck'}
+              {CONTACT_EMAIL ? OPEN_APP : LOGIN_REQUIRED ? 'Log in to your account' : 'Open Kyngpyn'}
             </Link>
           </div>
         </div>
@@ -276,9 +276,9 @@ function rowsOf(): Row[] {
       section: s('start'), key: 'footer',
       node: (
         <footer className="ft-pad ft-footer">
-          <span className="ft-brand"><span className="ui-brand-mark" />RunTruck</span>
+          <span className="ft-brand"><span className="ui-brand-mark" />Kyngpyn</span>
           <p>The transportation management system for trucking companies.</p>
-          <small>© {new Date().getFullYear()} RunTruck</small>
+          <small>© {new Date().getFullYear()} Kyngpyn</small>
         </footer>
       ),
     },
@@ -546,7 +546,7 @@ export function Flythrough({ onFlat }: { onFlat: () => void }) {
       </main>
 
       <header className={`ft-top${barAway ? ' is-away' : ''}`}>
-        <a className="ft-brand" href="#top"><span className="ui-brand-mark" />RunTruck</a>
+        <a className="ft-brand" href="#top"><span className="ui-brand-mark" />Kyngpyn</a>
         <nav aria-label="Sections">
           <a href="#journey">How it works</a>
           <a href="#product">Product</a>

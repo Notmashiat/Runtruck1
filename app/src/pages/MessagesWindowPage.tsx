@@ -9,12 +9,12 @@ import { useSettings } from '../lib/settingsStore';
 
 // Messages popped out into a window of its own (release 1.43): the messenger
 // alone, filling a slim window. Opened from the messenger's pop-out button
-// (lib/messengerWindow.ts); chats stay in step with the RunTruck window.
+// (lib/messengerWindow.ts); chats stay in step with the Kyngpyn window.
 export function MessagesWindowPage() {
   useSettings();
   useEffect(() => {
     const before = document.title;
-    document.title = 'Messages · RunTruck';
+    document.title = 'Messages · Kyngpyn';
     return () => { document.title = before; };
   }, []);
   if (!currentSession()) return <Navigate to="/login" replace state={{ from: '/messages' }} />;

@@ -9,7 +9,7 @@
 // build, and the stack.
 //
 // The log is kept in memory and in this browser's storage (the newest
-// MAX_ENTRIES, per company). RunTruck has no server yet; when it does,
+// MAX_ENTRIES, per company). Kyngpyn has no server yet; when it does,
 // setErrorSink() is the one place to send entries to it (or to a service
 // such as Sentry). Developer › Error log shows what this device recorded.
 //
@@ -121,7 +121,7 @@ export function reportError(error: unknown, context: ErrorContext): ErrorEntry {
           agent: typeof navigator === 'undefined' ? '' : navigator.userAgent,
         };
     entries = [entry, ...entries.filter((e) => e !== same)].slice(0, MAX_ENTRIES);
-    console.error(`[RunTruck] ${entry.id} · ${entry.kind} · ${entry.where} · ${entry.path}\n${entry.message}`, error);
+    console.error(`[Kyngpyn] ${entry.id} · ${entry.kind} · ${entry.where} · ${entry.path}\n${entry.message}`, error);
     persist();
     if (!same) {
       try {
@@ -160,7 +160,7 @@ export function useErrorLog(): ErrorEntry[] {
 // Everything about one problem as text, to paste into an email or a ticket.
 export function describeError(e: ErrorEntry): string {
   return [
-    `RunTruck error ${e.id}`,
+    `Kyngpyn error ${e.id}`,
     `When: ${e.at}${e.count > 1 ? ` (${e.count} times, last ${e.last})` : ''}`,
     `Where: ${e.where} · ${e.path}`,
     `Kind: ${e.kind}`,
@@ -179,7 +179,7 @@ export function isLoadFailure(error: unknown): boolean {
   return /dynamically imported module|Importing a module script failed|ChunkLoadError|error loading dynamically|Unable to preload CSS/i.test(text);
 }
 
-// Browser noise that is not a RunTruck fault.
+// Browser noise that is not a Kyngpyn fault.
 const IGNORED = [/ResizeObserver loop/i];
 
 // Errors outside React's drawing: click handlers, timers, promises. They do

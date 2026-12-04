@@ -25,7 +25,7 @@ export function dialable(phone: string): string {
 }
 
 // Message driver: the load's details as a text or an email to its driver,
-// sent from this device's own phone or mail app (RunTruck does not send
+// sent from this device's own phone or mail app (Kyngpyn does not send
 // messages itself), or a call. Opening one is noted in the load's history.
 export function MessageDriverDialog({ load, onClose }: { load: Load; onClose: () => void }) {
   const { drivers, updateLoad } = useAppShell();

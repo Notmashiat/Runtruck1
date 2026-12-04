@@ -30,7 +30,7 @@ export function DriversTab() {
   const { query, driverTab, setDriverTab, drivers: saved, loads, employees, payRuns } = useAppShell();
   const [editing, setEditing] = useState<FleetDriver | null>(null);
   // Release 1.10: current load, miles and pay come from the loads and pay
-  // runs. Hours left needs an ELD feed, which RunTruck does not have yet, so
+  // runs. Hours left needs an ELD feed, which Kyngpyn does not have yet, so
   // outside the demo it is a dash rather than a number nobody measured.
   const live = isLive('driver-roster-live');
   const hoursKnown = !live || IS_DEMO;

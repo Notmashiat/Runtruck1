@@ -2,7 +2,7 @@ import type { Settings } from '../data/settings';
 import { getSettings } from './settingsStore';
 
 // Texting through the company's own provider (Settings › Integrations, release
-// 1.21). The message goes out from RunTruck's server function (api/sms.ts),
+// 1.21). The message goes out from Kyngpyn's server function (api/sms.ts),
 // which passes it to Twilio with the company's credentials.
 
 type Integrations = Settings['integrations'];
@@ -38,6 +38,6 @@ export async function sendText(to: string, body: string, i: Integrations = getSe
     if (res.ok && data?.ok) return null;
     return data?.error || 'The text could not be sent. Try again in a moment.';
   } catch {
-    return 'The text could not be sent: RunTruck’s messaging service could not be reached.';
+    return 'The text could not be sent: Kyngpyn’s messaging service could not be reached.';
   }
 }

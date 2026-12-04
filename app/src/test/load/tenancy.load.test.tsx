@@ -104,7 +104,7 @@ beforeAll(async () => {
   }
   report.files = files.size;
 
-  // 2. Each company opens RunTruck again: is everything there, and only theirs?
+  // 2. Each company opens Kyngpyn again: is everything there, and only theirs?
   for (let c = 0; c < COMPANIES; c += 1) {
     const id = companyId(c);
     await asAccount(id, memberId(c, 0), async (session) => {

@@ -50,5 +50,5 @@ const BILLS_2026: Bill[] = [
 ];
 
 // The demo bills, moved to today's date.
-// Demo records exist only in RunTruck's own workspace (Company ID 1); a client company starts empty.
+// Demo records exist only in Kyngpyn's own workspace (Company ID 1); a client company starts empty.
 export const BILLS: Bill[] = !IS_DEMO ? [] : shiftDemo(BILLS_2026);

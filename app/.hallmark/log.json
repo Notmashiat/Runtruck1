@@ -3,6 +3,37 @@
   "mode": "redesign",
   "depth": "full",
   "scope": "page",
+  "shape": "marquee-hero",
+  "theme": "brand",
+  "axes": "light/grotesk-sans/chromatic-yellow",
+  "hero": "Corridor",
+  "nav": "edge-aligned",
+  "footer": "index columns",
+  "imagery": "screenshots 7 (playwright), the owner logo",
+  "photos": [],
+  "entry": "the logo coupling at screen size",
+  "sections": [
+   "Hero (logo coupling)",
+   "Pinned miniature journey (How it works)",
+   "Split (features + dashboard)",
+   "Table (pricing)",
+   "Rows (questions)",
+   "Band (start, mark)",
+   "Footer index columns"
+  ],
+  "signature": "the logo coupling at the size of the screen, the headline held between the truck and the trailer",
+  "waived": [
+   "80",
+   "47c",
+   "82"
+  ],
+  "prompt": "Kyngpyn, transportation management software for trucking companies: landing page redesign with the owner logo, truck and trailer chevrons",
+  "date": "2026-12-04"
+ },
+ {
+  "mode": "redesign",
+  "depth": "full",
+  "scope": "page",
   "shape": "narrative-workflow",
   "theme": "brand",
   "axes": "light/grotesk-sans/chromatic-yellow",

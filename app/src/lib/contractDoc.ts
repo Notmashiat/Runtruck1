@@ -127,7 +127,7 @@ export function contractDoc(c: ContractRecord): PdfDoc {
   // Footer on every page.
   p.pages.forEach((_, i) => {
     p.goToPage(i);
-    p.text(M, PAGE_H - 36, `${c.id} · ${c.person} · prepared in RunTruck`, { size: 7.5, color: '#9ca3af' });
+    p.text(M, PAGE_H - 36, `${c.id} · ${c.person} · prepared in Kyngpyn`, { size: 7.5, color: '#9ca3af' });
     p.text(right, PAGE_H - 36, `Page ${i + 1} of ${p.pages.length} · have counsel review before signing`, { size: 7.5, color: '#9ca3af', align: 'right' });
   });
   return p;

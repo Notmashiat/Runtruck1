@@ -1,4 +1,4 @@
-// What Settings › Export data can export: every table in RunTruck, as plain
+// What Settings › Export data can export: every table in Kyngpyn, as plain
 // rows of text, with the date, driver, truck and customer each row is about
 // (for the filters). Each set names the permission that opens it, so an
 // account only ever sees the sets it has access to.

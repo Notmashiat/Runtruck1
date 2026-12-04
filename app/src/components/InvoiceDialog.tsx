@@ -762,7 +762,7 @@ export function EmailInvoiceDialog({ invoice, onClose }: { invoice: InvoiceRecor
             <button type="button" className="ui-link" style={{ marginLeft: 8 }} onClick={() => openPdf(invoiceDoc(invoice))}>Preview ↗</button>
           </label>
           {invoice.draft && <div className="ui-errors">{invoice.id} is still a draft. Open it with Edit invoice and choose Create invoice (which checks it), then email it.</div>}
-          <div className="ui-note">RunTruck does not send email itself yet: Send opens your email app with this message filled in and downloads the PDF for you to attach. The invoice is marked as sent.</div>
+          <div className="ui-note">Kyngpyn does not send email itself yet: Send opens your email app with this message filled in and downloads the PDF for you to attach. The invoice is marked as sent.</div>
         </section>
         <footer className="ui-dialog-foot">
           <button type="button" className="ui-btn" onClick={closeNow}>Cancel</button>

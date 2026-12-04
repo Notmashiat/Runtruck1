@@ -1,4 +1,4 @@
-// Where places are, for deadhead miles and regions (release 1.41). RunTruck
+// Where places are, for deadhead miles and regions (release 1.41). Kyngpyn
 // has no map service: places are found in this table of freight cities (or,
 // failing that, the middle of their state), and miles are straight-line
 // distance times a usual road allowance — an estimate, shown as "about".

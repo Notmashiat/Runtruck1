@@ -1,4 +1,4 @@
-// Dragging files onto RunTruck (release 1.44). Two kinds of drag carry a file:
+// Dragging files onto Kyngpyn (release 1.44). Two kinds of drag carry a file:
 // files from the computer, and an attachment dragged out of Messages (which
 // carries the stored document itself, under DOC_TYPE, so it works between
 // the app and the popped-out Messages window too).
@@ -58,7 +58,7 @@ export async function readDrop(dt: DataTransfer, check?: (name: string, size: nu
 }
 
 // A file dropped where nothing takes it would make the browser open it and
-// leave RunTruck: anywhere else, a drop does nothing (and shows no drop sign).
+// leave Kyngpyn: anywhere else, a drop does nothing (and shows no drop sign).
 export function installStrayDropGuard() {
   const guard = (e: globalThis.DragEvent) => {
     if (e.defaultPrevented || !carriesFile(e)) return;

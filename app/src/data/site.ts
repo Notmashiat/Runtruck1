@@ -1,9 +1,9 @@
 // What the public marketing page (pages/marketing) says. Everything here is
-// checked against what RunTruck really does: a claim that the product cannot
+// checked against what Kyngpyn really does: a claim that the product cannot
 // back up does not belong on this page.
 import { PLANS, TRIAL_DAYS } from './companies';
 
-// Where "Start trial" and "Talk to us" send people: an email address RunTruck
+// Where "Start trial" and "Talk to us" send people: an email address Kyngpyn
 // reads. While it is empty those buttons lead to the "Get started" section
 // instead of opening an email.
 export const CONTACT_EMAIL = '';
@@ -84,10 +84,38 @@ export const FEATURES = [
   'Loads & dispatch', 'Planner', 'Fleet', 'Customers & facilities', 'Invoicing', 'Bills', 'Payroll & settlements', 'HR', 'Safety & compliance',
 ];
 
-// — pricing: the same figures RunTruck bills by (data/companies.ts) —
+// — pricing: the same figures Kyngpyn bills by (data/companies.ts) —
 
 export const PRICING = [
   { name: 'Starter', fits: PLANS.Starter.fits, price: `$${PLANS.Starter.perTruck}`, unit: 'per truck / month', note: `A 10-truck fleet pays $${(PLANS.Starter.perTruck ?? 0) * 10} a month.`, cta: `Start ${TRIAL}`, featured: false },
   { name: 'Growth', fits: PLANS.Growth.fits, price: `$${PLANS.Growth.perTruck}`, unit: 'per truck / month', note: `A 40-truck fleet pays $${((PLANS.Growth.perTruck ?? 0) * 40).toLocaleString('en-US')} a month.`, cta: `Start ${TRIAL}`, featured: true },
   { name: 'Enterprise', fits: '100+ trucks', price: 'Custom', unit: 'priced for your fleet', note: 'One price agreed for the whole fleet.', cta: 'Talk to us', featured: false },
+];
+
+// — questions owners ask before they start —
+// Each answer is what Kyngpyn does today (the trial and its lock-out:
+// lib/auth.ts and StatusBanners.tsx; messages: InvoiceDialog.tsx; driver pay
+// and partner carriers: the journey above).
+
+export const QUESTIONS: { q: string; a: string }[] = [
+  {
+    q: 'How does the free trial start?',
+    a: `Tell us your company name and how many trucks you run. We set up your company, send your login, and your ${TRIAL} begins.`,
+  },
+  {
+    q: 'What happens when the trial ends?',
+    a: 'Nobody at your company can sign in until the account is renewed. Nothing is deleted.',
+  },
+  {
+    q: 'Can a partner carrier cover a load?',
+    a: 'Yes. Assign your own driver, tractor and trailer, or cover the load with a partner carrier, on the same record.',
+  },
+  {
+    q: 'How can drivers be paid?',
+    a: 'By mile, percentage, flat rate, hourly or salary. Every pay run comes with a statement for each driver.',
+  },
+  {
+    q: 'Does Kyngpyn send emails and texts itself?',
+    a: 'Not yet. Send opens your own email or messaging app with the message filled in, and downloads the PDF for you to attach.',
+  },
 ];

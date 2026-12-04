@@ -158,7 +158,7 @@ export interface StartingPerson {
   accountId: string; name: string; title: string; phone: string; email: string; type: string;
 }
 
-// How settings start. RunTruck's workspace keeps the demo company; any other
+// How settings start. Kyngpyn's workspace keeps the demo company; any other
 // company starts from its own details and nobody else's (no demo team,
 // terminals, bank or factoring company).
 export function startingSettings(company: Partial<StartingCompany> | null, person: Partial<StartingPerson> | null, demo: boolean): Settings {
