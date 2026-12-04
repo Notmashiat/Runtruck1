@@ -701,7 +701,7 @@ export const RELEASES: Release[] = [
     changes: [
       {
         id: 'cyprus-sand', kind: 'Updated', section: 'Everywhere', title: 'Kyngpyn in Cyprus and Sand Dune (live for every company)',
-        details: 'The website and the app now share two colours: Cyprus (004643), a deep teal, and Sand Dune (F0EDE5), a warm off-white. Day mode is Sand, which replaces Beige: Sand Dune for the page and the sidebar, a warm off-white for cards, panels and popups, and text tinted toward Cyprus. Cyprus is the new default accent for buttons, links, charts and the open page (Blue and the other accents can still be chosen in Settings › Appearance), and in dark mode it is a lighter teal. What is urgent (danger and warning buttons, errors and alerts) is burgundy (731328). The invoice PDF’s letterhead colour, Messages and the New Load popup follow. White is still a choice under Light mode style.',
+        details: 'The website and the app now share two colours: Cyprus (004643), a deep teal, and Sand Dune (F0EDE5), a warm off-white. Day mode is Sand, which replaces Beige: Sand Dune for the page and the sidebar, a warm off-white for cards, panels and popups, and text tinted toward Cyprus. Cyprus is the new default accent for buttons, links, charts and the open page, and in dark mode it is a lighter teal. Anyone whose accent was Blue, the old default, moves to Cyprus once; Blue and the other accents can still be chosen in Settings › Appearance, and a Blue chosen from now on stays. What is urgent (danger and warning buttons, errors and alerts) is burgundy (731328). The invoice PDF’s letterhead colour, Messages and the New Load popup follow. White is still a choice under Light mode style.',
       },
     ],
   },

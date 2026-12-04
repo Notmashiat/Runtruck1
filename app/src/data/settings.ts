@@ -73,7 +73,12 @@ export interface Settings {
   };
   alerts: Record<AlertKey, boolean>;
   team: TeamMember[];
-  appearance: { theme: ThemeChoice; lightStyle: LightStyle; darkStyle: DarkStyle; accent: Accent; textSize: TextSize; density: Density; startPage: StartPage };
+  appearance: {
+    theme: ThemeChoice; lightStyle: LightStyle; darkStyle: DarkStyle; accent: Accent; textSize: TextSize; density: Density; startPage: StartPage;
+    // Which palette the appearance was saved under ('cyprus-sand' since
+    // release 1.50). Missing means it was saved before (see mergeSettings).
+    palette: string;
+  };
   // Release 1.21: the company's own text-message provider (Twilio), used to
   // text loads to drivers. Empty until the company connects it.
   integrations: { twilioSid: string; twilioToken: string; twilioFrom: string };
@@ -150,7 +155,7 @@ export const DEFAULT_SETTINGS: Settings = {
     { id: 'U-4', name: 'Grace Whitman', email: 'grace.whitman@sunridgefreight.com', phone: '(209) 555-0107', role: 'Accounting', active: true },
     { id: 'U-5', name: 'Daniel Soto', email: 'daniel.soto@sunridgefreight.com', phone: '(209) 555-0108', role: 'Safety & compliance', active: true },
   ],
-  appearance: { theme: 'Light', lightStyle: 'Sand', darkStyle: 'Midnight', accent: 'Cyprus', textSize: 'Default', density: 'Comfortable', startPage: 'dashboard' },
+  appearance: { theme: 'Light', lightStyle: 'Sand', darkStyle: 'Midnight', accent: 'Cyprus', textSize: 'Default', density: 'Comfortable', startPage: 'dashboard', palette: 'cyprus-sand' },
   integrations: { twilioSid: '', twilioToken: '', twilioFrom: '' },
 };
 
@@ -218,9 +223,18 @@ export function mergeSettings(raw: unknown, d: Settings = DEFAULT_SETTINGS): Set
     operations: { ...ops, terminals: textList(ops.terminals).length ? textList(ops.terminals) : [...d.operations.terminals] },
     alerts: obj(d.alerts, r.alerts),
     team: Array.isArray(r.team) ? r.team.filter((m) => m && typeof m.id === 'string' && typeof m.name === 'string' && typeof m.email === 'string' && typeof m.role === 'string') : d.team.map((m) => ({ ...m })),
-    appearance: obj(d.appearance, r.appearance),
+    appearance: moveToCyprus(obj(d.appearance, r.appearance), r.appearance),
     integrations: obj(d.integrations, r.integrations),
   };
+}
+
+// Release 1.50 made Cyprus the default accent. Appearance saved before then
+// (it has no `palette`) shows Blue only because Blue was the default, so it
+// moves to Cyprus, once: the next save records the palette, and a Blue
+// chosen after that stays Blue.
+function moveToCyprus(a: Settings['appearance'], saved: unknown): Settings['appearance'] {
+  const before = !!saved && typeof saved === 'object' && !('palette' in saved);
+  return before && a.accent === 'Blue' ? { ...a, accent: 'Cyprus', palette: 'cyprus-sand' } : a;
 }
 
 export function structuredCopy<T>(v: T): T {
