@@ -3,14 +3,16 @@
    in the look of a desktop chat app — round avatars, a patterned chat wall,
    tailed bubbles with ticks. Colours follow light and dark mode. */
 :root {
-  --ms-panel: #ffffff;
-  --ms-text: #000000;
-  --ms-muted: #707579;
-  --ms-line: #dfe1e5;
-  --ms-hover: #f4f4f5;
+  /* Beige day mode (release 1.49): the panel and incoming bubbles in the
+     app's warm cream; the chat wall and the bubbles' greens are unchanged. */
+  --ms-panel: #fffaf1;
+  --ms-text: #1d1611;
+  --ms-muted: #74675a;
+  --ms-line: #eedfc6;
+  --ms-hover: #fbf1e0;
   --ms-accent: #3390ec;
-  --ms-search: #f1f1f1;
-  --ms-in: #ffffff;
+  --ms-search: #f6e9d3;
+  --ms-in: #fffaf1;
   --ms-out: #eeffde;
   --ms-out-meta: #4fae4e;
   --ms-in-meta: #a0acb6;
@@ -19,6 +21,16 @@
   --ms-wall-b: #a8cf8c;
   --ms-wall-c: #d4e8ae;
   --ms-wall-dot: rgba(255, 255, 255, 0.22);
+}
+:root[data-light="white"]:not([data-theme="dark"]) {
+  /* White day mode (Settings › Appearance › Light mode style). */
+  --ms-panel: #ffffff;
+  --ms-text: #000000;
+  --ms-muted: #707579;
+  --ms-line: #dfe1e5;
+  --ms-hover: #f4f4f5;
+  --ms-search: #f1f1f1;
+  --ms-in: #ffffff;
 }
 :root[data-theme="dark"] {
   --ms-panel: #17212b;

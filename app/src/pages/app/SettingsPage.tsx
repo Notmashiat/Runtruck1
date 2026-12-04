@@ -7,7 +7,7 @@ import { TERMS, fmtDate, invoiceTotal, nextInvoiceId, senderVars, usd } from '..
 import { USER } from '../../data/mock';
 import {
   ALERTS, DEFAULT_SETTINGS, ROLE_ABOUT, START_PAGES, TEAM_ROLES, TIME_ZONES, structuredCopy,
-  DARK_STYLES, type Accent, type Density, type Settings, type TeamMember, type TeamRole, type TextSize, type ThemeChoice,
+  DARK_STYLES, LIGHT_STYLES, type Accent, type Density, type Settings, type TeamMember, type TeamRole, type TextSize, type ThemeChoice,
 } from '../../data/settings';
 import { invoiceDoc } from '../../lib/invoicePdf';
 import { openPdf } from '../../lib/pdf';
@@ -792,6 +792,20 @@ function Appearance() {
         <div className="dash-opt">
           <div><strong>Theme</strong><span>System follows your device’s light or dark setting.</span></div>
           <Segmented options={['Light', 'Dark', 'System'] as ThemeChoice[]} value={a.theme} onChange={(v) => set('theme', v)} label="Theme" />
+        </div>
+        <div className="dash-opt">
+          <div><strong>Light mode style</strong><span>Used whenever the app is light. Beige is the pale pine of the Kyngpyn website; White is the cool grey and white look.</span></div>
+          <div className="set-darks" role="radiogroup" aria-label="Light mode style">
+            {LIGHT_STYLES.map((style) => (
+              <button
+                key={style} type="button" role="radio" aria-checked={a.lightStyle === style}
+                className={`set-dark is-${style.toLowerCase()}${a.lightStyle === style ? ' is-on' : ''}`} onClick={() => set('lightStyle', style)}
+              >
+                <span className="set-dark-sample" aria-hidden="true"><i /><i /><i /></span>
+                <span>{style}</span>
+              </button>
+            ))}
+          </div>
         </div>
         <div className="dash-opt">
           <div><strong>Dark mode style</strong><span>Used whenever the app is dark, including the moon in the top bar. Midnight is near-black; Classic is the earlier blue-grey.</span></div>

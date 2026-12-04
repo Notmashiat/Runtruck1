@@ -7,6 +7,7 @@ export type Theme = 'light' | 'dark';
 
 const STORAGE_KEY = 'runtruck-theme';
 const DARK_STYLE_KEY = 'runtruck-dark-style';
+const LIGHT_STYLE_KEY = 'runtruck-light-style';
 
 export function getTheme(): Theme {
   return document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
@@ -55,10 +56,19 @@ export function applyDarkStyle(style: 'midnight' | 'classic') {
   if (readText(DARK_STYLE_KEY) !== style) writeText(DARK_STYLE_KEY, style);
 }
 
+// Which day mode is used (data-light="white" for White; none for Beige,
+// the default), also kept so public/theme-init.js can apply it before paint.
+export function applyLightStyle(style: 'beige' | 'white') {
+  if (style === 'white') document.documentElement.dataset.light = 'white';
+  else delete document.documentElement.dataset.light;
+  if (readText(LIGHT_STYLE_KEY) !== style) writeText(LIGHT_STYLE_KEY, style);
+}
+
 // Runs before the first React render. public/theme-init.js applies the same
 // choice even earlier, before the stylesheet paints.
 export function initTheme() {
   onLanding = window.location.pathname === '/';
   document.documentElement.dataset.theme = onLanding ? landingTheme() : appTheme();
   if (readText(DARK_STYLE_KEY) === 'classic') document.documentElement.dataset.dark = 'classic';
+  if (readText(LIGHT_STYLE_KEY) === 'white') document.documentElement.dataset.light = 'white';
 }

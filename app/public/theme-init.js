@@ -9,6 +9,8 @@ try {
   if (dark) document.documentElement.dataset.theme = 'dark';
   // Classic dark mode (Settings › Appearance › Dark mode style).
   if (localStorage.getItem('runtruck-dark-style') === 'classic') document.documentElement.dataset.dark = 'classic';
+  // White day mode (Settings › Appearance › Light mode style); Beige is the default.
+  if (localStorage.getItem('runtruck-light-style') === 'white') document.documentElement.dataset.light = 'white';
 } catch {
   // Storage is blocked: the light theme is used.
 }

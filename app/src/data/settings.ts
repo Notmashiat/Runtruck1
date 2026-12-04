@@ -44,6 +44,10 @@ export type ThemeChoice = 'Light' | 'Dark' | 'System';
 // near-black one (release 1.24), Classic the blue-grey one before it.
 export type DarkStyle = 'Midnight' | 'Classic';
 export const DARK_STYLES: DarkStyle[] = ['Midnight', 'Classic'];
+// Which day mode Light uses: Beige is the pale pine of the website (release
+// 1.49, the default); White is the cool grey and white before it.
+export type LightStyle = 'Beige' | 'White';
+export const LIGHT_STYLES: LightStyle[] = ['Beige', 'White'];
 export type Accent = 'Blue' | 'Teal' | 'Green' | 'Purple' | 'Orange' | 'Slate';
 export type TextSize = 'Small' | 'Default' | 'Large';
 export type Density = 'Comfortable' | 'Compact';
@@ -67,7 +71,7 @@ export interface Settings {
   };
   alerts: Record<AlertKey, boolean>;
   team: TeamMember[];
-  appearance: { theme: ThemeChoice; darkStyle: DarkStyle; accent: Accent; textSize: TextSize; density: Density; startPage: StartPage };
+  appearance: { theme: ThemeChoice; lightStyle: LightStyle; darkStyle: DarkStyle; accent: Accent; textSize: TextSize; density: Density; startPage: StartPage };
   // Release 1.21: the company's own text-message provider (Twilio), used to
   // text loads to drivers. Empty until the company connects it.
   integrations: { twilioSid: string; twilioToken: string; twilioFrom: string };
@@ -144,7 +148,7 @@ export const DEFAULT_SETTINGS: Settings = {
     { id: 'U-4', name: 'Grace Whitman', email: 'grace.whitman@sunridgefreight.com', phone: '(209) 555-0107', role: 'Accounting', active: true },
     { id: 'U-5', name: 'Daniel Soto', email: 'daniel.soto@sunridgefreight.com', phone: '(209) 555-0108', role: 'Safety & compliance', active: true },
   ],
-  appearance: { theme: 'Light', darkStyle: 'Midnight', accent: 'Blue', textSize: 'Default', density: 'Comfortable', startPage: 'dashboard' },
+  appearance: { theme: 'Light', lightStyle: 'Beige', darkStyle: 'Midnight', accent: 'Blue', textSize: 'Default', density: 'Comfortable', startPage: 'dashboard' },
   integrations: { twilioSid: '', twilioToken: '', twilioFrom: '' },
 };
 

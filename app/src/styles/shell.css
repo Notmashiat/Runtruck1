@@ -3,7 +3,53 @@
    colour is a token here so <html data-theme="dark"> can swap the palette. */
 
 :root {
-  /* Day mode (release 1.47): the palette 141619 · 2C2E3A · 050A44 · 0A21C0 ·
+  /* Day mode, Beige (release 1.49, the default): the pale pine of the
+     Kyngpyn website (FDEFD6) for the page and the sidebar, warm cream for the
+     cards and panels, borders and greys in the same warm family, text in a
+     warm near-black. The accent colours (Settings › Appearance) are unchanged. */
+  --ui-bg: #fdefd6;
+  --ui-card: #fffaf1;
+  --ui-border: #eedfc6;
+  --ui-row: #f4e7d0;
+  --ui-thead: #f7ead3;
+  --ui-expand: #fdf4e5;
+  --ui-hover: #fbf1e0;
+  --ui-tab-hover: #eceefc;
+  --ui-row-hover: #fcf3e3;
+  --ui-filter-bg: #f8ebd4;
+  --ui-track: #efe1c9;
+  --ui-dash: #cdbb9b;
+  --ui-text: #1d1611;
+  --ui-text-2: #3a3028;
+  --ui-muted: #74675a;
+  --ui-primary: #0a21c0;
+  --ui-primary-hover: #050a44;
+  --ui-primary-soft: #e1e5fb;
+  --ui-on-primary: #ffffff;
+  --ui-amber: #a05a00;
+  --ui-amber-soft: #fbe2b4;
+  --ui-orange: #e86a10;
+  --ui-green: #167a3b;
+  --ui-green-soft: #dff5e6;
+  --ui-gray-soft: #f2e6d1;
+  --ui-nav-pill: #fffaf1;
+  --ui-red: #b42318;
+  --ui-red-soft: #fdecea;
+  --ui-purple: #6d3fd1;
+  --ui-info: #0a21c0;
+  --ui-island-bg: #fdf3e3;
+  --ui-info-soft: #e1e5fb;
+  --ui-purple-soft: #efe8fd;
+  --ui-teal: #0f766e;
+  --ui-teal-soft: #dcf5f1;
+  --ui-shadow: rgba(52, 36, 20, 0.1);
+  --ui-overlay: rgba(28, 20, 14, 0.45);
+  --ui-island-shadow: 0 1px 2px rgba(52, 36, 20, 0.05), 0 6px 20px rgba(52, 36, 20, 0.07);
+}
+:root[data-light="white"]:not([data-theme="dark"]) {
+  /* White day mode (Settings › Appearance › Light mode style): the day mode
+     of release 1.47, unchanged.
+     Release 1.47: the palette 141619 · 2C2E3A · 050A44 · 0A21C0 ·
      B3B4BD on the 60/30/10 rule —
      60% light neutrals (B3B4BD's cool lavender-grey, lightened) for the page,
          cards and panels;
@@ -25,9 +71,6 @@
   --ui-text: #141619;
   --ui-text-2: #2c2e3a;
   --ui-muted: #676a78;
-  --ui-primary: #0a21c0;
-  --ui-primary-hover: #050a44;
-  --ui-primary-soft: #e1e5fb;
   --ui-on-primary: #ffffff;
   --ui-amber: #a05a00;
   --ui-amber-soft: #fff1d6;
@@ -39,9 +82,7 @@
   --ui-red: #b42318;
   --ui-red-soft: #fdecea;
   --ui-purple: #6d3fd1;
-  --ui-info: #0a21c0;
   --ui-island-bg: #f6f6fa;
-  --ui-info-soft: #e1e5fb;
   --ui-purple-soft: #efe8fd;
   --ui-teal: #0f766e;
   --ui-teal-soft: #dcf5f1;
@@ -692,6 +733,11 @@ label.ui-btn:focus-within { outline: 2px solid var(--ui-primary); outline-offset
 .set-dark.is-midnight .set-dark-sample i { background: #111111; box-shadow: inset 0 0 0 1px #2a2a2a; }
 .set-dark.is-classic .set-dark-sample { background: #0f141c; box-shadow: inset 0 0 0 1px #273142; }
 .set-dark.is-classic .set-dark-sample i { background: #1d2634; }
+.set-dark.is-beige .set-dark-sample { background: #fdefd6; box-shadow: inset 0 0 0 1px #eedfc6; }
+.set-dark.is-beige .set-dark-sample i { background: #fffaf1; box-shadow: inset 0 0 0 1px #eedfc6; }
+.set-dark.is-white .set-dark-sample { background: #edeef4; box-shadow: inset 0 0 0 1px #dfe0e8; }
+.set-dark.is-white .set-dark-sample i { background: #ffffff; box-shadow: inset 0 0 0 1px #dfe0e8; }
+.set-dark:is(.is-beige, .is-white) .set-dark-sample i:nth-child(3) { background: #0a21c0 !important; }
 .set-counts { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 12px; }
 .set-counts div { display: flex; flex-direction: column; padding: 12px 14px; background: var(--ui-expand); border-radius: 12px; }
 .set-counts strong { font-size: 22px; font-variant-numeric: tabular-nums; }

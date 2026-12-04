@@ -684,6 +684,17 @@ export const RELEASES: Release[] = [
       },
     ],
   },
+  {
+    id: '1.49',
+    date: '2026-12-04',
+    title: 'Beige day mode',
+    changes: [
+      {
+        id: 'day-beige', kind: 'Updated', section: 'Everywhere', title: 'Day mode is beige, like the website; White is a choice (live for every company)',
+        details: 'Day mode now uses the pale pine of the Kyngpyn website for the page and the sidebar, warm cream for cards, panels and popups, and warm greys for borders and secondary text. The accent colours and dark mode are unchanged. Settings › Appearance › Light mode style brings back the cool grey and white look (White) for anyone who prefers it; the choice is kept on this browser and applied before the page appears.',
+      },
+    ],
+  },
 ];
 
 export const releaseIndex = (id: string) => RELEASES.findIndex((r) => r.id === id);
