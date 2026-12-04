@@ -56,9 +56,9 @@ export function applyDarkStyle(style: 'midnight' | 'classic') {
   if (readText(DARK_STYLE_KEY) !== style) writeText(DARK_STYLE_KEY, style);
 }
 
-// Which day mode is used (data-light="white" for White; none for Beige,
+// Which day mode is used (data-light="white" for White; none for Sand,
 // the default), also kept so public/theme-init.js can apply it before paint.
-export function applyLightStyle(style: 'beige' | 'white') {
+export function applyLightStyle(style: 'sand' | 'white') {
   if (style === 'white') document.documentElement.dataset.light = 'white';
   else delete document.documentElement.dataset.light;
   if (readText(LIGHT_STYLE_KEY) !== style) writeText(LIGHT_STYLE_KEY, style);

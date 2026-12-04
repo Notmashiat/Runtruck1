@@ -41,9 +41,10 @@ function apply(s: Settings) {
   const root = document.documentElement;
   const dark = a.theme === 'Dark' || (a.theme === 'System' && window.matchMedia?.('(prefers-color-scheme: dark)').matches);
   applyTheme(dark ? 'dark' : 'light');
-  applyLightStyle(a.lightStyle === 'White' ? 'white' : 'beige');
+  applyLightStyle(a.lightStyle === 'White' ? 'white' : 'sand');
   applyDarkStyle(a.darkStyle === 'Classic' ? 'classic' : 'midnight');
-  if (a.accent === 'Blue') delete root.dataset.accent;
+  // Cyprus is the stylesheet's own accent; any other is set on <html>.
+  if (a.accent === 'Cyprus' || !a.accent) delete root.dataset.accent;
   else root.dataset.accent = a.accent.toLowerCase();
   // Release 1.22 put the light grey back behind the cards (1.20 had made it white).
   delete root.dataset.pages;

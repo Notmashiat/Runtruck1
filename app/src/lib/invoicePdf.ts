@@ -11,8 +11,9 @@ import {
 import { PAGE_H, PAGE_W, PdfDoc, fit, textWidth, wrap } from './pdf';
 import { getSettings } from './settingsStore';
 
-const BRAND = '#1e5eff';
-const BRAND_SOFT = '#eef3ff';
+// Kyngpyn's Cyprus (release 1.50).
+const BRAND = '#004643';
+const BRAND_SOFT = '#e3efec';
 const INK = '#111827';
 const MUTED = '#6b7280';
 const BORDER = '#e5e7eb';

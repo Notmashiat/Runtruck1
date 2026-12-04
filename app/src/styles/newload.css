@@ -16,7 +16,7 @@
   --nl-sand50: #fcf5ea; --nl-sand500: #d49a4a; --nl-sand700: #8a5a1c;
   --nl-blush: #e58c8c; --nl-s300: #cbd5e1; --nl-s400: #94a3b8; --nl-s500: #64748b;
   --nl-red50: #fef2f2; --nl-red100: #fee2e2; --nl-red200: #fecaca; --nl-red500: #ef4444; --nl-red600: #dc2626; --nl-red700: #b91c1c;
-  --nl-blue50: #eff6ff; --nl-blue600: #2563eb; --nl-blue700: #1d4ed8; --nl-blue900: #1e3a8a;
+  --nl-blue50: var(--nl-a50); --nl-blue600: var(--nl-a600); --nl-blue700: var(--nl-a700); --nl-blue900: var(--nl-a700);
   --nl-shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
   --nl-shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.1);
   --nl-surface: #fff; --nl-field: #fafbfc; --nl-soft: rgba(245, 246, 249, 0.7); --nl-hover: rgba(255, 255, 255, 0.7); --nl-glass: rgba(255, 255, 255, 0.95);
@@ -26,12 +26,12 @@
 }
 /* Day mode palette (release 1.47): the popups' greys in the same cool
    lavender-grey family, ink in 141619, the corner message in 2C2E3A. */
-/* Beige day mode (release 1.49, the default): the popups in the app's warm
-   cream and pale pine, ink and greys in the same warm family. */
+/* Sand day mode (release 1.50, the default): the popups in the app's warm
+   off-white and Sand Dune, ink and greys in the same family. */
 :root:not([data-theme="dark"]) :is(.nl, .nl-dp, .nl-toast) {
-  --nl-ink: #1d1611; --nl-mute: #6f6255; --nl-line: #eedfc6; --nl-canvas: #f9ecd5;
-  --nl-s300: #d6c7ad; --nl-s400: #a8977c; --nl-s500: #74675a; --nl-field: #fffcf6; --nl-soft: rgba(249, 236, 213, 0.7);
-  --nl-surface: #fffaf1; --nl-hover: rgba(255, 250, 241, 0.7); --nl-glass: rgba(255, 250, 241, 0.95);
+  --nl-ink: #12201f; --nl-mute: #56635f; --nl-line: #ddd7cb; --nl-canvas: #f0ede5;
+  --nl-s300: #ccc5b7; --nl-s400: #9c9586; --nl-s500: #5c6a67; --nl-field: #fdfcf9; --nl-soft: rgba(240, 237, 229, 0.7);
+  --nl-surface: #fbfaf6; --nl-hover: rgba(251, 250, 246, 0.7); --nl-glass: rgba(251, 250, 246, 0.95);
 }
 /* White day mode (Settings › Appearance › Light mode style): release 1.47's. */
 :root[data-light="white"]:not([data-theme="dark"]) :is(.nl, .nl-dp, .nl-toast) {
@@ -39,7 +39,7 @@
   --nl-s300: #c7c8d2; --nl-s400: #9799a6; --nl-s500: #676a78; --nl-field: #fafafc; --nl-soft: rgba(241, 241, 246, 0.7);
   --nl-surface: #fff; --nl-hover: rgba(255, 255, 255, 0.7); --nl-glass: rgba(255, 255, 255, 0.95);
 }
-:root:not([data-theme="dark"]) .nl-toast { background: #2c2e3a; }
+:root:not([data-theme="dark"]) .nl-toast { background: #12201f; }
 /* Dark mode (the app's theme, <html data-theme="dark">): the same design on
    the app's dark surfaces. The invoice preview's paper stays white. */
 :root[data-theme="dark"] :is(.nl, .nl-dp, .nl-toast) {
@@ -53,7 +53,7 @@
   --nl-sand50: #3a2b12; --nl-sand500: #f2b45c; --nl-sand700: #f5c983;
   --nl-blush: #f0a0a0; --nl-s300: #3a3a3f; --nl-s400: #6a6a72; --nl-s500: #8e8e96;
   --nl-red50: #3a1c1a; --nl-red100: #4a2321; --nl-red200: #61302c; --nl-red500: #f87171; --nl-red600: #dc3b3b; --nl-red700: #ff9a90;
-  --nl-blue50: #172342; --nl-blue600: #6f9bff; --nl-blue700: #8fb0ff; --nl-blue900: #d3e0ff;
+  --nl-blue50: var(--nl-a50); --nl-blue600: var(--nl-a600); --nl-blue700: var(--nl-a700); --nl-blue900: var(--nl-a700);
   --nl-shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.4);
   --nl-shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.5), 0 4px 6px -4px rgba(0, 0, 0, 0.5);
   --nl-surface: #111111; --nl-field: #0b0b0b; --nl-soft: #0d0d0d; --nl-hover: rgba(255, 255, 255, 0.05); --nl-glass: rgba(17, 17, 17, 0.95);

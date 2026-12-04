@@ -44,11 +44,13 @@ export type ThemeChoice = 'Light' | 'Dark' | 'System';
 // near-black one (release 1.24), Classic the blue-grey one before it.
 export type DarkStyle = 'Midnight' | 'Classic';
 export const DARK_STYLES: DarkStyle[] = ['Midnight', 'Classic'];
-// Which day mode Light uses: Beige is the pale pine of the website (release
-// 1.49, the default); White is the cool grey and white before it.
-export type LightStyle = 'Beige' | 'White';
-export const LIGHT_STYLES: LightStyle[] = ['Beige', 'White'];
-export type Accent = 'Blue' | 'Teal' | 'Green' | 'Purple' | 'Orange' | 'Slate';
+// Which day mode Light uses: Sand is the Sand Dune of the website (release
+// 1.50, the default; it replaced 1.49's Beige); White is the cool grey and
+// white of release 1.47.
+export type LightStyle = 'Sand' | 'White';
+export const LIGHT_STYLES: LightStyle[] = ['Sand', 'White'];
+// Cyprus (release 1.50) is the default; Blue was before it.
+export type Accent = 'Cyprus' | 'Blue' | 'Teal' | 'Green' | 'Purple' | 'Orange' | 'Slate';
 export type TextSize = 'Small' | 'Default' | 'Large';
 export type Density = 'Comfortable' | 'Compact';
 export type StartPage = 'dashboard' | 'loads' | 'planner' | 'fleet' | 'accounting';
@@ -148,7 +150,7 @@ export const DEFAULT_SETTINGS: Settings = {
     { id: 'U-4', name: 'Grace Whitman', email: 'grace.whitman@sunridgefreight.com', phone: '(209) 555-0107', role: 'Accounting', active: true },
     { id: 'U-5', name: 'Daniel Soto', email: 'daniel.soto@sunridgefreight.com', phone: '(209) 555-0108', role: 'Safety & compliance', active: true },
   ],
-  appearance: { theme: 'Light', lightStyle: 'Beige', darkStyle: 'Midnight', accent: 'Blue', textSize: 'Default', density: 'Comfortable', startPage: 'dashboard' },
+  appearance: { theme: 'Light', lightStyle: 'Sand', darkStyle: 'Midnight', accent: 'Cyprus', textSize: 'Default', density: 'Comfortable', startPage: 'dashboard' },
   integrations: { twilioSid: '', twilioToken: '', twilioFrom: '' },
 };
 

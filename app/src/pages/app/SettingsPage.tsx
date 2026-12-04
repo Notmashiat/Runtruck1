@@ -785,7 +785,7 @@ function Appearance() {
   const a = s.appearance;
   const set = <K extends keyof Settings['appearance']>(k: K, v: Settings['appearance'][K]) =>
     update((p) => ({ ...p, appearance: { ...p.appearance, [k]: v } as Settings['appearance'] }));
-  const ACCENTS: Accent[] = ['Blue', 'Teal', 'Green', 'Purple', 'Orange', 'Slate'];
+  const ACCENTS: Accent[] = ['Cyprus', 'Blue', 'Teal', 'Green', 'Purple', 'Orange', 'Slate'];
   return (
     <Group title="Look and feel" about="Changes apply straight away, on this browser.">
       <div className="dash-opts">
@@ -794,12 +794,12 @@ function Appearance() {
           <Segmented options={['Light', 'Dark', 'System'] as ThemeChoice[]} value={a.theme} onChange={(v) => set('theme', v)} label="Theme" />
         </div>
         <div className="dash-opt">
-          <div><strong>Light mode style</strong><span>Used whenever the app is light. Beige is the pale pine of the Kyngpyn website; White is the cool grey and white look.</span></div>
+          <div><strong>Light mode style</strong><span>Used whenever the app is light. Sand is the Sand Dune of the Kyngpyn website; White is the cool grey and white look.</span></div>
           <div className="set-darks" role="radiogroup" aria-label="Light mode style">
             {LIGHT_STYLES.map((style) => (
               <button
-                key={style} type="button" role="radio" aria-checked={a.lightStyle === style}
-                className={`set-dark is-${style.toLowerCase()}${a.lightStyle === style ? ' is-on' : ''}`} onClick={() => set('lightStyle', style)}
+                key={style} type="button" role="radio" aria-checked={(a.lightStyle === 'White' ? 'White' : 'Sand') === style}
+                className={`set-dark is-${style.toLowerCase()}${(a.lightStyle === 'White' ? 'White' : 'Sand') === style ? ' is-on' : ''}`} onClick={() => set('lightStyle', style)}
               >
                 <span className="set-dark-sample" aria-hidden="true"><i /><i /><i /></span>
                 <span>{style}</span>

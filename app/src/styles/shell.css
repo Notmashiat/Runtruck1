@@ -3,52 +3,55 @@
    colour is a token here so <html data-theme="dark"> can swap the palette. */
 
 :root {
-  /* Day mode, Beige (release 1.49, the default): the pale pine of the
-     Kyngpyn website (FDEFD6) for the page and the sidebar, warm cream for the
+  /* Day mode, Sand (release 1.50, the default): Cyprus 004643 and Sand Dune
+     F0EDE5. Sand Dune for the page and the sidebar, a warm off-white for the
      cards and panels, borders and greys in the same warm family, text in a
-     warm near-black. The accent colours (Settings › Appearance) are unchanged. */
-  --ui-bg: #fdefd6;
-  --ui-card: #fffaf1;
-  --ui-border: #eedfc6;
-  --ui-row: #f4e7d0;
-  --ui-thead: #f7ead3;
-  --ui-expand: #fdf4e5;
-  --ui-hover: #fbf1e0;
-  --ui-tab-hover: #eceefc;
-  --ui-row-hover: #fcf3e3;
-  --ui-filter-bg: #f8ebd4;
-  --ui-track: #efe1c9;
-  --ui-dash: #cdbb9b;
-  --ui-text: #1d1611;
-  --ui-text-2: #3a3028;
-  --ui-muted: #74675a;
-  --ui-primary: #0a21c0;
-  --ui-primary-hover: #050a44;
-  --ui-primary-soft: #e1e5fb;
-  --ui-on-primary: #ffffff;
-  --ui-amber: #a05a00;
-  --ui-amber-soft: #fbe2b4;
-  --ui-orange: #e86a10;
+     near-black tinted toward Cyprus. Cyprus is the accent (buttons, links,
+     charts, the open page); burgundy 731328 is kept for what is urgent
+     (danger and warning buttons, errors, alerts). */
+  --ui-bg: #f0ede5;
+  --ui-card: #fbfaf6;
+  --ui-border: #ddd7cb;
+  --ui-row: #e8e4da;
+  --ui-thead: #ece8df;
+  --ui-expand: #f6f4ee;
+  --ui-hover: #f3f1ea;
+  --ui-tab-hover: color-mix(in srgb, var(--ui-primary) 9%, var(--ui-card));
+  --ui-row-hover: #f6f4ef;
+  --ui-filter-bg: #ebe7de;
+  --ui-track: #e3ded3;
+  --ui-dash: #b9b2a3;
+  --ui-text: #12201f;
+  --ui-text-2: #2d3c3a;
+  --ui-muted: #5c6a67;
+  --ui-primary: #004643;
+  --ui-primary-hover: #00302e;
+  --ui-primary-soft: #d5e7e3;
+  --ui-on-primary: #fbfaf6;
+  --ui-amber: #94560a;
+  --ui-amber-soft: #f6e6c6;
+  --ui-orange: #731328;
   --ui-green: #167a3b;
-  --ui-green-soft: #dff5e6;
-  --ui-gray-soft: #f2e6d1;
-  --ui-nav-pill: #fffaf1;
-  --ui-red: #b42318;
-  --ui-red-soft: #fdecea;
+  --ui-green-soft: #ddf0e3;
+  --ui-gray-soft: #e7e3da;
+  --ui-nav-pill: #fbfaf6;
+  --ui-red: #731328;
+  --ui-red-soft: #f4e2e5;
   --ui-purple: #6d3fd1;
-  --ui-info: #0a21c0;
-  --ui-island-bg: #fdf3e3;
-  --ui-info-soft: #e1e5fb;
-  --ui-purple-soft: #efe8fd;
+  --ui-info: #0b5c57;
+  --ui-island-bg: #f6f4ee;
+  --ui-info-soft: #d5e7e3;
+  --ui-purple-soft: #ece6f8;
   --ui-teal: #0f766e;
-  --ui-teal-soft: #dcf5f1;
-  --ui-shadow: rgba(52, 36, 20, 0.1);
-  --ui-overlay: rgba(28, 20, 14, 0.45);
-  --ui-island-shadow: 0 1px 2px rgba(52, 36, 20, 0.05), 0 6px 20px rgba(52, 36, 20, 0.07);
+  --ui-teal-soft: #d8efea;
+  --ui-shadow: rgba(10, 40, 38, 0.1);
+  --ui-overlay: rgba(8, 28, 27, 0.45);
+  --ui-island-shadow: 0 1px 2px rgba(10, 40, 38, 0.05), 0 6px 20px rgba(10, 40, 38, 0.07);
 }
 :root[data-light="white"]:not([data-theme="dark"]) {
   /* White day mode (Settings › Appearance › Light mode style): the day mode
-     of release 1.47, unchanged.
+     of release 1.47: its page, cards, borders and greys. The accent and the
+     urgent colour follow the rest of the app.
      Release 1.47: the palette 141619 · 2C2E3A · 050A44 · 0A21C0 ·
      B3B4BD on the 60/30/10 rule —
      60% light neutrals (B3B4BD's cool lavender-grey, lightened) for the page,
@@ -63,7 +66,6 @@
   --ui-thead: #e4e5ed;
   --ui-expand: #f5f5f9;
   --ui-hover: #f3f3f8;
-  --ui-tab-hover: #eceefc;
   --ui-row-hover: #f6f6fa;
   --ui-filter-bg: #ecedf3;
   --ui-track: #e4e5ec;
@@ -74,13 +76,10 @@
   --ui-on-primary: #ffffff;
   --ui-amber: #a05a00;
   --ui-amber-soft: #fff1d6;
-  --ui-orange: #e86a10;
   --ui-green: #167a3b;
   --ui-green-soft: #dff5e6;
   --ui-gray-soft: #ecedf2;
   --ui-nav-pill: #ffffff;
-  --ui-red: #b42318;
-  --ui-red-soft: #fdecea;
   --ui-purple: #6d3fd1;
   --ui-island-bg: #f6f6fa;
   --ui-purple-soft: #efe8fd;
@@ -102,7 +101,7 @@
   --ui-thead: #171717;
   --ui-expand: #161616;
   --ui-hover: #1b1b1b;
-  --ui-tab-hover: #1c1d24;
+  --ui-tab-hover: #152422;
   --ui-row-hover: #171717;
   --ui-filter-bg: #0b0b0b;
   --ui-track: #262626;
@@ -110,9 +109,9 @@
   --ui-text: #f4f4f5;
   --ui-text-2: #c7c7cc;
   --ui-muted: #8e8e96;
-  --ui-primary: #5b8bff;
-  --ui-primary-hover: #7aa2ff;
-  --ui-primary-soft: #18223d;
+  --ui-primary: #4fb8ad;
+  --ui-primary-hover: #7fd0c7;
+  --ui-primary-soft: #0f2e2c;
   --ui-on-primary: #050505;
   --ui-amber: #f2b45c;
   --ui-amber-soft: #2c210f;
@@ -124,8 +123,8 @@
   --ui-red: #ff8a80;
   --ui-red-soft: #2e1614;
   --ui-island-bg: #0b0b0b;
-  --ui-info: #a5b4fc;
-  --ui-info-soft: #1b1b33;
+  --ui-info: #8fd3ca;
+  --ui-info-soft: #10302d;
   --ui-purple: #b79bff;
   --ui-purple-soft: #221b38;
   --ui-teal: #5fd4c4;
@@ -145,7 +144,7 @@
   --ui-thead: #1d2634;
   --ui-expand: #1b2330;
   --ui-hover: #1f2836;
-  --ui-tab-hover: #1c2740;
+  --ui-tab-hover: #1a2e30;
   --ui-row-hover: #1c2431;
   --ui-filter-bg: #111823;
   --ui-track: #273142;
@@ -153,9 +152,9 @@
   --ui-text: #e6e9ef;
   --ui-text-2: #b8c0cc;
   --ui-muted: #8b95a6;
-  --ui-primary: #5b8bff;
-  --ui-primary-hover: #7aa2ff;
-  --ui-primary-soft: #1f2f52;
+  --ui-primary: #4fb8ad;
+  --ui-primary-hover: #7fd0c7;
+  --ui-primary-soft: #163a38;
   --ui-on-primary: #0f141c;
   --ui-amber: #f2b45c;
   --ui-amber-soft: #3a2b12;
@@ -167,8 +166,8 @@
   --ui-red: #ff8a80;
   --ui-red-soft: #3a1c1a;
   --ui-island-bg: #131a24;
-  --ui-info: #a5b4fc;
-  --ui-info-soft: #232650;
+  --ui-info: #8fd3ca;
+  --ui-info-soft: #163a38;
   --ui-purple: #b79bff;
   --ui-purple-soft: #2a2145;
   --ui-teal: #5fd4c4;
@@ -642,6 +641,9 @@ label.ui-btn:focus-within { outline: 2px solid var(--ui-primary); outline-offset
 .ui-filter-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 
 /* — Settings › Appearance: accent colours, text size, table spacing — */
+:root[data-accent="blue"] { --ui-primary: #0a21c0; --ui-primary-hover: #050a44; --ui-primary-soft: #e1e5fb; --ui-info: #0a21c0; --ui-info-soft: #e1e5fb; }
+:root[data-theme="dark"][data-accent="blue"] { --ui-primary: #5b8bff; --ui-primary-hover: #7aa2ff; --ui-primary-soft: #18223d; --ui-info: #a5b4fc; --ui-info-soft: #1b1b33; }
+:root[data-theme="dark"][data-dark="classic"][data-accent="blue"] { --ui-primary-soft: #1f2f52; --ui-info-soft: #232650; }
 :root[data-accent="teal"] { --ui-primary: #0f8b8d; --ui-primary-hover: #0b6f71; --ui-primary-soft: #d4f1f1; }
 :root[data-accent="green"] { --ui-primary: #18864b; --ui-primary-hover: #126b3b; --ui-primary-soft: #d9f2e3; }
 :root[data-accent="purple"] { --ui-primary: #6b4de6; --ui-primary-hover: #5639c9; --ui-primary-soft: #e6e0ff; }
@@ -711,6 +713,7 @@ label.ui-btn:focus-within { outline: 2px solid var(--ui-primary); outline-offset
 .set-swatches { display: flex; gap: 8px; }
 .set-swatch { width: 28px; height: 28px; padding: 0; border: 0; border-radius: 999px; cursor: pointer; box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.25); }
 .set-swatch.is-on { box-shadow: 0 0 0 2px var(--ui-card), 0 0 0 4px var(--ui-text); }
+.set-swatch.is-cyprus { background: #004643; }
 .set-swatch.is-blue { background: #0a21c0; }
 .set-swatch.is-teal { background: #0f8b8d; }
 .set-swatch.is-green { background: #18864b; }
@@ -728,16 +731,16 @@ label.ui-btn:focus-within { outline: 2px solid var(--ui-primary); outline-offset
 .set-dark-sample { display: flex; align-items: flex-end; gap: 3px; width: 46px; height: 32px; padding: 5px; border-radius: 8px; }
 .set-dark-sample i { flex: 1; height: 100%; border-radius: 3px; }
 .set-dark-sample i:nth-child(2) { height: 70%; }
-.set-dark-sample i:nth-child(3) { height: 45%; background: #5b8bff !important; }
+.set-dark-sample i:nth-child(3) { height: 45%; background: #4fb8ad !important; }
 .set-dark.is-midnight .set-dark-sample { background: #050505; box-shadow: inset 0 0 0 1px #242424; }
 .set-dark.is-midnight .set-dark-sample i { background: #111111; box-shadow: inset 0 0 0 1px #2a2a2a; }
 .set-dark.is-classic .set-dark-sample { background: #0f141c; box-shadow: inset 0 0 0 1px #273142; }
 .set-dark.is-classic .set-dark-sample i { background: #1d2634; }
-.set-dark.is-beige .set-dark-sample { background: #fdefd6; box-shadow: inset 0 0 0 1px #eedfc6; }
-.set-dark.is-beige .set-dark-sample i { background: #fffaf1; box-shadow: inset 0 0 0 1px #eedfc6; }
+.set-dark.is-sand .set-dark-sample { background: #f0ede5; box-shadow: inset 0 0 0 1px #ddd7cb; }
+.set-dark.is-sand .set-dark-sample i { background: #fbfaf6; box-shadow: inset 0 0 0 1px #ddd7cb; }
 .set-dark.is-white .set-dark-sample { background: #edeef4; box-shadow: inset 0 0 0 1px #dfe0e8; }
 .set-dark.is-white .set-dark-sample i { background: #ffffff; box-shadow: inset 0 0 0 1px #dfe0e8; }
-.set-dark:is(.is-beige, .is-white) .set-dark-sample i:nth-child(3) { background: #0a21c0 !important; }
+.set-dark:is(.is-sand, .is-white) .set-dark-sample i:nth-child(3) { background: #004643 !important; }
 .set-counts { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 12px; }
 .set-counts div { display: flex; flex-direction: column; padding: 12px 14px; background: var(--ui-expand); border-radius: 12px; }
 .set-counts strong { font-size: 22px; font-variant-numeric: tabular-nums; }

@@ -694,6 +694,16 @@ export const RELEASES: Release[] = [
         details: 'Day mode now uses the pale pine of the Kyngpyn website for the page and the sidebar, warm cream for cards, panels and popups, and warm greys for borders and secondary text. The accent colours and dark mode are unchanged. Settings › Appearance › Light mode style brings back the cool grey and white look (White) for anyone who prefers it; the choice is kept on this browser and applied before the page appears.',
       },
     ],
+  },  {
+    id: '1.50',
+    date: '2026-12-04',
+    title: 'Cyprus and Sand Dune',
+    changes: [
+      {
+        id: 'cyprus-sand', kind: 'Updated', section: 'Everywhere', title: 'Kyngpyn in Cyprus and Sand Dune (live for every company)',
+        details: 'The website and the app now share two colours: Cyprus (004643), a deep teal, and Sand Dune (F0EDE5), a warm off-white. Day mode is Sand, which replaces Beige: Sand Dune for the page and the sidebar, a warm off-white for cards, panels and popups, and text tinted toward Cyprus. Cyprus is the new default accent for buttons, links, charts and the open page (Blue and the other accents can still be chosen in Settings › Appearance), and in dark mode it is a lighter teal. What is urgent (danger and warning buttons, errors and alerts) is burgundy (731328). The invoice PDF’s letterhead colour, Messages and the New Load popup follow. White is still a choice under Light mode style.',
+      },
+    ],
   },
 ];
 

@@ -3,23 +3,24 @@
    in the look of a desktop chat app — round avatars, a patterned chat wall,
    tailed bubbles with ticks. Colours follow light and dark mode. */
 :root {
-  /* Beige day mode (release 1.49): the panel and incoming bubbles in the
-     app's warm cream; the chat wall and the bubbles' greens are unchanged. */
-  --ms-panel: #fffaf1;
-  --ms-text: #1d1611;
-  --ms-muted: #74675a;
-  --ms-line: #eedfc6;
-  --ms-hover: #fbf1e0;
-  --ms-accent: #3390ec;
-  --ms-search: #f6e9d3;
-  --ms-in: #fffaf1;
-  --ms-out: #eeffde;
-  --ms-out-meta: #4fae4e;
+  /* Sand day mode (release 1.50): the panel and incoming bubbles in the
+     app's warm off-white, your own bubbles and the chat wall in pale tints of
+     Cyprus, the accent the app's own. */
+  --ms-panel: #fbfaf6;
+  --ms-text: #12201f;
+  --ms-muted: #5c6a67;
+  --ms-line: #ddd7cb;
+  --ms-hover: #f3f1ea;
+  --ms-accent: var(--ui-primary);
+  --ms-search: #ece8df;
+  --ms-in: #fbfaf6;
+  --ms-out: #dcece7;
+  --ms-out-meta: #1f6f66;
   --ms-in-meta: #a0acb6;
-  --ms-pill: rgba(70, 105, 70, 0.42);
-  --ms-wall-a: #dbe8b0;
-  --ms-wall-b: #a8cf8c;
-  --ms-wall-c: #d4e8ae;
+  --ms-pill: rgba(0, 70, 67, 0.45);
+  --ms-wall-a: #dbe6df;
+  --ms-wall-b: #b4cfc4;
+  --ms-wall-c: #d2e1da;
   --ms-wall-dot: rgba(255, 255, 255, 0.22);
 }
 :root[data-light="white"]:not([data-theme="dark"]) {
@@ -38,7 +39,7 @@
   --ms-muted: #7f91a4;
   --ms-line: #0e1621;
   --ms-hover: #202b36;
-  --ms-accent: #5288c1;
+  --ms-accent: var(--ui-primary);
   --ms-search: #242f3d;
   --ms-in: #182533;
   --ms-out: #2b5278;
