@@ -5,7 +5,6 @@ import {
 } from '../../data/site';
 import { useBarAway } from '../../lib/scrollFx';
 import { wearLandingTheme } from '../../lib/theme';
-import { LOGIN_REQUIRED } from '../../lib/account';
 import { KyngpynLogo, KyngpynMark, TRAILER, TRUCK } from '../../components/Logo';
 import { OPEN_APP, salesHref, trialHref } from './links';
 import { JourneyWorld } from './JourneyWorld';
@@ -72,7 +71,6 @@ export function LandingPage() {
                 <a className="hm-btn" href={trialHref}>Start your {TRIAL}</a>
                 <a className="hm-btn hm-btn-quiet" href="#journey">See how it works</a>
               </div>
-              <p className="hm-terms">Your trial begins the day we set up your company.</p>
             </div>
             <svg className="hm-couple hm-trailer" viewBox="73 31 55 89" aria-hidden="true">
               <path d={TRAILER} />
@@ -95,9 +93,9 @@ export function LandingPage() {
             </div>
             <figure className="hm-dash">
               <div className="hm-dash-shot" data-slot="dashboard" data-kind="product" data-alt="The Kyngpyn dashboard">
-                <img src={dashboard} width={1368} height={826} loading="lazy" decoding="async" alt="The Kyngpyn dashboard: revenue, loads delivered and active trucks for the week, total profit by day, on-time delivery, top lanes by profit and on-time delivery by customer." />
+                <img src={dashboard} width={1368} height={721} loading="lazy" decoding="async" alt="The Kyngpyn dashboard over the last twelve months: revenue, loads delivered, active trucks, and total profit by week against the twelve months before." />
               </div>
-              <figcaption>The dashboard, the week at a glance</figcaption>
+              <figcaption>The dashboard, the last twelve months</figcaption>
             </figure>
           </div>
         </section>
@@ -126,7 +124,7 @@ export function LandingPage() {
 
         <section id="questions" className="hm-faq">
           <div className="container hm-faq-in">
-            <h2>Before you start.</h2>
+            <h2>Before your first load.</h2>
             <div className="hm-faq-list">
               {QUESTIONS.map((item) => (
                 <details key={item.q}>
@@ -149,7 +147,7 @@ export function LandingPage() {
               </p>
               <div className="hm-actions">
                 {CONTACT_EMAIL && <a className="hm-btn" href={trialHref}>Start your {TRIAL}</a>}
-                <Link className={`hm-btn${CONTACT_EMAIL ? ' hm-btn-quiet' : ''}`} to="/login">{CONTACT_EMAIL ? OPEN_APP : LOGIN_REQUIRED ? 'Log in to your account' : 'Open Kyngpyn'}</Link>
+                <Link className={`hm-btn${CONTACT_EMAIL ? ' hm-btn-quiet' : ''}`} to="/login">{OPEN_APP}</Link>
               </div>
             </div>
           </div>

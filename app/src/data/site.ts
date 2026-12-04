@@ -99,10 +99,6 @@ export const PRICING = [
 
 export const QUESTIONS: { q: string; a: string }[] = [
   {
-    q: 'How does the free trial start?',
-    a: `Tell us your company name and how many trucks you run. We set up your company, send your login, and your ${TRIAL} begins.`,
-  },
-  {
     q: 'What happens when the trial ends?',
     a: 'Nobody at your company can sign in until the account is renewed. Nothing is deleted.',
   },

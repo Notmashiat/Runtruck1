@@ -42,7 +42,7 @@ import paid from '../../assets/screens/paid.webp';
 const SCREENS: { src: string; h: number; caption: string; alt: string; spot: [number, number, number, number]; point: [number, number] }[] = [
   { src: booked, h: 1032, caption: 'Loads, the Booked tab', spot: [0.506, 0.688, 0.211, 0.07], point: [0.6, 0.72], alt: 'Kyngpyn’s Loads page on the Booked tab: a load with its stops, customer, commodity, weight, equipment and rate, and the button that moves it to Dispatched.' },
   { src: dispatched, h: 1128, caption: 'The planner, every truck’s week', spot: [0.398, 0.882, 0.17, 0.078], point: [0.47, 0.915], alt: 'Kyngpyn’s planner: each truck and driver as a row across the week, with the loads booked on it and the empty days between, the Fresno to Reno load on truck T-114.' },
-  { src: transit, h: 786, caption: 'The load’s own page', spot: [0.028, 0.462, 0.452, 0.17], point: [0.3, 0.53], alt: 'The page of the Fresno to Reno load: miles, line haul, driver pay and margin, then the pickup at Northgate Cold Storage marked complete, the fuel stop and the delivery.' },
+  { src: transit, h: 786, caption: 'The load’s own page', spot: [0.029, 0.472, 0.434, 0.228], point: [0.432, 0.56], alt: 'The page of the Fresno to Reno load: miles, line haul, driver pay and margin, then the pickup at Northgate Cold Storage marked complete, the fuel stop and the delivery.' },
   { src: delivered, h: 993, caption: 'Accounting, delivered and not yet invoiced', spot: [0.006, 0.232, 0.988, 0.114], point: [0.64, 0.29], alt: 'Kyngpyn’s Uninvoiced list: delivered loads with their customer, route, delivery day, whether the proof of delivery is attached, and the amount.' },
   { src: invoiced, h: 736, caption: 'Accounting, open invoices', spot: [0.006, 0.341, 0.988, 0.112], point: [0.87, 0.4], alt: 'Kyngpyn’s open invoices: each with its customer, load, issue and due dates, amount and whether it is a draft or sent.' },
   { src: paid, h: 909, caption: 'Payroll, pay runs and drivers', spot: [0.006, 0.254, 0.988, 0.122], point: [0.94, 0.315], alt: 'Kyngpyn’s payroll: pay runs with their period, pay date, gross and net marked paid, and each driver with how they are paid.' },
@@ -434,7 +434,6 @@ export function JourneyWorld({ children }: { children: ReactNode }) {
             </div>
             {JOURNEY.map((s, i) => (
               <article key={s.key} className={`jw-card${i === step ? ' is-on' : ''}`} aria-hidden={i === step ? undefined : true} inert={i !== step}>
-                <p className="jw-load"><span className={`jw-chip is-${s.key}`}>{s.status}</span></p>
                 <h2>{s.title}</h2>
                 <p>{s.body}</p>
               </article>
@@ -479,7 +478,7 @@ export function JourneyWorld({ children }: { children: ReactNode }) {
                 </button>
               )}
               <button type="button" className="hm-btn jw-next" onClick={() => goTo(stop === STOPS - 1 ? 1 : stop + 1)} aria-keyshortcuts="ArrowRight">
-                <span>{NEXT[stop]}</span><Fa icon={faArrowRight} />
+                <span>{NEXT[stop]}</span>{stop > 0 && stop < STOPS - 1 && <Fa icon={faArrowRight} />}
               </button>
               <button type="button" className="hm-btn hm-btn-quiet jw-toggle" aria-pressed={running} onClick={() => { if (!running && stop >= STOPS - 1) goTo(0, 'play'); setLively(true); setPlaying(!running); }}>
                 <Fa icon={running ? faPause : faPlay} /><span>{running ? 'Stop playing' : 'Play the load'}</span>

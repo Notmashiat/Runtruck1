@@ -4,7 +4,7 @@
 .kp { display: block; overflow: visible; }
 
 @media (prefers-reduced-motion: no-preference) {
-  .kp-anim .kp-truck { stroke-dasharray: 1 1; stroke-dashoffset: 1; animation: kp-draw 0.75s cubic-bezier(0.65, 0, 0.35, 1) 0.1s forwards, kp-take-up 0.5s cubic-bezier(0.65, 0, 0.35, 1) 1.45s; }
+  .kp-anim .kp-truck { stroke-dasharray: 1 1; stroke-dashoffset: 1; animation: kp-draw 0.8s cubic-bezier(0.22, 0.8, 0.3, 1) 0.05s both, kp-take-up 0.5s cubic-bezier(0.65, 0, 0.35, 1) 1.45s; }
   .kp-anim .kp-trailer { opacity: 0; transform: translateX(52px); animation: kp-couple 0.95s cubic-bezier(0.16, 1, 0.3, 1) 0.6s forwards; }
   .kp-anim .kp-word { opacity: 0; transform: translateX(-10px); animation: kp-word 0.6s cubic-bezier(0.16, 1, 0.3, 1) 1.1s forwards; }
 }
