@@ -861,7 +861,7 @@ export const RELEASES: Release[] = [
       },
       {
         id: 'journey-fps', kind: 'New', section: 'Website', title: 'A frame-rate readout for testing, with ?fps on the address',
-        details: 'Adding ?fps to the public page’s address shows a small readout in How it works: frames a second, the slowest frame in the last five seconds, how many frames ran late while the truck was driving, and the graphics card the browser is using. It is for checking smoothness on a real machine and is not shown otherwise.',
+        details: 'Adding ?fps to the public page’s address shows a small readout in How it works: frames a second and the refresh rate of the screen it is on, the slowest frame in the last five seconds, how many of the screen’s refreshes were missed while the truck was driving, and the graphics card the browser is using. It is for checking smoothness on a real machine and is not shown otherwise.',
       },
     ],
   },

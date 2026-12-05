@@ -353,9 +353,11 @@ export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: R
     };
     const label = tag.current?.querySelector('b') ?? null;
 
-    // The readout (?fps): frames a second, the slowest frame lately, and how many frames ran late while the truck drove.
+    // The readout (?fps): frames a second against what the screen can show (its refresh rate, taken from the
+    // quickest frames lately), the slowest frame lately, and how many of the screen's refreshes were missed
+    // while the truck drove.
     const meterEl = meter.current;
-    const run = { since: 0, frames: 0, slowest: 0, slowAt: 0, driving: 0, late: 0, card: '' };
+    const run = { since: 0, frames: 0, slowest: 0, slowAt: 0, driving: 0, missed: 0, card: '', took: [] as number[], beat: 1000 / 60 };
     if (meterEl) {
       const gl = document.createElement('canvas').getContext('webgl');
       const info = gl?.getExtension('WEBGL_debug_renderer_info');
@@ -368,10 +370,16 @@ export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: R
       if (meterEl && e.last) {
         const took = now - e.last;
         run.frames++;
+        run.took.push(took);
+        if (run.took.length > 240) run.took.shift();
         if (took > run.slowest || now - run.slowAt > 5000) { run.slowest = took; run.slowAt = now; }
-        if (Math.abs(e.v) > 1) { run.driving++; if (took > 21) run.late++; }
+        // (A frame that took more than a refresh and a half missed at least one.)
+        if (Math.abs(e.v) > 1) { run.driving++; if (took > run.beat * 1.5) run.missed++; }
         if (now - run.since > 500) {
-          meterEl.textContent = `${Math.round((run.frames * 1000) / (now - run.since))} fps · slowest frame in the last 5 s: ${Math.round(run.slowest)} ms · late frames while driving: ${run.late} of ${run.driving}\n${run.card}`;
+          // The screen's own beat: the quickest tenth of the frames lately come at it.
+          if (run.took.length >= 60) run.beat = [...run.took].sort((a, b) => a - b)[Math.floor(run.took.length / 10)];
+          const share = run.driving ? ` (${((run.missed * 100) / run.driving).toFixed(1)}%)` : '';
+          meterEl.textContent = `${Math.round((run.frames * 1000) / (now - run.since))} fps on a screen of about ${Math.round(1000 / run.beat)} Hz · slowest frame in the last 5 s: ${Math.round(run.slowest)} ms · refreshes missed while driving: ${run.missed} of ${run.driving}${share}\n${run.card}`;
           run.since = now;
           run.frames = 0;
         }
