@@ -42,10 +42,34 @@ export function wearLandingTheme(): () => void {
   };
 }
 
+// While ink is still spreading over the page (lib/inkTransition.ts), the
+// page keeps wearing the theme it has: one asked for meanwhile is saved as
+// usual, and put on when the ink lets go.
+let held = false;
+let waiting: Theme | null = null;
+
 export function applyTheme(theme: Theme) {
-  if (!onLanding) document.documentElement.dataset.theme = theme;
+  if (held) waiting = theme;
+  else if (!onLanding) document.documentElement.dataset.theme = theme;
   // Only when it changed: this runs on every settings change.
   if (readText(STORAGE_KEY) !== theme) writeText(STORAGE_KEY, theme);
+}
+
+// Keeps the page in the theme it is wearing. Returns what lets go again,
+// putting on whichever theme was asked for last in the meantime.
+export function holdTheme(): () => void {
+  held = true;
+  return () => {
+    if (!held) return;
+    held = false;
+    if (waiting && !onLanding) document.documentElement.dataset.theme = waiting;
+    waiting = null;
+  };
+}
+
+// The theme the app has asked for: what the page wears, unless it is being held.
+export function wantedTheme(): Theme {
+  return waiting ?? getTheme();
 }
 
 // Which dark mode is used (data-dark="classic" for Classic; none for

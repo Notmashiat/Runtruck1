@@ -19,6 +19,9 @@ const ROW = 10; // grid row unit (px); widget heights snap to it
 // (a very short window scrolls instead), so a card always has room to show
 // what is in it.
 const MIN_FIT = 0.65;
+// The widgets are only made larger again when the window has this much more
+// room for them (as a share of their height); see the fit-to-window effect.
+const GROW_BY = 0.004;
 // The widgets count as filling the window when the tallest column ends this
 // close to the bottom (the grid's spacing below the last widget).
 const FILLED_WITHIN = 24;
@@ -102,7 +105,14 @@ export function DashboardPage() {
       const top = (grid.getBoundingClientRect().top - main.getBoundingClientRect().top) / ratio + main.scrollTop;
       const room = main.clientHeight - top - spaceBelow(grid, main) - 1;
       const full = grid.offsetHeight / shownScale.current;
-      setScale(full > 0 ? Math.max(MIN_FIT, Math.min(1, Math.floor((room / full) * 1000) / 1000)) : 1);
+      const next = full > 0 ? Math.max(MIN_FIT, Math.min(1, Math.floor((room / full) * 1000) / 1000)) : 1;
+      // Measured again at the scale it has just been given, the grid can ask
+      // for a thousandth more or less (its height is in whole pixels), and
+      // then for the first scale back: it used to go between the two on
+      // every frame, re-laying the dashboard out for as long as it was open.
+      // So it shrinks whenever it has to, and grows only when there is
+      // clearly more room (the widgets at the bottom stretch over the rest).
+      setScale((prev) => (next < prev || next - prev > GROW_BY ? next : prev));
     };
     const ro = new ResizeObserver(measure);
     ro.observe(main);

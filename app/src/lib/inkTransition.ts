@@ -1,159 +1,431 @@
 // Day to night and back, as ink: when the theme is switched, the new one
-// floods out from the switch like ink spreading through water, with fingers
-// running ahead, droplets landing before the front, and a few islands of
-// the old theme left behind that shrink away, until it covers the page.
+// floods out from the switch like ink dropped in water, and covers the page.
 //
-// How: the browser's View Transitions API keeps a picture of the page as it
-// was (the old theme) over the page as it now is (the new one); the new one
-// is shown through a clip-path that grows as an ink blot. The blot's shape
-// for each moment is worked out here as an SVG path (inkFrames), every frame
-// with the same commands so the browser can morph smoothly from one to the
-// next, and is played with the Web Animations API. No browser support, or
-// reduced motion: the theme simply changes.
+// How. The page itself changes theme at once and stays the live page: it
+// can be clicked, hovered and scrolled throughout. Over it, the browser's
+// View Transitions API holds a picture of the page as it was (the old
+// theme). Two canvases the size of the window are drawn every frame with the
+// same "matte" (lib/inkMatte.ts): how far the ink has got, white where it
+// has reached. One lies in the page and multiplies it (the new theme, only
+// where there is ink); the other lies over the old picture and multiplies
+// that by the opposite (the old theme, only where there is none); and the
+// second result is added to the first. Every pixel is therefore
+// old × (1 − a) + new × a, with a soft edge where the matte is grey: at the
+// start exactly the old page, at the end exactly the new one. The rules
+// that stack the layers this way are at the end of styles/shell.css.
+//
+// Switched again while the ink is still spreading, the flood under way
+// rushes to cover the page and the next one sets off from the switch behind
+// it; the page keeps wearing one theme until then (lib/theme.ts: holdTheme).
+// Scroll, or click or type anywhere else meanwhile, and the ink hurries out
+// of the way; a dialog opening ends it there and then.
+//
+// Only where this is known to come out exactly: browsers built on Chromium
+// (Chrome, Edge and the like) with a real graphics card. Anywhere else, or
+// when the device asks for reduced motion, the theme simply changes.
 
+import { createInkMatte, INK_SECONDS, type InkMatte } from './inkMatte';
 import { prefersReducedMotion } from './scrollFx';
+import { readText, writeText } from './storage';
+import { getTheme, holdTheme, wantedTheme, type Theme } from './theme';
 
 export interface Point { x: number; y: number }
 
-// A repeatable random sequence, so a given seed draws the same blot.
-function seeded(seed: number) {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
+// The first frame already shows the splash, not an empty page.
+const FIRST_STEP = 1 / 60;
+// A stalled frame slows the ink down rather than making it jump (seconds).
+const MAX_STEP = 1 / 24;
+// Once the person has moved on to something else, the ink is gone within this (seconds).
+const HURRY = 0.16;
+// A flood that another is waiting behind covers the page within this (seconds).
+const GIVE_WAY = 0.3;
+// No frame for this long (ms): nobody is watching, or something is wrong, and the ink ends where it is.
+const STALLED = 1500;
+
+// How fast a flood that is `t` seconds in must run to be over within
+// `within` seconds (never slower than it already runs).
+export function hurried(t: number, rate: number, within: number, seconds = INK_SECONDS): number {
+  return Math.max(rate, (seconds - t) / within);
 }
 
-const r1 = (n: number) => Math.round(n * 10) / 10;
+// How many canvas pixels to a CSS pixel: the screen's own density, but no
+// more pixels in all than `budget` (the ink's edge is soft enough not to
+// need them).
+export function veilScale(width: number, height: number, density: number, budget: number): number {
+  const area = Math.max(1, width * height);
+  return Math.max(0.25, Math.min(density, Math.sqrt(budget / area)));
+}
 
-// A closed curve through the points: quadratic segments between their
-// midpoints, so the edge is soft rather than a polygon's.
-function curve(points: Point[]): string {
-  const n = points.length;
-  const mid = (a: Point, b: Point) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
-  const start = mid(points[n - 1], points[0]);
-  let d = `M${r1(start.x)} ${r1(start.y)}`;
-  for (let i = 0; i < n; i++) {
-    const p = points[i], m = mid(p, points[(i + 1) % n]);
-    d += `Q${r1(p.x)} ${r1(p.y)} ${r1(m.x)} ${r1(m.y)}`;
+// How well the device kept up, from the milliseconds between its frames
+// (the first few, while things start up, are left out). Smooth is 60 frames
+// a second or better; slow is under about 45.
+export function pace(gaps: number[]): 'smooth' | 'slow' | 'very slow' | 'unknown' {
+  const steady = gaps.slice(3);
+  if (steady.length < 24) return 'unknown';
+  const mid = middle(steady);
+  return mid > VERY_SLOW ? 'very slow' : mid > SLOW ? 'slow' : 'smooth';
+}
+const SLOW = 22;       // ms between frames: under about 45 frames a second
+const VERY_SLOW = 44;  // under about 23
+const middle = (list: number[]) => [...list].sort((a, b) => a - b)[Math.floor(list.length / 2)] ?? 0;
+
+// Which browsers get the ink: those built on Chromium, from the version
+// whose view transitions this was checked against. (Every browser on an
+// iPhone or iPad is Safari underneath, whatever it calls itself.)
+export function inkEngine(nav: { userAgent: string; userAgentData?: { brands?: Array<{ brand: string; version: string }> } }): boolean {
+  const brand = nav.userAgentData?.brands?.find((b) => b.brand === 'Chromium');
+  if (brand) return Number(brand.version) >= CHROMIUM_MIN;
+  if (/Firefox\/|FxiOS|CriOS|EdgiOS|iPhone|iPad/.test(nav.userAgent)) return false;
+  const m = /(?:Chrome|Chromium)\/(\d+)/.exec(nav.userAgent);
+  return m !== null && Number(m[1]) >= CHROMIUM_MIN;
+}
+const CHROMIUM_MIN = 125;
+
+// — how many pixels the canvases get, learned from how the device keeps up —
+
+const BUDGETS = [0.5e6, 1.0e6, 2.1e6];
+const LEVEL_KEY = 'runtruck-ink-level';
+// In this key, 'off' turns the ink off on this browser, and 'force' lets it
+// run anywhere: on a graphics card emulated in software (which is how it is
+// tested) and in browsers it has not been checked in. Opening any page with
+// ?ink=force, ?ink=off or ?ink=auto in its address sets it.
+const SWITCH_KEY = 'runtruck-ink';
+let level = -1;
+let slowRuns = 0;
+
+function budget(): number {
+  if (level < 0) {
+    const saved = readText(LEVEL_KEY);
+    level = saved !== null && /^[0-2]$/.test(saved) ? Number(saved) : BUDGETS.length - 1;
   }
-  return `${d}Z`;
+  return BUDGETS[level];
 }
 
-// A torn, uneven blot of ink (or a hole in it) round `c`: its radius
-// wavers, and it is drawn out along `along` (radians), the way the flow
-// stretches a splash into a streak.
-interface Splash { c: Point; along: number; stretch: number; waver: number[] }
-const blot = (sp: Splash, radius: number, count: number, clockwise: boolean): Point[] =>
-  Array.from({ length: count }, (_, i) => {
-    const a = ((clockwise ? i : -i) / count) * Math.PI * 2;
-    const r = radius * (1 + sp.waver[0] * Math.sin(2 * a + sp.waver[1]) + sp.waver[2] * Math.sin(3 * a + sp.waver[3]) + 0.08 * Math.sin(5 * a + sp.waver[1]));
-    const u = Math.cos(a) * r * sp.stretch, v = Math.sin(a) * r;
-    return { x: sp.c.x + u * Math.cos(sp.along) - v * Math.sin(sp.along), y: sp.c.y + u * Math.sin(sp.along) + v * Math.cos(sp.along) };
-  });
-
-const clamp01 = (n: number) => (n > 1 ? 1 : n > 0 ? n : 0);
-const smooth = (n: number) => { const k = clamp01(n); return k * k * (3 - 2 * k); };
-
-export const INK_FRAMES = 20;
-const EDGE = 150; // points round the blot's edge
-const DROPS = 14;
-const ISLANDS = 6;
-const DROP_POINTS = 12;
-const ISLAND_POINTS = 16;
-
-// The blot's outline at each of INK_FRAMES moments, as clip-path values for
-// a page `width` × `height`, spreading from `origin`.
-export function inkFrames(origin: Point, width: number, height: number, seed = 7): string[] {
-  const rand = seeded(seed);
-  // Far enough to cover the furthest corner, with the edge's wobble to spare.
-  const far = Math.max(...[[0, 0], [width, 0], [0, height], [width, height]].map(([x, y]) => Math.hypot(x - origin.x, y - origin.y)));
-
-  // The edge's wobble: waves of several sizes round the blot, drifting as it
-  // grows, so the front is never a circle.
-  const waves = [3, 5, 8, 13, 21, 34].map((n, i) => ({ n, amp: [0.16, 0.11, 0.08, 0.055, 0.04, 0.03][i], phase: rand() * Math.PI * 2, drift: (rand() - 0.5) * 3 }));
-  // Fingers of ink that run ahead of the front, then are caught up.
-  const fingers = Array.from({ length: 9 }, () => ({ at: rand() * Math.PI * 2, width: 0.05 + rand() * 0.09, reach: 0.18 + rand() * 0.3, peak: 0.25 + rand() * 0.4 }));
-  const splash = (a: number, d: number, stretch: number): Splash => ({
-    c: { x: origin.x + Math.cos(a) * d, y: origin.y + Math.sin(a) * d },
-    along: a + (rand() - 0.5) * 0.6, stretch,
-    waver: [0.18 + rand() * 0.2, rand() * 6.3, 0.1 + rand() * 0.15, rand() * 6.3],
-  });
-  // Droplets that land ahead of the front, near the fingers.
-  const drops = Array.from({ length: DROPS }, (_, i) => {
-    const f = fingers[i % fingers.length];
-    const a = f.at + (rand() - 0.5) * 0.35;
-    const d = far * (0.25 + rand() * 0.75);
-    return { sp: splash(a, d, 1 + rand() * 0.8), d, size: 5 + rand() * 20 };
-  });
-  // Torn streaks of the old theme left inside the ink, shrinking away.
-  const islands = Array.from({ length: ISLANDS }, () => {
-    const a = rand() * Math.PI * 2;
-    const d = far * (0.4 + rand() * 0.45);
-    return { sp: splash(a, d, 1.8 + rand() * 1.4), d, size: 14 + rand() * 30 };
-  });
-
-  return Array.from({ length: INK_FRAMES }, (_, k) => {
-    const t = k / (INK_FRAMES - 1);
-    // Quick to spread, slow to fill the last corners.
-    const reach = far * 1.12 * (1 - (1 - t ** 1.35) ** 2);
-    const last = k === INK_FRAMES - 1;
-
-    const edge = Array.from({ length: EDGE }, (_, i) => {
-      const a = (i / EDGE) * Math.PI * 2;
-      let wobble = 0;
-      for (const w of waves) wobble += w.amp * Math.sin(w.n * a + w.phase + w.drift * t);
-      let ahead = 0;
-      for (const f of fingers) {
-        const gap = Math.atan2(Math.sin(a - f.at), Math.cos(a - f.at));
-        ahead += f.reach * Math.exp(-((gap / f.width) ** 2)) * Math.sin(Math.PI * clamp01(t / (f.peak * 1.6)));
-      }
-      const r = last ? far * 2 : Math.max(0, reach * (1 + wobble * 0.55) + far * ahead * (1 - t) * 0.9);
-      return { x: origin.x + Math.cos(a) * r, y: origin.y + Math.sin(a) * r };
-    });
-
-    // A droplet lands just before the front reaches it and stays.
-    const dropRings = drops.map((dp) => {
-      const size = last ? 0 : dp.size * smooth((reach - (dp.d - far * 0.16)) / (far * 0.08));
-      return blot(dp.sp, size, DROP_POINTS, true);
-    });
-    // An island opens once even the front's deepest dip is past it, then
-    // closes; drawn the other way round, so it cuts the ink rather than
-    // adding to it.
-    const islandRings = islands.map((is) => {
-      const behind = (reach * 0.72 - is.d - is.size * 2.4) / far;
-      const open = behind > 0 ? Math.sin(Math.PI * clamp01(behind / 0.3)) : 0;
-      return blot(is.sp, last ? 0 : is.size * open, ISLAND_POINTS, false);
-    });
-
-    return `path(nonzero, "${[curve(edge), ...dropRings.map(curve), ...islandRings.map(curve)].join(' ')}")`;
-  });
+function learn(gaps: number[]) {
+  const kept = pace(gaps);
+  if (kept === 'unknown') return;
+  if (kept === 'smooth') { slowRuns = 0; return; }
+  if (level > 0) {
+    level = Math.max(0, level - (kept === 'very slow' ? 2 : 1));
+    writeText(LEVEL_KEY, String(level));
+  } else slowRuns += 1;
 }
 
-export const INK_DURATION = 1700;
+// — the two canvases —
 
-type Transitioning = Document & { startViewTransition?: (update: () => void) => { ready: Promise<void>; finished: Promise<void> } };
+interface Veil {
+  shows: 'new' | 'old';   // which theme's share this canvas holds
+  canvas: HTMLCanvasElement;
+  gl: WebGLRenderingContext;
+  matte: InkMatte | null; // null while the graphics card has taken the context back
+}
 
-// Switch the theme (`change`, which must update the page synchronously) as
-// ink spreading from `origin`.
-export function inkSwitch(origin: Point, change: () => void): void {
-  const doc = document as Transitioning;
-  if (!doc.startViewTransition || prefersReducedMotion()) {
+let veils: Veil[] | null = null;
+let unusable = false;
+
+function build(): boolean {
+  if (veils) return veils.every((v) => v.matte);
+  if (unusable || typeof document === 'undefined') return false;
+  document.querySelectorAll('.ink-veil').forEach((el) => el.remove());
+  const made: Veil[] = [];
+  try {
+    for (const shows of ['old', 'new'] as const) {
+      const canvas = document.createElement('canvas');
+      canvas.className = `ink-veil ink-veil-${shows}`;
+      canvas.setAttribute('aria-hidden', 'true');
+      canvas.width = 1;
+      canvas.height = 1;
+      const gl = canvas.getContext('webgl', {
+        alpha: false, antialias: false, depth: false, stencil: false, preserveDrawingBuffer: false,
+        // Not on a graphics card emulated in software: there the ink would stutter.
+        failIfMajorPerformanceCaveat: readText(SWITCH_KEY) !== 'force',
+      });
+      if (!gl) throw new Error('ink: no WebGL');
+      const veil: Veil = { shows, canvas, gl, matte: null };
+      made.push(veil);
+      gl.disable(gl.DITHER);
+      veil.matte = createInkMatte(gl);
+      canvas.addEventListener('webglcontextlost', (e) => {
+        e.preventDefault();
+        veil.matte = null;
+        if (run) finish(run);
+      });
+      canvas.addEventListener('webglcontextrestored', () => {
+        try {
+          gl.disable(gl.DITHER);
+          veil.matte = createInkMatte(gl);
+        } catch {
+          unusable = true;
+        }
+      });
+    }
+  } catch {
+    unusable = true;
+    made.forEach((v) => v.canvas.remove());
+    return false;
+  }
+  made.forEach((v) => document.body.append(v.canvas));
+  veils = made;
+  return true;
+}
+
+// Gets the canvases and their shaders ready ahead of the first switch, when
+// the browser has a quiet moment, so that switch does not wait for them.
+export function warmInk(): void {
+  if (veils || unusable || typeof window === 'undefined' || !supported()) return;
+  const go = () => {
+    if (run || !build()) return;
+    // One small frame, so the graphics card has really built the shaders.
+    draw({ origin: { x: 0, y: 0 }, seed: 1, t: INK_SECONDS / 2 }, [1, 1]);
+    veils?.forEach((v) => v.matte?.release());
+  };
+  if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(go, { timeout: 4000 });
+  else window.setTimeout(go, 1200);
+}
+
+function supported(): boolean {
+  if (typeof document === 'undefined' || typeof document.startViewTransition !== 'function') return false;
+  if (typeof CSS === 'undefined' || typeof CSS.supports !== 'function') return false;
+  if (!CSS.supports('selector(:active-view-transition)') || !CSS.supports('mix-blend-mode', 'plus-lighter')) return false;
+  return readText(SWITCH_KEY) === 'force' || inkEngine(navigator);
+}
+
+// Whether a flood can run right now.
+function able(): boolean {
+  return supported() && !prefersReducedMotion() && document.visibilityState === 'visible'
+    && readText(SWITCH_KEY) !== 'off' && slowRuns < 2 && !document.querySelector('dialog[open]') && build();
+}
+
+// Sizes both canvases to the window. Returns canvas pixels per CSS pixel, each way.
+function fit(): [number, number] {
+  const width = document.documentElement.clientWidth || window.innerWidth;
+  const height = document.documentElement.clientHeight || window.innerHeight;
+  const scale = veilScale(width, height, window.devicePixelRatio || 1, budget());
+  const w = Math.max(1, Math.round(width * scale));
+  const h = Math.max(1, Math.round(height * scale));
+  for (const v of veils ?? []) {
+    if (v.canvas.width !== w) v.canvas.width = w;
+    if (v.canvas.height !== h) v.canvas.height = h;
+  }
+  return [w / width, h / height];
+}
+
+interface Flood {
+  origin: Point;   // where it starts, in the window (CSS pixels)
+  seed: number;    // no two floods spread alike
+  t: number;       // seconds it has been spreading
+}
+
+// Draws the flood into both canvases: the share of the page the ink has
+// reached into one, and the rest into the other (the same picture, turned
+// inside out), so the two always add up to the whole page.
+function draw(flood: Flood, [kx, ky]: [number, number]): boolean {
+  for (const v of veils ?? []) {
+    const { gl, matte, canvas } = v;
+    if (!matte || gl.isContextLost()) return false;
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    matte.draw({
+      t: flood.t, origin: [flood.origin.x * kx, flood.origin.y * ky], size: [canvas.width, canvas.height], seed: flood.seed,
+      invert: v.shows === 'old',
+    });
+  }
+  return true;
+}
+
+// — one flood, from the click until the ink has settled —
+
+interface Run {
+  vt: ViewTransition | null;
+  phase: 'picture' | 'ink' | 'over';   // the browser is taking its picture; the ink is spreading; done
+  flood: Flood;
+  rate: number;                 // 1, or faster once the flood has been told to hurry
+  more: Array<() => void>;      // changes asked for while the picture was being taken
+  release: (() => void) | null; // lets go of the held theme
+  next: { origin: Point; from: Element | null } | null;   // where the flood waiting behind this one sets off from
+  hold: Animation | null;       // keeps the transition open while the ink spreads
+  scale: [number, number];
+  last: number;
+  frame: number;
+  watch: number;                // the timer that ends a flood whose frames have stopped coming
+  gaps: number[];
+  rushed: boolean;
+  held: Element | null;         // the switch, kept looking hovered while the browser has lost track of the pointer
+  onAct: (e: Event) => void;
+  onMove: () => void;
+  onHide: () => void;
+}
+
+let run: Run | null = null;
+
+const newSeed = () => Math.floor(Math.random() * 4096) / 8;
+
+// Changes the page's colours in one go: nothing fades from the old ones to
+// the new (the ink is what takes the page from one to the other). The
+// switch itself is left to slide.
+function flip(change: () => void) {
+  const root = document.documentElement;
+  root.classList.add('ink-flip');
+  try {
+    change();
+  } finally {
+    void root.offsetWidth;   // the new colours are worked out now, while nothing may fade
+    root.classList.remove('ink-flip');
+  }
+}
+
+const ACTS = ['pointerdown', 'keydown', 'wheel', 'touchmove'] as const;
+
+function start(origin: Point, held: Element | null, change: () => void) {
+  const root = document.documentElement;
+  const before: Theme = getTheme();
+  const state: Run = {
+    vt: null, phase: 'picture', flood: { origin, seed: newSeed(), t: 0 }, rate: 1, more: [], release: null, next: null, hold: null,
+    scale: fit(), last: 0, frame: 0, watch: 0, gaps: [], rushed: false, held,
+    // Anything done elsewhere: the ink hurries out of the way. (The switch itself starts another flood instead.)
+    onAct: (e) => {
+      if (e.target instanceof Element && e.target.closest('[data-ink]')) return;
+      state.rate = hurried(state.flood.t, state.rate, HURRY);
+      state.rushed = true;
+    },
+    // The pointer has moved: the browser knows again what it is over.
+    onMove: () => {
+      state.held?.classList.remove('ink-held');
+      state.held = null;
+    },
+    onHide: () => { if (document.visibilityState !== 'visible') finish(state); },
+  };
+  run = state;
+  // While it takes its picture, the browser stops tracking what the pointer is over, and the switch
+  // would lose its hovered look for a frame or two: it is held on until the pointer next moves.
+  held?.classList.add('ink-held');
+  // The page as it is now becomes the transition's picture of the old theme, kept apart from the page itself.
+  root.classList.add('ink-prep');
+  try {
+    state.vt = document.startViewTransition(() => {
+      root.classList.remove('ink-prep');
+      root.classList.add('ink-run');
+      flip(() => {
+        change();
+        state.more.splice(0).forEach((more) => more());
+      });
+      state.phase = 'ink';
+      draw(state.flood, state.scale);  // all old, until the first frame
+    });
+  } catch {
+    root.classList.remove('ink-prep');
+    held?.classList.remove('ink-held');
+    run = null;
     change();
     return;
   }
-  const root = document.documentElement;
-  root.classList.add('ink-switching');
-  const vt = doc.startViewTransition(change);
-  vt.ready.then(() => {
-    const frames = inkFrames(origin, window.innerWidth, window.innerHeight, Math.floor(Math.random() * 1e9));
-    root.animate(
-      { clipPath: frames },
-      { duration: INK_DURATION, easing: 'linear', pseudoElement: '::view-transition-new(root)' }, // the frames ease themselves
-    );
-  }).catch(() => { /* skipped: the theme has changed all the same */ });
-  vt.finished.finally(() => root.classList.remove('ink-switching'));
+  // The flood's figure is worked out while the browser takes its picture.
+  for (const v of veils ?? []) {
+    v.matte?.prepare({ origin: [origin.x * state.scale[0], origin.y * state.scale[1]], size: [v.canvas.width, v.canvas.height], seed: state.flood.seed });
+  }
+  state.vt.ready.then(() => begin(state, before), () => undefined);
+  state.vt.finished.then(() => finish(state), () => finish(state));
+}
+
+function begin(state: Run, before: Theme) {
+  if (run !== state || state.phase !== 'ink') return;
+  // The theme is as it was (switched there and back before the picture was taken): there is nothing to flood.
+  if (getTheme() === before) { finish(state); return; }
+  try {
+    state.hold = document.documentElement.animate({ opacity: [1, 1] }, { duration: 3_600_000, pseudoElement: '::view-transition-group(ink-old)' });
+  } catch {
+    finish(state);
+    return;
+  }
+  state.flood.t = FIRST_STEP;
+  if (!draw(state.flood, state.scale)) { finish(state); return; }
+  ACTS.forEach((type) => window.addEventListener(type, state.onAct, { capture: true, passive: true }));
+  window.addEventListener('pointermove', state.onMove, { capture: true, passive: true });
+  document.addEventListener('visibilitychange', state.onHide);
+  state.last = performance.now();
+  state.frame = requestAnimationFrame((now) => tick(state, now));
+  // Frames stop coming when the page is not being shown (and that is not always announced): the ink is not left hanging.
+  state.watch = window.setInterval(() => { if (performance.now() - state.last > STALLED) finish(state); }, STALLED / 3);
+}
+
+function tick(state: Run, now: number) {
+  if (run !== state || state.phase !== 'ink') return;
+  const gap = Math.max(0, now - state.last);
+  state.last = now;
+  state.gaps.push(gap);
+  // A dialog has opened: it lies over the page and the canvas in it, where the ink cannot reach. The ink ends here.
+  if (document.querySelector('dialog[open]')) { finish(state); return; }
+  // A device that cannot keep up gets a short flood rather than a long stutter.
+  if (!state.rushed && state.gaps.length === 12 && middle(state.gaps.slice(3)) > VERY_SLOW) state.rate = hurried(state.flood.t, state.rate, GIVE_WAY);
+  state.flood.t += Math.min(gap / 1000, MAX_STEP) * state.rate;
+  if (state.flood.t >= INK_SECONDS || !draw(state.flood, state.scale)) { finish(state); return; }
+  state.frame = requestAnimationFrame((next) => tick(state, next));
+}
+
+// The ink has covered the page (or has to stop): the page is left as it
+// now is, all in one go, so that no frame shows anything in between.
+function finish(state: Run) {
+  if (state.phase === 'over') return;
+  const settled = state.phase === 'ink' && state.flood.t >= INK_SECONDS;
+  state.phase = 'over';
+  cancelAnimationFrame(state.frame);
+  window.clearInterval(state.watch);
+  ACTS.forEach((type) => window.removeEventListener(type, state.onAct, { capture: true }));
+  window.removeEventListener('pointermove', state.onMove, { capture: true });
+  document.removeEventListener('visibilitychange', state.onHide);
+  const { next, release } = state;
+  const hovered = next?.from && (next.from === state.held || next.from.matches(':hover')) ? next.from : null;
+  state.onMove();
+  state.release = null;
+  document.documentElement.classList.remove('ink-run', 'ink-prep');
+  state.hold?.cancel();
+  try {
+    state.vt?.skipTransition();
+  } catch {
+    // It is already over.
+  }
+  if (run === state) run = null;
+  for (const v of veils ?? []) {
+    v.matte?.release();
+    v.canvas.width = 1;
+    v.canvas.height = 1;
+  }
+  if (settled && !state.rushed && !next) learn(state.gaps);
+  if (!release) return;
+  // A theme asked for while the ink was spreading: its own flood sets off now, or it simply goes on.
+  if (next && wantedTheme() !== getTheme() && able()) start(next.origin, hovered, release);
+  else flip(release);
+}
+
+// Switched again while the ink is spreading: this flood rushes to cover the
+// page, and the next sets off behind it.
+function again(state: Run, origin: Point, from: Element | null, change: () => void) {
+  if (state.phase === 'picture') { state.more.push(change); return; }
+  state.release ??= holdTheme();
+  change();
+  state.next = { origin, from };
+  state.rate = hurried(state.flood.t, state.rate, GIVE_WAY);
+}
+
+// Makes `change` (which must change the page there and then: wrap a React
+// state update in flushSync) and floods the result over the page as ink,
+// starting from the middle of `from`: the control that was used (give it
+// the attribute data-ink, so that using it again starts another flood), or
+// a point in the window (CSS pixels).
+export function inkSwitch(from: Element | Point, change: () => void): void {
+  const el = typeof Element !== 'undefined' && from instanceof Element ? from : null;
+  let origin: Point;
+  if (el) {
+    const box = el.getBoundingClientRect();
+    origin = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+  } else origin = from as Point;
+  if (run && run.phase !== 'over') { again(run, origin, el, change); return; }
+  if (typeof document === 'undefined' || !able()) { change(); return; }
+  start(origin, el?.matches(':hover') ? el : null, change);
+}
+
+// ?ink=force, ?ink=off or ?ink=auto in the address: see SWITCH_KEY.
+if (typeof window !== 'undefined') {
+  const asked = new URLSearchParams(window.location.search).get('ink');
+  if (asked === 'force' || asked === 'off') writeText(SWITCH_KEY, asked);
+  else if (asked === 'auto') writeText(SWITCH_KEY, '');
 }

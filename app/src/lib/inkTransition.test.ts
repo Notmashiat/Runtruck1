@@ -1,55 +1,68 @@
-// The ink that floods the page when the theme is switched.
-import { describe, expect, it } from 'vitest';
-import { INK_FRAMES, inkFrames } from './inkTransition';
+// The ink that floods the page when the theme is switched: the parts that
+// can be checked without a graphics card.
+import { describe, expect, it, vi } from 'vitest';
+import { hurried, inkEngine, inkSwitch, pace, veilScale } from './inkTransition';
 
-const numbers = (frame: string) => (frame.match(/-?\d+(\.\d+)?/g) ?? []).map(Number);
-const commands = (frame: string) => frame.replace(/[^MQZ]/g, '');
+describe('a flood told to hurry', () => {
+  it('is over in time, and is never slowed down', () => {
+    const rate = hurried(1.2, 1, 0.2, 2.2);
+    expect(1.2 + rate * 0.2).toBeCloseTo(2.2);
+    expect(hurried(0.2, 50, 0.2, 2.2)).toBe(50);
+    expect(hurried(2.1, 1, 0.3, 2.2)).toBe(1);
+  });
+});
 
-describe('the ink blot', () => {
-  const origin = { x: 200, y: 700 };
-  const frames = inkFrames(origin, 1440, 900, 42);
+describe('which browsers get the ink', () => {
+  const ua = (userAgent: string, brands?: Array<{ brand: string; version: string }>) => ({ userAgent, userAgentData: brands && { brands } });
+  it('is those built on Chromium, recent enough', () => {
+    expect(inkEngine(ua('Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36'))).toBe(true);
+    expect(inkEngine(ua('whatever', [{ brand: 'Not A;Brand', version: '99' }, { brand: 'Chromium', version: '131' }]))).toBe(true);
+    expect(inkEngine(ua('whatever', [{ brand: 'Chromium', version: '110' }]))).toBe(false);
+    expect(inkEngine(ua('Mozilla/5.0 (Windows NT 10.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'))).toBe(false);
+  });
+  it('is not Safari, Firefox, or anything on an iPhone', () => {
+    expect(inkEngine(ua('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15'))).toBe(false);
+    expect(inkEngine(ua('Mozilla/5.0 (X11; Linux x86_64; rv:161.0) Gecko/20100101 Firefox/161.0'))).toBe(false);
+    expect(inkEngine(ua('Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/140.0.0.0 Mobile/15E148 Safari/604.1'))).toBe(false);
+  });
+});
 
-  it('has a frame for every moment, all drawn with the same commands, so each morphs into the next', () => {
-    expect(frames).toHaveLength(INK_FRAMES);
-    frames.forEach((f) => {
-      expect(f.startsWith('path(nonzero, "')).toBe(true);
-      expect(commands(f)).toBe(commands(frames[0]));
-      expect(numbers(f)).toHaveLength(numbers(frames[0]).length);
-    });
+describe('the canvases the ink is drawn on', () => {
+  it('use the screen’s own pixels while there are few enough of them', () => {
+    expect(veilScale(1280, 720, 1, 1.6e6)).toBe(1);
+    expect(veilScale(390, 844, 3, 1.6e6)).toBeCloseTo(Math.sqrt(1.6e6 / (390 * 844)));
+    expect(veilScale(390, 844, 3, 2.1e6)).toBeCloseTo(Math.sqrt(2.1e6 / (390 * 844)));
   });
 
-  it('starts as a drop at the switch, its droplets and islands not yet there', () => {
-    const [edge, ...rest] = frames[0].replace(/^path\(nonzero, "|"\)$/g, '').split('Z').filter((p) => p.trim());
-    const n = numbers(edge);
-    for (let i = 0; i < n.length; i += 2) expect(Math.hypot(n[i] - origin.x, n[i + 1] - origin.y)).toBeLessThan(1);
-    // Each droplet and island is a ring of no size: all its points in one place.
-    rest.forEach((ring) => {
-      const p = numbers(ring);
-      for (let i = 2; i < p.length; i += 2) expect(Math.hypot(p[i] - p[0], p[i + 1] - p[1])).toBeLessThan(0.2);
-    });
-  });
-
-  it('ends covering the whole page, the farthest corner too', () => {
-    const last = frames[frames.length - 1];
-    const edge = numbers(last.split('Z')[0]);
-    const far = Math.hypot(1440 - origin.x, 0 - origin.y);
-    for (let i = 0; i < edge.length; i += 2) {
-      expect(Math.hypot(edge[i] - origin.x, edge[i + 1] - origin.y)).toBeGreaterThan(far * 1.4);
+  it('never use more pixels than the budget, whatever the screen', () => {
+    for (const [w, h, d] of [[1440, 900, 2], [3840, 2160, 1], [2560, 1440, 2], [390, 844, 3]]) {
+      const k = veilScale(w, h, d, 1.6e6);
+      expect(w * k * h * k).toBeLessThanOrEqual(1.6e6 * 1.001);
+      expect(k).toBeLessThanOrEqual(d);
     }
   });
+});
 
-  it('grows as it goes', () => {
-    const spread = (f: string) => {
-      const n = numbers(f.split('Z')[0]);
-      let sum = 0;
-      for (let i = 0; i < n.length; i += 2) sum += Math.hypot(n[i] - origin.x, n[i + 1] - origin.y);
-      return sum / (n.length / 2);
-    };
-    for (let k = 1; k < frames.length; k++) expect(spread(frames[k])).toBeGreaterThan(spread(frames[k - 1]));
+describe('how well the device kept up', () => {
+  const frames = (ms: number, n = 60) => Array.from({ length: n }, () => ms);
+  it('is smooth at 60 and 120 frames a second, start-up hiccups aside', () => {
+    expect(pace([90, 70, 40, ...frames(16.7)])).toBe('smooth');
+    expect(pace(frames(8.3))).toBe('smooth');
   });
+  it('is slow at 30 frames a second and very slow at 15', () => {
+    expect(pace(frames(33.3))).toBe('slow');
+    expect(pace(frames(66))).toBe('very slow');
+  });
+  it('is not judged on a handful of frames', () => {
+    expect(pace(frames(66, 10))).toBe('unknown');
+  });
+});
 
-  it('draws the same blot for the same seed', () => {
-    expect(inkFrames(origin, 1440, 900, 42)).toEqual(frames);
-    expect(inkFrames(origin, 1440, 900, 43)).not.toEqual(frames);
+describe('switching where the ink cannot run', () => {
+  it('simply makes the change', () => {
+    // jsdom has no view transitions (nor a graphics card).
+    const change = vi.fn();
+    inkSwitch({ x: 10, y: 10 }, change);
+    expect(change).toHaveBeenCalledTimes(1);
   });
 });

@@ -716,6 +716,21 @@ export const RELEASES: Release[] = [
       },
     ],
   },
+  {
+    id: '1.52',
+    date: '2026-12-05',
+    title: 'The ink, redone',
+    changes: [
+      {
+        id: 'theme-ink-2', kind: 'Updated', section: 'Everywhere', title: 'The light / dark ink is drawn by the graphics card, and blended exactly (live for every company)',
+        details: 'Switching between light and dark now floods the page with real ink: a bristled splash at the switch, fingers bursting out, a marbled front creeping across, and the last of the old theme backing into the far corner, in a little over two seconds and never the same twice. The ink is drawn by the graphics card and every pixel is an exact blend of the two themes, so nothing fades, flickers or jumps at the start or the end, and the page stays usable underneath: click or scroll and the ink hurries out of the way. Switch again while it is spreading and the flood under way rushes to finish before the next sets off. Settings › Appearance › Theme floods the same way, from the button used. For now the ink runs in Chrome, Edge and other browsers built on Chromium, on a device with a graphics card; in Safari and Firefox, with reduce motion on, or while a dialog is open, the theme simply changes.',
+      },
+      {
+        id: 'dashboard-fit-steady', kind: 'Fixed', section: 'Dashboard', title: 'The dashboard no longer keeps re-fitting itself (live for every company)',
+        details: 'At some window sizes the dashboard, fitted to the window, flipped between two sizes a thousandth apart on every frame, which cost smoothness everywhere on the page. It now settles on one.',
+      },
+    ],
+  },
 ];
 
 export const releaseIndex = (id: string) => RELEASES.findIndex((r) => r.id === id);

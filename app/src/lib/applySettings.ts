@@ -7,6 +7,10 @@ import { applyDarkStyle, applyLightStyle, applyTheme } from './theme';
 
 const replaceAll = (list: string[], next: string[]) => list.splice(0, list.length, ...next);
 
+// Whether this choice of theme makes the app dark ("System" follows the device).
+export const wantsDark = (a: Pick<Settings['appearance'], 'theme'>): boolean =>
+  a.theme === 'Dark' || (a.theme === 'System' && Boolean(window.matchMedia?.('(prefers-color-scheme: dark)').matches));
+
 // Carry the settings into the shared app data: the signed-in person, the
 // company on invoices and emails, terminals, dispatchers, the factoring
 // company, and the look of the app.
@@ -39,8 +43,7 @@ function apply(s: Settings) {
   // Appearance.
   const a = s.appearance;
   const root = document.documentElement;
-  const dark = a.theme === 'Dark' || (a.theme === 'System' && window.matchMedia?.('(prefers-color-scheme: dark)').matches);
-  applyTheme(dark ? 'dark' : 'light');
+  applyTheme(wantsDark(a) ? 'dark' : 'light');
   applyLightStyle(a.lightStyle === 'White' ? 'white' : 'sand');
   applyDarkStyle(a.darkStyle === 'Classic' ? 'classic' : 'midnight');
   // Cyprus is the stylesheet's own accent; any other is set on <html>.

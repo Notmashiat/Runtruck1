@@ -1,4 +1,5 @@
 import { useRef, useState, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Field, isEmail, launch, mailtoHref } from '../../components/FormBits';
 import { useAppShell } from '../../context/AppShellContext';
@@ -18,7 +19,9 @@ import {
   MIN_PASSWORD, accountEmail, can, canLogOut, changeLoginEmail, changePassword, currentSession, isSuperAdmin, logOutAndLeave, loginEmailChangedOn,
   me, passwordChangedOn, passwordProblems,
 } from '../../lib/auth';
-import { defaultSettings, fillTemplate, useSettings } from '../../lib/settingsStore';
+import { defaultSettings, fillTemplate, getSettings, useSettings } from '../../lib/settingsStore';
+import { wantsDark } from '../../lib/applySettings';
+import { inkSwitch } from '../../lib/inkTransition';
 import { isLive } from '../../lib/releases';
 import { ExportPanel } from '../../components/ExportPanel';
 import { e164, sendText, twilioConnected } from '../../lib/sms';
@@ -112,11 +115,16 @@ function Switch({ on, onChange, label }: { on: boolean; onChange: (v: boolean) =
   );
 }
 
-function Segmented<T extends string>({ options, value, onChange, label }: { options: readonly T[]; value: T; onChange: (v: T) => void; label: string }) {
+// `ink`: the choice floods the page with ink (lib/inkTransition.ts), so each
+// button is marked as one that may be used again while the ink is spreading.
+function Segmented<T extends string>({ options, value, onChange, label, ink = false }: { options: readonly T[]; value: T; onChange: (v: T, from: HTMLElement) => void; label: string; ink?: boolean }) {
   return (
     <div className="ui-filter" role="radiogroup" aria-label={label}>
       {options.map((o) => (
-        <button key={o} type="button" role="radio" aria-checked={value === o} className={`ui-filter-opt${value === o ? ' is-active' : ''}`} onClick={() => onChange(o)}>
+        <button
+          key={o} type="button" role="radio" aria-checked={value === o} className={`ui-filter-opt${value === o ? ' is-active' : ''}`}
+          data-ink={ink ? '' : undefined} onClick={(e) => onChange(o, e.currentTarget)}
+        >
           {o}
         </button>
       ))}
@@ -786,12 +794,18 @@ function Appearance() {
   const set = <K extends keyof Settings['appearance']>(k: K, v: Settings['appearance'][K]) =>
     update((p) => ({ ...p, appearance: { ...p.appearance, [k]: v } as Settings['appearance'] }));
   const ACCENTS: Accent[] = ['Cyprus', 'Blue', 'Teal', 'Green', 'Purple', 'Orange', 'Slate'];
+  // Day to night or back floods the page with ink from the button, like the switch in the sidebar.
+  // The other theme from whichever is on at that moment: the ink may still be spreading from the last choice.
+  const setTheme = (theme: ThemeChoice, from: HTMLElement) => {
+    if (wantsDark({ theme }) === wantsDark(getSettings().appearance)) set('theme', theme);
+    else inkSwitch(from, () => flushSync(() => set('theme', theme)));
+  };
   return (
     <Group title="Look and feel" about="Changes apply straight away, on this browser.">
       <div className="dash-opts">
         <div className="dash-opt">
           <div><strong>Theme</strong><span>System follows your device’s light or dark setting.</span></div>
-          <Segmented options={['Light', 'Dark', 'System'] as ThemeChoice[]} value={a.theme} onChange={(v) => set('theme', v)} label="Theme" />
+          <Segmented ink options={['Light', 'Dark', 'System'] as ThemeChoice[]} value={a.theme} onChange={setTheme} label="Theme" />
         </div>
         <div className="dash-opt">
           <div><strong>Light mode style</strong><span>Used whenever the app is light. Sand is the Sand Dune of the Kyngpyn website; White is the cool grey and white look.</span></div>
