@@ -426,6 +426,10 @@ html:has(.hm) { scroll-padding-top: 96px; scrollbar-color: var(--hm-doc-muted) v
 .jw-card.is-on { transition-delay: 0s; }
 .jw-card h2 { font-size: clamp(1.75rem, 1.6vw + 1rem, 2.5rem); max-width: 18ch; }
 .jw-card p { color: var(--hm-color-ink-2); max-width: 46ch; }
+/* On the long drives: where on the trip this is, over the heading; and what is on its way, set apart below. */
+.jw-card .jw-where { font-size: var(--hm-text-sm); font-weight: 600; color: var(--act-words); }
+.jw-card .jw-soon { font-size: var(--hm-text-sm); padding: var(--hm-space-xs) var(--hm-space-sm); border: 1px dashed var(--hm-color-rule); border-radius: var(--hm-radius-sm, 10px); }
+.jw-soon b { display: inline-block; margin-right: 0.4em; color: var(--hm-color-field); font-weight: 600; }
 .jw-hero { width: min(600px, 100%); max-width: none; gap: var(--hm-space-lg); }
 @media (min-width: 60.01rem) { .jw-hero { width: 600px; } }
 .jw-hero h2 { color: var(--hm-color-field); }
@@ -535,11 +539,23 @@ html:has(.hm) { scroll-padding-top: 96px; scrollbar-color: var(--hm-doc-muted) v
   .jw-back { width: 44px; padding: 0; justify-content: center; }
   .jw-acts { flex-wrap: nowrap; width: 100%; }
   .jw-next { flex: 1; min-width: 0; }
+  /* (A phone has little room between the screen and the card, where the truck is: the asides are kept as
+     short as the steps. Their headings run on one line where they fit.) */
+  .jw-card .jw-where { font-size: var(--hm-text-xs); }
+  .jw-card.is-aside { gap: var(--hm-space-xs); }
+  .jw-card.is-aside h2 { max-width: none; }
+  .jw-card .jw-soon { padding: 0; border: 0; font-size: var(--hm-text-xs); }
 }
 /* A short phone: the card takes less room too. */
 @media (max-width: 60rem) and (max-height: 46rem) {
   .jw-card { padding: var(--hm-space-md); gap: var(--hm-space-xs); }
   .jw-card h2 { font-size: 1.375rem; }
+  /* (The card with the most to say gives up its line of where, so the truck and its label keep their room.) */
+  .jw-card.has-soon .jw-where { display: none; }
+}
+/* A narrow phone: an aside is its heading and what it says; the one with something on its way, its heading and that. */
+@media (max-width: 22.5rem) {
+  .jw-card.is-aside .jw-where, .jw-card.has-soon .jw-body { display: none; }
 }
 @media (max-width: 40rem) {
   .jw-steps span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

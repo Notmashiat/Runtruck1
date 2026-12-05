@@ -876,6 +876,17 @@ export const RELEASES: Release[] = [
       },
     ],
   },
+  {
+    id: '1.60',
+    date: '2026-12-05',
+    title: 'How it works: more of Kyngpyn on the long drive',
+    changes: [
+      {
+        id: 'journey-asides', kind: 'New', section: 'Website', title: 'Between Dispatched and Delivered, the page shows more of what Kyngpyn does (live for every company)',
+        details: 'From Dispatched to Delivered the truck has a long way to drive, and the same words and screen stayed beside it for many scrolls. Four more now come up on the way, each where it matters on the trip, each with its own Kyngpyn screen and the part of it pointed out. On the way to the pickup: the dock’s rules are on the load (each facility’s hours, appointments, time on site, lumper fees and what the driver needs). At the dock: every truck has its own chat, where its driver and dispatch talk and a photo of the paperwork can be saved to the load, with a note that a phone app for drivers is coming (messages, load details, paperwork). On the road: what the load earns (miles, line haul and rate per mile, driver pay, margin). Before it delivers: lining up the truck’s next load in the planner, which flags a truck with nothing booked. The step of the load they belong to stays lit below, and the step buttons still go from step to step. En route now takes over as the truck pulls away loaded. On a phone the camera holds the truck above whichever card is showing.',
+      },
+    ],
+  },
 ];
 
 export const releaseIndex = (id: string) => RELEASES.findIndex((r) => r.id === id);

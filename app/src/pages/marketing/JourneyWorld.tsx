@@ -5,11 +5,11 @@ import {
 } from '@fortawesome/free-solid-svg-icons';
 import { Fa } from '../../components/Fa';
 import { TRAILER as SMALL_ARROW, TRUCK as BIG_ARROW } from '../../components/Logo';
-import { JOURNEY } from '../../data/site';
+import { ASIDES, JOURNEY } from '../../data/site';
 import { prefersReducedMotion, progressOf } from '../../lib/scrollFx';
 import {
-  CLOUDS, CLOUD_HEIGHT, COUPLED, CRUISE, FERRIES, FERRY, FORKLIFT, FORKLIFTS, FREIGHT, HITCH, LEG_SECONDS, LOADERS, LOAD_ON_FORKS, PERSON, PLACES, RAIL_Y, RIG_MID,
-  ROUTE_LENGTH, STACK, STOPS, STOP_AT, TRACTOR, TRAFFIC, TRAFFIC_MODELS, TRAILER, TRAIN, TRUCK_AT, WALKERS, aboardAt, bandOf, buildWorld, cloudAt, easeInOut,
+  ASIDE_AT, CLOUDS, CLOUD_HEIGHT, COUPLED, CRUISE, FERRIES, FERRY, FORKLIFT, FORKLIFTS, FREIGHT, HITCH, LEG_SECONDS, LOADERS, LOAD_ON_FORKS, PERSON, PLACES, RAIL_Y, RIG_MID,
+  ROUTE_LENGTH, STACK, STOPS, STOP_AT, TAKES_OVER, TRACTOR, TRAFFIC, TRAFFIC_MODELS, TRAILER, TRAIN, TRUCK_AT, WALKERS, aboardAt, bandOf, buildWorld, cloudAt, easeInOut,
   freightAt, iso, journeyAt, legAt, momentOf, onRoute, shareOf, shuttleAt, stopAt, tagOf, trafficAt, trainAt, type Face, type Heading, type Pt,
 } from './miniature';
 import booked from '../../assets/screens/booked.webp';
@@ -24,6 +24,8 @@ import transitDay from '../../assets/screens/transit-light.webp';
 import deliveredDay from '../../assets/screens/delivered-light.webp';
 import invoicedDay from '../../assets/screens/invoiced-light.webp';
 import paidDay from '../../assets/screens/paid-light.webp';
+import truckChat from '../../assets/screens/truckchat.webp';
+import truckChatDay from '../../assets/screens/truckchat-light.webp';
 
 // How it works, on the landing page: one load's round trip, told as a
 // living miniature world. It opens on your office and yard with a line on
@@ -33,7 +35,8 @@ import paidDay from '../../assets/screens/paid-light.webp';
 // never faster than a truck drives, and rests it at each stop (pressing the
 // step's button, "Move to Dispatched", "Move to En route", the same words
 // as the button in Kyngpyn, scrolls there for you). A long drive takes more
-// of the page, with its step's words and screen there all the while. On the way the tractor backs under
+// of the page, and between Dispatched and Delivered, where it is longest,
+// more of what Kyngpyn does comes up beside it on the way (PANELS). On the way the tractor backs under
 // its trailer at home and couples, the way the two chevrons of the logo
 // do (the small one is the truck, the large one the trailer: the logo is
 // in the truck's label, its arrows as far apart as the two are); it is loaded at the cold store and unloaded at the dock, a forklift
@@ -55,7 +58,8 @@ import paidDay from '../../assets/screens/paid-light.webp';
 // motion" on the camera cuts between stops and the world keeps still.
 
 // Each screen as the app shows it by night (`src`) and by day (`day`): the page shows the one for the theme it wears.
-const SCREENS: { src: string; day: string; h: number; caption: string; alt: string; spot: [number, number, number, number]; point: [number, number] }[] = [
+interface Screen { src: string; day: string; h: number; caption: string; alt: string; spot: [number, number, number, number]; point: [number, number] }
+const SCREENS: Screen[] = [
   { src: booked, day: bookedDay, h: 1032, caption: 'Loads, the Booked tab', spot: [0.506, 0.688, 0.211, 0.07], point: [0.6, 0.72], alt: 'Kyngpyn’s Loads page on the Booked tab: a load with its stops, customer, commodity, weight, equipment and rate, and the button that moves it to Dispatched.' },
   { src: dispatched, day: dispatchedDay, h: 1128, caption: 'The planner, every truck’s week', spot: [0.821, 0.879, 0.158, 0.077], point: [0.9, 0.915], alt: 'Kyngpyn’s planner: each truck and driver as a row across the week, with the loads booked on it and the empty days between, the Fresno to Reno load on truck T-114.' },
   { src: transit, day: transitDay, h: 786, caption: 'The load’s own page', spot: [0.029, 0.472, 0.434, 0.228], point: [0.432, 0.56], alt: 'The page of the Fresno to Reno load: miles, line haul, driver pay and margin, then the pickup at Northgate Cold Storage marked complete, the fuel stop and the delivery.' },
@@ -64,12 +68,33 @@ const SCREENS: { src: string; day: string; h: number; caption: string; alt: stri
   { src: paid, day: paidDay, h: 909, caption: 'Payroll, pay runs and drivers', spot: [0.006, 0.254, 0.988, 0.122], point: [0.94, 0.315], alt: 'Kyngpyn’s payroll: pay runs with their period, pay date, gross and net marked paid, and each driver with how they are paid.' },
 ];
 
+// Between Dispatched and Delivered, on the long drives, the page shows more of what Kyngpyn does (data/site.ts:
+// ASIDES). Each is a Kyngpyn screen too: the load's page and the planner again, with another part of them
+// pointed out, and the truck's chat.
+const ASIDE_SCREENS: Record<(typeof ASIDES)[number]['key'], Screen> = {
+  dock: { ...SCREENS[2], caption: 'The load’s page, each stop with its facility’s notes', spot: [0.035, 0.612, 0.436, 0.1], point: [0.33, 0.672] },
+  chat: { src: truckChat, day: truckChatDay, h: 960, caption: 'Messages, the chat of truck T-114', spot: [0.045, 0.43, 0.47, 0.485], point: [0.487, 0.676], alt: 'The chat of truck T-114 in Kyngpyn’s messages: the dispatched load posted to it with its route, dates and miles, the driver’s reply, and a photo of the bill of lading he sent, with a button to save it to a load.' },
+  earns: { ...SCREENS[2], caption: 'The load’s page, what it earns', spot: [0.002, 0.016, 0.996, 0.27], point: [0.9, 0.2] },
+  next: { ...SCREENS[1], caption: 'The planner, a truck with nothing booked', spot: [0.868, 0.5, 0.128, 0.07], point: [0.95, 0.545] },
+};
+
+// What is on screen beside the world, in the order the journey reaches it: the load's six steps, each taking
+// over where miniature.ts says (TAKES_OVER), and between them those asides (ASIDE_AT). `stop` is the step of
+// the load it belongs to (1 Booked … 6 Paid), which stays lit below while it shows.
+interface Panel { key: string; stop: number; from: number; where?: string; title: string; body: string; soon?: string; screen: Screen }
+const PANELS: Panel[] = [
+  ...JOURNEY.map((s, i): Panel => ({ key: s.key, stop: i + 1, from: TAKES_OVER[i + 1], title: s.title, body: s.body, screen: SCREENS[i] })),
+  ...ASIDES.map((a): Panel => ({ key: a.key, stop: a.step + 1, from: ASIDE_AT[a.key], where: a.where, title: a.title, body: a.body, soon: a.soon, screen: ASIDE_SCREENS[a.key] })),
+].sort((a, b) => a.from - b.from);
+// The one showing at a moment of the journey (-1: the opening).
+const panelAt = (u: number) => { let k = -1; while (k < PANELS.length - 1 && u >= PANELS[k + 1].from) k++; return k; };
+
 // On a phone each screen is shown larger than its frame, so its words can
 // be read, placed so the control the pointer presses is in view (the
 // stylesheet works that out from the frame as it really is, which is
 // shorter on a short phone).
 const PHONE_ZOOM = 1.9;
-function phoneCrop(s: (typeof SCREENS)[number]): CSSProperties {
+function phoneCrop(s: Screen): CSSProperties {
   return { '--ar': `1368 / ${s.h}`, '--zoom': PHONE_ZOOM, '--hw': (s.h / 1368).toFixed(4), '--cx': s.point[0], '--cy': s.point[1] } as CSSProperties;
 }
 
@@ -193,7 +218,9 @@ export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: R
 
   const reduced = useMemo(() => prefersReducedMotion(), []);
   const [scale, setScale] = useState(() => (typeof window === 'undefined' ? 1 : scaleFor(window.innerWidth)));
-  const [stop, setStop] = useState(0);
+  // What is showing beside the world (an index into PANELS; -1: the opening), and the step of the load it belongs to.
+  const [panel, setPanel] = useState(-1);
+  const stop = panel < 0 ? 0 : PANELS[panel].stop;
   const lively = !reduced; // the world's own motion
   const [said, setSaid] = useState('');
 
@@ -204,7 +231,7 @@ export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: R
     v: 0,                    // and how fast it is getting there (units a second)
     rush: 0,                 // how fast the page has lately been scrolled, and which way (units a second)
     wantWas: 0,
-    stop: 0,
+    panel: -1,
     paced: false,            // sent to a stop by a button: driven there in the leg's own time
     goal: 0,                 // (where it was sent)
     cut: null as { k: number; phase: 'in' | 'hold' | 'out' } | null,
@@ -227,7 +254,7 @@ export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: R
   // Every screen, in both themes, is fetched once the page is quiet, so stepping on (or switching day and
   // night) never waits for a picture.
   useEffect(() => {
-    const fetchAll = () => SCREENS.forEach((sc) => { new Image().src = sc.src; new Image().src = sc.day; });
+    const fetchAll = () => PANELS.forEach(({ screen: sc }) => { new Image().src = sc.src; new Image().src = sc.day; });
     if (typeof window.requestIdleCallback === 'function') {
       const id = window.requestIdleCallback(fetchAll, { timeout: 5000 });
       return () => window.cancelIdleCallback(id);
@@ -483,9 +510,9 @@ export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: R
         }
       }
       if (cutEl.current) cutEl.current.style.opacity = dip.toFixed(3);
-      // The step shown is the one the page is at: the words never wait for the truck.
-      const at2 = stopAt(e.want);
-      if (at2 !== e.stop) { e.stop = at2; setStop(at2); }
+      // What is shown is what the page is at: the words never wait for the truck.
+      const showing2 = panelAt(e.want);
+      if (showing2 !== e.panel) { e.panel = showing2; setPanel(showing2); }
 
       // Where everything is at that moment, and what the camera looks at: the road where the truck is.
       const m = journeyAt(e.u);
@@ -503,7 +530,7 @@ export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: R
       // above the card (on a phone: between the screen and the card). The same on the opening, so the truck
       // is already clear of the screen when it comes in.
       const w = st.clientWidth, h = st.clientHeight, z = e.scale;
-      let fx = w * 0.5, fy = h * 0.45;
+      let fx = w * 0.5, fy = h * 0.45, glide = 5;
       const cd = cards.current, sc = screens.current;
       if (cd && sc) {
         const s0 = st.getBoundingClientRect(), c = cd.getBoundingClientRect(), g = sc.getBoundingClientRect();
@@ -511,13 +538,17 @@ export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: R
           fx = (g.left - s0.left - 24) / 2;
           fy = (BAR + (c.top - s0.top) - 12) / 2 + LOW;
         } else {
+          // (On a phone the cards differ in height, and there is no room to spare: above the one showing.)
+          const on = cd.querySelector('.jw-card.is-on')?.getBoundingClientRect() ?? c;
+          // (And smartly, when a taller card comes in: it is over the truck until the camera has moved.)
+          glide = 14;
           fx = w / 2;
-          fy = (g.bottom - s0.top + (c.top - s0.top)) / 2 + LOW;
+          fy = (g.bottom - s0.top + (on.top - s0.top)) / 2 + LOW;
         }
       }
       // (That place moves when the words beside it change size, as a step takes over: the camera glides to it.)
       if (e.fx < 0 || !e.lively || w !== view.w || h !== view.h) { e.fx = fx; e.fy = fy; }
-      else { e.fx += (fx - e.fx) * Math.min(1, dt * 5); e.fy += (fy - e.fy) * Math.min(1, dt * 5); }
+      else { e.fx += (fx - e.fx) * Math.min(1, dt * glide); e.fy += (fy - e.fy) * Math.min(1, dt * glide); }
       if (Math.abs(fx - e.fx) + Math.abs(fy - e.fy) < 0.3) { e.fx = fx; e.fy = fy; }
       const focus = iso(aim.x, aim.y, 0);
       let tx = e.fx - (focus.x + ox) * z, ty = e.fy - (focus.y + oy) * z;
@@ -800,18 +831,20 @@ export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: R
             <div className={`jw-card jw-hero${stop === 0 ? ' is-on' : ''}`} aria-hidden={stop === 0 ? undefined : true} inert={stop !== 0}>
               {children}
             </div>
-            {JOURNEY.map((s, i) => (
-              <article key={s.key} className={`jw-card${i === step ? ' is-on' : ''}`} aria-hidden={i === step ? undefined : true} inert={i !== step}>
-                <h2>{s.title}</h2>
-                <p>{s.body}</p>
+            {PANELS.map((pn, i) => (
+              <article key={pn.key} className={`jw-card${pn.where ? ' is-aside' : ''}${pn.soon ? ' has-soon' : ''}${i === panel ? ' is-on' : ''}`} aria-hidden={i === panel ? undefined : true} inert={i !== panel}>
+                {pn.where && <p className="jw-where">{pn.where}</p>}
+                <h2>{pn.title}</h2>
+                <p className="jw-body">{pn.body}</p>
+                {pn.soon && <p className="jw-soon"><b>Coming soon</b> {pn.soon}</p>}
               </article>
             ))}
           </div>
 
           <div className="jw-screens" ref={screens}>
-            {SCREENS.map((s, i) => (
-              <figure key={s.src} className={`jw-screen${i === step ? ' is-on' : ''}`} aria-hidden={i === step ? undefined : true}>
-                <div className="jw-shot" data-slot={`step-${i + 1}`} data-kind="product" data-alt={s.caption} style={phoneCrop(s)}>
+            {PANELS.map(({ key, screen: s }, i) => (
+              <figure key={key} className={`jw-screen${i === panel ? ' is-on' : ''}`} aria-hidden={i === panel ? undefined : true}>
+                <div className="jw-shot" data-slot={`screen-${key}`} data-kind="product" data-alt={s.caption} style={phoneCrop(s)}>
                   <div className="jw-shot-in" data-keep>
                     <img className="is-night" src={s.src} alt={s.alt} width={1368} height={s.h} loading="lazy" decoding="async" />
                     <img className="is-day" src={s.day} alt={s.alt} width={1368} height={s.h} loading="lazy" decoding="async" />

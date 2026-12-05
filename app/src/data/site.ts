@@ -69,6 +69,36 @@ export const JOURNEY: JourneyStep[] = [
   },
 ];
 
+// — between the steps, on the long drives —
+// From Dispatched to Delivered the truck has a long way to go, and the page with it. On the way it shows what
+// else Kyngpyn does for the people running the load, the dispatcher and the driver, each where it matters on
+// the trip. `step` is the step of the load it belongs to (an index into JOURNEY); `where`, the moment of the
+// drive. All of it is in Kyngpyn today, except what `soon` says is coming.
+export interface JourneyAside { key: 'dock' | 'chat' | 'earns' | 'next'; step: number; where: string; title: string; body: string; soon?: string }
+export const ASIDES: JourneyAside[] = [
+  {
+    key: 'dock', step: 1, where: 'On the way to the pickup',
+    title: 'The dock’s rules are on the load.',
+    body: 'Hours, appointments, time on site, lumper fees and what the driver needs: each facility’s notes show on every load that stops there.',
+  },
+  {
+    key: 'chat', step: 1, where: 'At the dock',
+    title: 'Every truck has its own chat.',
+    body: 'Its driver and dispatch talk there, and a photo of the paperwork sent back can be saved to the load.',
+    soon: 'A phone app for drivers: messages, load details, paperwork.',
+  },
+  {
+    key: 'earns', step: 2, where: 'On the road',
+    title: 'See what the load earns as it runs.',
+    body: 'Its page keeps the miles, the line haul and rate per mile, the driver’s pay and the margin side by side.',
+  },
+  {
+    key: 'next', step: 2, where: 'Before it delivers',
+    title: 'Line up the truck’s next load.',
+    body: 'The planner shows when each truck comes empty, and flags one with nothing booked for today or tomorrow, with a box to connect a load.',
+  },
+];
+
 // The step a share of the scene falls in.
 export const stepAt = (p: number): number => {
   let at = 0;

@@ -1,8 +1,9 @@
 // The landing page's miniature world: the journey the page's scroll carries
 // the truck through, its round trip, and the world's own life.
 import { describe, expect, it } from 'vitest';
+import { ASIDES, JOURNEY } from '../../data/site';
 import {
-  CRUISE, FORKLIFTS, HITCH, LEG_SECONDS, LOOP, MILES, ONCOMING, OUR_LANE, PALLETS, ROUTE_LENGTH, STOPS, STOP_AT, TRAFFIC, TRUCK_AT, UNITS,
+  ASIDE_AT, CRUISE, FORKLIFTS, HITCH, LEG_SECONDS, LOOP, MILES, ONCOMING, OUR_LANE, PALLETS, ROUTE_LENGTH, STOPS, STOP_AT, TAKES_OVER, TRAFFIC, TRUCK_AT, UNITS,
   aboardAt, along, bandOf, buildWorld, distanceTo, exactOrder, freightAt, journeyAt, legAt, momentOf, onRoute, shareOf, shuttleAt, stopAt, tagOf, trafficAt, trainAt,
 } from './miniature';
 
@@ -25,6 +26,21 @@ describe('scrolling through the journey', () => {
       was = now;
     }
     expect(was).toBe(STOPS - 1);
+  });
+
+  it('shows each aside on the drive it is about, under the step it belongs to, and never at a stop', () => {
+    const at = ASIDES.map((a) => ASIDE_AT[a.key]);
+    expect([...at].sort((a, b) => a - b)).toEqual(at);
+    ASIDES.forEach((a) => {
+      expect(JOURNEY[a.step]).toBeDefined();
+      // (The step's chip, counted from the opening, is the stop.)
+      expect(stopAt(ASIDE_AT[a.key])).toBe(a.step + 1);
+    });
+    // At a stop itself, where a button lands, the step's own words show: the last thing to take over by then is a step.
+    for (let k = 1; k < STOPS; k++) {
+      const before = [...TAKES_OVER.slice(1).map((u) => ({ u, aside: false })), ...at.map((u) => ({ u, aside: true }))].filter((x) => x.u <= STOP_AT[k]).sort((x, y) => y.u - x.u)[0];
+      expect(before.aside).toBe(false);
+    }
   });
 
   it('knows the leg a moment is in', () => {

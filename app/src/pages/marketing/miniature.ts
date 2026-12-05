@@ -257,9 +257,18 @@ const BACKING = first('back'), COUPLING = first('couple'), LOADING = first('load
 // The leg of the journey a moment is in (0: the opening to Booked … 5: Invoiced to Paid).
 export const legAt = (u: number) => { let k = 0; while (k < STOPS - 2 && u >= STOP_AT[k + 1]) k++; return k; };
 // The step on screen at a moment. Each takes over as the truck sets off for it, so its words and its
-// Kyngpyn screen are there for the whole of the drive; En route, as the loading begins; Delivered, as the
-// truck reaches the dock.
-const TAKES_OVER = [0, REST, STOP_AT[1] + REST, LOADING.start, UNLOADING.start, STOP_AT[4] + REST, STOP_AT[5] + REST];
+// Kyngpyn screen are there for the drive; En route, as it pulls away loaded; Delivered, as it reaches the dock.
+export const TAKES_OVER = [0, REST, STOP_AT[1] + REST, LOADING.start + LOADING.units + 60, UNLOADING.start, STOP_AT[4] + REST, STOP_AT[5] + REST];
+// On the long drives between Dispatched and Delivered the page shows more of what Kyngpyn does (data/site.ts:
+// ASIDES), each where it matters on the trip: the dock's rules on the way to the pickup; the truck's chat as
+// it is loaded; what the load earns once it is past the step's own stop; the truck's next load as it comes down
+// to deliver.
+export const ASIDE_AT = {
+  dock: STOP_AT[2] + REST + 40,
+  chat: LOADING.start,
+  earns: STOP_AT[3] + REST + 25,
+  next: STOP_AT[3] + REST + 25 + (UNLOADING.start - STOP_AT[3] - REST - 25) / 2,
+};
 export const stopAt = (u: number) => { let k = 0; while (k < STOPS - 1 && u >= TAKES_OVER[k + 1]) k++; return k; };
 
 export type State = 'alone' | 'coupling' | 'empty' | 'loading' | 'loaded' | 'unloading' | 'delivered' | 'home';
