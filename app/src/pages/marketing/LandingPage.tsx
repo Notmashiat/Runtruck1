@@ -88,7 +88,7 @@ export function LandingPage() {
             </div>
             <figure className="hm-dash">
               <div className="hm-dash-shot" data-slot="dashboard" data-kind="product" data-alt="The Kyngpyn dashboard">
-                <img src={dashboard} width={1368} height={721} loading="lazy" decoding="async" alt="The Kyngpyn dashboard over the last twelve months: revenue, loads delivered, active trucks, and total profit by week against the twelve months before." />
+                <img src={dashboard} width={1368} height={780} loading="lazy" decoding="async" alt="The Kyngpyn dashboard over the last twelve months: revenue, loads delivered, active trucks, and total profit by week against the twelve months before." />
               </div>
               <figcaption>The dashboard, the last twelve months</figcaption>
             </figure>

@@ -421,7 +421,7 @@ html:has(.hm) { scroll-padding-top: 96px; scrollbar-color: var(--hm-doc-muted) v
 .hm-features { margin: 0; padding: 0; list-style: none; columns: 2; column-gap: var(--hm-gap-columns); }
 .hm-features li { break-inside: avoid; padding-block: var(--hm-space-sm); border-top: 1px solid var(--hm-color-rule); font-size: var(--hm-text-lg); font-weight: 500; }
 .hm-dash { margin: 0; display: grid; gap: var(--hm-space-sm); }
-.hm-dash-shot { aspect-ratio: 1368 / 721; border-radius: var(--hm-radius-shot); box-shadow: var(--hm-shadow-card); outline: 1px solid var(--hm-outline-shot); outline-offset: -1px; }
+.hm-dash-shot { aspect-ratio: 1368 / 780; border-radius: var(--hm-radius-shot); box-shadow: var(--hm-shadow-card); outline: 1px solid var(--hm-outline-shot); outline-offset: -1px; }
 .hm-dash figcaption { font-size: var(--hm-text-sm); color: var(--hm-color-muted); }
 @media (max-width: 60rem) { .hm-product-in { grid-template-columns: minmax(0, 1fr); gap: var(--hm-space-2xl); } }
 
