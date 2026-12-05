@@ -77,7 +77,9 @@ export function LandingPage() {
   // The headline, its action words marked (they take the action colour, when there is one).
   const headline = HERO.title.map((t) => (t.accent ? <em key={t.text} className="hm-act-word">{t.text}</em> : t.text));
   // The page's opening is laid over the start of How it works: the world is already there behind it, faint,
-  // and comes forward as the opening scrolls away (JourneyWorld.tsx).
+  // and comes forward as the opening scrolls away. (?hero=plain in the address shows the other way, to compare:
+  // the opening standing above How it works, which rises out of the page below it. JourneyWorld.tsx does both.)
+  const [layered] = useState(() => new URLSearchParams(window.location.search).get('hero') !== 'plain');
   const opening = (
     <section className="hm-hero" ref={hero} aria-labelledby="hero-head">
       <div className="hm-hero-in" ref={stage} data-ink-pin="">
@@ -123,7 +125,9 @@ export function LandingPage() {
       </header>
 
       <main id="top">
-        <JourneyWorld lead={opening}>
+        {layered ? null : opening}
+
+        <JourneyWorld lead={layered ? opening : undefined}>
           <h2>Follow one load, booked to paid.</h2>
           <p>Scroll, or press the button below. The load crosses the country, and each step shows the Kyngpyn screen that does it.</p>
         </JourneyWorld>
