@@ -200,7 +200,8 @@ html:has(.hm) { scroll-padding-top: 96px; scrollbar-color: var(--hm-doc-muted) v
 
 /* — the hero: the logo's coupling at the size of the screen. The truck's
    chevron on the left, the trailer's on the right, the headline between;
-   on load the truck draws itself in and the trailer backs in to it. — */
+   on load the truck draws itself in, the trailer comes in and couples as the logo, the name is written,
+   and the two open out onto the headline (pages/marketing/heroCoupling.ts). — */
 .hm-hero { min-height: max(640px, 100svh); display: grid; align-items: center; padding-block: calc(var(--hm-nav-h) + var(--hm-space-2xl)) var(--hm-space-2xl); }
 .hm-hero-in { position: relative; width: 100%; max-width: var(--hm-container); margin-inline: auto; padding-inline: var(--hm-gutter); display: grid; grid-template-columns: auto minmax(0, 40rem) auto; justify-content: center; align-items: center; gap: var(--hm-space-xl); }
 /* Each chevron sits in a slot that pages/marketing/heroCoupling.ts moves: the chevrons' own animations stay theirs. */
@@ -221,8 +222,8 @@ html:has(.hm) { scroll-padding-top: 96px; scrollbar-color: var(--hm-doc-muted) v
 .hm-hero-mark .kp-trailer { stroke: var(--hm-color-accent); }
 @media (prefers-reduced-motion: no-preference) {
   .hm-truck path { stroke-dasharray: 1 1; stroke-dashoffset: 1; animation: kp-draw 1.2s cubic-bezier(0.22, 0.8, 0.3, 1) 0.05s both; }
-  .hm-trailer { animation: hm-back-in 1.5s cubic-bezier(0.16, 1, 0.3, 1) 0.75s both; }
-  .hm-truck { animation: hm-take-up 0.7s cubic-bezier(0.65, 0, 0.35, 1) 1.95s; }
+  /* The trailer's chevron is brought in by pages/marketing/heroCoupling.ts; the truck's takes up the jolt as it couples. */
+  .hm-truck { animation: hm-take-up 0.6s cubic-bezier(0.65, 0, 0.35, 1) 2.2s; }
   /* The headline is there from the first frame; its actions follow. */
   .hm-hero-say > .hm-actions { animation: jw-rise 0.7s var(--hm-ease-out) 0.25s both; }
 }
@@ -233,7 +234,6 @@ html:has(.hm) { scroll-padding-top: 96px; scrollbar-color: var(--hm-doc-muted) v
   .hm-hero-in { position: sticky; top: 0; height: max(640px, 100svh); align-content: center; padding-block: calc(var(--hm-nav-h) + var(--hm-space-2xl)) var(--hm-space-2xl); }
   .hm-slot { will-change: transform; }
 }
-@keyframes hm-back-in { from { opacity: 0; transform: translateX(40vw); } 20% { opacity: 1; } to { opacity: 1; transform: none; } }
 @keyframes hm-take-up { 0%, 100% { transform: none; } 50% { transform: translateX(10px); } }
 @media (max-width: 60rem) {
   .hm-hero { min-height: auto; padding-top: calc(var(--hm-nav-h) + var(--hm-space-3xl)); }
