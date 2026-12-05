@@ -220,7 +220,7 @@ export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: R
     visible: true,
     arrived: -1,
     leaving: -1,
-    smoke: Array.from({ length: PUFFS }, () => ({ x: 0, y: 0, z: 0, age: 9 })),
+    smoke: Array.from({ length: PUFFS }, () => ({ x: 0, y: 0, z: 0, age: 9, out: true })),
     nextPuff: 0,
   });
   useEffect(() => { engine.current.scale = scale; }, [scale]);
@@ -290,7 +290,20 @@ export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: R
     const truck = makeMover([TRACTOR], 'jw-truck jw-tractor');
     const rig = makeMover([COUPLED], 'jw-truck jw-coupled');
     const ours = document.createElementNS(SVG, 'g');
-    ours.append(trailer, truck, rig);
+    // (Only the drawing that shows is in the page: moving the group to another band then costs little.)
+    let showing = '';
+    // The band the group is in. It is moved to another only when that changes what it is in front of: when
+    // something that can hide it stands near, in a band between the two. (Most of the road has nothing by
+    // it, and moving a drawing between bands makes the browser lay it out and paint it afresh.)
+    let bandNow = -1;
+    const REACH = 44;
+    const hidesNear = (a: number, b: number, p: Pt) => {
+      for (let i = Math.min(a, b) + 1; i <= Math.max(a, b); i++) {
+        const lots = world.occluderLots[i];
+        if (lots) for (const [x0, y0, x1, y1] of lots) if (p.x > x0 - REACH && p.x < x1 + REACH && p.y > y0 - REACH && p.y < y1 + REACH) return true;
+      }
+      return false;
+    };
     const loader = makeMover([FORKLIFT, LOAD_ON_FORKS], 'jw-lift');
     // Your freight, on the ground at the pickup and at the drop: each stack is put where it stands once, then only shown or not.
     const freight = (['pickup', 'drop'] as const).map((at) => ({ at, stacks: FREIGHT[at].map((spot) => ({ spot, el: makeMover([STACK], 'jw-stack'), put: false, shown: -1 })) }));
@@ -299,6 +312,7 @@ export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: R
     const mark = tag.current?.querySelector<SVGPathElement>('.jw-rig-cab') ?? null;
     let gapWas = -1;
     const cars = TRAFFIC.map((v) => makeMover([TRAFFIC_MODELS[v.model]], 'jw-car'));
+    const carBand = TRAFFIC.map(() => -1);
     const lifts = FORKLIFTS.map(() => makeMover([FORKLIFT, LOAD_ON_FORKS], 'jw-lift'));
     const people = WALKERS.map(() => makeMover([PERSON], 'jw-person'));
     const boats = FERRIES.map(() => makeMover([FERRY], 'jw-boat'));
@@ -351,22 +365,26 @@ export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: R
       const v = to.toFixed(2);
       if (el.getAttribute('opacity') !== v) el.setAttribute('opacity', v);
     };
-    const label = tag.current?.querySelector('b') ?? null;
+    // (The label's words are changed in place: putting a new text node in makes the browser look again at rules
+    // that ask what the whole page contains.)
+    const label = tag.current?.querySelector('b')?.firstChild ?? null;
 
     // The readout (?fps): frames a second against what the screen can show (its refresh rate, taken from the
     // quickest frames lately), the slowest frame lately, and how many of the screen's refreshes were missed
     // while the truck drove.
     const meterEl = meter.current;
-    const run = { since: 0, frames: 0, slowest: 0, slowAt: 0, driving: 0, missed: 0, card: '', took: [] as number[], beat: 1000 / 60 };
+    const run = { since: 0, frames: 0, slowest: 0, slowAt: 0, driving: 0, missed: 0, card: '', took: [] as number[], beat: 1000 / 60, work: 0 };
     if (meterEl) {
       const gl = document.createElement('canvas').getContext('webgl');
       const info = gl?.getExtension('WEBGL_debug_renderer_info');
       run.card = gl && info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : 'graphics card: not reported';
     }
 
+    const drifted: string[] = [];
     let frame = 0;
     const tick = (now: number) => {
       frame = 0;
+      const began = meterEl ? performance.now() : 0;
       if (meterEl && e.last) {
         const took = now - e.last;
         run.frames++;
@@ -379,9 +397,10 @@ export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: R
           // The screen's own beat: the quickest tenth of the frames lately come at it.
           if (run.took.length >= 60) run.beat = [...run.took].sort((a, b) => a - b)[Math.floor(run.took.length / 10)];
           const share = run.driving ? ` (${((run.missed * 100) / run.driving).toFixed(1)}%)` : '';
-          meterEl.textContent = `${Math.round((run.frames * 1000) / (now - run.since))} fps on a screen of about ${Math.round(1000 / run.beat)} Hz · slowest frame in the last 5 s: ${Math.round(run.slowest)} ms · refreshes missed while driving: ${run.missed} of ${run.driving}${share}\n${run.card}`;
+          meterEl.textContent = `${Math.round((run.frames * 1000) / (now - run.since))} fps on a screen of about ${Math.round(1000 / run.beat)} Hz · slowest frame in the last 5 s: ${Math.round(run.slowest)} ms · refreshes missed while driving: ${run.missed} of ${run.driving}${share}\nthe scene's own work: ${(run.work / Math.max(1, run.frames)).toFixed(2)} ms a frame · ${run.card}`;
           run.since = now;
           run.frames = 0;
+          run.work = 0;
         }
       }
       const dt = Math.min(0.05, e.last ? (now - e.last) / 1000 : 0);
@@ -510,17 +529,21 @@ export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: R
       // Your truck, a little bounce in it on the move: coupled, one drawing; apart, the tractor and its trailer.
       const bob = moving ? Math.abs(Math.sin(now / 60)) * 0.12 : 0;
       const cab = m.coupled ? { at: { x: mid.at.x + turnPt(RIG_MID, 0, mid.heading).x, y: mid.at.y + turnPt(RIG_MID, 0, mid.heading).y }, heading: mid.heading } : onRoute(m.tractor);
+      if (showing !== (m.coupled ? 'one' : 'two')) {
+        showing = m.coupled ? 'one' : 'two';
+        if (m.coupled) ours.replaceChildren(rig); else ours.replaceChildren(trailer, truck);
+      }
       if (m.coupled) move(rig, mid.at, mid.heading, bob);
       else {
         const behind = onRoute(m.trailer);
         move(trailer, behind.at, behind.heading);
         move(truck, cab.at, cab.heading, bob);
       }
-      fade(rig, m.coupled ? 1 : 0);
-      fade(truck, m.coupled ? 0 : 1);
-      fade(trailer, m.coupled ? 0 : 1);
-      const band = slotAt(mid.at, 4);
-      if (band && ours.parentNode !== band) band.appendChild(ours);
+      const bandWanted = bandOf(mid.at.x + 4, mid.at.y + 4);
+      if (slots.current[bandWanted] && bandWanted !== bandNow && (bandNow < 0 || hidesNear(bandNow, bandWanted, mid.at))) {
+        bandNow = bandWanted;
+        slots.current[bandWanted]?.appendChild(ours);
+      }
       const along = mid.heading === 'x' || mid.heading === '-x', long = (m.tractor - m.trailer) / 2 + 10;
       Object.assign(lot, { x: mid.at.x, y: mid.at.y, hx: along ? long : 2.7, hy: along ? 2.7 : long });
       // The logo in the label: its small arrow is your truck and its large one the trailer, as far apart as those are.
@@ -541,7 +564,7 @@ export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: R
         e.aboard = Math.abs(pallets - e.aboard) <= step ? pallets : e.aboard + Math.sign(pallets - e.aboard) * step;
       }
       const says = tagOf(m, pallets > e.aboard ? Math.floor(e.aboard) : Math.ceil(e.aboard));
-      if (label && says !== e.tag) { e.tag = says; label.textContent = says; }
+      if (label && says !== e.tag) { e.tag = says; label.nodeValue = says; }
       // Your freight: waiting at the pickup until the forklift takes it, standing at the drop once it is off.
       const standingNow = freightAt(m);
       for (const f of freight) {
@@ -570,16 +593,17 @@ export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: R
       if (moving && now > e.nextPuff) {
         const slot = e.smoke.reduce((oldest, p, i) => (p.age > e.smoke[oldest].age ? i : oldest), 0);
         const off = turnPt(0.85, -2.25, cab.heading);
-        e.smoke[slot] = { x: cab.at.x + off.x, y: cab.at.y + off.y, z: 9, age: 0 };
+        e.smoke[slot] = { x: cab.at.x + off.x, y: cab.at.y + off.y, z: 9, age: 0, out: false };
         e.nextPuff = now + 90;
       }
       e.smoke.forEach((p, i) => {
+        if (p.out) return;
         p.age += dt;
         p.z += dt * 6;
         const el = puffs.current[i];
         if (!el) return;
         const life = 1.1;
-        if (p.age > life) { el.setAttribute('opacity', '0'); return; }
+        if (p.age > life) { el.setAttribute('opacity', '0'); p.out = true; return; }
         const s = iso(p.x, p.y, p.z);
         el.setAttribute('transform', `translate(${(s.x + ox).toFixed(1)} ${(s.y + oy).toFixed(1)}) scale(${((0.9 + p.age * 2.4) * 5).toFixed(2)})`);
         el.setAttribute('opacity', (0.55 * (1 - p.age / life)).toFixed(2));
@@ -590,10 +614,17 @@ export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: R
       TRAFFIC.forEach((v, i) => {
         const mv = trafficAt(v, c);
         const side = beside(mv.at, mv.heading, 4.6, 1.5);
-        if (side ? move(cars[i], mv.at, mv.heading) : place(cars[i], mv.at, mv.heading, 0, 2)) {
-          if (side) order(cars[i], side);
-          fade(cars[i], mv.fade);
+        if (!move(cars[i], mv.at, mv.heading)) return;
+        if (side) { order(cars[i], side); carBand[i] = bandNow; }
+        else {
+          // (Like your truck, a car changes band only when that changes what it is in front of.)
+          const wanted = bandOf(mv.at.x + 2, mv.at.y + 2);
+          if (slots.current[wanted] && wanted !== carBand[i] && (carBand[i] < 0 || cars[i].parentNode !== slots.current[carBand[i]] || hidesNear(carBand[i], wanted, mv.at))) {
+            carBand[i] = wanted;
+            slots.current[wanted]?.appendChild(cars[i]);
+          }
         }
+        fade(cars[i], mv.fade);
       });
       FORKLIFTS.forEach((sh, i) => {
         const f = shuttleAt(sh, c);
@@ -628,10 +659,13 @@ export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: R
         const p = cloudAt(i, c);
         const up2 = iso(p.x, p.y, CLOUD_HEIGHT), down = iso(p.x, p.y, 0);
         const cloud = clouds.current[i], shade = shades.current[i];
-        if (cloud) cloud.style.transform = `translate3d(${((up2.x + ox - 90 * cl.size) * z).toFixed(1)}px, ${((up2.y + oy - 40 * cl.size) * z).toFixed(1)}px, 0)`;
-        if (shade) shade.style.transform = `translate3d(${((down.x + ox - 80 * cl.size) * z).toFixed(1)}px, ${((down.y + oy - 38 * cl.size) * z).toFixed(1)}px, 0)`;
+        const high = `translate3d(${((up2.x + ox - 90 * cl.size) * z).toFixed(1)}px, ${((up2.y + oy - 40 * cl.size) * z).toFixed(1)}px, 0)`;
+        const low = `translate3d(${((down.x + ox - 80 * cl.size) * z).toFixed(1)}px, ${((down.y + oy - 38 * cl.size) * z).toFixed(1)}px, 0)`;
+        if (cloud && drifted[2 * i] !== high) { drifted[2 * i] = high; cloud.style.transform = high; }
+        if (shade && drifted[2 * i + 1] !== low) { drifted[2 * i + 1] = low; shade.style.transform = low; }
       });
 
+      if (meterEl) run.work += performance.now() - began;
       if (e.visible) frame = window.requestAnimationFrame(tick);
     };
 
@@ -753,6 +787,7 @@ export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: R
             ))}
           </div>
         </div>
+        <div className="jw-shield" aria-hidden="true" />
         <div className="jw-tilt jw-tilt-top" aria-hidden="true" />
         <div className="jw-tilt jw-tilt-bottom" aria-hidden="true" />
         <div className="jw-cut" ref={cutEl} aria-hidden="true" />

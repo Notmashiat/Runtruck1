@@ -366,6 +366,9 @@ html:has(.hm) { scroll-padding-top: 96px; scrollbar-color: var(--hm-doc-muted) v
 /* A haze at the top and bottom of the scene, the paper's own colour, so the
    world fades into the page the way a model does into its table. (A blur
    would have to be redrawn every frame anything moves under it.) */
+/* Nothing in the drawing is pressed or hovered. This lies over it and takes the pointer, so the browser never has
+   to search twenty thousand shapes for what is under it, which it otherwise does every frame the world moves. */
+.jw-shield { position: absolute; inset: 0; }
 .jw-tilt { position: absolute; inset-inline: 0; height: 18%; pointer-events: none; }
 .jw-tilt-top { top: 0; background: linear-gradient(to bottom, var(--hm-haze), transparent); }
 .jw-tilt-bottom { bottom: 0; background: linear-gradient(to top, var(--hm-haze), transparent); }
@@ -386,6 +389,8 @@ html:has(.hm) { scroll-padding-top: 96px; scrollbar-color: var(--hm-doc-muted) v
 .jw-veil-bottom { bottom: 0; height: 60%; opacity: 0; background: linear-gradient(to top, var(--hm-color-paper) 0%, var(--hm-color-paper) 14%, color-mix(in oklab, var(--hm-color-paper) 60%, transparent) 48%, transparent 100%); }
 
 .jw-place { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; }
+/* (The truck's label moves with it every frame: on a layer of its own, sliding it repaints nothing.) */
+.jw-ours { will-change: transform; }
 .jw-pin {
   position: absolute; left: 0; bottom: var(--hm-space-xs); transform: translateX(-50%);
   display: grid; justify-items: center; padding: var(--hm-space-2xs) var(--hm-space-sm);
@@ -454,16 +459,18 @@ html:has(.hm) { scroll-padding-top: 96px; scrollbar-color: var(--hm-doc-muted) v
 .jw-acts { display: flex; flex-wrap: wrap; gap: var(--hm-space-xs); }
 .jw-acts .hm-btn { min-height: 44px; padding-inline: var(--hm-space-md); font-size: var(--hm-text-sm); background-color: var(--hm-color-accent); }
 .jw-acts .hm-btn-quiet { background-color: var(--hm-color-paper); }
-/* The way on beats gently, a ring going out from it, so it is plain where to press. Still while it is hovered or focused. */
+/* The way on beats gently, a ring going out from it, so it is plain where to press. Still while it is hovered or
+   focused. (Only its size and the ring's size and fading change, which the graphics card does by itself: a
+   shadow that grew would be painted afresh every frame.) */
+.jw-next { position: relative; }
+.jw-next::after { content: ""; position: absolute; inset: -1px; border-radius: inherit; border: 3px solid var(--act); opacity: 0; pointer-events: none; }
 @media (prefers-reduced-motion: no-preference) {
   .jw-next { animation: jw-beat 2.4s var(--hm-ease-in-out) infinite; }
-  .jw-next:hover, .jw-next:focus-visible, .jw-next:active { animation: none; }
+  .jw-next::after { animation: jw-beat-ring 2.4s var(--hm-ease-out) infinite; }
+  .jw-next:hover, .jw-next:focus-visible, .jw-next:active, .jw-next:hover::after, .jw-next:focus-visible::after { animation: none; }
 }
-@keyframes jw-beat {
-  0% { scale: 1; box-shadow: 0 0 0 0 color-mix(in oklab, var(--act) 60%, transparent); }
-  35% { scale: 1.035; }
-  70%, 100% { scale: 1; box-shadow: 0 0 0 14px color-mix(in oklab, var(--act) 0%, transparent); }
-}
+@keyframes jw-beat { 0%, 70%, 100% { transform: none; } 35% { transform: scale(1.035); } }
+@keyframes jw-beat-ring { 0% { opacity: 0.85; transform: none; } 70%, 100% { opacity: 0; transform: scale(1.13, 1.55); } }
 .jw-acts .hm-btn-quiet:hover { background-color: var(--hm-color-paper-2); }
 .jw-next { min-width: 12rem; }
 .hm-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

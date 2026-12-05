@@ -567,6 +567,8 @@ interface World {
   // What stands just in front of a road or a path something moves along,
   // drawn again over the moving things so they pass behind it.
   occluders: Face[][];
+  // Where on the ground each band's occluders stand ([x0, y0, x1, y1]), to tell whether one is near a thing that moves.
+  occluderLots: [number, number, number, number][][];
   turbines: Pt[];
   minX: number; minY: number; width: number; height: number;
 }
@@ -970,12 +972,16 @@ export function buildWorld(): World {
   seen.forEach((b) => bands[bandFor(b)].push(...faces(b)));
   const occluders: Face[][] = bands.map(() => []);
   // (What stands on a base goes with it: drawn over the movers if the base is, or it would be painted out.)
-  seen.filter((b) => inFrontOfAMover(b.on?.base ?? b)).forEach((b) => occluders[bandFor(b)].push(...faces(b)));
+  const occluderLots: World['occluderLots'] = bands.map(() => []);
+  seen.filter((b) => inFrontOfAMover(b.on?.base ?? b)).forEach((b) => {
+    occluders[bandFor(b)].push(...faces(b));
+    occluderLots[bandFor(b)].push([b.x, b.y, b.x + b.w, b.y + b.d]);
+  });
 
   // The drawing is the rectangle of the world a screen can show, and the ground fills it: there is no edge to see.
   const minX = VIEW.u0 * COS * UNIT, maxX = VIEW.u1 * COS * UNIT, minY = (VIEW.v0 / 2) * UNIT, maxY = (VIEW.v1 / 2) * UNIT;
   const ground: Face[] = [{ mat: 'ground', side: 't', points: `${minX},${minY} ${maxX},${minY} ${maxX},${maxY} ${minX},${maxY}` }];
-  return { ground, flats, bands, occluders, turbines, minX, minY, width: Math.ceil(maxX - minX), height: Math.ceil(maxY - minY) };
+  return { ground, flats, bands, occluders, occluderLots, turbines, minX, minY, width: Math.ceil(maxX - minX), height: Math.ceil(maxY - minY) };
 }
 
 // Whether a box stands close in front of somewhere a thing moves, near

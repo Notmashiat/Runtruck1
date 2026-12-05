@@ -865,6 +865,17 @@ export const RELEASES: Release[] = [
       },
     ],
   },
+  {
+    id: '1.59',
+    date: '2026-12-05',
+    title: 'How it works: lighter on fast screens',
+    changes: [
+      {
+        id: 'journey-frame-cost', kind: 'Updated', section: 'Website', title: 'How it works keeps up with fast screens (live for every company)',
+        details: 'Measured on a 165 Hz screen, the scene was missing about one refresh in twelve while the truck drove. Three things were costing most of each frame, and are gone. Each tick of the mile counter on the truck’s label made the browser restyle about 1,800 elements: the words are now changed in place. The browser searched all twenty thousand shapes of the world for what was under the pointer every frame the world moved: a sheet over the drawing now takes the pointer. And moving the truck or a car from one band of depth to the next rebuilt its whole drawing: they now change band only when something that could hide them stands near. The beat of the way-on button, the truck’s label and the clouds are moved by the graphics card alone. The readout shown with ?fps now also gives the scene’s own work a frame.',
+      },
+    ],
+  },
 ];
 
 export const releaseIndex = (id: string) => RELEASES.findIndex((r) => r.id === id);
