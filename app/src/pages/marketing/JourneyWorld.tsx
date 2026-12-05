@@ -8,9 +8,9 @@ import { TRAILER as SMALL_ARROW, TRUCK as BIG_ARROW } from '../../components/Log
 import { JOURNEY } from '../../data/site';
 import { prefersReducedMotion, progressOf } from '../../lib/scrollFx';
 import {
-  CLOUDS, CLOUD_HEIGHT, FERRIES, FERRY, FORKLIFT, FORKLIFTS, FREIGHT, HITCH, LEG_SECONDS, LOADERS, LOAD_ON_FORKS, PERSON, PLACES, RAIL_Y, ROUTE_LENGTH, STACK, STOPS,
-  TRACTOR, TRAFFIC, TRAFFIC_MODELS, TRAILER, TRAIN, TRUCK_AT, WALKERS, bandOf, buildWorld, cloudAt, easeInOut, freightAt, iso, journeyAt, momentOf, onRoute,
-  shareOf, shuttleAt, trafficAt, trainAt, type Face, type Heading, type Pt,
+  CLOUDS, CLOUD_HEIGHT, COUPLED, CRUISE, FERRIES, FERRY, FORKLIFT, FORKLIFTS, FREIGHT, HITCH, LEG_SECONDS, LOADERS, LOAD_ON_FORKS, PERSON, PLACES, RAIL_Y, RIG_MID,
+  ROUTE_LENGTH, STACK, STOPS, STOP_AT, TRACTOR, TRAFFIC, TRAFFIC_MODELS, TRAILER, TRAIN, TRUCK_AT, WALKERS, aboardAt, bandOf, buildWorld, cloudAt, easeInOut,
+  freightAt, iso, journeyAt, legAt, momentOf, onRoute, shareOf, shuttleAt, stopAt, tagOf, trafficAt, trainAt, type Face, type Heading, type Pt,
 } from './miniature';
 import booked from '../../assets/screens/booked.webp';
 import dispatched from '../../assets/screens/dispatched.webp';
@@ -29,9 +29,11 @@ import paidDay from '../../assets/screens/paid-light.webp';
 // living miniature world. It opens on your office and yard with a line on
 // what follows. Each step of the load is a stop, and the page's scroll is
 // the journey's own time: scrolling carries your truck along the road, the
-// camera with it, and rests it at each stop (pressing the step's button,
-// "Move to Dispatched", "Move to En route", the same words as the button
-// in Kyngpyn, scrolls there for you). On the way the tractor backs under
+// camera with it, the same distance for the same scroll wherever it is and
+// never faster than a truck drives, and rests it at each stop (pressing the
+// step's button, "Move to Dispatched", "Move to En route", the same words
+// as the button in Kyngpyn, scrolls there for you). A long drive takes more
+// of the page, with its step's words and screen there all the while. On the way the tractor backs under
 // its trailer at home and couples, the way the two chevrons of the logo
 // do (the small one is the truck, the large one the trailer: the logo is
 // in the truck's label, its arrows as far apart as the two are); it is loaded at the cold store and unloaded at the dock, a forklift
@@ -114,15 +116,24 @@ const PUFFS = 10;
 const scaleFor = (w: number) => (w < 760 ? 0.46 : Math.min(0.82, Math.max(0.6, (w / 1440) * 0.7)));
 
 // The scene follows the moment the scroll asks for like a weight on a spring: no start, no stop, only easing
-// (this is how tight the spring is). Scrolled by hand, that is all: the truck goes as fast as the page does,
-// a moment behind it. Sent to a stop by a button, the page jumps there at once and the truck is driven after
-// it, no faster than that leg may be driven (miniature.ts: LEG_SECONDS). Time is counted frame by frame with
-// long frames cut short, so a stall, such as the page changing theme, pauses the journey instead of making it leap.
+// (this is how tight the spring is), and never faster than the truck's top speed (miniature.ts: CRUISE; a
+// little more when the page has got well ahead of it, as far as HURRY times that). Sent to a stop by a button,
+// the page jumps there at once and the truck is driven after it in that leg's own time (LEG_SECONDS). Time is
+// counted frame by frame with long frames cut short, so a stall, such as the page changing theme, pauses the
+// journey instead of making it leap.
 const FOLLOW = 5;
-// Further behind than this many stops (a button for a step far away, the End key, a drag of the scroll bar),
-// the journey is not driven: the scene dips to the page's colour, is there, and comes back (seconds, each way).
-const FAR = 1.5;
+const HURRY = 1.3;
+// Left further behind than this (in the journey's units: a hard fling, the End key, a drag of the scroll bar),
+// or sent by a button to a step that is not the next one, the truck is not raced there: the scene dips to the
+// page's colour, is there, and comes back (seconds, each way).
+const FAR = 700;
 const CUT = 0.22;
+// (It stays dark only while the page is raced through faster than this, in units a second.)
+const RACE = CRUISE * 6;
+// The most the truck's speed changes in a second (units a second, a second): it pulls away, it does not leap.
+const PULL = 900;
+// The truck's label counts pallets on and off one at a time, at least this many a second.
+const COUNT = 9;
 // Things that move are only redrawn while they are on screen, or this close to it (px).
 const NEAR = 160;
 
@@ -130,11 +141,12 @@ const NEAR = 160;
 // world's units), so it rounds the road's corners instead of snapping round them, and never falls behind.
 const STRETCH = 36;
 function roadAt(distance: number): Pt {
+  // (Many points along it, so that rounding a corner the camera's course bends and does not step.)
   let x = 0, y = 0;
-  for (let i = -3; i <= 3; i++) {
-    const p = onRoute(Math.min(ROUTE_LENGTH, Math.max(0, distance + (i * STRETCH) / 3))).at;
-    x += p.x / 7;
-    y += p.y / 7;
+  for (let i = -12; i <= 12; i++) {
+    const p = onRoute(Math.min(ROUTE_LENGTH, Math.max(0, distance + (i * STRETCH) / 12))).at;
+    x += p.x / 25;
+    y += p.y / 25;
   }
   return { x, y };
 }
@@ -144,7 +156,7 @@ const LOW = 14;
 const BAR = 72;
 
 // How dark the world is behind the page's opening, when it is laid over the scene (0: as it is; 1: gone).
-const BEHIND = 0.84;
+const BEHIND = 0.91;
 
 // `lead`: the page's opening (its hero), laid over the start of the scene instead of standing above it: the
 // world is then already there behind it, faint, and comes forward as the opening scrolls away. Without it the
@@ -174,6 +186,9 @@ export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: R
   const sky = useRef<HTMLDivElement>(null);
   const ground = useRef<HTMLDivElement>(null);
   const cutEl = useRef<HTMLDivElement>(null);
+  // With ?fps in the address, a small readout of how smoothly this screen is drawing the scene (for testing on a real machine).
+  const meter = useRef<HTMLDivElement>(null);
+  const metered = useMemo(() => typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('fps'), []);
   const puffs = useRef<(SVGCircleElement | null)[]>([]);
 
   const reduced = useMemo(() => prefersReducedMotion(), []);
@@ -184,13 +199,18 @@ export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: R
 
   // The animation's own state, kept out of React.
   const engine = useRef({
-    want: 0,                 // the moment of the journey the page's scroll asks for (miniature.ts: journeyAt)
-    T: 0,                    // the moment the scene is at, following it
-    v: 0,                    // and how fast it is getting there (stops a second)
+    want: 0,                 // the moment of the journey the page's scroll asks for, in its units (miniature.ts: journeyAt)
+    u: 0,                    // the moment the scene is at, following it
+    v: 0,                    // and how fast it is getting there (units a second)
+    rush: 0,                 // how fast the page has lately been scrolled, and which way (units a second)
+    wantWas: 0,
     stop: 0,
-    paced: false,            // sent to a stop by a button: driven there at the leg's own pace
-    goal: 0,                 // (the stop it was sent to)
-    cut: null as { at: number; done: boolean } | null,
+    paced: false,            // sent to a stop by a button: driven there in the leg's own time
+    goal: 0,                 // (where it was sent)
+    cut: null as { k: number; phase: 'in' | 'hold' | 'out' } | null,
+    aboard: 0,               // the pallets the label is showing
+    fx: -1, fy: -1,          // where on the screen the truck is held (eased, as the words beside it change)
+    fxWas: -1, fyWas: -1,
     was: TRUCK_AT[0],        // where the tractor was last frame
     tag: '',
     clock: 0,
@@ -226,9 +246,11 @@ export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: R
   const goTo = useCallback((to: number) => {
     const next = Math.max(0, Math.min(STOPS - 1, to));
     const e = engine.current;
+    // (Only the next step, either way, is driven to.)
+    if (e.lively && Math.abs(next - stopAt(e.u)) > 1) e.cut = { k: 0, phase: 'in' };
     e.paced = true;
-    e.goal = next;
-    e.want = next;
+    e.goal = STOP_AT[next];
+    e.want = STOP_AT[next];
     setSaid(next === 0 ? 'Back at the start.' : `The load is ${JOURNEY[next - 1].status}. ${JOURNEY[next - 1].title}`);
     const el = section.current;
     if (!el) return;
@@ -249,7 +271,7 @@ export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: R
       const e = engine.current;
       e.want = momentOf(progressOf(rect.top + before, rect.height - before, window.innerHeight, 'through'));
       // Scrolled away from where a button sent it: the scroll leads again.
-      if (e.paced && Math.abs(e.want - e.goal) > 0.02) e.paced = false;
+      if (e.paced && Math.abs(e.want - e.goal) > 6) e.paced = false;
     };
     onScroll();
     window.addEventListener('scroll', onScroll, { passive: true });
@@ -262,9 +284,13 @@ export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: R
     if (!st || !bd) return;
     const e = engine.current;
 
-    // What moves, made here and slotted into the bands as it goes.
+    // What moves, made here and slotted into the bands as it goes. Your truck is three drawings in one group:
+    // the trailer and the tractor apart, and the two coupled, one of which shows.
     const trailer = makeMover([TRAILER], 'jw-truck jw-trailer');
-    const truck = makeMover([TRACTOR], 'jw-truck');
+    const truck = makeMover([TRACTOR], 'jw-truck jw-tractor');
+    const rig = makeMover([COUPLED], 'jw-truck jw-coupled');
+    const ours = document.createElementNS(SVG, 'g');
+    ours.append(trailer, truck, rig);
     const loader = makeMover([FORKLIFT, LOAD_ON_FORKS], 'jw-lift');
     // Your freight, on the ground at the pickup and at the drop: each stack is put where it stands once, then only shown or not.
     const freight = (['pickup', 'drop'] as const).map((at) => ({ at, stacks: FREIGHT[at].map((spot) => ({ spot, el: makeMover([STACK], 'jw-stack'), put: false, shown: -1 })) }));
@@ -276,7 +302,7 @@ export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: R
     const lifts = FORKLIFTS.map(() => makeMover([FORKLIFT, LOAD_ON_FORKS], 'jw-lift'));
     const people = WALKERS.map(() => makeMover([PERSON], 'jw-person'));
     const boats = FERRIES.map(() => makeMover([FERRY], 'jw-boat'));
-    const all = [trailer, truck, loader, ...freight.flatMap((f) => f.stacks.map((k) => k.el)), ...cars, ...lifts, ...people, ...boats];
+    const all = [ours, loader, ...freight.flatMap((f) => f.stacks.map((k) => k.el)), ...cars, ...lifts, ...people, ...boats];
     const ox = -world.minX, oy = -world.minY;
     // Where the drawing sits on the screen this frame, to tell what is in sight.
     const view = { tx: 0, ty: 0, w: 0, h: 0, z: 1 };
@@ -284,15 +310,42 @@ export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: R
       const sx = bx * view.z + view.tx, sy = by * view.z + view.ty;
       return sx > -pad && sx < view.w + pad && sy > -pad && sy < view.h + pad;
     };
-    // Puts a thing that moves where it is, in the band of depth it is in. Out of sight, it is left alone.
-    const place = (el: SVGGElement, p: Pt, heading: Heading, lift = 0, ahead = 0): boolean => {
+    // Puts a thing that moves where it is. Out of sight, it is left alone.
+    const move = (el: SVGGElement, p: Pt, heading: Heading, lift = 0): boolean => {
       const s = iso(p.x, p.y, lift);
       if (!inSight(s.x + ox, s.y + oy)) return false;
       el.setAttribute('transform', `translate(${(s.x + ox).toFixed(1)} ${(s.y + oy).toFixed(1)})`);
       if (el.dataset.heading !== heading) el.dataset.heading = heading;
-      const slot = slots.current[bandOf(p.x + ahead, p.y + ahead)];
+      return true;
+    };
+    // And into the band of depth it is in, so it passes in front of and behind what stands there.
+    const slotAt = (p: Pt, ahead: number) => slots.current[bandOf(p.x + ahead, p.y + ahead)] ?? null;
+    const place = (el: SVGGElement, p: Pt, heading: Heading, lift = 0, ahead = 0): boolean => {
+      if (!move(el, p, heading, lift)) return false;
+      const slot = slotAt(p, ahead);
       if (slot && el.parentNode !== slot) slot.appendChild(el);
       return true;
+    };
+    // Your truck's footprint this frame, and whether something else that moves is beside it: then the band is
+    // too coarse to say which is in front, and the two are ordered exactly. Two things that stand apart along
+    // one axis of the ground: the one further along it is nearer the viewer. (0: not beside it; 1: in front
+    // of your truck; -1: behind it.)
+    const lot = { x: 0, y: 0, hx: 0, hy: 0 };
+    const beside = (p: Pt, heading: Heading, long: number, wide: number): number => {
+      const hx = heading === 'x' || heading === '-x' ? long : wide, hy = heading === 'x' || heading === '-x' ? wide : long;
+      const dx = p.x - lot.x, dy = p.y - lot.y;
+      const gapX = Math.abs(dx) - lot.hx - hx, gapY = Math.abs(dy) - lot.hy - hy;
+      if (gapX > 14 || gapY > 14) return 0;
+      if (gapY >= 0) return dy > 0 ? 1 : -1;
+      if (gapX >= 0) return dx > 0 ? 1 : -1;
+      return dx + dy > 0 ? 1 : -1;
+    };
+    // Puts a thing in your truck's band, just in front of it or just behind.
+    const order = (el: SVGGElement, side: number) => {
+      const band = ours.parentNode;
+      if (!band) return;
+      const at = el.parentNode === band ? ours.compareDocumentPosition(el) : 0;
+      if (side > 0 ? !(at & Node.DOCUMENT_POSITION_FOLLOWING) : !(at & Node.DOCUMENT_POSITION_PRECEDING)) band.insertBefore(el, side > 0 ? ours.nextSibling : ours);
     };
     const fade = (el: SVGGElement, to: number) => {
       const v = to.toFixed(2);
@@ -300,9 +353,29 @@ export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: R
     };
     const label = tag.current?.querySelector('b') ?? null;
 
+    // The readout (?fps): frames a second, the slowest frame lately, and how many frames ran late while the truck drove.
+    const meterEl = meter.current;
+    const run = { since: 0, frames: 0, slowest: 0, slowAt: 0, driving: 0, late: 0, card: '' };
+    if (meterEl) {
+      const gl = document.createElement('canvas').getContext('webgl');
+      const info = gl?.getExtension('WEBGL_debug_renderer_info');
+      run.card = gl && info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : 'graphics card: not reported';
+    }
+
     let frame = 0;
     const tick = (now: number) => {
       frame = 0;
+      if (meterEl && e.last) {
+        const took = now - e.last;
+        run.frames++;
+        if (took > run.slowest || now - run.slowAt > 5000) { run.slowest = took; run.slowAt = now; }
+        if (Math.abs(e.v) > 1) { run.driving++; if (took > 21) run.late++; }
+        if (now - run.since > 500) {
+          meterEl.textContent = `${Math.round((run.frames * 1000) / (now - run.since))} fps · slowest frame in the last 5 s: ${Math.round(run.slowest)} ms · late frames while driving: ${run.late} of ${run.driving}\n${run.card}`;
+          run.since = now;
+          run.frames = 0;
+        }
+      }
       const dt = Math.min(0.05, e.last ? (now - e.last) / 1000 : 0);
       e.last = now;
       if (e.lively) e.clock += dt;
@@ -349,43 +422,55 @@ export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: R
 
       // The moment of the journey: the scene follows the one the scroll asks for.
       let dip = 0;
+      // (How fast the page is being scrolled, evened out over a quarter of a second since scroll comes in
+      // bursts; a single leap of the page counts for little.)
+      const flow = dt > 0 ? Math.min(RACE * 6, Math.max(-RACE * 6, (e.want - e.wantWas) / dt)) : 0;
+      e.rush += (flow - e.rush) * Math.min(1, dt / 0.25);
+      e.wantWas = e.want;
       if (!e.lively) {
-        e.T = Math.round(e.want);
+        e.u = STOP_AT[stopAt(e.want)];
         e.v = 0;
-      } else if (e.cut) {
-        e.cut.at += dt;
-        // (Once dark, it is wherever the page is, and stays with it as it comes back.)
-        if (e.cut.at >= CUT) { e.T = e.want; e.v = 0; e.cut.done = true; }
-        dip = e.cut.done ? Math.max(0, 1 - (e.cut.at - CUT) / CUT) : e.cut.at / CUT;
-        if (e.cut.at >= 2 * CUT) e.cut = null;
       } else {
-        const gap = e.want - e.T;
-        if (Math.abs(gap) > FAR) e.cut = { at: 0, done: false };
-        else {
-          e.v += (FOLLOW * FOLLOW * gap - 2 * FOLLOW * e.v) * dt;
-          if (e.paced) {
-            const leg = Math.min(STOPS - 2, Math.max(0, Math.floor(gap >= 0 ? e.T + 1e-6 : e.T - 1e-6)));
-            const top = 1 / LEG_SECONDS[leg];
-            e.v = Math.min(top, Math.max(-top, e.v));
-          }
-          e.T += e.v * dt;
-          if (Math.abs(gap) < 0.0005 && Math.abs(e.v) < 0.002) { e.T = e.want; e.v = 0; e.paced = false; }
+        const c = e.cut;
+        if (c?.phase === 'hold') {
+          // Dark: it is wherever the page is, and sets off again at the page's own pace.
+          e.u = e.want;
+          e.v = Math.min(CRUISE, Math.max(-CRUISE, e.rush));
+        } else {
+          const gap = e.want - e.u;
+          if (!c && !e.paced && Math.abs(gap) > FAR) e.cut = { k: 0, phase: 'in' };
+          e.v += Math.min(PULL, Math.max(-PULL, FOLLOW * FOLLOW * gap - 2 * FOLLOW * e.v)) * dt;
+          const leg = legAt(gap >= 0 ? e.u + 1e-6 : e.u - 1e-6);
+          const top = e.paced
+            ? (STOP_AT[leg + 1] - STOP_AT[leg]) / LEG_SECONDS[leg]
+            : CRUISE * (1 + (HURRY - 1) * Math.min(1, Math.max(0, (Math.abs(gap) - 150) / 300)));
+          e.v = Math.min(top, Math.max(-top, e.v));
+          e.u += e.v * dt;
+          if (Math.abs(gap) < 0.3 && Math.abs(e.v) < 1.5) { e.u = e.want; e.v = 0; e.paced = false; }
+        }
+        if (c) {
+          if (c.phase === 'in') { c.k = Math.min(1, c.k + dt / CUT); if (c.k >= 1) c.phase = 'hold'; }
+          else if (c.phase === 'hold') { if (Math.abs(e.rush) < RACE) c.phase = 'out'; }
+          else { c.k = Math.max(0, c.k - dt / CUT); if (Math.abs(e.rush) > RACE) c.phase = 'in'; else if (c.k <= 0) e.cut = null; }
+          dip = c.k;
         }
       }
       if (cutEl.current) cutEl.current.style.opacity = dip.toFixed(3);
       // The step shown is the one the page is at: the words never wait for the truck.
-      const at2 = Math.min(STOPS - 1, Math.max(0, Math.round(e.want)));
+      const at2 = stopAt(e.want);
       if (at2 !== e.stop) { e.stop = at2; setStop(at2); }
 
       // Where everything is at that moment, and what the camera looks at: the road where the truck is.
-      const m = journeyAt(e.T);
+      const m = journeyAt(e.u);
       const moving = Math.abs(m.tractor - e.was) > 0.004;
       e.was = m.tractor;
-      const { at, heading } = onRoute(m.tractor);
-      const behind = onRoute(m.trailer);
-      // (The middle of the tractor and its trailer, so both are in the open, coupled or not.)
+      // (The middle of the tractor and its trailer, so both are in the open, coupled or not. Coupled, it is
+      // the rig's own middle, which it is drawn about and turns about.)
+      const mid = onRoute((m.tractor + m.trailer) / 2);
       const aim = roadAt((m.tractor + m.trailer) / 2);
-      const rest = !moving && !e.cut && e.v === 0;
+      const rest = !moving && !e.cut && e.v === 0 && e.fx === e.fxWas && e.fy === e.fyWas;
+      e.fxWas = e.fx;
+      e.fyWas = e.fy;
 
       // Where on the screen that point is held: the middle of the open space, beside the step's screen and
       // above the card (on a phone: between the screen and the card). The same on the opening, so the truck
@@ -403,26 +488,52 @@ export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: R
           fy = (g.bottom - s0.top + (c.top - s0.top)) / 2 + LOW;
         }
       }
+      // (That place moves when the words beside it change size, as a step takes over: the camera glides to it.)
+      if (e.fx < 0 || !e.lively || w !== view.w || h !== view.h) { e.fx = fx; e.fy = fy; }
+      else { e.fx += (fx - e.fx) * Math.min(1, dt * 5); e.fy += (fy - e.fy) * Math.min(1, dt * 5); }
+      if (Math.abs(fx - e.fx) + Math.abs(fy - e.fy) < 0.3) { e.fx = fx; e.fy = fy; }
       const focus = iso(aim.x, aim.y, 0);
-      let tx = fx - (focus.x + ox) * z, ty = fy - (focus.y + oy) * z;
+      let tx = e.fx - (focus.x + ox) * z, ty = e.fy - (focus.y + oy) * z;
       // At rest, on whole pixels, so nothing is resampled.
       if (rest) { tx = Math.round(tx); ty = Math.round(ty); }
       bd.style.transform = `translate3d(${tx.toFixed(2)}px, ${ty.toFixed(2)}px, 0)`;
       Object.assign(view, { tx, ty, w, h, z });
 
-      // The tractor and its trailer, a little bounce in them on the move.
+      // Your truck, a little bounce in it on the move: coupled, one drawing; apart, the tractor and its trailer.
       const bob = moving ? Math.abs(Math.sin(now / 60)) * 0.12 : 0;
-      place(trailer, behind.at, behind.heading, bob * 0.6, 2);
-      place(truck, at, heading, bob, 4);
+      const cab = m.coupled ? { at: { x: mid.at.x + turnPt(RIG_MID, 0, mid.heading).x, y: mid.at.y + turnPt(RIG_MID, 0, mid.heading).y }, heading: mid.heading } : onRoute(m.tractor);
+      if (m.coupled) move(rig, mid.at, mid.heading, bob);
+      else {
+        const behind = onRoute(m.trailer);
+        move(trailer, behind.at, behind.heading);
+        move(truck, cab.at, cab.heading, bob);
+      }
+      fade(rig, m.coupled ? 1 : 0);
+      fade(truck, m.coupled ? 0 : 1);
+      fade(trailer, m.coupled ? 0 : 1);
+      const band = slotAt(mid.at, 4);
+      if (band && ours.parentNode !== band) band.appendChild(ours);
+      const along = mid.heading === 'x' || mid.heading === '-x', long = (m.tractor - m.trailer) / 2 + 10;
+      Object.assign(lot, { x: mid.at.x, y: mid.at.y, hx: along ? long : 2.7, hy: along ? 2.7 : long });
       // The logo in the label: its small arrow is your truck and its large one the trailer, as far apart as those are.
       const gap = Math.round(Math.min(1, Math.max(0, (m.tractor - m.trailer - HITCH) / apart)) * 100) / 100;
       if (mark && gap !== gapWas) { gapWas = gap; mark.style.transform = `translateX(${(gap * 56).toFixed(1)}px)`; mark.style.opacity = (1 - gap * 0.45).toFixed(2); }
       if (tag.current) {
-        // (Held a little higher while the two are apart, clear of the trailer waiting behind.)
-        const s = iso(at.x, at.y, 13 + 7 * gap);
+        // (Over the tractor while it is alone, a little higher, clear of the trailer waiting behind; over the
+        // middle of the two once they are one.)
+        const over = onRoute(m.tractor - RIG_MID * (1 - gap)).at;
+        const s = iso(over.x, over.y, 16 + 4 * gap);
         tag.current.style.transform = `translate(${((s.x + ox) * z).toFixed(1)}px, ${((s.y + oy) * z).toFixed(1)}px)`;
       }
-      if (label && m.tag !== e.tag) { e.tag = m.tag; label.textContent = m.tag; }
+      // What the label says. Pallets are counted on and off one at a time, however the page is scrolled.
+      const pallets = aboardAt(m);
+      if (!e.lively || dip > 0.9 || !dt) e.aboard = pallets;
+      else if (e.aboard !== pallets) {
+        const step = Math.max(COUNT, Math.abs(pallets - e.aboard) * 3) * dt;
+        e.aboard = Math.abs(pallets - e.aboard) <= step ? pallets : e.aboard + Math.sign(pallets - e.aboard) * step;
+      }
+      const says = tagOf(m, pallets > e.aboard ? Math.floor(e.aboard) : Math.ceil(e.aboard));
+      if (label && says !== e.tag) { e.tag = says; label.textContent = says; }
       // Your freight: waiting at the pickup until the forklift takes it, standing at the drop once it is off.
       const standingNow = freightAt(m);
       for (const f of freight) {
@@ -440,7 +551,9 @@ export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: R
         const a = out ? job.from : job.to, b = out ? job.to : job.from;
         const facing: Heading = Math.abs(job.to.x - job.from.x) > Math.abs(job.to.y - job.from.y)
           ? (job.to.x > job.from.x ? 'x' : '-x') : (job.to.y > job.from.y ? 'y' : '-y');
-        place(loader, { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k }, facing);
+        const where = { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k };
+        const side = beside(where, facing, 2.6, 1.2);
+        if (side) { if (move(loader, where, facing)) order(loader, side); } else place(loader, where, facing);
         loader.dataset.carrying = (m.lift.at === 'pickup') === out ? 'yes' : 'no';
         fade(loader, 1);
       } else fade(loader, 0);
@@ -448,8 +561,8 @@ export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: R
       // Exhaust while the truck drives.
       if (moving && now > e.nextPuff) {
         const slot = e.smoke.reduce((oldest, p, i) => (p.age > e.smoke[oldest].age ? i : oldest), 0);
-        const off = turnPt(4.4, -1.8, heading);
-        e.smoke[slot] = { x: at.x + off.x, y: at.y + off.y, z: 8.2, age: 0 };
+        const off = turnPt(0.85, -2.25, cab.heading);
+        e.smoke[slot] = { x: cab.at.x + off.x, y: cab.at.y + off.y, z: 9, age: 0 };
         e.nextPuff = now + 90;
       }
       e.smoke.forEach((p, i) => {
@@ -468,7 +581,11 @@ export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: R
       const c = e.clock;
       TRAFFIC.forEach((v, i) => {
         const mv = trafficAt(v, c);
-        if (place(cars[i], mv.at, mv.heading, 0, 2)) fade(cars[i], mv.fade);
+        const side = beside(mv.at, mv.heading, 4.6, 1.5);
+        if (side ? move(cars[i], mv.at, mv.heading) : place(cars[i], mv.at, mv.heading, 0, 2)) {
+          if (side) order(cars[i], side);
+          fade(cars[i], mv.fade);
+        }
       });
       FORKLIFTS.forEach((sh, i) => {
         const f = shuttleAt(sh, c);
@@ -511,7 +628,7 @@ export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: R
     };
 
     // (Coming back on screen, the scene is where the page is: nothing is driven or cut to out of sight.)
-    const start = () => { if (!frame) { e.last = 0; e.T = e.want; e.v = 0; e.cut = null; frame = window.requestAnimationFrame(tick); } };
+    const start = () => { if (!frame) { e.last = 0; e.u = e.want; e.v = 0; e.cut = null; frame = window.requestAnimationFrame(tick); } };
     const stopLoop = () => { if (frame) window.cancelAnimationFrame(frame); frame = 0; };
     const seen = new IntersectionObserver(([entry]) => {
       e.visible = entry.isIntersecting;
@@ -631,6 +748,7 @@ export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: R
         <div className="jw-tilt jw-tilt-top" aria-hidden="true" />
         <div className="jw-tilt jw-tilt-bottom" aria-hidden="true" />
         <div className="jw-cut" ref={cutEl} aria-hidden="true" />
+        {metered && <div className="jw-meter" ref={meter} aria-hidden="true" />}
         <div className="jw-dim" ref={dim} aria-hidden="true" />
         <div className="jw-veil jw-veil-top" ref={veilTop} aria-hidden="true" />
         <div className="jw-veil jw-veil-bottom" ref={veilBottom} aria-hidden="true" />

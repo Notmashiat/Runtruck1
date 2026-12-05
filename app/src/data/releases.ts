@@ -838,6 +838,33 @@ export const RELEASES: Release[] = [
       },
     ],
   },
+  {
+    id: '1.58',
+    date: '2026-12-05',
+    title: 'How it works: an even, unhurried drive',
+    changes: [
+      {
+        id: 'journey-one-rig', kind: 'Fixed', section: 'Website', title: 'The truck no longer comes apart at corners, or is drawn wrongly from behind (live for every company)',
+        details: 'Coupled, the truck and its trailer bent at each corner as two pieces, and for a moment one was drawn through the other; seen from behind, the trailer’s underframe was painted over its side. Coupled, the two are now one drawing that turns as one, and every vehicle is painted in an exact order worked out part by part, so no part can be painted over one in front of it. Cars passing the truck are ordered against it exactly too (they used to show through it now and then), and the street lamps all stand on the far side of the road, so nothing drives behind one.',
+      },
+      {
+        id: 'journey-even-speed', kind: 'Updated', section: 'Website', title: 'The truck covers the same road for the same scroll, and has a top speed (live for every company)',
+        details: 'Some scrolls made the truck race, because every step had the same stretch of the page however far the truck had to go. The journey is now laid out by road: a long drive takes more of the page, so the same scroll moves the truck the same distance everywhere. The truck pulls away and comes to a stop gently, never goes faster than its top speed however fast the page is scrolled, and if the page gets far ahead of it the scene fades, is there, and fades back, instead of racing to catch up. A step takes over as the truck sets off for it, so the long drive over the mountains plays under En route, with the load’s page beside it. The page is a little longer for it.',
+      },
+      {
+        id: 'journey-counts', kind: 'Updated', section: 'Website', title: 'Pallets are counted one at a time, and the miles as they pass (live for every company)',
+        details: 'The count of pallets on the truck’s label used to jump by several with each scroll. It now counts on and off a pallet at a time, however the page is scrolled. On the road from the pickup to the delivery the label counts the load’s miles as they go by, out of the 478 its page in Kyngpyn shows.',
+      },
+      {
+        id: 'journey-way-on', kind: 'Updated', section: 'Website', title: 'The way on beats gently; the opening’s background is dimmer (live for every company)',
+        details: 'The button that moves the load on (Book the load, Move to Dispatched … Run it again) now beats gently with a ring going out from it, so it is plain where to press; it is still while the pointer is on it and under reduced motion. Behind the opening, the world is dimmer than it was.',
+      },
+      {
+        id: 'journey-fps', kind: 'New', section: 'Website', title: 'A frame-rate readout for testing, with ?fps on the address',
+        details: 'Adding ?fps to the public page’s address shows a small readout in How it works: frames a second, the slowest frame in the last five seconds, how many frames ran late while the truck was driving, and the graphics card the browser is using. It is for checking smoothness on a real machine and is not shown otherwise.',
+      },
+    ],
+  },
 ];
 
 export const releaseIndex = (id: string) => RELEASES.findIndex((r) => r.id === id);

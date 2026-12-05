@@ -1,81 +1,134 @@
-// The landing page's miniature world: stops, camera flights, the truck's
-// round trip and the world's own life.
+// The landing page's miniature world: the journey the page's scroll carries
+// the truck through, its round trip, and the world's own life.
 import { describe, expect, it } from 'vitest';
 import {
-  FORKLIFTS, HITCH, LOOP, ONCOMING, OUR_LANE, PALLETS, REST, ROUTE_LENGTH, SHOTS, STOPS, TRAFFIC, TRUCK_AT,
-  along, bandOf, buildWorld, distanceTo, flightAt, flightTime, freightAt, journeyAt, momentOf, onRoute, shareOf, shuttleAt, stopOf, trafficAt, trainAt,
+  CRUISE, FORKLIFTS, HITCH, LEG_SECONDS, LOOP, MILES, ONCOMING, OUR_LANE, PALLETS, ROUTE_LENGTH, STOPS, STOP_AT, TRAFFIC, TRUCK_AT, UNITS,
+  aboardAt, along, bandOf, buildWorld, distanceTo, exactOrder, freightAt, journeyAt, legAt, momentOf, onRoute, shareOf, shuttleAt, stopAt, tagOf, trafficAt, trainAt,
 } from './miniature';
 
-describe('scrolling through the stops', () => {
-  it('gives every stop an equal stretch of the page', () => {
-    expect(stopOf(0)).toBe(0);
-    expect(stopOf(1)).toBe(STOPS - 1);
-    for (let s = 0; s < STOPS; s++) expect(stopOf(shareOf(s))).toBe(s);
+describe('scrolling through the journey', () => {
+  it('has the truck at each stop at that stop’s share of the page, in order', () => {
+    for (let k = 0; k < STOPS; k++) {
+      expect(momentOf(shareOf(k))).toBeCloseTo(STOP_AT[k], 6);
+      if (k) expect(shareOf(k)).toBeGreaterThan(shareOf(k - 1));
+    }
+    expect(momentOf(0)).toBe(0);
+    expect(momentOf(1)).toBe(UNITS);
+  });
+
+  it('shows a stop’s step when the truck is at it, and never goes back a step as the page goes on', () => {
+    for (let k = 0; k < STOPS; k++) expect(stopAt(STOP_AT[k])).toBe(k);
+    let was = 0;
+    for (let u = 0; u <= UNITS; u += 1) {
+      const now = stopAt(u);
+      expect(now === was || now === was + 1).toBe(true);
+      was = now;
+    }
+    expect(was).toBe(STOPS - 1);
+  });
+
+  it('knows the leg a moment is in', () => {
+    for (let k = 0; k < STOPS - 1; k++) expect(legAt((STOP_AT[k] + STOP_AT[k + 1]) / 2)).toBe(k);
+    expect(legAt(UNITS)).toBe(STOPS - 2);
+    expect(LEG_SECONDS).toHaveLength(STOPS - 1);
   });
 });
 
 describe('the journey, as the scroll carries it', () => {
-  it('is at a stop exactly in the middle of that stop’s stretch of the page', () => {
-    for (let k = 0; k < STOPS; k++) expect(momentOf(shareOf(k))).toBeCloseTo(k, 9);
-    expect(momentOf(0)).toBe(0);
-    expect(momentOf(1)).toBe(STOPS - 1);
-  });
-
   it('rests the truck at each stop, where that stop has it', () => {
     for (let k = 0; k < STOPS; k++) {
-      expect(journeyAt(k).tractor).toBeCloseTo(TRUCK_AT[k], 6);
-      expect(journeyAt(k + REST * 0.9).tractor).toBeCloseTo(TRUCK_AT[k], 6);
-      if (k) expect(journeyAt(k - REST * 0.9).tractor).toBeCloseTo(TRUCK_AT[k], 6);
+      expect(journeyAt(STOP_AT[k]).tractor).toBeCloseTo(TRUCK_AT[k], 6);
+      expect(journeyAt(STOP_AT[k] + 20).tractor).toBeCloseTo(TRUCK_AT[k], 6);
+      if (k) expect(journeyAt(STOP_AT[k] - 20).tractor).toBeCloseTo(TRUCK_AT[k], 6);
     }
   });
 
   it('starts as a tractor alone, which backs under its trailer and couples when dispatched', () => {
-    const waiting = journeyAt(0.5), backing = journeyAt(1 + REST + 0.1), coupled = journeyAt(1.5), out = journeyAt(2);
+    const waiting = journeyAt(STOP_AT[1]), out = journeyAt(STOP_AT[2]);
     expect(waiting.coupled).toBe(false);
+    expect(tagOf(waiting)).toBe('Your truck');
     expect(waiting.tractor - waiting.trailer).toBeGreaterThan(HITCH + 5);
-    expect(backing.coupled).toBe(false);
-    expect(backing.tractor).toBeLessThan(waiting.tractor);
-    expect(backing.trailer).toBe(waiting.trailer);
-    expect(coupled.coupled).toBe(true);
+    expect(out.coupled).toBe(true);
     expect(out.tractor - out.trailer).toBeCloseTo(HITCH, 9);
-    // The moment they meet, nothing jumps: the trailer is where it was parked.
-    let was = journeyAt(1).trailer;
-    for (let t = 1; t <= 2; t += 0.002) {
-      const now = journeyAt(t).trailer;
-      expect(Math.abs(now - was)).toBeLessThan(4);
+    // It backs before it couples, and the moment they meet nothing jumps: the trailer is where it was parked.
+    let was = waiting, backed = false;
+    for (let u = STOP_AT[1]; u <= STOP_AT[2]; u += 0.25) {
+      const now = journeyAt(u);
+      if (!now.coupled && now.tractor < was.tractor) backed = true;
+      if (now.coupled && !was.coupled) expect(backed).toBe(true);
+      expect(Math.abs(now.trailer - was.trailer)).toBeLessThan(0.3);
       was = now;
     }
   });
 
-  it('never jumps: a little further through the journey is a little further along the road', () => {
-    let was = journeyAt(0).tractor;
-    for (let t = 0; t <= STOPS - 1; t += 0.001) {
-      const now = journeyAt(t).tractor;
-      expect(Math.abs(now - was)).toBeLessThan(4);
+  it('covers the same road for the same scroll everywhere: never more than a unit of road a unit', () => {
+    let was = journeyAt(0).tractor, fastest = 0;
+    for (let u = 0; u <= UNITS; u += 0.5) {
+      const now = journeyAt(u).tractor;
+      fastest = Math.max(fastest, Math.abs(now - was) / 0.5);
+      was = now;
+    }
+    expect(fastest).toBeLessThanOrEqual(1.0001);
+    expect(fastest).toBeGreaterThan(0.99);
+    expect(CRUISE).toBeGreaterThan(100);
+  });
+
+  it('gets up to speed and stops gently: its speed never changes sharply', () => {
+    let a = journeyAt(0).tractor, b = journeyAt(0.5).tractor;
+    for (let u = 1; u <= UNITS; u += 0.5) {
+      const c = journeyAt(u).tractor;
+      expect(Math.abs((c - b) - (b - a))).toBeLessThan(0.02);
+      a = b; b = c;
+    }
+  });
+
+  it('is loaded at the pickup and unloaded at the drop, and says so', () => {
+    expect(aboardAt(journeyAt(STOP_AT[2]))).toBe(0);
+    expect(tagOf(journeyAt(STOP_AT[2]))).toBe('Hooked up · empty');
+    expect(aboardAt(journeyAt(STOP_AT[3]))).toBe(PALLETS);
+    expect(tagOf(journeyAt(STOP_AT[3]))).toMatch(new RegExp(`^Loaded · \\d+ of ${MILES} mi$`));
+    expect(aboardAt(journeyAt(STOP_AT[4]))).toBe(0);
+    expect(tagOf(journeyAt(STOP_AT[4]))).toMatch(/Delivered/);
+    expect(tagOf(journeyAt(UNITS))).toMatch(/Home/);
+    // A forklift is at work exactly while the count is changing.
+    let lifted = { pickup: false, drop: false };
+    for (let u = 0; u <= UNITS; u += 1) {
+      const m = journeyAt(u);
+      if (m.lift) lifted = { ...lifted, [m.lift.at]: true };
+      expect(m.state === 'loading' || m.state === 'unloading').toBe(m.lift !== null && m.lift.k < 1);
+    }
+    expect(lifted).toEqual({ pickup: true, drop: true });
+  });
+
+  it('counts the load’s miles from the pickup to the drop', () => {
+    expect(journeyAt(STOP_AT[2]).miles).toBe(0);
+    expect(journeyAt(STOP_AT[4]).miles).toBe(MILES);
+    let was = 0;
+    for (let u = STOP_AT[2]; u <= STOP_AT[4]; u += 1) {
+      const now = journeyAt(u).miles;
+      expect(now).toBeGreaterThanOrEqual(was);
+      expect(now - was).toBeLessThanOrEqual(1);
       was = now;
     }
   });
 
-  it('is loaded at the pickup and unloaded at the drop', () => {
-    expect(journeyAt(2).aboard).toBe(0);
-    expect(journeyAt(2.5).lift?.at).toBe('pickup');
-    expect(journeyAt(3).aboard).toBe(PALLETS);
-    expect(journeyAt(4 - REST / 2).lift?.at).toBe('drop');
-    expect(journeyAt(4).aboard).toBe(0);
-    expect(journeyAt(4).tag).toMatch(/Delivered/);
-    expect(journeyAt(6).tag).toMatch(/Home/);
+  it('says how many pallets it is showing while it counts them on and off', () => {
+    const loading = journeyAt((STOP_AT[2] + STOP_AT[3]) / 2 - 20), full = journeyAt(STOP_AT[3]), empty = journeyAt(STOP_AT[4] + 100);
+    expect(tagOf(full, 7)).toBe(`Loading 7 of ${PALLETS} pallets`);
+    expect(tagOf(empty, 5)).toBe('Unloading · 5 to go');
+    expect(tagOf(loading, aboardAt(loading))).toMatch(/^Loading \d+ of/);
   });
 
   it('takes the freight off the ground at the pickup and sets it down at the drop, a stack a trip', () => {
     expect(freightAt(journeyAt(0))).toEqual({ pickup: 3, drop: 0 });
-    expect(freightAt(journeyAt(2))).toEqual({ pickup: 3, drop: 0 });
-    expect(freightAt(journeyAt(3))).toEqual({ pickup: 0, drop: 0 });
-    expect(freightAt(journeyAt(4))).toEqual({ pickup: 0, drop: 3 });
-    expect(freightAt(journeyAt(6))).toEqual({ pickup: 0, drop: 3 });
+    expect(freightAt(journeyAt(STOP_AT[2]))).toEqual({ pickup: 3, drop: 0 });
+    expect(freightAt(journeyAt(STOP_AT[3]))).toEqual({ pickup: 0, drop: 0 });
+    expect(freightAt(journeyAt(STOP_AT[4]))).toEqual({ pickup: 0, drop: 3 });
+    expect(freightAt(journeyAt(UNITS))).toEqual({ pickup: 0, drop: 3 });
     // One way only: scrolling on never puts a stack back at the pickup or takes one from the drop.
     let was = freightAt(journeyAt(0));
-    for (let t = 0; t <= STOPS - 1; t += 0.002) {
-      const now = freightAt(journeyAt(t));
+    for (let u = 0; u <= UNITS; u += 1) {
+      const now = freightAt(journeyAt(u));
       expect(now.pickup).toBeLessThanOrEqual(was.pickup);
       expect(now.drop).toBeGreaterThanOrEqual(was.drop);
       was = now;
@@ -83,20 +136,24 @@ describe('the journey, as the scroll carries it', () => {
   });
 });
 
-describe('a camera flight', () => {
-  it('leaves from one shot and lands exactly on the next', () => {
-    expect(flightAt(SHOTS[2], SHOTS[3], 0)).toEqual(SHOTS[2]);
-    expect(flightAt(SHOTS[2], SHOTS[3], 1)).toEqual(SHOTS[3]);
+describe('painting a model', () => {
+  const box = (x: number, y: number, z: number, w: number, d: number, h: number) => ({ x, y, z, w, d, h, mat: 'dark' as const });
+  it('paints what is underneath first, whichever way a long thing lies under a short one', () => {
+    // A long low frame and a box standing on it, the box's middle to one side of the frame's or the other.
+    for (const [fx, bx] of [[-10, -9], [-10, -11], [-6, 0], [0, -6]]) {
+      const frame = box(fx, -2, 1, 16, 4, 1), body = box(bx, -2.5, 2, 17, 5, 6);
+      expect(exactOrder([body, frame])).toEqual([frame, body]);
+      expect(exactOrder([frame, body])).toEqual([frame, body]);
+    }
   });
 
-  it('only travels: there is no zoom to change', () => {
-    expect(Object.keys(flightAt(SHOTS[0], SHOTS[1], 0.5)).sort()).toEqual(['side', 'x', 'y']);
-  });
-
-  it('takes longer the further it goes, within limits', () => {
-    expect(flightTime(SHOTS[1], SHOTS[1])).toBe(0);
-    expect(flightTime(SHOTS[2], SHOTS[3])).toBeGreaterThan(flightTime(SHOTS[1], SHOTS[2]));
-    SHOTS.forEach((a) => SHOTS.forEach((b) => expect(flightTime(a, b)).toBeLessThanOrEqual(2.6)));
+  it('paints what is further back first, and a wheel on the near side after the body beside it', () => {
+    const body = box(-8, -2.5, 2, 16, 5, 6), far = box(-6, -3, 0, 2, 0.5, 2), near = box(-6, 2.5, 0, 2, 0.5, 2), ahead = box(9, -2, 1, 4, 4, 4);
+    const order = exactOrder([ahead, near, body, far]);
+    expect(order.indexOf(far)).toBeLessThan(order.indexOf(body));
+    expect(order.indexOf(body)).toBeLessThan(order.indexOf(ahead));
+    expect(order.indexOf(far)).toBeLessThan(order.indexOf(near));
+    expect(order).toHaveLength(4);
   });
 });
 

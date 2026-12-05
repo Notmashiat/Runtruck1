@@ -39,7 +39,7 @@ export interface Pt { x: number; y: number }
 export interface Face { mat: Mat; side: Side; points: string }
 export interface Patch { kind: Flat; points: string }
 // (`on`: a box that stands on another, wider one is drawn with it, after it: see standing.)
-interface Box { x: number; y: number; z: number; w: number; d: number; h: number; mat: Mat; top?: Mat; on?: { base: Box; at: Pt; order: number } }
+export interface Box { x: number; y: number; z: number; w: number; d: number; h: number; mat: Mat; top?: Mat; on?: { base: Box; at: Pt; order: number } }
 
 // World to screen, before the world's own offset.
 export const iso = (x: number, y: number, z = 0): Pt => ({ x: (x - y) * COS * UNIT, y: ((x + y) / 2 - z) * UNIT });
@@ -194,23 +194,8 @@ export const SPUR_LANES: Path[] = SPURS.slice(0, 4).flatMap((s) => [path(lane(s,
 export const ROUTE_LENGTH = OUR_LANE.length;
 export const onRoute = (distance: number) => along({ ...OUR_LANE, loop: false }, distance);
 
-// — the camera —
-
-// What the camera looks at for the opening and each of the load's six
-// steps. The zoom never changes: the camera only travels. `side` is 0 for
-// the opening, where nothing sits beside the world, and 1 where a step's
-// app screen takes the right of the screen, so the world is held left of centre.
-export interface Shot { x: number; y: number; side: number }
-export const SHOTS: Shot[] = [
-  { x: 330, y: 610, side: 0 }, // the opening: the office and the yard
-  { x: 245, y: 592, side: 1 }, // booked: the office
-  { x: 392, y: 690, side: 1 }, // dispatched: the yard
-  { x: 728, y: 612, side: 1 }, // en route: the switchbacks, the snow above
-  { x: 595, y: 300, side: 1 }, // delivered: the Reno warehouse
-  { x: 432, y: 262, side: 1 }, // invoiced: the customer's tower
-  { x: 420, y: 676, side: 1 }, // paid: home, at the fuel island
-];
-export const STOPS = SHOTS.length; // the opening and six steps
+// The opening and the load's six steps.
+export const STOPS = 7;
 
 // How far round its lane the truck is at each stop: waiting at the gate,
 // pulling out when dispatched, up in the mountains, at the Reno docks,
@@ -225,73 +210,116 @@ export const TRUCK_AT: number[] = [
   distanceTo(OUR_LANE, P(300, 634)),
 ];
 
-// — the journey, as one line of time —
+// — the journey, as one line —
 //
-// Where everything is at a moment `T` of the journey: T counts the stops (0 the opening, 1 Booked … 6 Paid) and
-// runs smoothly between them, so the page's scroll can carry the truck along rather than start it and wait.
-// Round each stop the truck rests a while (REST either side); between, it drives. What happens on the way:
-//   0–1  the tractor waits at home, alone, its trailer parked behind it;
-//   1–2  dispatched: it backs under the trailer and couples (the logo: the small chevron into the large one),
-//        then pulls out;
-//   2–3  it stops at the cold store in Fresno and is loaded, then climbs into the mountains;
-//   3–4  down to Reno, where it is unloaded;
-//   4–6  through downtown, and home.
-export const REST = 0.12;
+// The journey is measured in units of the page's scroll, and laid out so that the truck covers the same road
+// for the same scroll wherever it is: a drive takes as many units as its road is long (and a few more, to get
+// up to speed and to stop). A long way simply takes more of the page, at the same easy speed, and the step it
+// belongs to is on screen all the while. Between drives the truck stands a while, at each stop and at what
+// happens on the way:
+//   it waits at home, a tractor alone, its trailer parked behind it;
+//   dispatched: it backs under the trailer and couples (the logo: the small chevron into the large one),
+//   then pulls out;
+//   it stops at the cold store in Fresno and is loaded, then climbs into the mountains;
+//   down to Reno, where it is unloaded;
+//   through downtown, and home.
+const REST = 45;           // units the truck stands at a stop: arriving, and again before it leaves
+const RAMP = 70;           // units to get up to speed, and to stop
 const GAP = 13;            // how far the tractor backs to its trailer
 export const PALLETS = 22;
+export const MILES = 478;  // the load's miles, as its page in Kyngpyn has them
 const PICKUP = distanceTo(OUR_LANE, P(688, 740));
+type Kind = 'rest' | 'back' | 'couple' | 'drive' | 'load' | 'unload';
+interface Phase { kind: Kind; units: number; from: number; to: number; start: number }
+const [HOME, , OUT, HILLS, DROP, TOWN, HOME_AGAIN] = TRUCK_AT;
+const stand = (kind: Kind, units: number, at: number) => ({ kind, units, from: at, to: at });
+const drive = (from: number, to: number) => ({ kind: 'drive' as Kind, units: Math.abs(to - from) + RAMP, from, to });
+const LEGS = [
+  [stand('rest', 2 * REST, HOME)],
+  [stand('rest', REST, HOME), { kind: 'back' as Kind, units: 40, from: HOME, to: HOME - GAP }, stand('couple', 30, HOME - GAP), drive(HOME - GAP, OUT), stand('rest', REST, OUT)],
+  [stand('rest', REST, OUT), drive(OUT, PICKUP), stand('load', 140, PICKUP), drive(PICKUP, HILLS), stand('rest', REST, HILLS)],
+  [stand('rest', REST, HILLS), drive(HILLS, DROP), stand('unload', 110, DROP), stand('rest', REST, DROP)],
+  [stand('rest', REST, DROP), drive(DROP, TOWN), stand('rest', REST, TOWN)],
+  [stand('rest', REST, TOWN), drive(TOWN, HOME_AGAIN), stand('rest', REST, HOME_AGAIN)],
+];
+const PHASES: Phase[] = [];
+// Where along the journey each stop is, in units; and the whole of it.
+export const STOP_AT: number[] = [0];
+LEGS.forEach((leg, i) => {
+  let at = STOP_AT[i];
+  leg.forEach((ph) => { PHASES.push({ ...ph, start: at }); at += ph.units; });
+  STOP_AT.push(at);
+});
+export const UNITS = STOP_AT[STOPS - 1];
+const phaseAt = (u: number) => { for (let i = PHASES.length - 1; i > 0; i--) if (u >= PHASES[i].start) return PHASES[i]; return PHASES[0]; };
+const first = (kind: Kind) => PHASES.find((ph) => ph.kind === kind)!;
+const BACKING = first('back'), COUPLING = first('couple'), LOADING = first('load'), UNLOADING = first('unload');
+// The leg of the journey a moment is in (0: the opening to Booked … 5: Invoiced to Paid).
+export const legAt = (u: number) => { let k = 0; while (k < STOPS - 2 && u >= STOP_AT[k + 1]) k++; return k; };
+// The step on screen at a moment. Each takes over as the truck sets off for it, so its words and its
+// Kyngpyn screen are there for the whole of the drive; En route, as the loading begins; Delivered, as the
+// truck reaches the dock.
+const TAKES_OVER = [0, REST, STOP_AT[1] + REST, LOADING.start, UNLOADING.start, STOP_AT[4] + REST, STOP_AT[5] + REST];
+export const stopAt = (u: number) => { let k = 0; while (k < STOPS - 1 && u >= TAKES_OVER[k + 1]) k++; return k; };
+
+export type State = 'alone' | 'coupling' | 'empty' | 'loading' | 'loaded' | 'unloading' | 'delivered' | 'home';
 export interface Moment {
   tractor: number;         // how far round its lane the tractor's turning point is
   trailer: number;         // and the trailer's
   coupled: boolean;
-  aboard: number;          // pallets on the trailer
+  state: State;
   loaded: number;          // how much of the loading at the pickup is done by now (0 to 1)
   unloaded: number;        // and of the unloading at the drop
   // A forklift at work on the load: where (the pickup or the drop), and how far through the job (0 to 1).
   lift: { at: 'pickup' | 'drop'; k: number } | null;
-  tag: string;             // what the truck's label says
+  miles: number;           // of the load's miles, how many are behind it
 }
-export function journeyAt(T: number): Moment {
-  const t = Math.min(STOPS - 1, Math.max(0, T));
-  const leg = Math.min(STOPS - 2, Math.floor(t));
-  const f = clamp01((t - leg - REST) / (1 - 2 * REST));   // how far through this leg's drive
-  const [home, , out, hills, drop, town, back] = TRUCK_AT;
-  const parked = home - GAP - HITCH;
-  // (Eased gently: the scroll carries the truck, and a sharper ease would whisk it through the middle of a leg.)
-  const go = (a: number, b: number, k: number) => { const u = clamp01(k); return lerp(a, b, u * u * (3 - 2 * u)); };
-  let tractor = home, coupled = leg >= 2, aboard = 0;
-  let lift: Moment['lift'] = null;
-  if (leg === 1) {
-    coupled = f >= 0.3;
-    tractor = f < 0.3 ? go(home, home - GAP, f / 0.3) : go(home - GAP, out, (f - 0.4) / 0.6);
-  } else if (leg === 2) {
-    tractor = f < 0.4 ? go(out, PICKUP, f / 0.4) : go(PICKUP, hills, (f - 0.62) / 0.38);
-    const k = clamp01((f - 0.4) / 0.22);
-    aboard = Math.round(PALLETS * k);
-    if (f > 0.39 && f < 0.63) lift = { at: 'pickup', k };
-  } else if (leg === 3) {
-    tractor = go(hills, drop, f);
-    aboard = PALLETS;
-    // Unloaded as it comes to rest at the dock.
-    const k = clamp01((t - (4 - REST)) / REST);
-    if (t > 4 - REST) { aboard = Math.round(PALLETS * (1 - k)); lift = { at: 'drop', k }; }
-  } else if (leg === 4) {
-    tractor = go(drop, town, f);
-    if (t < 4 + REST / 2) lift = { at: 'drop', k: 1 };
-  } else if (leg === 5) tractor = go(town, back, f);
-  const trailer = coupled ? tractor - HITCH : parked;
-  const tag = !coupled ? (leg === 1 && f > 0 ? 'Coupling up' : 'Your truck')
-    : lift?.at === 'pickup' && lift.k < 1 ? `Loading ${aboard} of ${PALLETS} pallets`
-    : lift?.at === 'drop' && lift.k < 1 ? `Unloading · ${aboard} to go`
-    : aboard > 0 ? 'Your load · 41,200 lb'
-    : t >= 4 - REST ? (t >= 6 - REST ? 'Home · paid' : 'Delivered · heading home')
-    : 'Hooked up · empty';
-  const loaded = leg < 2 ? 0 : leg > 2 ? 1 : clamp01((f - 0.4) / 0.22);
-  const unloaded = clamp01((t - (4 - REST)) / REST);
-  return { tractor, trailer, coupled, aboard, loaded, unloaded, lift, tag };
+export function journeyAt(units: number): Moment {
+  const u = Math.min(UNITS, Math.max(0, units));
+  const ph = phaseAt(u);
+  const x = u - ph.start, k = clamp01(x / ph.units);
+  let tractor = ph.from;
+  if (ph.kind === 'drive') {
+    // Up to speed over RAMP units, a unit of road a unit from there, and down to a stop over RAMP: its speed
+    // rises and falls in an S, so it neither jerks away nor stops dead.
+    const len = Math.abs(ph.to - ph.from);
+    const ramp = (r: number) => { const t = r / RAMP; return RAMP * (t * t * t - (t * t * t * t) / 2); };
+    const gone = x < RAMP ? ramp(x) : x > ph.units - RAMP ? len - ramp(ph.units - x) : x - RAMP / 2;
+    tractor = ph.from + Math.sign(ph.to - ph.from) * Math.min(len, Math.max(0, gone));
+  } else if (ph.kind === 'back') tractor = lerp(ph.from, ph.to, k * k * (3 - 2 * k));
+  const coupled = u >= COUPLING.start;
+  const loaded = clamp01((u - LOADING.start) / LOADING.units), unloaded = clamp01((u - UNLOADING.start) / UNLOADING.units);
+  const state: State = !coupled ? (u >= BACKING.start ? 'coupling' : 'alone')
+    : ph.kind === 'couple' ? 'coupling'
+    : u < LOADING.start ? 'empty'
+    : loaded < 1 ? 'loading'
+    : u < UNLOADING.start ? 'loaded'
+    : unloaded < 1 ? 'unloading'
+    : u >= UNITS - REST ? 'home' : 'delivered';
+  return {
+    tractor, trailer: coupled ? tractor - HITCH : HOME - GAP - HITCH, coupled, state, loaded, unloaded,
+    lift: ph.kind === 'load' ? { at: 'pickup', k } : ph.kind === 'unload' ? { at: 'drop', k } : null,
+    miles: Math.round(MILES * clamp01((tractor - PICKUP) / (DROP - PICKUP))),
+  };
 }
-// How long each leg's drive takes at the least, in seconds: the truck is never whisked along faster.
-export const LEG_SECONDS = [0.8, 2.8, 3.8, 3.2, 1.9, 2.4];
+// The pallets aboard at a moment, and what the truck's label says. (The label is given the count it is
+// showing, which the scene counts up and down a pallet at a time, however the page is scrolled.)
+export const aboardAt = (m: Moment) => Math.round(PALLETS * m.loaded * (1 - m.unloaded));
+export function tagOf(m: Moment, aboard = aboardAt(m)): string {
+  if (m.state === 'alone') return 'Your truck';
+  if (m.state === 'coupling') return 'Coupling up';
+  const counting = aboard !== aboardAt(m);
+  if (m.state === 'unloading' || (counting && m.unloaded > 0)) return `Unloading · ${aboard} to go`;
+  if (m.state === 'loading' || counting) return `Loading ${aboard} of ${PALLETS} pallets`;
+  if (m.state === 'loaded') return `Loaded · ${m.miles} of ${MILES} mi`;
+  if (m.state === 'empty') return 'Hooked up · empty';
+  return m.state === 'home' ? 'Home · paid' : 'Delivered · heading home';
+}
+// The most of the journey the scene goes through in a second, in units: the truck's top speed on the road,
+// however fast the page is scrolled.
+export const CRUISE = 230;
+// Sent to a stop by a button, each leg takes this long, in seconds.
+export const LEG_SECONDS = [0.8, 2.8, 4.6, 4.2, 2, 3];
 // Where the forklifts that load and unload your trailer run: from the dock to the trailer's side.
 export const LOADERS: Record<'pickup' | 'drop', { from: Pt; to: Pt; trips: number }> = {
   pickup: { from: P(681, 708), to: P(681, 737), trips: 3 },
@@ -311,25 +339,15 @@ export function freightAt(m: Moment): { pickup: number; drop: number } {
   return { pickup: n - gone, drop: down };
 }
 
-// Scrolling through the scene: each stop has an equal stretch of the page.
-export const stopOf = (p: number) => Math.min(Math.floor(clamp01(p) * STOPS), STOPS - 1);
-// The moment of the journey a scroll position is at: a stop exactly, in the middle of its stretch.
-export const momentOf = (p: number) => Math.min(STOPS - 1, Math.max(0, clamp01(p) * STOPS - 0.5));
-// The share of the scroll in the middle of a stop's stretch.
-export const shareOf = (stop: number) => (stop + 0.5) / STOPS;
+// Scrolling through the scene: the page's scroll is the journey's units, with a little of the page before
+// the truck's first stop and after its last.
+const LEAD_IN = 70, LEAD_OUT = 90;
+// The moment of the journey a share of the scroll is at, in units.
+export const momentOf = (p: number) => Math.min(UNITS, Math.max(0, clamp01(p) * (UNITS + LEAD_IN + LEAD_OUT) - LEAD_IN));
+// The share of the scroll at which the truck is at a stop.
+export const shareOf = (stop: number) => (STOP_AT[stop] + LEAD_IN) / (UNITS + LEAD_IN + LEAD_OUT);
 
-// Moving between stops is a flight: slow away, quick through the middle,
-// slow to rest. It takes longer the further it goes.
 export const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
-export function flightTime(from: Shot, to: Shot): number {
-  const a = iso(from.x, from.y), b = iso(to.x, to.y);
-  const px = Math.hypot(b.x - a.x, b.y - a.y);
-  return px < 1 ? 0 : Math.min(2.6, Math.max(1.1, 0.75 + px / 1500));
-}
-export function flightAt(from: Shot, to: Shot, t: number): Shot {
-  const e = easeInOut(clamp01(t));
-  return { x: lerp(from.x, to.x, e), y: lerp(from.y, to.y, e), side: lerp(from.side, to.side, e) };
-}
 
 // — models: things drawn about their own centre, facing +x —
 
@@ -346,7 +364,39 @@ function turned(boxes: Box[], heading: Heading): Box[] {
   });
 }
 const headings: Heading[] = ['x', '-y', 'y', '-x'];
-const model = (boxes: Box[]) => Object.fromEntries(headings.map((h) => [h, drawOrder(turned(boxes, h))])) as Record<Heading, Face[]>;
+// A model's boxes in an exact order to paint them in. Two boxes that stand apart along an axis have a
+// certain order: the one further back along the ground, or lower, is painted first (where they stand apart
+// along two axes that disagree, neither is ever in front of the other on screen, so either order will do).
+// Each box is painted once everything that must come before it has been; among those ready, the furthest
+// back first. (Sorting by a box's middle, which the world's drawing does, gets a long box and a short one on
+// top of it wrong from two of the four sides.)
+export function exactOrder(boxes: Box[]): Box[] {
+  const n = boxes.length, EPS = 1e-6;
+  const after: number[][] = boxes.map(() => []);
+  const waiting = boxes.map(() => 0);
+  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+    const a = boxes[i], b = boxes[j];
+    // -1: a is behind b along that axis; 1: in front of it; 0: they overlap along it.
+    const apart = (a0: number, a1: number, b0: number, b1: number) => (a1 <= b0 + EPS ? -1 : b1 <= a0 + EPS ? 1 : 0);
+    const ways = [apart(a.x, a.x + a.w, b.x, b.x + b.w), apart(a.y, a.y + a.d, b.y, b.y + b.d), apart(a.z, a.z + a.h, b.z, b.z + b.h)].filter((w) => w !== 0);
+    if (ways.length > 1 && ways.some((w) => w !== ways[0])) continue;
+    const aFirst = ways.length ? ways[0] < 0 : depth(a) <= depth(b);
+    after[aFirst ? i : j].push(aFirst ? j : i);
+    waiting[aFirst ? j : i]++;
+  }
+  const out: Box[] = [], done = boxes.map(() => false);
+  while (out.length < n) {
+    let next = -1;
+    for (let i = 0; i < n; i++) if (!done[i] && waiting[i] === 0 && (next < 0 || depth(boxes[i]) < depth(boxes[next]))) next = i;
+    // (A ring of boxes each behind the next cannot be drawn rightly in any order: take the furthest back.)
+    if (next < 0) for (let i = 0; i < n; i++) if (!done[i] && (next < 0 || depth(boxes[i]) < depth(boxes[next]))) next = i;
+    done[next] = true;
+    out.push(boxes[next]);
+    after[next].forEach((j) => { waiting[j]--; });
+  }
+  return out;
+}
+const model = (boxes: Box[]) => Object.fromEntries(headings.map((h) => [h, exactOrder(turned(boxes, h)).flatMap(faces)])) as Record<Heading, Face[]>;
 const placed = (boxes: Box[], x: number, y: number, heading: Heading): Box[] => turned(boxes, heading).map((b) => ({ ...b, x: b.x + x, y: b.y + y }));
 
 // A tractor-trailer.
@@ -359,46 +409,52 @@ const RIG: Box[] = [
   { x: 4.6, y: 2.6, z: 4.4, w: 3, d: 0.3, h: 1.9, mat: 'dark' },
   ...[-11, -8, 1.5, 6.6].map((wx) => ({ x: wx, y: 2.3, z: 0, w: 2, d: 0.6, h: 1.8, mat: 'dark' as Mat })),
 ];
-export const TRUCK = model(RIG);
 
 // Your truck is a tractor and its trailer, each drawn about its own turning point, so the tractor can run
-// alone, back under the trailer and couple, and the two bend at a corner (the trailer's point follows the
-// tractor's along the road, HITCH behind it). Wheels on both sides, glass, stacks, a reefer unit, lights.
+// alone and back under the trailer. Coupled, the two are one thing (COUPLED, about its own middle), drawn in
+// one order as everything here is, so no part of one is ever painted over the other. Wheels on both sides,
+// glass, stacks, a reefer unit, lights.
 export const HITCH = 7;
 const wheels = (xs: number[]): Box[] => xs.flatMap((wx) => [
   { x: wx, y: 2.25, z: 0, w: 1.9, d: 0.65, h: 1.9, mat: 'dark' as Mat },
   { x: wx, y: -2.9, z: 0, w: 1.9, d: 0.65, h: 1.9, mat: 'dark' as Mat },
 ]);
-export const TRACTOR = model([
-  { x: -2.8, y: -2, z: 0.7, w: 11.6, d: 4, h: 0.7, mat: 'dark' },            // frame
-  { x: -2, y: -1.5, z: 1.4, w: 2.6, d: 3, h: 0.35, mat: 'roof' },             // fifth wheel
-  { x: 1.2, y: -2.6, z: 1.4, w: 5.2, d: 5.2, h: 6.2, mat: 'wine' },           // sleeper and cab
+const TRACTOR_BOXES: Box[] = [
+  { x: -2.8, y: -2, z: 0.6, w: 11.6, d: 4, h: 0.5, mat: 'dark' },            // frame
+  { x: -2, y: -1.5, z: 1.1, w: 2.6, d: 3, h: 0.1, mat: 'roof' },              // fifth wheel
+  { x: 1.2, y: -2.6, z: 1.1, w: 5.2, d: 5.2, h: 6.5, mat: 'wine' },           // sleeper and cab
   { x: 1.4, y: -2.4, z: 7.6, w: 3.4, d: 4.8, h: 0.7, mat: 'wine' },           // roof fairing
-  { x: 6.4, y: -2.3, z: 1.4, w: 2.6, d: 4.6, h: 3.1, mat: 'wine' },           // hood
+  { x: 6.4, y: -2.3, z: 1.1, w: 2.6, d: 4.6, h: 3.4, mat: 'wine' },           // hood
   { x: 6.4, y: -2.2, z: 4.5, w: 0.25, d: 4.4, h: 2.3, mat: 'glass' },         // windscreen
   { x: 3.9, y: 2.6, z: 4.7, w: 2.2, d: 0.2, h: 2, mat: 'glass' },             // side windows
   { x: 3.9, y: -2.8, z: 4.7, w: 2.2, d: 0.2, h: 2, mat: 'glass' },
-  { x: 0.6, y: 2, z: 1.4, w: 0.5, d: 0.5, h: 7.4, mat: 'white' },             // stacks
-  { x: 0.6, y: -2.5, z: 1.4, w: 0.5, d: 0.5, h: 7.4, mat: 'white' },
+  { x: 0.6, y: 2, z: 1.1, w: 0.5, d: 0.5, h: 7.7, mat: 'white' },             // stacks
+  { x: 0.6, y: -2.5, z: 1.1, w: 0.5, d: 0.5, h: 7.7, mat: 'white' },
   { x: 9, y: -2.4, z: 0.9, w: 0.4, d: 4.8, h: 1.1, mat: 'white' },            // bumper
   { x: 9.05, y: 1.5, z: 2.1, w: 0.3, d: 0.8, h: 0.8, mat: 'lamp' },           // headlamps
   { x: 9.05, y: -2.3, z: 2.1, w: 0.3, d: 0.8, h: 0.8, mat: 'lamp' },
   ...wheels([6.2, -2.4, -0.2]),
   { x: 9.4, y: -3.4, z: 0.06, w: 20, d: 6.8, h: 0.01, mat: 'beam' },          // their light on the road, brighter close to
   { x: 9.4, y: -2.6, z: 0.08, w: 10, d: 5.2, h: 0.01, mat: 'beam' },
-]);
-export const TRAILER = model([
+];
+const TRAILER_BOXES: Box[] = [
   { x: -9.2, y: -2, z: 1.2, w: 16.4, d: 4, h: 0.8, mat: 'dark' },             // frame
   { x: -9.4, y: -2.6, z: 2, w: 17, d: 5.2, h: 0.5, mat: 'sun' },              // floor rail
   { x: -9.4, y: -2.6, z: 2.5, w: 17, d: 5.2, h: 6.2, mat: 'wine' },           // the box
-  { x: 7.6, y: -1.8, z: 4.6, w: 0.9, d: 3.6, h: 3.6, mat: 'white' },          // reefer unit
+  { x: 7.6, y: -1.8, z: 4.6, w: 0.5, d: 3.6, h: 3.6, mat: 'white' },          // reefer unit
   { x: 2.6, y: -1.6, z: 0, w: 0.5, d: 0.5, h: 1.2, mat: 'dark' },             // landing gear
   { x: 2.6, y: 1.1, z: 0, w: 0.5, d: 0.5, h: 1.2, mat: 'dark' },
   { x: -9.6, y: -2.2, z: 2.9, w: 0.2, d: 4.4, h: 5.4, mat: 'roof' },          // doors
   { x: -9.65, y: 1.7, z: 2.2, w: 0.2, d: 0.7, h: 0.6, mat: 'pallet' },        // tail lamps
   { x: -9.65, y: -2.4, z: 2.2, w: 0.2, d: 0.7, h: 0.6, mat: 'pallet' },
   ...wheels([-8.2, -6]),
-]);
+];
+export const TRACTOR = model(TRACTOR_BOXES);
+export const TRAILER = model(TRAILER_BOXES);
+// (How far ahead of the coupled rig's middle the tractor's turning point is.)
+export const RIG_MID = HITCH / 2;
+const moved = (boxes: Box[], dx: number) => boxes.map((b) => ({ ...b, x: b.x + dx }));
+export const COUPLED = model([...moved(TRAILER_BOXES, RIG_MID - HITCH), ...moved(TRACTOR_BOXES, RIG_MID)]);
 
 const car = (body: Mat): Box[] => [
   { x: -2.8, y: -1.3, z: 0.1, w: 5.6, d: 2.6, h: 0.4, mat: 'dark' },
@@ -820,7 +876,7 @@ export function buildWorld(): World {
   });
 
   // A thin line along each edge of every road (left open at the junctions), and street lamps round the loop,
-  // lit, on alternate sides, wherever there is room for one.
+  // lit, wherever there is room for one.
   roadPaths.forEach(([points, loop]) => {
     const all = loop ? [...points, points[0]] : points;
     all.slice(1).forEach((b, i) => {
@@ -842,8 +898,9 @@ export function buildWorld(): World {
     const a = LOOP[i];
     const len = Math.abs(b.x - a.x) + Math.abs(b.y - a.y);
     const sx = Math.sign(b.x - a.x), sy = Math.sign(b.y - a.y);
-    for (let s = 24, n = i; s < len - 16; s += 46, n++) {
-      const side = n % 2 ? 1 : -1, off = side * (HALF + 2.2);
+    for (let s = 24; s < len - 16; s += 46) {
+      // (Always on the far side of the road from the viewer, so whatever drives by passes in front of them.)
+      const side = -1, off = side * (HALF + 2.2);
       const x = a.x + sx * s + (sy ? off : 0), y = a.y + sy * s + (sx ? off : 0);
       if (taken(x, y)) continue;
       // The arm reaches in over the road.

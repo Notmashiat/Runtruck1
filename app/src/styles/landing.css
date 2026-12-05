@@ -3,7 +3,7 @@
  * axes: light/grotesk-sans/chromatic-teal · posture: committed (field and signal Cyprus #004643, paper Sand Dune #F0EDE5, ink; burgundy kept for urgent) · contrast: pass · fold: pass · v2.0.0 */
 /* Hallmark · pre-emit critique: P4 H5 E4 S5 R4 V5 · weakest: E, the coupling hero rests on one motion; it is drawn from the owner's own logo, plays once on load and is simply there with reduced motion */
 /* Hallmark · note · draw 835fca taken with three swaps: no period switch on the pricing table (one monthly price per truck is all Kyngpyn bills), the code sample is the product's own screens (not a developer tool), and the close is the start band, not a code sample. Its Get started action waits on a contact address (CONTACT_EMAIL in data/site.ts): until then the pricing buttons lead to that band, and its one button opens the app. No free trial is offered on the page */
-/* Hallmark · note · motion: the hero's truck draws in and the trailer backs in once, on load; in How it works the camera never zooms and the page's scroll is the journey's time: it carries the truck and the camera along the road, eased, resting at each step (the step buttons drive it there at the leg's own pace; a step far away is a short dip-cut); the world's own life is one ambient loop, still under reduced motion, where the camera cuts between steps */
+/* Hallmark · note · motion: the hero's truck draws in and the trailer backs in once, on load; in How it works the camera never zooms and the page's scroll is the journey's time: it carries the truck and the camera along the road, the same road for the same scroll, eased away from and into each stop and never faster than the truck's top speed (the step buttons drive it there in the leg's own time; left far behind, or sent to a step far away, the scene makes a short dip-cut); the way on beats gently; the world's own life is one ambient loop, still under reduced motion, where the camera cuts between steps */
 /* Hallmark · waive 80 · a miniature town of boxes, named in its aria-label · the owner asked for the reel's trucking miniature, the How it works section */
 /* Hallmark · waive 47c · the town is boxes, not a picture of Kyngpyn · every Kyngpyn screen on the page is a real screenshot of the app */
 /* Hallmark · note · tokens carry an --hm- prefix and the base rules are scoped to .hm instead of imported, because the app shares this document and its own :root tokens use the same names */
@@ -307,7 +307,8 @@ html:has(.hm) { scroll-padding-top: 96px; scrollbar-color: var(--hm-doc-muted) v
 }
 
 /* — the miniature: one load, booked to paid — */
-.jw { position: relative; height: calc(100dvh + 7 * 90dvh); }
+/* (The scroll is the journey's length: miniature.ts lays the journey out along it, a long drive taking more of it.) */
+.jw { position: relative; height: calc(100dvh + 9 * 90dvh); }
 /* Sits as far down as the page's scroll padding, so a link to it puts the stage's top at the screen's. */
 .jw-mark { position: absolute; left: 0; top: 96px; width: 1px; height: 1px; }
 .jw-stage { position: sticky; top: 0; height: 100dvh; overflow: clip; background: var(--hm-color-paper); }
@@ -356,6 +357,8 @@ html:has(.hm) { scroll-padding-top: 96px; scrollbar-color: var(--hm-doc-muted) v
 .jw-drift { position: absolute; left: 0; top: 0; overflow: visible; will-change: transform; }
 /* A cut to a stop far away: the scene dips to the page's colour and comes back. */
 .jw-cut { position: absolute; inset: 0; background: var(--hm-color-paper); opacity: 0; pointer-events: none; }
+/* The frame-rate readout shown with ?fps in the address. */
+.jw-meter { position: absolute; left: 12px; top: 84px; z-index: 5; padding: 6px 10px; border-radius: 8px; background: oklch(15% 0 0 / 0.86); color: oklch(96% 0 0); font: 12px/1.5 ui-monospace, monospace; white-space: pre; pointer-events: none; }
 .jw-blades rect, .jw-blades circle { fill: var(--hm-mt-blade); stroke: var(--hm-mt-roof-r); stroke-width: 0.6; }
 .jw-map { shape-rendering: geometricPrecision; }
 .mt-cloudshade { fill: var(--hm-mt-cloudshade); }
@@ -372,7 +375,7 @@ html:has(.hm) { scroll-padding-top: 96px; scrollbar-color: var(--hm-doc-muted) v
 /* The layered way in: the page's opening lies over the start of the scene, which is already there behind it,
    darkened to a faint backdrop (.jw-dim), and comes forward as the opening scrolls away. */
 .jw-dim { position: absolute; inset: 0; background: var(--hm-color-paper); opacity: 0; pointer-events: none; }
-.jw.is-layered { height: calc(var(--hm-hero-h) + 100dvh + 7 * 90dvh); }
+.jw.is-layered { height: calc(var(--hm-hero-h) + 100dvh + 9 * 90dvh); }
 .jw.is-layered .jw-mark { top: calc(var(--hm-hero-h) + 96px); }
 .jw.is-layered .jw-dim { opacity: 0.84; }
 .jw.is-layered .jw-veil-top { display: none; }
@@ -391,7 +394,7 @@ html:has(.hm) { scroll-padding-top: 96px; scrollbar-color: var(--hm-doc-muted) v
 }
 .jw-pin b { font-weight: 600; color: var(--hm-color-field); }
 .jw-ours .jw-pin { background: var(--hm-color-field); border-color: var(--hm-color-field); }
-.jw-ours .jw-pin b { color: var(--hm-color-on-field); }
+.jw-ours .jw-pin b { color: var(--hm-color-on-field); font-variant-numeric: tabular-nums; }
 /* The logo in the truck's label: its small arrow (the truck) stands off from the large one (the trailer) until they couple. */
 .jw-ours .jw-pin { display: flex; align-items: center; gap: 0.5em; }
 .jw-rig { height: 1em; width: auto; flex: none; overflow: visible; fill: none; stroke: var(--hm-color-on-field); stroke-width: 21; stroke-linecap: round; stroke-linejoin: round; }
@@ -451,6 +454,16 @@ html:has(.hm) { scroll-padding-top: 96px; scrollbar-color: var(--hm-doc-muted) v
 .jw-acts { display: flex; flex-wrap: wrap; gap: var(--hm-space-xs); }
 .jw-acts .hm-btn { min-height: 44px; padding-inline: var(--hm-space-md); font-size: var(--hm-text-sm); background-color: var(--hm-color-accent); }
 .jw-acts .hm-btn-quiet { background-color: var(--hm-color-paper); }
+/* The way on beats gently, a ring going out from it, so it is plain where to press. Still while it is hovered or focused. */
+@media (prefers-reduced-motion: no-preference) {
+  .jw-next { animation: jw-beat 2.4s var(--hm-ease-in-out) infinite; }
+  .jw-next:hover, .jw-next:focus-visible, .jw-next:active { animation: none; }
+}
+@keyframes jw-beat {
+  0% { scale: 1; box-shadow: 0 0 0 0 color-mix(in oklab, var(--act) 60%, transparent); }
+  35% { scale: 1.035; }
+  70%, 100% { scale: 1; box-shadow: 0 0 0 14px color-mix(in oklab, var(--act) 0%, transparent); }
+}
 .jw-acts .hm-btn-quiet:hover { background-color: var(--hm-color-paper-2); }
 .jw-next { min-width: 12rem; }
 .hm-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
