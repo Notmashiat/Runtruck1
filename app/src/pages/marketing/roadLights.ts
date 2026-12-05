@@ -160,20 +160,17 @@ export interface LightState { view: LightView; strength: number; dark: boolean; 
 type Canvas = HTMLCanvasElement | OffscreenCanvas;
 type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 
-// One frame of them, in one theme's look. `seconds`: the time the pulses run by. `spread`: 0 to 1, how far the
-// light has spread from where it is switched on (1: everywhere). `lean`: for a device that is struggling,
-// half the strands and no bloom. Passing from night to day both looks are drawn into the one frame, each at
-// its share of the strength: `first` clears the canvas for the frame, `last` finishes it.
-function paint(canvas: Canvas, ctx: Ctx, lines: Strand[], state: LightState, seconds: number, strength: number, spread: number, lean: boolean, dark = state.dark, first = true, last = true) {
-  const { view, cx, cy } = state;
+// One frame of them. `seconds`: the time the pulses run by. `spread`: 0 to 1, how far the light has spread
+// from where it is switched on (1: everywhere). `lean`: for a device that is struggling, half the strands
+// and no bloom.
+function paint(canvas: Canvas, ctx: Ctx, lines: Strand[], state: LightState, seconds: number, strength: number, spread: number, lean: boolean) {
+  const { view, dark, cx, cy } = state;
   const dpr = view.dpr;
-  if (first) {
-    const W = Math.round(view.w * dpr), H = Math.round(view.h * dpr);
-    if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.globalCompositeOperation = 'source-over';
-    ctx.clearRect(0, 0, view.w, view.h);
-  }
+  const W = Math.round(view.w * dpr), H = Math.round(view.h * dpr);
+  if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.clearRect(0, 0, view.w, view.h);
   ctx.globalCompositeOperation = dark ? 'lighter' : 'source-over';
   ctx.lineCap = 'butt';
   const hues = dark ? NIGHT : DAY;
@@ -260,7 +257,7 @@ function paint(canvas: Canvas, ctx: Ctx, lines: Strand[], state: LightState, sec
     }
   }
   // Switched on from one place: all that is lit yet is within a round that grows from it, soft at its edge.
-  if (last && spread < 1) {
+  if (spread < 1) {
     const far = Math.hypot(Math.max(cx, view.w - cx), Math.max(cy, view.h - cy)) + 260, r = spread * far;
     const mask = ctx.createRadialGradient(cx, cy, Math.max(0, r - 260), cx, cy, Math.max(1, r));
     mask.addColorStop(0, 'rgba(0, 0, 0, 1)');
@@ -276,8 +273,6 @@ function paint(canvas: Canvas, ctx: Ctx, lines: Strand[], state: LightState, sec
 // How long after they are switched on the light sets out, and how long it takes to spread (ms).
 const AFTER = 500;
 const SPREAD = 2600;
-// When the page's theme changes, they pass from the one look to the other over this long (ms), still running.
-const THEME_FADE = 520;
 // Frames slower than SLOW seconds, for PATIENCE seconds on end, and they are drawn lean from then on.
 const SLOW = 0.03;
 const PATIENCE = 1.5;
@@ -294,8 +289,6 @@ export function lightsEngine(canvas: Canvas, eachFrame: (run: (now: number) => v
   // How fast their time runs (1: as usual; 0: at rest), eased from one pace to another; and whether anything
   // has changed since they were last drawn (at rest and unchanged, they need no drawing).
   let rate = 1, rateFrom = 1, rateTo = 1, rateAt = 0, rateOver = 0, fresh = true;
-  // Which theme's look they have (0: night's, light added up; 1: day's, ink), eased from one to the other.
-  let look = 0, lookFrom = 0, lookTo = 0, lookAt = 0, lookOver = 0;
   const clear = () => {
     if (!ctx || !drawn) return;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -326,34 +319,13 @@ export function lightsEngine(canvas: Canvas, eachFrame: (run: (now: number) => v
     if (!still) clock += dt * rate;
     slow = dt > SLOW ? slow + dt : 0;
     if (slow > PATIENCE) lean = true;
-    if (lookOver > 0) {
-      const u = Math.min(1, (now - lookAt) / lookOver);
-      look = lookFrom + (lookTo - lookFrom) * u * u * (3 - 2 * u);
-      if (u >= 1) lookOver = 0;
-    }
-    if (on > 0 && (fresh || rate > 0 || on < 1 || lookOver > 0)) {
-      const spread = still ? 1 : on * on * (3 - 2 * on);
-      if (look <= 0.001 || look >= 0.999) paint(canvas, ctx, lines, state, clock, state.strength, spread, lean, look < 0.5);
-      else {
-        paint(canvas, ctx, lines, state, clock, state.strength * (1 - look), spread, lean, true, true, false);
-        paint(canvas, ctx, lines, state, clock, state.strength * look, spread, lean, false, false, true);
-      }
-      drawn = true;
-      fresh = false;
-    }
+    if (on > 0 && (fresh || rate > 0 || on < 1)) { paint(canvas, ctx, lines, state, clock, state.strength, still ? 1 : on * on * (3 - 2 * on), lean); drawn = true; fresh = false; }
     // (Still, they need drawing again only when something about them changes.)
     if (!still || on < 1) frame = eachFrame(tick);
   };
   const wake = () => { if (!frame) frame = eachFrame(tick); };
   return {
-    set(next: LightState) {
-      const to = next.dark ? 0 : 1;
-      if (!state) look = lookFrom = lookTo = to;
-      else if (to !== lookTo) { lookFrom = look; lookTo = to; lookAt = last || 0; lookOver = still ? 1 : THEME_FADE; }
-      state = next;
-      fresh = true;
-      wake();
-    },
+    set(next: LightState) { state = next; fresh = true; wake(); },
     // Bring their motion to another pace (0: rest; 1: as usual) over `over` ms.
     pace(to: number, over: number) { rateFrom = rate; rateTo = to; rateAt = last || 0; rateOver = Math.max(1, over); wake(); },
     switchOn(asStill: boolean) { if (onAt < 0) { onAt = 0; still = asStill; clear(); } wake(); },

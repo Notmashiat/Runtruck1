@@ -973,11 +973,11 @@ export const RELEASES: Release[] = [
   {
     id: '1.66',
     date: '2026-12-05',
-    title: 'Behind the opening, day and night change without the ink',
+    title: 'The road lights no longer flash as day and night change',
     changes: [
       {
-        id: 'theme-fade-opening', kind: 'Updated', section: 'Website', title: 'At the top of the public page the theme changes by a fade, and the road lights never stop (live for every company)',
-        details: 'The ink starts from a still picture of the page, and the browser holds the screen for a moment to take it. With the light on the roads showing, that could not be hidden: the light was held, and where the still picture met the live page it shook. So where the light is showing at its full (the top of the public page, until the opening starts to scroll away), the page now changes between day and night without the ink: its colours pass from one theme to the other over half a second, the light’s look with them, and the light runs on at its own pace throughout, with nothing held and nothing brought to rest. The dimmed world behind, which changes all at once, is covered for that moment and comes back through the fade. Measured through the browser’s own picture of the screen, the longest moment with nothing changing during a switch there fell from about half a second to one ordinary frame. Everywhere else (How it works, pricing, the app) the ink floods the page as before.',
+        id: 'theme-switch-no-flash', kind: 'Fixed', section: 'Website', title: 'The light on the roads keeps its colours until the ink is on the screen (live for every company)',
+        details: 'As the theme changed, the light on the roads (drawn on a thread of its own, and shown the moment it is drawn) took the new theme’s colours while the page was still working its own out: for a moment the old page showed the new light, then the ink’s picture of the old page came up and the light went back, which looked like a shake. The light now keeps the old colours until that picture is on the screen, and changes under it. Checked picture by picture in both directions, and on a page scrolled a little: from the light coming to rest until the ink reaches it, nothing on the roads changes at all.',
       },
     ],
   },

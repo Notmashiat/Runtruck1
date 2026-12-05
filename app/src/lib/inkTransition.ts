@@ -531,6 +531,16 @@ function again(state: Run, origin: Point, from: Element | null, change: () => vo
   state.rate = hurried(state.flood.t, state.rate, GIVE_WAY);
 }
 
+// Whether the ink's picture of the page as it was is on the screen by now. Until it is, the screen still
+// shows the page itself, in the old theme: anything that draws apart from the page (a canvas drawn on
+// another thread is shown the moment it is drawn, while the page waits for its colours to be worked out)
+// must keep to the old theme until then, or it is seen in the new colours for a moment and then not again
+// until the ink reaches it. (Two of the ink's own frames: the first is the one the picture comes up in.)
+export function inkIsUp(): boolean {
+  return !!run && run.phase === 'ink' && run.gaps.length >= UP_AFTER;
+}
+const UP_AFTER = 2;
+
 // Makes `change` (which must change the page there and then: wrap a React
 // state update in flushSync) and floods the result over the page as ink,
 // starting from the middle of `from`: the control that was used (give it
@@ -548,16 +558,6 @@ export function inkPrelude(settle: (() => number) | null): void {
   prelude = settle;
 }
 
-//
-// And a page can make the change in a way of its own where the ink does not suit (inkInstead): the ink starts
-// from a still picture of the page and holds the screen a moment to take it, which shows where something on
-// the page must not be interrupted. `instead` is given the change to make; it makes it and answers true, or
-// answers false to leave the change to the ink.
-let instead: ((change: () => void) => boolean) | null = null;
-export function inkInstead(way: ((change: () => void) => boolean) | null): void {
-  instead = way;
-}
-
 export function inkSwitch(from: Element | Point, change: () => void): void {
   const el = typeof Element !== 'undefined' && from instanceof Element ? from : null;
   let origin: Point;
@@ -566,7 +566,6 @@ export function inkSwitch(from: Element | Point, change: () => void): void {
     origin = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
   } else origin = from as Point;
   if (run && run.phase !== 'over') { again(run, origin, el, change); return; }
-  if (!settling && instead?.(change)) return;
   if (typeof document === 'undefined' || !able()) { change(); return; }
   // (Asked again while the page is coming to rest: both changes are made together when the ink sets off.)
   if (settling) { settling.more.push(change); return; }
