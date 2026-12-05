@@ -744,7 +744,8 @@ export function buildWorld(): World {
   // The city park, between downtown and the yard: a pond, a bandstand, paths and trees.
   flats.push({ kind: 'pasture', points: rect(326, 352, 250, 196, 0.02) }, { kind: 'water', points: pond(400, 420, 38, 26, [1, 0.9, 1.08, 0.94, 1, 1.06, 0.9, 1.03]) });
   flats.push({ kind: 'plaza', points: rect(326, 446, 250, 4, 0.03) }, { kind: 'plaza', points: rect(470, 352, 4, 196, 0.03) });
-  add(B(458, 432, 0, 12, 12, 1, 'white'), B(459, 433, 1, 1, 1, 5, 'white'), B(468, 433, 1, 1, 1, 5, 'white'), B(459, 442, 1, 1, 1, 5, 'white'), B(468, 442, 1, 1, 1, 5, 'white'), B(457, 431, 6, 14, 14, 1.6, 'wine'), B(461, 435, 7.6, 6, 6, 1.4, 'glass'));
+  // (The bandstand goes with the park's trees: behind the page's opening it is not shown.)
+  add(...grown([B(458, 432, 0, 12, 12, 1, 'white'), B(459, 433, 1, 1, 1, 5, 'white'), B(468, 433, 1, 1, 1, 5, 'white'), B(459, 442, 1, 1, 1, 5, 'white'), B(468, 442, 1, 1, 1, 5, 'white'), B(457, 431, 6, 14, 14, 1.6, 'wine'), B(461, 435, 7.6, 6, 6, 1.4, 'glass')]));
   add(B(396, 414, 0, 2.2, 2.2, 1.2, 'white'), B(397.6, 414.8, 1.2, 0.6, 0.6, 1.5, 'white'), B(350, 480, 0, 10, 3, 2.4, 'pallet'), B(352, 500, 0, 3, 3, 5, 'glass'), B(349.5, 497.5, 5, 8, 8, 0.8, 'wine'));
 
   // — beyond the square: what the camera sees as it follows the truck out to the edges —

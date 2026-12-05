@@ -159,11 +159,6 @@ const CUT = 0.22;
 const RACE = CRUISE * 6;
 // The most the truck's speed changes in a second (units a second, a second): it pulls away, it does not leap.
 const PULL = 900;
-// The light on the roads behind the opening is switched on this long after the scene starts, and takes this
-// long to spread out from the yard (ms).
-const LIGHTS_AFTER = 500;
-const LIGHTS_SPREAD = 2600;
-const LIGHTS_PATIENCE = 1.5;
 // The truck's label counts pallets on and off one at a time, at least this many a second.
 const COUNT = 9;
 // Things that move are only redrawn while they are on screen, or this close to it (px).
@@ -249,13 +244,7 @@ export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: R
     cut: null as { k: number; phase: 'in' | 'hold' | 'out' } | null,
     aboard: 0,               // the pallets the label is showing
     lit: 0,                  // how lit the roads are behind the opening (1 at the top of the page, 0 once it has scrolled away)
-    litFrom: 0,              // when they were switched on: once the page has settled (lib/calm.ts), with the opening's intro
-    litWarm: false,
     wild: -1,                // how far nature has come in behind the opening (0 to 1)
-    litClock: 0,             // the time their pulses run by (s): it stands still when the scene does
-    litDark: null as boolean | null,   // the theme they were last drawn in
-    litSlow: 0,              // how long frames have been slow with them on (s): past LIGHTS_PATIENCE they are drawn lean
-    litLean: false,
     fx: -1, fy: -1,          // where on the screen the truck is held (eased, as the words beside it change)
     fxWas: -1, fyWas: -1,
     was: TRUCK_AT[0],        // where the tractor was last frame
@@ -416,7 +405,26 @@ export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: R
     // that ask what the whole page contains.)
     const label = tag.current?.querySelector('b')?.firstChild ?? null;
     const lights = lightsEl.current ? makeRoadLights(lightsEl.current) : null;
-    const forgetCalm = lights ? onCalm((at) => { e.litFrom = at; lights.clear(); }) : () => {};
+    // While the page changes between day and night, nature is set aside if it is out of sight (behind the
+    // opening it is, and it is two thirds of the world's shapes): the browser then has a third as much to
+    // colour again before the ink can move, which is the moment everything on the page stands still. It is
+    // brought back when the browser next has nothing to do, or as soon as it is scrolled into sight.
+    let wasChanging = false, bringBack = 0;
+    const idle = (run: () => void) => (typeof window.requestIdleCallback === 'function' ? window.requestIdleCallback(run, { timeout: 1500 }) : window.setTimeout(run, 400));
+    const unidle = (id: number) => (typeof window.cancelIdleCallback === 'function' ? window.cancelIdleCallback(id) : window.clearTimeout(id));
+    const aside = new MutationObserver(() => {
+      const cl = document.documentElement.classList, changing = cl.contains('ink-prep') || cl.contains('ink-run');
+      if (changing === wasChanging) return;
+      wasChanging = changing;
+      const nature = up.current;
+      if (!nature) return;
+      if (changing) {
+        if (bringBack) { unidle(bringBack); bringBack = 0; }
+        if (leadBox.current && e.wild === 0) nature.style.contentVisibility = 'hidden';
+      } else if (nature.style.contentVisibility) bringBack = idle(() => { bringBack = 0; nature.style.contentVisibility = ''; });
+    });
+    aside.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+    const forgetCalm = lights ? onCalm(() => lights.switchOn(!e.lively)) : () => {};
 
     // The readout (?fps): frames a second against what the screen can show (its refresh rate, taken from the
     // quickest frames lately), the slowest frame lately, and how many of the screen's refreshes were missed
@@ -441,21 +449,13 @@ export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: R
     inkWatch?.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
 
     const drifted: string[] = [];
-    // The light on the roads, as the scene stands (its place is in `view`).
-    const paintLights = (now: number) => {
-      if (!lights) return;
-      const dark = document.documentElement.dataset.theme === 'dark';
-      const where = { tx: view.tx, ty: view.ty, z: view.z, w: view.w, h: view.h, ox, oy };
-      // (Before the page has settled they are drawn once, all but unseen: the first drawing is the costly
-      // one, and it is done with before anything is moving.)
-      if (!e.litFrom) {
-        if (!e.litWarm && view.w) { e.litWarm = true; lights.draw(where, 0, 0.004, dark, 1, 0, 0); }
-        return;
-      }
-      const on = Math.min(1, Math.max(0, (now - e.litFrom - LIGHTS_AFTER) / LIGHTS_SPREAD));
-      if (e.lit > 0.004 && on > 0) lights.draw(where, e.litClock, e.lit, dark, e.lively ? on * on * (3 - 2 * on) : 1, e.fx, e.fy, e.litLean);
-      else lights.clear();
-      e.litDark = dark;
+    // The light on the roads is told where the scene is and how lit it is; it runs by itself (roadLights.ts).
+    const tellLights = () => {
+      if (!lights || !view.w) return;
+      lights.set({
+        view: { tx: view.tx, ty: view.ty, z: view.z, w: view.w, h: view.h, ox, oy, dpr: Math.min(2, window.devicePixelRatio || 1) },
+        strength: e.lit, dark: document.documentElement.dataset.theme === 'dark', cx: e.fx, cy: e.fy,
+      });
     };
     let frame = 0;
     const tick = (now: number) => {
@@ -465,10 +465,9 @@ export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: R
       // so nothing leaps when it goes on.
       const changing = document.documentElement.classList;
       if (changing.contains('ink-prep') || changing.contains('ink-run')) {
-        // (The light on the roads keeps running through it, in the colours of the moment.)
-        if (lights && e.lively) e.litClock += Math.min(0.05, e.last ? (now - e.last) / 1000 : 0);
+        // (The light on the roads runs by itself, and goes on running: it is only told the colours of the moment.)
         e.last = now;
-        if (lights) paintLights(now);
+        tellLights();
         if (e.visible) frame = window.requestAnimationFrame(tick);
         return;
       }
@@ -521,8 +520,11 @@ export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: R
             if (risen !== e.wild) {
               e.wild = risen;
               if (up.current) up.current.style.opacity = risen.toFixed(3);
-              // (Once the whole world is there, the town alone is under it, unseen: it need not be drawn.)
-              if (town.current) town.current.style.visibility = risen >= 1 ? 'hidden' : '';
+              // (Once the whole world is there, the town alone is under it, unseen: it is set aside, so the
+              // browser neither draws it nor works its styles out again when the page changes theme.)
+              if (town.current) town.current.style.contentVisibility = risen >= 1 ? 'hidden' : '';
+              // (And nature, set aside for a change of theme while it was out of sight, is wanted again.)
+              if (risen > 0 && up.current && up.current.style.contentVisibility) up.current.style.contentVisibility = '';
               for (const el of wilds.current) el.style.opacity = risen.toFixed(3);
             }
           } else {
@@ -634,15 +636,8 @@ export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: R
 
       // Light on the roads, while the page's opening is over the scene: switched on from the yard a moment
       // after the page opens, spreading out along the roads, and fading as the opening scrolls away.
-      if (lights) {
-        // (A device that cannot keep up with them, for a second and a half on end, gets them lean from then on.)
-        if (e.litFrom && e.lit > 0.004) {
-          e.litSlow = dt > 0.03 ? e.litSlow + dt : 0;
-          if (e.litSlow > LIGHTS_PATIENCE) e.litLean = true;
-        }
-        if (e.lively) e.litClock += dt;
-        paintLights(now);
-      }
+      // (They run by themselves, on a thread of their own where the browser can: the scene only says where it is.)
+      tellLights();
 
       // Your truck, a little bounce in it on the move: coupled, one drawing; apart, the tractor and its trailer.
       const bob = moving ? Math.abs(Math.sin(now / 60)) * 0.12 : 0;
@@ -797,7 +792,7 @@ export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: R
     });
     seen.observe(st);
     start();
-    return () => { seen.disconnect(); stopLoop(); forgetCalm(); inkWatch?.disconnect(); window.removeEventListener('click', onPress, true); all.forEach((el) => el.remove()); };
+    return () => { seen.disconnect(); stopLoop(); forgetCalm(); lights?.dispose(); aside.disconnect(); if (bringBack) unidle(bringBack); inkWatch?.disconnect(); window.removeEventListener('click', onPress, true); all.forEach((el) => el.remove()); };
   }, [world]);
 
   const onKeys = (ev: KeyboardEvent) => {

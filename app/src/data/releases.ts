@@ -936,6 +936,25 @@ export const RELEASES: Release[] = [
       },
     ],
   },
+  {
+    id: '1.64',
+    date: '2026-12-05',
+    title: 'The road lights never wait for the page',
+    changes: [
+      {
+        id: 'lights-own-thread', kind: 'Updated', section: 'Website', title: 'The light on the roads runs on a thread of its own (live for every company)',
+        details: 'The light on the roads was drawn by the page itself, so whenever the page was busy (working its colours out again, laying itself out) the light stopped with it. It now runs on a thread of its own and draws straight to the screen: the page only tells it where the scene is. With the page’s own thread held up for two and a half seconds in a test, the light went on moving at full rate. Where a browser cannot give it a thread, it runs as before.',
+      },
+      {
+        id: 'theme-switch-aside', kind: 'Updated', section: 'Website', title: 'At the top of the page, switching day and night makes the browser do a third of the work (live for every company)',
+        details: 'Before the ink can move, the browser colours the whole page again, and for that moment nothing on the page can move. Behind the opening nature is out of sight, and it is two thirds of the world’s shapes: it is now set aside for the switch, so the browser has about 17,000 elements to go through where it had 44,000, and that moment is shorter by as much. Nature is brought back, in the new colours, when the browser is next at rest or as soon as it is scrolled into sight. Lower down the page, where all of the world is in view, the moment is as long as it was. The part of the page the ink has not yet reached is a picture of the old theme until it does, so the light there is held for that second.',
+      },
+      {
+        id: 'world-bandstand', kind: 'Updated', section: 'Website', title: 'The park’s bandstand waits with the trees',
+        details: 'The bandstand in the park showed as a stray shape behind the opening by day. It now belongs with the park’s trees: out of sight behind the opening, fading in with them.',
+      },
+    ],
+  },
 ];
 
 export const releaseIndex = (id: string) => RELEASES.findIndex((r) => r.id === id);
