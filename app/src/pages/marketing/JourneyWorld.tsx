@@ -201,6 +201,9 @@ export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: R
   const tag = useRef<HTMLSpanElement>(null);
   // What comes in as the scene arrives: see the animation loop.
   const up = useRef<SVGSVGElement>(null);
+  // The town without nature, which is what shows behind the opening; and nature's part of what is drawn over the things that move.
+  const town = useRef<SVGSVGElement>(null);
+  const wilds = useRef<SVGGElement[]>([]);
   const life = useRef<SVGSVGElement>(null);
   const places = useRef<HTMLDivElement>(null);
   const ui = useRef<HTMLDivElement>(null);
@@ -248,6 +251,7 @@ export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: R
     lit: 0,                  // how lit the roads are behind the opening (1 at the top of the page, 0 once it has scrolled away)
     litFrom: 0,              // when they were switched on: once the page has settled (lib/calm.ts), with the opening's intro
     litWarm: false,
+    wild: -1,                // how far nature has come in behind the opening (0 to 1)
     litClock: 0,             // the time their pulses run by (s): it stands still when the scene does
     litDark: null as boolean | null,   // the theme they were last drawn in
     litSlow: 0,              // how long frames have been slow with them on (s): past LIGHTS_PATIENCE they are drawn lean
@@ -458,11 +462,13 @@ export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: R
       frame = 0;
       // While the page changes between day and night (lib/inkTransition.ts) the scene stands still: the browser
       // has the whole page to colour again and the ink to run, and is left to it. Time stands still with it,
-      // so nothing leaps when it goes on. (The light on the roads is drawn again, once, in the new colours.)
+      // so nothing leaps when it goes on.
       const changing = document.documentElement.classList;
       if (changing.contains('ink-prep') || changing.contains('ink-run')) {
+        // (The light on the roads keeps running through it, in the colours of the moment.)
+        if (lights && e.lively) e.litClock += Math.min(0.05, e.last ? (now - e.last) / 1000 : 0);
         e.last = now;
-        if (lights && e.litDark !== null && e.litDark !== (document.documentElement.dataset.theme === 'dark')) paintLights(now);
+        if (lights) paintLights(now);
         if (e.visible) frame = window.requestAnimationFrame(tick);
         return;
       }
@@ -507,14 +513,17 @@ export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: R
             if (dim.current) dim.current.style.opacity = (BEHIND * (1 - ease(0.05, 0.9))).toFixed(3);
             // (The light on the roads goes as the world comes forward, a little sooner.)
             e.lit = 1 - ease(0.04, 0.72);
-            // Behind the opening there is only the dark ground and its roads. Everything that stands on it
-            // (the trees, the buildings, what moves) comes up out of the ground as the opening scrolls away.
-            const risen = ease(0.1, 0.8);
-            const lift = e.lively ? `translate3d(0, ${((1 - risen) * 26).toFixed(1)}px, 0)` : '';
-            for (const el of [up.current, life.current, sky.current, ground.current]) {
-              if (!el) continue;
-              el.style.opacity = risen.toFixed(3);
-              el.style.transform = lift;
+            // Behind the opening the world is there without its nature: the town, its trucks and its traffic,
+            // dimmed, and no trees, orchards or hills. Those are a drawing of their own (the whole standing
+            // world, in fact, over the town alone), which fades in as the opening scrolls away; and nature's
+            // part of what is drawn over the things that move fades in with it.
+            const risen = Math.round(ease(0.1, 0.8) * 40) / 40;
+            if (risen !== e.wild) {
+              e.wild = risen;
+              if (up.current) up.current.style.opacity = risen.toFixed(3);
+              // (Once the whole world is there, the town alone is under it, unseen: it need not be drawn.)
+              if (town.current) town.current.style.visibility = risen >= 1 ? 'hidden' : '';
+              for (const el of wilds.current) el.style.opacity = risen.toFixed(3);
             }
           } else {
             const risen = ease(0.2, 0.92);
@@ -813,7 +822,13 @@ export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: R
   ), [world]);
   const standing = useMemo(() => (
     <g transform={`translate(${-world.minX} ${-world.minY})`}>
+      <g>{world.wildShadows.map((f, i) => <polygon key={i} className="mt-shadow" points={f.points} />)}</g>
       {world.bands.map((band, i) => <g key={i}>{faceList(band)}</g>)}
+    </g>
+  ), [world]);
+  const builtOnly = useMemo(() => (
+    <g transform={`translate(${-world.minX} ${-world.minY})`}>
+      {world.built.map((band, i) => band.length > 0 && <g key={i}>{faceList(band)}</g>)}
     </g>
   ), [world]);
   const moving = useMemo(() => {
@@ -822,7 +837,9 @@ export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: R
       <>
         {world.occluders.map((band, i) => (
           <g key={i}>
-            {band.length > 0 && <g transform={offset}>{faceList(band)}</g>}
+            {band.map((run, k) => (
+              <g key={k} transform={offset} className={run.wild ? 'jw-wild-part' : undefined} ref={run.wild ? (el) => { if (el && !wilds.current.includes(el)) wilds.current.push(el); } : undefined}>{faceList(run.faces)}</g>
+            ))}
             <g ref={(el) => { slots.current[i] = el; }} />
           </g>
         ))}
@@ -860,7 +877,12 @@ export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: R
           >
             {floor}
           </svg>
-          <svg className="jw-map jw-over" ref={up} width={Math.round(world.width * scale)} height={Math.round(world.height * scale)} viewBox={`0 0 ${world.width} ${world.height}`} aria-hidden="true">
+          {lead && (
+            <svg className="jw-map jw-over jw-town" ref={town} width={Math.round(world.width * scale)} height={Math.round(world.height * scale)} viewBox={`0 0 ${world.width} ${world.height}`} aria-hidden="true">
+              {builtOnly}
+            </svg>
+          )}
+          <svg className="jw-map jw-over jw-wild" ref={up} width={Math.round(world.width * scale)} height={Math.round(world.height * scale)} viewBox={`0 0 ${world.width} ${world.height}`} aria-hidden="true">
             {standing}
           </svg>
           <div className="jw-drifts" ref={ground} aria-hidden="true">

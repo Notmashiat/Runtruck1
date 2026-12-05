@@ -384,8 +384,8 @@ html:has(.hm) { scroll-padding-top: 96px; scrollbar-color: var(--hm-doc-muted) v
 .jw.is-layered .jw-dim { opacity: 0.84; }
 .jw.is-layered .jw-veil-top { display: none; }
 .jw.is-layered .jw-ui { opacity: 0; }
-/* (Behind the opening only the ground and its roads show; what stands on them comes up as it scrolls away: JourneyWorld.tsx.) */
-.jw.is-layered .jw-over, .jw.is-layered .jw-drifts { opacity: 0; }
+/* (Behind the opening the world shows without its nature, which fades in as it scrolls away: JourneyWorld.tsx.) */
+.jw.is-layered .jw-wild, .jw.is-layered .jw-wild-part { opacity: 0; }
 .jw-lead { position: absolute; inset: 0 0 auto 0; z-index: 2; }
 .jw-lead .hm-hero { height: var(--hm-hero-h); min-height: 0; }
 .jw-veil-top { top: 0; height: 72%; transform-origin: top; will-change: transform; background: linear-gradient(to bottom, var(--hm-color-paper) 0%, var(--hm-color-paper) 16%, color-mix(in oklab, var(--hm-color-paper) 78%, transparent) 38%, color-mix(in oklab, var(--hm-color-paper) 38%, transparent) 64%, transparent 100%); }

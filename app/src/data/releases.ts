@@ -917,6 +917,25 @@ export const RELEASES: Release[] = [
       },
     ],
   },
+  {
+    id: '1.63',
+    date: '2026-12-05',
+    title: 'Behind the opening: the town, without its nature',
+    changes: [
+      {
+        id: 'landing-town-behind', kind: 'Updated', section: 'Website', title: 'The warehouses, trucks and traffic are back behind the opening; only nature waits (live for every company)',
+        details: 'Release 1.62 hid everything that stands behind the headline, which was more than was asked. The warehouses, the trucks in the yard and the traffic on the roads are there again, dimmed, as they were. What is held back is nature only: the trees, the orchards and the wooded hills (and their shadows), which fade in as the opening scrolls away. The world is drawn in two parts for it, the town alone and the whole of it over that, so everything keeps its place in front of and behind everything else.',
+      },
+      {
+        id: 'world-no-ballfield', kind: 'Updated', section: 'Website', title: 'The ball field is gone from the park',
+        details: 'The corner-shaped patch in the park beside the yard, a ball field, read as a stray shape behind the headline. It has been taken out; trees grow there now.',
+      },
+      {
+        id: 'lights-through-switch', kind: 'Updated', section: 'Website', title: 'The light on the roads keeps moving while the page switches between day and night',
+        details: 'While the page changes theme the world stands still, to leave the browser to it, and the light on the roads stopped with it. The light now keeps running through the change, in the colours of the moment.',
+      },
+    ],
+  },
 ];
 
 export const releaseIndex = (id: string) => RELEASES.findIndex((r) => r.id === id);

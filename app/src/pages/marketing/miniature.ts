@@ -39,7 +39,7 @@ export interface Pt { x: number; y: number }
 export interface Face { mat: Mat; side: Side; points: string }
 export interface Patch { kind: Flat; points: string }
 // (`on`: a box that stands on another, wider one is drawn with it, after it: see standing.)
-export interface Box { x: number; y: number; z: number; w: number; d: number; h: number; mat: Mat; top?: Mat; on?: { base: Box; at: Pt; order: number } }
+export interface Box { x: number; y: number; z: number; w: number; d: number; h: number; mat: Mat; top?: Mat; on?: { base: Box; at: Pt; order: number }; nature?: boolean }
 
 // World to screen, before the world's own offset.
 export const iso = (x: number, y: number, z = 0): Pt => ({ x: (x - y) * COS * UNIT, y: ((x + y) / 2 - z) * UNIT });
@@ -577,29 +577,37 @@ interface World {
   bands: Face[][]; // what stands, in bands of depth, each back to front
   // What stands just in front of a road or a path something moves along,
   // drawn again over the moving things so they pass behind it.
-  occluders: Face[][];
+  // What stands near enough in front of a road to hide what drives on it, band by band, to be drawn again over
+  // the things that move: in runs, in the order they are painted, each all nature or all built.
+  occluders: { wild: boolean; faces: Face[] }[][];
+  // The same standing world without what grows and the hills: what is behind the page's opening.
+  built: Face[][];
+  // The shadows nature casts (the ground's other shadows are among `flats`).
+  wildShadows: Patch[];
   // Where on the ground each band's occluders stand ([x0, y0, x1, y1]), to tell whether one is near a thing that moves.
   occluderLots: [number, number, number, number][][];
   turbines: Pt[];
   minX: number; minY: number; width: number; height: number;
 }
 
-const tree = (x: number, y: number, s = 1): Box[] => [
+// (What grows, and the hills, are marked as nature: behind the page's opening the world is shown without them.)
+const grown = (boxes: Box[]): Box[] => boxes.map((b) => ({ ...b, nature: true }));
+const tree = (x: number, y: number, s = 1): Box[] => grown([
   { x: x - 0.6, y: y - 0.6, z: 0, w: 1.2, d: 1.2, h: 2.5 * s, mat: 'pallet' },
   { x: x - 2.6 * s, y: y - 2.6 * s, z: 2.5 * s, w: 5.2 * s, d: 5.2 * s, h: 3.4 * s, mat: 'sun' },
   { x: x - 1.6 * s, y: y - 1.6 * s, z: 5.9 * s, w: 3.2 * s, d: 3.2 * s, h: 2.6 * s, mat: 'sun' },
-];
+]);
 // A pine: a trunk and three tiers, each narrower than the one below.
-const pine = (x: number, y: number, s = 1, z = 0): Box[] => [
+const pine = (x: number, y: number, s = 1, z = 0): Box[] => grown([
   { x: x - 0.4 * s, y: y - 0.4 * s, z, w: 0.8 * s, d: 0.8 * s, h: 1.6 * s, mat: 'pallet' },
   { x: x - 2.6 * s, y: y - 2.6 * s, z: z + 1.6 * s, w: 5.2 * s, d: 5.2 * s, h: 2.6 * s, mat: 'pine' },
   { x: x - 1.8 * s, y: y - 1.8 * s, z: z + 4.2 * s, w: 3.6 * s, d: 3.6 * s, h: 2.6 * s, mat: 'pine' },
   { x: x - 1 * s, y: y - 1 * s, z: z + 6.8 * s, w: 2 * s, d: 2 * s, h: 2.4 * s, mat: 'pine' },
-];
-const orchardTree = (x: number, y: number): Box[] => [
+]);
+const orchardTree = (x: number, y: number): Box[] => grown([
   { x: x - 0.5, y: y - 0.5, z: 0, w: 1, d: 1, h: 1.6, mat: 'pallet' },
   { x: x - 2.2, y: y - 2.2, z: 1.6, w: 4.4, d: 4.4, h: 3.4, mat: 'sun' },
-];
+]);
 const B = (x: number, y: number, z: number, w: number, d: number, h: number, mat: Mat, top?: Mat): Box => ({ x, y, z, w, d, h, mat, top });
 // A building with bands of windows on its two seen sides. On the roof, as roofs have: a plant unit and a
 // vent, and on a warehouse rows of skylights, lit from inside at night. (What is on the roof is drawn with the
@@ -732,12 +740,10 @@ export function buildWorld(): World {
   }
 
   const keep: Rect[] = []; // ground kept clear of trees
-  keep.push([360, 392, 80, 56], [326, 444, 250, 8], [468, 352, 8, 196], [498, 468, 56, 56]);
-  // The city park, between downtown and the yard: a pond, a bandstand, a ball field, paths and trees.
+  keep.push([360, 392, 80, 56], [326, 444, 250, 8], [468, 352, 8, 196]);
+  // The city park, between downtown and the yard: a pond, a bandstand, paths and trees.
   flats.push({ kind: 'pasture', points: rect(326, 352, 250, 196, 0.02) }, { kind: 'water', points: pond(400, 420, 38, 26, [1, 0.9, 1.08, 0.94, 1, 1.06, 0.9, 1.03]) });
   flats.push({ kind: 'plaza', points: rect(326, 446, 250, 4, 0.03) }, { kind: 'plaza', points: rect(470, 352, 4, 196, 0.03) });
-  flats.push({ kind: 'sand', points: rect(500, 470, 52, 52, 0.03) }, { kind: 'pasture', points: rect(512, 482, 40, 40, 0.035) });
-  [[500, 470, 52, 0.7], [500, 470, 0.7, 52]].forEach(([x, y, w, d]) => flats.push({ kind: 'lane', points: rect(x, y, w, d, 0.06) }));
   add(B(458, 432, 0, 12, 12, 1, 'white'), B(459, 433, 1, 1, 1, 5, 'white'), B(468, 433, 1, 1, 1, 5, 'white'), B(459, 442, 1, 1, 1, 5, 'white'), B(468, 442, 1, 1, 1, 5, 'white'), B(457, 431, 6, 14, 14, 1.6, 'wine'), B(461, 435, 7.6, 6, 6, 1.4, 'glass'));
   add(B(396, 414, 0, 2.2, 2.2, 1.2, 'white'), B(397.6, 414.8, 1.2, 0.6, 0.6, 1.5, 'white'), B(350, 480, 0, 10, 3, 2.4, 'pallet'), B(352, 500, 0, 3, 3, 5, 'glass'), B(349.5, 497.5, 5, 8, 8, 0.8, 'wine'));
 
@@ -972,7 +978,10 @@ export function buildWorld(): World {
     const s = Math.min(b.h, 30) * 0.6;
     return pts([[b.x, b.y + b.d, 0.03], [b.x + b.w, b.y + b.d, 0.03], [b.x + b.w + s, b.y + b.d - s * 0.2, 0.03], [b.x + b.w + s, b.y - s * 0.2, 0.03], [b.x + b.w, b.y, 0.03]]);
   };
-  boxes.filter((b) => b.z === 0 && b.h >= 2.4 && b.mat !== 'hill').forEach((b) => flats.push({ kind: 'shadow', points: shadowOf(b) }));
+  // (What grows, the hills, and whatever stands on a hill are nature: the page's opening shows the world without them.)
+  const wild = (b: Box): boolean => b.nature === true || b.mat === 'hill' || (b.on ? wild(b.on.base) : false);
+  const wildShadows: Patch[] = [];
+  boxes.filter((b) => b.z === 0 && b.h >= 2.4 && b.mat !== 'hill').forEach((b) => (wild(b) ? wildShadows : flats).push({ kind: 'shadow', points: shadowOf(b) }));
 
   // What stands, by band of depth.
   const sorted = [...boxes].sort((a, b) => depth(a) - depth(b));
@@ -981,18 +990,22 @@ export function buildWorld(): World {
   const bands: Face[][] = Array.from({ length: bandOf(VIEW.v1 / 2, VIEW.v1 / 2) + 2 }, () => []);
   const bandFor = (b: Box) => Math.min(bands.length - 1, b.on ? bandOf(b.on.at.x, b.on.at.y) : bandOf(b.x + b.w / 2, b.y + b.d / 2));
   seen.forEach((b) => bands[bandFor(b)].push(...faces(b)));
-  const occluders: Face[][] = bands.map(() => []);
+  const built: Face[][] = bands.map(() => []);
+  seen.filter((b) => !wild(b)).forEach((b) => built[bandFor(b)].push(...faces(b)));
+  const occluders: World['occluders'] = bands.map(() => []);
   // (What stands on a base goes with it: drawn over the movers if the base is, or it would be painted out.)
   const occluderLots: World['occluderLots'] = bands.map(() => []);
   seen.filter((b) => inFrontOfAMover(b.on?.base ?? b)).forEach((b) => {
-    occluders[bandFor(b)].push(...faces(b));
+    const runs = occluders[bandFor(b)], last = runs[runs.length - 1];
+    if (last && last.wild === wild(b)) last.faces.push(...faces(b));
+    else runs.push({ wild: wild(b), faces: faces(b) });
     occluderLots[bandFor(b)].push([b.x, b.y, b.x + b.w, b.y + b.d]);
   });
 
   // The drawing is the rectangle of the world a screen can show, and the ground fills it: there is no edge to see.
   const minX = VIEW.u0 * COS * UNIT, maxX = VIEW.u1 * COS * UNIT, minY = (VIEW.v0 / 2) * UNIT, maxY = (VIEW.v1 / 2) * UNIT;
   const ground: Face[] = [{ mat: 'ground', side: 't', points: `${minX},${minY} ${maxX},${minY} ${maxX},${maxY} ${minX},${maxY}` }];
-  return { ground, flats, bands, occluders, occluderLots, turbines, minX, minY, width: Math.ceil(maxX - minX), height: Math.ceil(maxY - minY) };
+  return { ground, flats, bands, built, wildShadows, occluders, occluderLots, turbines, minX, minY, width: Math.ceil(maxX - minX), height: Math.ceil(maxY - minY) };
 }
 
 // Whether a box stands close in front of somewhere a thing moves, near
