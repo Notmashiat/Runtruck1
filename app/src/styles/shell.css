@@ -1348,8 +1348,4 @@ html.ink-run.ink-under::view-transition { mix-blend-mode: plus-lighter; }
 html.ink-run.ink-over::view-transition-group(root) { z-index: 3; mix-blend-mode: plus-lighter; animation: none; }
 html.ink-run.ink-over::view-transition-new(root) { animation: none; opacity: 1; }
 html.ink-run.ink-mask::view-transition-old(ink-old) { -webkit-mask-image: -webkit-canvas(ink-matte); -webkit-mask-size: 100% 100%; -webkit-mask-repeat: no-repeat; }
-/* The instant the colours change, nothing fades from the old ones to the new: the ink does that. The switch's
-   knob still slides and turns from sun to moon (only that: its colour changes with everything else). */
-html.ink-flip *:not(.ui-theme-knob, .ui-theme-knob-face), html.ink-flip *::before, html.ink-flip *::after { transition: none !important; }
-html.ink-flip .ui-theme-knob { transition-property: transform !important; }
-html.ink-flip .ui-theme-knob-face { transition-property: opacity, transform !important; }
+/* (The instant the colours change, nothing fades from the old ones to the new: lib/inkTransition.ts, flip.) */

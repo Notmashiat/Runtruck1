@@ -365,16 +365,28 @@ let run: Run | null = null;
 const newSeed = () => Math.floor(Math.random() * 4096) / 8;
 
 // Changes the page's colours in one go: nothing fades from the old ones to
-// the new (the ink is what takes the page from one to the other). The
-// switch itself is left to slide.
+// the new (the ink is what takes the page from one to the other). The new
+// colours are worked out once, there and then, and every fade that set off
+// is put straight at its end; the switch's knob is left to slide and turn
+// (its colour goes with everything else). Doing it this way, not by a rule
+// that forbids fades while the colours change, costs a big page one
+// working-out of its styles, not three.
 function flip(change: () => void) {
-  const root = document.documentElement;
-  root.classList.add('ink-flip');
   try {
     change();
   } finally {
-    void root.offsetWidth;   // the new colours are worked out now, while nothing may fade
-    root.classList.remove('ink-flip');
+    void document.documentElement.offsetWidth;
+    for (const fade of document.getAnimations?.() ?? []) {
+      if (typeof CSSTransition === 'undefined' || !(fade instanceof CSSTransition)) continue;
+      const on = fade.effect instanceof KeyframeEffect ? fade.effect.target : null;
+      const moves = fade.transitionProperty === 'transform' || fade.transitionProperty === 'opacity';
+      if (moves && on?.matches('.ui-theme-knob, .ui-theme-knob-face')) continue;
+      try {
+        fade.finish();
+      } catch {
+        // One that cannot be finished is left to run.
+      }
+    }
   }
 }
 

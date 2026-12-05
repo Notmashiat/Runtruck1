@@ -107,7 +107,9 @@ const PUFFS = 10;
 // Wide enough to see the world around each place, the way a model is seen.
 const scaleFor = (w: number) => (w < 760 ? 0.46 : Math.min(0.82, Math.max(0.6, (w / 1440) * 0.7)));
 
-interface Flight { from: Shot; to: Shot; start: number; ms: number; truckFrom: number; truckTo: number; back: boolean }
+// (`at`: milliseconds into the flight, counted frame by frame with long frames cut short. A flight on the wall
+// clock would leap ahead after any stall, such as the moment the page changes theme, and the truck with it.)
+interface Flight { from: Shot; to: Shot; at: number; ms: number; truckFrom: number; truckTo: number; back: boolean }
 
 // The camera looks at the middle of the stretch of road the truck is on (this far either side of it, in the
 // world's units), so it rounds the road's corners instead of snapping round them, and never falls behind.
@@ -205,7 +207,7 @@ export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: R
     // Long enough for the drive there to be watched.
     const drive = back ? 0 : Math.min(3.4, 0.9 + Math.abs(TRUCK_AT[to] - e.truck) / 280);
     e.fly = {
-      from: { ...e.cam }, to: SHOTS[to], start: performance.now(), ms: reduced ? 0 : Math.max(flightTime(e.cam, SHOTS[to]), drive) * 1000,
+      from: { ...e.cam }, to: SHOTS[to], at: 0, ms: reduced ? 0 : Math.max(flightTime(e.cam, SHOTS[to]), drive) * 1000,
       truckFrom: e.truck, truckTo: TRUCK_AT[to], back,
     };
     e.target = to;
@@ -321,7 +323,8 @@ export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: R
       let shown = 1;
       if (e.fly) {
         const f = e.fly;
-        const t = f.ms ? (now - f.start) / f.ms : 1;
+        f.at += dt * 1000;
+        const t = f.ms ? f.at / f.ms : 1;
         e.cam = flightAt(f.from, f.to, t);
         // Forward, the truck drives and the camera goes with it. Back, the truck is simply where it was then:
         // it slips out of sight as the camera leaves, the camera crosses straight over, and it is there on arrival.

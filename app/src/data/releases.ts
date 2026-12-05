@@ -806,6 +806,10 @@ export const RELEASES: Release[] = [
     title: 'Day and night, anywhere on the page',
     changes: [
       {
+        id: 'journey-drive-steady', kind: 'Fixed', section: 'Website', title: 'Switching day and night mid-drive no longer makes the truck skip (live for every company)',
+        details: 'Switching the theme while the truck was driving in How it works made the page hesitate, and the truck then leapt on towards its next stop to make up the time. The drive now runs on the scene’s own clock, so a hesitation only pauses it and it carries on from where it was. The switch itself is also lighter on big pages: the new colours are worked out once, not three times over.',
+      },
+      {
         id: 'landing-ink-deep', kind: 'Fixed', section: 'Website', title: 'Switching day and night far down the public page no longer washes it out (live for every company)',
         details: 'Switched far enough down the public page (from about the third step of How it works onwards), the ink showed both themes at once, a washed-out page, instead of flooding from one to the other. Chrome stops blending the ink’s layers once a page is scrolled that far, so for the moment of the switch the page is now held still exactly where it is, with nothing moving or jumping, and put back the instant the ink has settled. The app itself was never affected.',
       },
