@@ -1,9 +1,10 @@
-import { useLayoutEffect, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { CONTACT_EMAIL, FEATURES, HERO, PRICING, QUESTIONS } from '../../data/site';
 import { useBarAway } from '../../lib/scrollFx';
 import { wearLandingTheme } from '../../lib/theme';
-import { KyngpynLogo, KyngpynMark, TRAILER, TRUCK } from '../../components/Logo';
+import { KyngpynLogo, KyngpynMark, KyngpynWord, TRAILER, TRUCK } from '../../components/Logo';
+import { useCoupling } from './heroCoupling';
 import { OPEN_APP, salesHref, startHref } from './links';
 import { JourneyWorld } from './JourneyWorld';
 import dashboard from '../../assets/screens/dashboard.webp';
@@ -35,6 +36,13 @@ export function LandingPage() {
     return () => document.documentElement.classList.remove('js');
   }, []);
   const barAway = useBarAway();
+  const hero = useRef<HTMLElement>(null);
+  const stage = useRef<HTMLDivElement>(null);
+  const truck = useRef<HTMLSpanElement>(null);
+  const trailer = useRef<HTMLSpanElement>(null);
+  const say = useRef<HTMLDivElement>(null);
+  const word = useRef<SVGSVGElement>(null);
+  useCoupling({ hero, stage, truck, trailer, say, word });
   const headline = HERO.title.map((t) => t.text).join('');
 
   return (
@@ -55,21 +63,28 @@ export function LandingPage() {
       </header>
 
       <main id="top">
-        <section className="hm-hero" aria-labelledby="hero-head">
-          <div className="hm-hero-in">
-            <svg className="hm-couple hm-truck" viewBox="0 0 86 151" aria-hidden="true">
-              <path d={TRUCK} pathLength={1} />
-            </svg>
+        <section className="hm-hero" ref={hero} aria-labelledby="hero-head">
+          <div className="hm-hero-in" ref={stage}>
+            <span className="hm-slot" ref={truck}>
+              <svg className="hm-couple hm-truck" viewBox="0 0 86 151" aria-hidden="true">
+                <path d={TRUCK} pathLength={1} />
+              </svg>
+            </span>
             <div className="hm-hero-text">
-              <KyngpynMark className="hm-hero-mark" animate />
-              <h1 id="hero-head">{headline}</h1>
-              <div className="hm-actions">
-                <a className="hm-btn" href="#journey">See how it works</a>
+              <div className="hm-hero-say" ref={say}>
+                <KyngpynMark className="hm-hero-mark" animate />
+                <h1 id="hero-head">{headline}</h1>
+                <div className="hm-actions">
+                  <a className="hm-btn" href="#journey">See how it works</a>
+                </div>
               </div>
+              <KyngpynWord className="hm-hero-word" ref={word} />
             </div>
-            <svg className="hm-couple hm-trailer" viewBox="73 31 55 89" aria-hidden="true">
-              <path d={TRAILER} />
-            </svg>
+            <span className="hm-slot" ref={trailer}>
+              <svg className="hm-couple hm-trailer" viewBox="73 31 55 89" aria-hidden="true">
+                <path d={TRAILER} />
+              </svg>
+            </span>
           </div>
         </section>
 

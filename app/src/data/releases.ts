@@ -741,6 +741,10 @@ export const RELEASES: Release[] = [
         details: 'Anyone who has not picked a theme now gets dark mode, on the website and in the app. A choice already made in Settings › Appearance › Theme, or with the switch beside Settings, is kept.',
       },
       {
+        id: 'landing-brackets', kind: 'Updated', section: 'Website', title: 'The hero’s chevrons close round the name (live for every company)',
+        details: 'On the public page, once the truck’s chevron has drawn in and the trailer’s has backed in, the two close in round KYNGPYN like brackets, hold, and open again onto the headline. Scrolling down then closes them round the name step by step while the top of the page stays put, before it moves on to How it works; scrolling back up opens them again. On narrow screens, and with reduce motion on, the top of the page stays as it was.',
+      },
+      {
         id: 'landing-dark-no-trial', kind: 'Updated', section: 'Website', title: 'The website is dark, and no longer offers a free trial (live for every company)',
         details: 'The public page is now dark, its miniature town at night with lit windows. The line under the headline is gone, and so is every free-trial button: the plans say Get started, and the question about trials is gone from the questions.',
       },

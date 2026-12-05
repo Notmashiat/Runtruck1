@@ -7,6 +7,7 @@
 // stroke. With `animate`, the truck draws itself in and the trailer backs
 // in and couples (styles in styles/logo.css); with reduced motion on, the
 // logo is simply there.
+import type { Ref } from 'react';
 import '../styles/logo.css';
 
 // The mark, in its own units: 128 wide, 151 tall, strokes 21 wide.
@@ -57,6 +58,20 @@ export function KyngpynMark({ className = '', animate = false, title }: Props) {
       role={title ? 'img' : undefined} aria-label={title} aria-hidden={title ? undefined : true}
     >
       <Chevrons animate={animate} />
+    </svg>
+  );
+}
+
+// The wordmark alone, KYNGPYN in the logo's rounded stroke.
+export function KyngpynWord({ className = '', title, ref }: Omit<Props, 'animate'> & { ref?: Ref<SVGSVGElement> }) {
+  return (
+    <svg
+      ref={ref} className={`kp${className ? ` ${className}` : ''}`} viewBox={`0 0 ${Math.ceil(WORD_WIDTH)} 62`} {...strokes}
+      role={title ? 'img' : undefined} aria-label={title} aria-hidden={title ? undefined : true}
+    >
+      <g className="kp-word" strokeWidth={14}>
+        {WORDMARK.map((l, i) => <path key={i} d={l.d} transform={`translate(${l.x} 0)`} />)}
+      </g>
     </svg>
   );
 }
