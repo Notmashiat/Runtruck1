@@ -745,6 +745,10 @@ export const RELEASES: Release[] = [
         details: 'On the public page, the truck’s chevron draws itself in, then the trailer’s comes in from the right of the screen and couples to it exactly as in the logo, and KYNGPYN is written out beside them. Then the two open out to either side onto the headline. Scrolling down then closes them round the name step by step while the top of the page stays put, before it moves on to How it works; scrolling back up opens them again. It plays the same on phones and tablets, sized to the screen. With reduce motion on, the top of the page is simply there.',
       },
       {
+        id: 'journey-truck-clear', kind: 'Updated', section: 'Website', title: 'How it works: the truck is never behind the screen (live for every company)',
+        details: 'In the How it works scene the camera now follows your truck and holds it, with the road it is on, in the open part of the scene: beside the Kyngpyn screen and above the card (on a phone, between the two). The screen stays where it is. On a short phone the screen and the card give up a little height to leave that room. Stepping back, the truck slips out of sight and is there again on arrival. The Play the load and Pause the town buttons are gone; with reduce motion on, the town stays still.',
+      },
+      {
         id: 'landing-dark-no-trial', kind: 'Updated', section: 'Website', title: 'The website is dark, and no longer offers a free trial (live for every company)',
         details: 'The public page is now dark, its miniature town at night with lit windows. The line under the headline is gone, and so is every free-trial button: the plans say Get started, and the question about trials is gone from the questions.',
       },

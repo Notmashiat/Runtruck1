@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import {
   faArrowLeft, faArrowPointer, faArrowRight, faClipboardList, faFileInvoiceDollar, faFileSignature, faMoneyBillWave,
-  faPause, faPlay, faRoute, faTruckFast, type IconDefinition,
+  faRoute, faTruckFast, type IconDefinition,
 } from '@fortawesome/free-solid-svg-icons';
 import { Fa } from '../../components/Fa';
 import { JOURNEY } from '../../data/site';
 import { prefersReducedMotion, progressOf } from '../../lib/scrollFx';
 import {
-  CLOUDS, CLOUD_HEIGHT, FORKLIFT, FORKLIFTS, LOAD_ON_FORKS, PERSON, PLACES, RAIL_Y, SHOTS, STOPS, TRAFFIC, TRAFFIC_MODELS, TRAIN, TRUCK,
+  CLOUDS, CLOUD_HEIGHT, FORKLIFT, FORKLIFTS, LOAD_ON_FORKS, PERSON, PLACES, RAIL_Y, ROUTE_LENGTH, SHOTS, STOPS, TRAFFIC, TRAFFIC_MODELS, TRAIN, TRUCK,
   TRUCK_AT, WALKERS, bandOf, buildWorld, cloudAt, easeInOut, flightAt, flightTime, iso, onRoute, shareOf, shuttleAt, stopOf,
   trafficAt, trainAt, type Face, type Heading, type Pt, type Shot,
 } from './miniature';
@@ -22,12 +22,14 @@ import paid from '../../assets/screens/paid.webp';
 // living miniature world. It opens on your office and yard with a line on
 // what follows. Each step of the load is a stop: scrolling a stretch further, or
 // pressing the step's button ("Move to Dispatched", "Move to En route", the
-// same words as the button in Kyngpyn), flies the camera across the world
-// to the next place while your truck drives there; the card says what
-// happens and the Kyngpyn screen for that step comes in beside it, a
-// pointer showing the control that does it. The world lives while the
-// camera holds: traffic both ways, a goods train, forklifts loading, people
-// walking, wind turbines turning, clouds and their shadows.
+// same words as the button in Kyngpyn), sends your truck driving to the
+// next place with the camera following it; the card says what happens and
+// the Kyngpyn screen for that step comes in beside it, a pointer showing
+// the control that does it. The camera keeps the truck in the open part of
+// the scene (clear of the screen and the card), so the screen never hides
+// it or the road it is on. The world lives while the camera holds: traffic
+// both ways, a goods train, forklifts loading, people walking, wind
+// turbines turning, clouds and their shadows.
 //
 // The camera never zooms: the drawing is made at the size it is shown, so
 // every edge stays sharp, and the camera only travels. Everything is drawn
@@ -35,9 +37,8 @@ import paid from '../../assets/screens/paid.webp';
 // what moves is slotted into the band of depth it is in, so it passes in
 // front of and behind the buildings properly. Nothing is re-rendered except
 // when the step changes. The controls work from the keyboard (arrow keys,
-// Home and End), changes are read out to screen readers, the motion can be
-// paused, and with "reduce motion" on the camera cuts between stops and the
-// world keeps still unless asked to move.
+// Home and End), changes are read out to screen readers, and with "reduce
+// motion" on the camera cuts between stops and the world keeps still.
 
 const SCREENS: { src: string; h: number; caption: string; alt: string; spot: [number, number, number, number]; point: [number, number] }[] = [
   { src: booked, h: 1032, caption: 'Loads, the Booked tab', spot: [0.506, 0.688, 0.211, 0.07], point: [0.6, 0.72], alt: 'Kyngpyn’s Loads page on the Booked tab: a load with its stops, customer, commodity, weight, equipment and rate, and the button that moves it to Dispatched.' },
@@ -49,19 +50,12 @@ const SCREENS: { src: string; h: number; caption: string; alt: string; spot: [nu
 ];
 
 // On a phone each screen is shown larger than its frame, so its words can
-// be read; this places it so the control the pointer presses is in view.
+// be read, placed so the control the pointer presses is in view (the
+// stylesheet works that out from the frame as it really is, which is
+// shorter on a short phone).
 const PHONE_ZOOM = 1.9;
-const PHONE_FRAME = 10 / 16; // the frame's height over its width
 function phoneCrop(s: (typeof SCREENS)[number]): CSSProperties {
-  const tall = (PHONE_ZOOM * s.h) / 1368 / PHONE_FRAME; // the screen's height, in frame heights
-  const clamp = (n: number, lo: number) => Math.min(0, Math.max(lo, n));
-  const [cx, cy] = s.point; // where the pointer presses
-  return {
-    '--ar': `1368 / ${s.h}`,
-    '--zoom': `${PHONE_ZOOM * 100}%`,
-    '--ox': `${(clamp(0.5 - cx * PHONE_ZOOM, 1 - PHONE_ZOOM) * 100).toFixed(1)}%`,
-    '--oy': `${(clamp(0.5 - cy * tall, 1 - tall) * 100).toFixed(1)}%`,
-  } as CSSProperties;
+  return { '--ar': `1368 / ${s.h}`, '--zoom': PHONE_ZOOM, '--hw': (s.h / 1368).toFixed(4), '--cx': s.point[0], '--cy': s.point[1] } as CSSProperties;
 }
 
 const ICONS: IconDefinition[] = [faClipboardList, faTruckFast, faRoute, faFileSignature, faFileInvoiceDollar, faMoneyBillWave];
@@ -108,12 +102,31 @@ const scaleFor = (w: number) => (w < 760 ? 0.46 : Math.min(0.82, Math.max(0.6, (
 
 interface Flight { from: Shot; to: Shot; start: number; ms: number; truckFrom: number; truckTo: number; back: boolean }
 
+// The camera looks at the middle of the stretch of road the truck is on (this far either side of it, in the
+// world's units), so it rounds the road's corners instead of snapping round them, and never falls behind.
+const STRETCH = 36;
+function roadAt(distance: number): Pt {
+  let x = 0, y = 0;
+  for (let i = -3; i <= 3; i++) {
+    const p = onRoute(Math.min(ROUTE_LENGTH, Math.max(0, distance + (i * STRETCH) / 3))).at;
+    x += p.x / 7;
+    y += p.y / 7;
+  }
+  return { x, y };
+}
+// The truck sits a little below the middle of the open space: its label is above it.
+const LOW = 14;
+// The top of the scene that the page's bar covers (px).
+const BAR = 72;
+
 export function JourneyWorld({ children }: { children: ReactNode }) {
   const world = useMemo(() => buildWorld(), []);
   const section = useRef<HTMLElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const board = useRef<HTMLDivElement>(null);
   const tag = useRef<HTMLSpanElement>(null);
+  const cards = useRef<HTMLDivElement>(null);
+  const screens = useRef<HTMLDivElement>(null);
   const slots = useRef<(SVGGElement | null)[]>([]);
   const train = useRef<SVGGElement>(null);
   const blades = useRef<(SVGGElement | null)[]>([]);
@@ -124,8 +137,7 @@ export function JourneyWorld({ children }: { children: ReactNode }) {
   const reduced = useMemo(() => prefersReducedMotion(), []);
   const [scale, setScale] = useState(() => (typeof window === 'undefined' ? 1 : scaleFor(window.innerWidth)));
   const [stop, setStop] = useState(0);
-  const [lively, setLively] = useState(!reduced); // the world's own motion
-  const [playing, setPlaying] = useState(false); // stepping through the load by itself
+  const lively = !reduced; // the world's own motion
   const [said, setSaid] = useState('');
 
   // The animation's own state, kept out of React.
@@ -143,7 +155,6 @@ export function JourneyWorld({ children }: { children: ReactNode }) {
     smoke: Array.from({ length: PUFFS }, () => ({ x: 0, y: 0, z: 0, age: 9 })),
     nextPuff: 0,
   });
-  useEffect(() => { engine.current.lively = lively; }, [lively]);
   useEffect(() => { engine.current.scale = scale; }, [scale]);
   useEffect(() => {
     const onResize = () => setScale(scaleFor(window.innerWidth));
@@ -155,9 +166,12 @@ export function JourneyWorld({ children }: { children: ReactNode }) {
   const fly = useCallback((to: number) => {
     const e = engine.current;
     if (to === e.target) return;
+    const back = to < e.target;
+    // Long enough for the drive there to be watched.
+    const drive = back ? 0 : Math.min(3.4, 0.9 + Math.abs(TRUCK_AT[to] - e.truck) / 280);
     e.fly = {
-      from: { ...e.cam }, to: SHOTS[to], start: performance.now(), ms: reduced ? 0 : flightTime(e.cam, SHOTS[to]) * 1000,
-      truckFrom: e.truck, truckTo: TRUCK_AT[to], back: to < e.target,
+      from: { ...e.cam }, to: SHOTS[to], start: performance.now(), ms: reduced ? 0 : Math.max(flightTime(e.cam, SHOTS[to]), drive) * 1000,
+      truckFrom: e.truck, truckTo: TRUCK_AT[to], back,
     };
     e.target = to;
     setStop(to);
@@ -165,9 +179,8 @@ export function JourneyWorld({ children }: { children: ReactNode }) {
 
   // Go to a stop from a control: fly there, and put the page's scroll in
   // that stop's stretch so scrolling carries on from it.
-  const goTo = useCallback((to: number, why: 'user' | 'play' = 'user') => {
+  const goTo = useCallback((to: number) => {
     const next = Math.max(0, Math.min(STOPS - 1, to));
-    if (why === 'user') setPlaying(false);
     fly(next);
     setSaid(next === 0 ? 'Back at the start.' : `The load is ${JOURNEY[next - 1].status}. ${JOURNEY[next - 1].title}`);
     const el = section.current;
@@ -188,25 +201,12 @@ export function JourneyWorld({ children }: { children: ReactNode }) {
       if (performance.now() < e.ignoreScroll) return;
       const rect = el.getBoundingClientRect();
       const s = stopOf(progressOf(rect.top, rect.height, window.innerHeight, 'through'));
-      if (s !== e.target) {
-        setPlaying(false);
-        fly(s);
-      }
+      if (s !== e.target) fly(s);
     };
     onScroll();
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => window.removeEventListener('scroll', onScroll);
   }, [fly]);
-
-  // Playing the load: the next step a moment after the camera has settled.
-  // It stops of itself on the last step.
-  const running = playing && stop < STOPS - 1;
-  useEffect(() => {
-    if (!running) return;
-    const wait = (reduced ? 0 : flightTime(SHOTS[stop], SHOTS[stop + 1]) * 1000) + 2800;
-    const timer = window.setTimeout(() => goTo(stop + 1, 'play'), wait);
-    return () => window.clearTimeout(timer);
-  }, [running, stop, goTo, reduced]);
 
   // The animation loop, running while the scene is on screen.
   useEffect(() => {
@@ -236,29 +236,53 @@ export function JourneyWorld({ children }: { children: ReactNode }) {
       e.last = now;
       if (e.lively) e.clock += dt;
 
-      // The camera and the truck.
+      // The truck, and what the camera looks at: the road where the truck is.
       let moving = false;
+      let aim: Pt | null = null;
+      let shown = 1;
       if (e.fly) {
         const f = e.fly;
         const t = f.ms ? (now - f.start) / f.ms : 1;
         e.cam = flightAt(f.from, f.to, t);
-        // Forward, the truck drives; back, it is simply where it was then.
+        // Forward, the truck drives and the camera goes with it. Back, the truck is simply where it was then:
+        // it slips out of sight as the camera leaves, the camera crosses straight over, and it is there on arrival.
         const k = easeInOut(Math.min(Math.max(t, 0), 1));
         e.truck = f.back ? (t < 0.5 ? f.truckFrom : f.truckTo) : f.truckFrom + (f.truckTo - f.truckFrom) * k;
         moving = !f.back && f.truckTo !== f.truckFrom && t < 1;
+        if (f.back && t < 1) {
+          const a = roadAt(f.truckFrom), b = roadAt(f.truckTo);
+          aim = { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k };
+          shown = Math.min(1, Math.max(0, Math.abs(t - 0.5) * 4 - 1));
+        }
         if (t >= 1) { e.fly = null; e.cam = { ...f.to }; e.truck = f.truckTo; }
       }
+      const { at, heading } = onRoute(e.truck);
+      aim ??= roadAt(e.truck);
+
+      // Where on the screen that point is held: the middle of the open space, beside the step's screen and
+      // above the card (on a phone: between the screen and the card). The same on the opening, so the truck
+      // is already clear of the screen when it comes in.
       const w = st.clientWidth, h = st.clientHeight, z = e.scale;
-      const narrow = w < 760;
-      const fx = narrow ? 0.5 : 0.6 - 0.27 * e.cam.side;
-      const fy = narrow ? 0.42 : 0.5 - 0.06 * e.cam.side;
-      const focus = iso(e.cam.x, e.cam.y, 0);
-      let tx = w * fx - (focus.x + ox) * z, ty = h * fy - (focus.y + oy) * z;
+      let fx = w * 0.5, fy = h * 0.45;
+      const cd = cards.current, sc = screens.current;
+      if (cd && sc) {
+        const s0 = st.getBoundingClientRect(), c = cd.getBoundingClientRect(), g = sc.getBoundingClientRect();
+        if (g.left > c.left + 80) {
+          fx = (g.left - s0.left - 24) / 2;
+          fy = (BAR + (c.top - s0.top) - 12) / 2 + LOW;
+        } else {
+          fx = w / 2;
+          fy = (g.bottom - s0.top + (c.top - s0.top)) / 2 + LOW;
+        }
+      }
+      const focus = iso(aim.x, aim.y, 0);
+      let tx = fx - (focus.x + ox) * z, ty = fy - (focus.y + oy) * z;
       // At rest, on whole pixels, so nothing is resampled.
       if (!e.fly) { tx = Math.round(tx); ty = Math.round(ty); }
       bd.style.transform = `translate3d(${tx.toFixed(2)}px, ${ty.toFixed(2)}px, 0)`;
 
-      const { at, heading } = onRoute(e.truck);
+      truck.setAttribute('opacity', shown.toFixed(2));
+      if (tag.current) tag.current.style.opacity = shown.toFixed(2);
       place(truck, at, heading, moving ? Math.abs(Math.sin(now / 60)) * 0.12 : 0, 4);
       if (tag.current) {
         const s = iso(at.x, at.y, 12);
@@ -328,7 +352,7 @@ export function JourneyWorld({ children }: { children: ReactNode }) {
     const seen = new IntersectionObserver(([entry]) => {
       e.visible = entry.isIntersecting;
       if (e.visible) start();
-      else { stopLoop(); setPlaying(false); }
+      else stopLoop();
     });
     seen.observe(st);
     start();
@@ -428,7 +452,7 @@ export function JourneyWorld({ children }: { children: ReactNode }) {
         <div className="jw-tilt jw-tilt-top" aria-hidden="true" />
         <div className="jw-tilt jw-tilt-bottom" aria-hidden="true" />
         <div className="jw-ui">
-          <div className="jw-cards">
+          <div className="jw-cards" ref={cards}>
             <div className={`jw-card jw-hero${stop === 0 ? ' is-on' : ''}`} aria-hidden={stop === 0 ? undefined : true} inert={stop !== 0}>
               {children}
             </div>
@@ -440,7 +464,7 @@ export function JourneyWorld({ children }: { children: ReactNode }) {
             ))}
           </div>
 
-          <div className="jw-screens">
+          <div className="jw-screens" ref={screens}>
             {SCREENS.map((s, i) => (
               <figure key={s.src} className={`jw-screen${i === step ? ' is-on' : ''}`} aria-hidden={i === step ? undefined : true}>
                 <div className="jw-shot" data-slot={`step-${i + 1}`} data-kind="product" data-alt={s.caption} style={phoneCrop(s)}>
@@ -479,12 +503,6 @@ export function JourneyWorld({ children }: { children: ReactNode }) {
               )}
               <button type="button" className="hm-btn jw-next" onClick={() => goTo(stop === STOPS - 1 ? 1 : stop + 1)} aria-keyshortcuts="ArrowRight">
                 <span>{NEXT[stop]}</span>{stop > 0 && stop < STOPS - 1 && <Fa icon={faArrowRight} />}
-              </button>
-              <button type="button" className="hm-btn hm-btn-quiet jw-toggle" aria-pressed={running} onClick={() => { if (!running && stop >= STOPS - 1) goTo(0, 'play'); setLively(true); setPlaying(!running); }}>
-                <Fa icon={running ? faPause : faPlay} /><span>{running ? 'Stop playing' : 'Play the load'}</span>
-              </button>
-              <button type="button" className="hm-btn hm-btn-quiet jw-toggle" aria-pressed={!lively} onClick={() => { setLively(!lively); if (lively) setPlaying(false); }}>
-                <Fa icon={lively ? faPause : faPlay} /><span>{lively ? 'Pause the town' : 'Let the town move'}</span>
               </button>
             </div>
           </div>
