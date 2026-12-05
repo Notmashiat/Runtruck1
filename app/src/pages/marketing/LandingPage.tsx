@@ -1,7 +1,9 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { CONTACT_EMAIL, FEATURES, HERO, PRICING, QUESTIONS } from '../../data/site';
-import { useBarAway } from '../../lib/scrollFx';
+import { faArrowUp } from '@fortawesome/free-solid-svg-icons';
+import { Fa } from '../../components/Fa';
+import { prefersReducedMotion, useBarAway, useTopButton } from '../../lib/scrollFx';
 import { wearLandingTheme } from '../../lib/theme';
 import { KyngpynLogo, KyngpynMark, KyngpynWord, TRAILER, TRUCK } from '../../components/Logo';
 import { useCoupling } from './heroCoupling';
@@ -36,6 +38,7 @@ export function LandingPage() {
     return () => document.documentElement.classList.remove('js');
   }, []);
   const barAway = useBarAway();
+  const toTop = useTopButton();
   const hero = useRef<HTMLElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const truck = useRef<HTMLSpanElement>(null);
@@ -162,6 +165,14 @@ export function LandingPage() {
           </div>
         </section>
       </main>
+
+      {/* Back to the top: there only while the page is being scrolled up. */}
+      <button
+        type="button" className={`hm-top${toTop ? ' is-on' : ''}`} aria-label="Back to the top" title="Back to the top" tabIndex={toTop ? 0 : -1}
+        onClick={() => window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'instant' : 'smooth' })}
+      >
+        <Fa icon={faArrowUp} />
+      </button>
 
       <footer className="hm-footer">
         <div className="container">

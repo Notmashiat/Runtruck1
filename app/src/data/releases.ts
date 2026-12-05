@@ -754,6 +754,25 @@ export const RELEASES: Release[] = [
       },
     ],
   },
+  {
+    id: '1.54',
+    date: '2026-12-05',
+    title: 'A bigger world',
+    changes: [
+      {
+        id: 'journey-world-beyond', kind: 'Updated', section: 'Website', title: 'How it works: the world has no edges (live for every company)',
+        details: 'The miniature world now goes on as far as any screen can see, so its edge never comes into view as the camera follows the truck. East is the sea: a container port with cranes and a ship alongside, a lighthouse, a beach with huts and umbrellas, a pier with a big wheel, an island the ferry crosses to, boats under sail, a liner, turbines offshore and one very large duck; the railway leaves the land on a causeway. South, a lake with a campsite, and an airfield. North, a stadium lit for a match, a fair with its big top and a balloon, and a drive-in showing a film. West, a farm with cows and a quarry. Between downtown and the yard there is now a city park. The mountains show their forested tiers and snow again.',
+      },
+      {
+        id: 'landing-back-to-top', kind: 'New', section: 'Website', title: 'A back-to-the-top button when you scroll up (live for every company)',
+        details: 'Scroll up anywhere on the public page and a round, pulsing arrow appears at the bottom right; press it to go back to the top. It goes away again as soon as you scroll down, and is never there near the top.',
+      },
+      {
+        id: 'landing-intro-skip', kind: 'Fixed', section: 'Website', title: 'Scrolling during the opening no longer scrambles the logo (live for every company)',
+        details: 'Scrolling before the opening animation had finished could leave an arrow sitting across the name. Scrolling now drops the opening: the name steps aside, the two arrows move straight to where the scroll has them, in half a second, and the name comes back between them.',
+      },
+    ],
+  },
 ];
 
 export const releaseIndex = (id: string) => RELEASES.findIndex((r) => r.id === id);

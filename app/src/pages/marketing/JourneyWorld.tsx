@@ -7,7 +7,7 @@ import { Fa } from '../../components/Fa';
 import { JOURNEY } from '../../data/site';
 import { prefersReducedMotion, progressOf } from '../../lib/scrollFx';
 import {
-  CLOUDS, CLOUD_HEIGHT, FORKLIFT, FORKLIFTS, LOAD_ON_FORKS, PERSON, PLACES, RAIL_Y, ROUTE_LENGTH, SHOTS, STOPS, TRAFFIC, TRAFFIC_MODELS, TRAIN, TRUCK,
+  CLOUDS, CLOUD_HEIGHT, FERRIES, FERRY, FORKLIFT, FORKLIFTS, LOAD_ON_FORKS, PERSON, PLACES, RAIL_Y, ROUTE_LENGTH, SHOTS, STOPS, TRAFFIC, TRAFFIC_MODELS, TRAIN, TRUCK,
   TRUCK_AT, WALKERS, bandOf, buildWorld, cloudAt, easeInOut, flightAt, flightTime, iso, onRoute, shareOf, shuttleAt, stopOf,
   trafficAt, trainAt, type Face, type Heading, type Pt, type Shot,
 } from './miniature';
@@ -28,8 +28,8 @@ import paid from '../../assets/screens/paid.webp';
 // the control that does it. The camera keeps the truck in the open part of
 // the scene (clear of the screen and the card), so the screen never hides
 // it or the road it is on. The world lives while the camera holds: traffic
-// both ways, a goods train, forklifts loading, people walking, wind
-// turbines turning, clouds and their shadows.
+// both ways, a goods train, forklifts loading, people walking, a ferry
+// crossing to the island, wind turbines turning, clouds and their shadows.
 //
 // The camera never zooms: the drawing is made at the size it is shown, so
 // every edge stays sharp, and the camera only travels. Everything is drawn
@@ -219,7 +219,8 @@ export function JourneyWorld({ children }: { children: ReactNode }) {
     const cars = TRAFFIC.map((v) => makeMover([TRAFFIC_MODELS[v.model]], 'jw-car'));
     const lifts = FORKLIFTS.map(() => makeMover([FORKLIFT, LOAD_ON_FORKS], 'jw-lift'));
     const people = WALKERS.map(() => makeMover([PERSON], 'jw-person'));
-    const all = [truck, ...cars, ...lifts, ...people];
+    const boats = FERRIES.map(() => makeMover([FERRY], 'jw-boat'));
+    const all = [truck, ...cars, ...lifts, ...people, ...boats];
     const ox = -world.minX, oy = -world.minY;
     const place = (el: SVGGElement, p: Pt, heading: Heading, lift = 0, ahead = 0) => {
       const s = iso(p.x, p.y, lift);
@@ -324,6 +325,10 @@ export function JourneyWorld({ children }: { children: ReactNode }) {
       WALKERS.forEach((s, i) => {
         const f = shuttleAt(s, c);
         place(people[i], f.at, f.heading, e.lively ? Math.abs(Math.sin(c * 7 + i)) * 0.25 : 0);
+      });
+      FERRIES.forEach((s, i) => {
+        const f = shuttleAt(s, c);
+        place(boats[i], f.at, f.heading, e.lively ? Math.sin(c * 1.7 + i) * 0.12 : 0);
       });
       const tr = trainAt(c);
       if (train.current) {

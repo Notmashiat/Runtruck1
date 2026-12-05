@@ -57,6 +57,7 @@
   --hm-mt-panel-t: oklch(40% 0.04 200); --hm-mt-panel-l: oklch(33% 0.035 200); --hm-mt-panel-r: oklch(27% 0.03 200);
   --hm-mt-wheat: oklch(89% 0.045 90); --hm-mt-soil: oklch(84% 0.03 75); --hm-mt-pasture: oklch(91% 0.04 150);
   --hm-mt-plaza: oklch(91% 0.01 88); --hm-mt-rail: oklch(40% 0.02 190);
+  --hm-mt-water: oklch(80% 0.05 215); --hm-mt-foam: oklch(93% 0.02 215); --hm-mt-sand: oklch(92% 0.04 85);
   --hm-mt-blade: oklch(99% 0.004 90);
   --hm-haze: oklch(94.6% 0.011 89.7 / 0.7);
   --hm-mt-smoke: oklch(92% 0.005 90);
@@ -110,6 +111,7 @@
   --hm-mt-panel-t: oklch(30% 0.035 220); --hm-mt-panel-l: oklch(25% 0.03 220); --hm-mt-panel-r: oklch(20% 0.025 220);
   --hm-mt-wheat: oklch(40% 0.04 90); --hm-mt-soil: oklch(31% 0.025 70); --hm-mt-pasture: oklch(33% 0.035 150);
   --hm-mt-plaza: oklch(30% 0.012 195); --hm-mt-rail: oklch(52% 0.02 195);
+  --hm-mt-water: oklch(27% 0.05 225); --hm-mt-foam: oklch(38% 0.05 220); --hm-mt-sand: oklch(46% 0.04 80);
   --hm-mt-blade: oklch(82% 0.008 200);
   --hm-haze: oklch(15.5% 0.012 195 / 0.7);
   --hm-mt-smoke: oklch(46% 0.008 200);
@@ -198,6 +200,27 @@ html:has(.hm) { scroll-padding-top: 96px; scrollbar-color: var(--hm-doc-muted) v
 @media (max-width: 60rem) { .hm-links { display: none; } }
 @media (max-width: 40rem) { .hm-nav-act .hm-btn-quiet { display: none; } .hm-nav-in { padding-left: var(--hm-space-md); } }
 
+/* — back to the top: a round button at the right, there only while the page is being scrolled up, with a
+   ring that pulses out of it. It sits above where How it works has its buttons. — */
+.hm-top {
+  position: fixed; z-index: var(--hm-z-sticky-nav); right: max(var(--hm-space-lg), env(safe-area-inset-right)); bottom: calc(var(--hm-space-lg) + 116px);
+  display: grid; place-items: center; width: 52px; height: 52px; padding: 0; border: 0; border-radius: 50%;
+  background: var(--hm-color-field); color: var(--hm-color-on-field); font-size: var(--hm-text-lg); cursor: pointer; box-shadow: var(--hm-shadow-card);
+  opacity: 0; visibility: hidden; transform: translateY(var(--hm-space-md)) scale(0.9);
+  transition: opacity var(--hm-dur-short) var(--hm-ease-out), transform var(--hm-dur-short) var(--hm-ease-out), visibility 0s linear var(--hm-dur-short), background-color var(--hm-dur-micro);
+}
+.hm-top.is-on { opacity: 1; visibility: visible; transform: none; transition-delay: 0s; }
+.hm-top:hover { background: var(--hm-color-field-2); }
+.hm-top:active { transform: translateY(1px); }
+.hm-top::after { content: ""; position: absolute; inset: 0; border-radius: 50%; border: 2px solid var(--hm-color-field); opacity: 0; pointer-events: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .hm-top.is-on { animation: hm-top-beat 1.6s var(--hm-ease-in-out) infinite; }
+  .hm-top.is-on::after { animation: hm-top-ring 1.6s var(--hm-ease-out) infinite; }
+}
+@keyframes hm-top-beat { 0%, 100% { scale: 1; } 50% { scale: 1.08; } }
+@keyframes hm-top-ring { from { opacity: 0.7; transform: scale(1); } to { opacity: 0; transform: scale(1.9); } }
+@media (max-width: 60rem) { .hm-top { right: var(--hm-space-md); bottom: calc(var(--hm-space-md) + 112px); width: 46px; height: 46px; } }
+
 /* — the hero: the logo's coupling at the size of the screen. The truck's
    chevron on the left, the trailer's on the right, the headline between;
    on load the truck draws itself in, the trailer comes in and couples as the logo, the name is written,
@@ -248,7 +271,7 @@ html:has(.hm) { scroll-padding-top: 96px; scrollbar-color: var(--hm-doc-muted) v
 .jw-mark { position: absolute; left: 0; top: 96px; width: 1px; height: 1px; }
 .jw-stage { position: sticky; top: 0; height: 100dvh; overflow: clip; background: var(--hm-color-paper); }
 .jw-board { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
-.jw-map { overflow: visible; will-change: transform; } /* each layer painted on its own, so what moves never repaints the world */
+.jw-map { overflow: hidden; will-change: transform; } /* each layer painted on its own, so what moves never repaints the world */
 .jw-life { position: absolute; left: 0; top: 0; pointer-events: none; }
 
 /* Each face fills and strokes in its colour, so neighbouring faces meet with no hairline between them. */
@@ -271,6 +294,9 @@ html:has(.hm) { scroll-padding-top: 96px; scrollbar-color: var(--hm-doc-muted) v
 .mt-pasture { --c: var(--hm-mt-pasture); }
 .mt-plaza { --c: var(--hm-mt-plaza); }
 .mt-rail { --c: var(--hm-mt-rail); }
+.mt-water { --c: var(--hm-mt-water); }
+.mt-foam { --c: var(--hm-mt-foam); }
+.mt-sand { --c: var(--hm-mt-sand); }
 .jw-map .mt-shadow { fill: var(--hm-mt-shadow); stroke: none; }
 .jw-mover > g { display: none; }
 .jw-mover[data-heading="x"] > [data-face="x"], .jw-mover[data-heading="-y"] > [data-face="-y"],

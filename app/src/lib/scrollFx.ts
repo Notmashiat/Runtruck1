@@ -109,6 +109,37 @@ export function barAway(was: boolean, y: number, moved: number): boolean {
   return was;
 }
 
+// — a way back to the top —
+
+// Whether a "back to the top" button should show, given whether it did,
+// where the page is scrolled to and how far it has moved since this was last
+// decided (positive is down). It comes when the page is scrolled up, goes as
+// soon as it is scrolled down again, and is never there near the top.
+export const WORTH_IT = 500;
+export function topButton(was: boolean, y: number, moved: number): boolean {
+  if (y < WORTH_IT) return false;
+  if (moved < -NUDGE) return true;
+  if (moved > NUDGE) return false;
+  return was;
+}
+
+// True while the back-to-the-top button should show (see topButton).
+export function useTopButton(): boolean {
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    let last = window.scrollY;
+    const onScroll = () => {
+      const y = window.scrollY;
+      const moved = y - last;
+      setShown((was) => topButton(was, y, moved));
+      if (y < WORTH_IT || Math.abs(moved) > NUDGE) last = y;
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+  return shown;
+}
+
 // True while the page's top bar should be out of the way (see barAway).
 export function useBarAway(): boolean {
   const [away, setAway] = useState(false);

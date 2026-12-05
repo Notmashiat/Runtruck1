@@ -8,7 +8,9 @@
 //
 // On scroll (afterwards): while the hero stays put, scrolling down closes
 // the chevrons in round the name like brackets, a little at a time, and
-// scrolling back up opens them again.
+// scrolling back up opens them again. Scrolling before the intro is over
+// drops the intro: whatever it had reached moves quickly and smoothly to
+// where the scroll has things.
 //
 // On a phone it is the same, smaller. With reduced motion none of this
 // happens and the hero is simply there.
@@ -29,6 +31,9 @@ const OPEN = [4.3, 5.3] as const;      // the two open out onto the headline
 export const INTRO_SECONDS = OPEN[1];
 // The share of the hero's pinned scroll that closes the brackets (the rest holds the name).
 const CLOSED_BY = 0.8;
+// Scrolled this far (px) during the intro, the intro is dropped; what it had reached settles within SKIP seconds.
+const SCROLLED = 4;
+const SKIP = 0.5;
 
 const clamp = (v: number) => Math.min(1, Math.max(0, v));
 const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
@@ -127,56 +132,83 @@ export function useCoupling({ hero, stage, truck, trailer, say, word }: Coupling
 
     const clear = () => { for (const el of [tk, tr, sy, wd]) el.removeAttribute('style'); };
 
-    // `intro`: where the intro is (null once it is over); `closed`: how far the scroll has closed the brackets.
-    const render = (intro: Intro | null, closed: number) => {
-      if (!geo) { clear(); return; }
-      const g = intro ? intro.gathered : 0;
-      // How closed in all, and towards which: the logo (the intro) or the brackets (the scroll).
-      const c = Math.max(g, closed);
-      const w = g + closed > 0 ? closed / (g + closed) : 0;
-      const place = (el: HTMLElement, logo: Move, brackets: Move, extraX = 0) => {
-        const dx = mix(logo.dx, brackets.dx, w) * c + extraX;
-        const dy = mix(logo.dy, brackets.dy, w) * c;
-        const k = 1 + (mix(logo.s, brackets.s, w) - 1) * c;
-        el.style.transform = `translate3d(${dx}px, ${dy}px, 0) scale(${k})`;
+    // Everything that moves, as numbers: where the two chevrons and the name are, and how much of each shows.
+    interface Pose { tk: Move; tr: Move; trShown: number; say: number; wd: Move; wdShown: number; unwritten: number }
+    const part = (m: Move, p: number): Move => ({ dx: m.dx * p, dy: m.dy * p, s: 1 + (m.s - 1) * p });
+    const blend = (a: Move, b: Move, p: number): Move => ({ dx: mix(a.dx, b.dx, p), dy: mix(a.dy, b.dy, p), s: mix(a.s, b.s, p) });
+    // The intro: the chevrons gathered into the logo, the name beside them.
+    const introPose = (g: Geo, i: Intro): Pose => {
+      const tr0 = part(g.logo.trailer, i.gathered);
+      return {
+        tk: part(g.logo.truck, i.gathered),
+        tr: { ...tr0, dx: tr0.dx + (1 - i.arrived) * g.logo.enter }, trShown: between(0, 0.12, i.arrived),
+        say: i.said,
+        wd: part(g.logo.word, i.gathered), wdShown: i.named, unwritten: 1 - i.written,
       };
-      place(tk, geo.logo.truck, geo.brackets.truck);
-      const arrived = intro ? intro.arrived : 1;
-      place(tr, geo.logo.trailer, geo.brackets.trailer, (1 - arrived) * geo.logo.enter);
-      tr.style.opacity = String(between(0, 0.12, arrived));
-
-      // The headline: hidden through the intro until the chevrons open, and as the scroll closes them.
-      const said = Math.min(intro ? intro.said : 1, 1 - between(0.08, 0.5, closed));
-      sy.style.opacity = String(said);
-      sy.style.pointerEvents = said < 0.5 ? 'none' : '';
-
-      // The name: written out beside the logo in the intro; between the brackets on scroll.
+    };
+    // The scroll: the chevrons closed in round the name, like brackets.
+    const scrollPose = (g: Geo, closed: number): Pose => {
       const named = between(0.45, 0.92, closed);
-      const asLogo = { k: mix(1, geo.logo.word.s, c), dx: geo.logo.word.dx * c, dy: geo.logo.word.dy * c };
-      const k = mix(asLogo.k, 0.9 + 0.1 * named, w);
-      wd.style.transform = `translate3d(${asLogo.dx * (1 - w)}px, ${asLogo.dy * (1 - w)}px, 0) scale(${k})`;
-      wd.style.opacity = String(mix(intro ? intro.named : 0, named, w));
-      const unwritten = (1 - (intro ? intro.written : 1)) * (1 - w);
-      wd.style.clipPath = unwritten > 0 ? `inset(-10% ${(unwritten * 101).toFixed(2)}% -10% -2%)` : '';
+      return {
+        tk: part(g.brackets.truck, closed), tr: part(g.brackets.trailer, closed), trShown: 1,
+        say: 1 - between(0.08, 0.5, closed),
+        wd: { dx: 0, dy: 0, s: 0.9 + 0.1 * named }, wdShown: named, unwritten: 0,
+      };
+    };
+    const between2 = (a: Pose, b: Pose, p: number): Pose => ({
+      tk: blend(a.tk, b.tk, p), tr: blend(a.tr, b.tr, p), trShown: mix(a.trShown, b.trShown, p), say: mix(a.say, b.say, p),
+      wd: blend(a.wd, b.wd, p), wdShown: mix(a.wdShown, b.wdShown, p), unwritten: mix(a.unwritten, b.unwritten, p),
+    });
+    const show = (o: Pose) => {
+      const at = (m: Move) => `translate3d(${m.dx.toFixed(2)}px, ${m.dy.toFixed(2)}px, 0) scale(${m.s.toFixed(4)})`;
+      tk.style.transform = at(o.tk);
+      tr.style.transform = at(o.tr);
+      tr.style.opacity = o.trShown.toFixed(3);
+      sy.style.opacity = o.say.toFixed(3);
+      sy.style.pointerEvents = o.say < 0.5 ? 'none' : '';
+      wd.style.transform = at(o.wd);
+      wd.style.opacity = o.wdShown.toFixed(3);
+      wd.style.clipPath = o.unwritten > 0.001 ? `inset(-10% ${(o.unwritten * 101).toFixed(2)}% -10% -2%)` : '';
     };
 
+    // The intro plays unless the page is scrolled: then it is dropped, and whatever it had reached moves
+    // straight (and quickly) to where the scroll has things, which is how they stay from then on.
     const start = performance.now();
-    let introDone = false;
+    let mode: 'intro' | 'skip' | 'scroll' = window.scrollY > SCROLLED ? 'scroll' : 'intro';
+    let from: Pose | null = null;
+    let skipAt = 0;
     let frame = 0;
-    const scrollP = () => scrollClosed(-h.getBoundingClientRect().top, h.offsetHeight - st.offsetHeight);
+    const closed = () => scrollClosed(-h.getBoundingClientRect().top, h.offsetHeight - st.offsetHeight);
     const tick = (now: number) => {
       frame = 0;
+      if (!geo) { clear(); return; }
       const t = (now - start) / 1000;
-      if (t >= INTRO_SECONDS) introDone = true;
-      render(introDone ? null : introAt(t), scrollP());
-      if (!introDone) frame = requestAnimationFrame(tick);
+      if (mode === 'intro' && window.scrollY > SCROLLED) {
+        from = introPose(geo, introAt(t));
+        skipAt = now;
+        mode = 'skip';
+      }
+      if (mode === 'intro' && t >= INTRO_SECONDS) mode = 'scroll';
+      const there = scrollPose(geo, closed());
+      if (mode === 'intro') show(introPose(geo, introAt(t)));
+      else if (mode === 'skip' && from) {
+        const u = clamp((now - skipAt) / (SKIP * 1000));
+        // The name does not ride along (a chevron would cross it): it goes out where it was, at once,
+        // and comes in where it belongs once the chevrons are nearly there.
+        const moved = between2(from, there, easeOut(u));
+        const going = 1 - between(0, 0.25, u), coming = between(0.55, 1, u);
+        show(going > 0
+          ? { ...moved, wd: from.wd, wdShown: from.wdShown * going, unwritten: from.unwritten }
+          : { ...moved, wd: there.wd, wdShown: there.wdShown * coming, unwritten: 0 });
+        if (u >= 1) mode = 'scroll';
+      } else show(there);
+      if (mode !== 'scroll') frame = requestAnimationFrame(tick);
     };
     const ask = () => { if (!frame) frame = requestAnimationFrame(tick); };
     const resize = () => { clear(); measure(); ask(); };
 
     measure();
-    render(introAt(0), scrollP());
-    frame = requestAnimationFrame(tick);
+    tick(start);
     window.addEventListener('scroll', ask, { passive: true });
     window.addEventListener('resize', resize);
     return () => {

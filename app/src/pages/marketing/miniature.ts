@@ -7,26 +7,38 @@
 // (its top, its +y side on the left and its +x side on the right); the
 // stylesheet colours each face by its material, so no colour is written here.
 //
-// The world is a square 1,000 units a side. A loop road leaves your yard,
-// runs east past the orchards to the cold store in Fresno, climbs the
-// switchbacks through the mountains, comes down to the warehouse district in
-// Reno, passes through downtown, where the customer's tower stands, and
-// returns home. Around it: farmland, forest, a suburb, a railway, wind
-// turbines, a solar farm and roads running off to the edges.
+// The heart of the world is a square 1,000 units a side. A loop road leaves
+// your yard, runs east past the orchards to the cold store in Fresno, climbs
+// the switchbacks through the mountains, comes down to the warehouse
+// district in Reno, passes through downtown, where the customer's tower
+// stands, and returns home. Around it: farmland, forest, a suburb, a
+// railway, wind turbines, a solar farm.
+//
+// The camera follows the truck, so it sees well past that square, and the
+// world goes on as far as any screen can see (VIEW): east, the sea, with a
+// container port, a beach and its pier, an island; south, a lake with a
+// campsite and an airfield; north, a stadium, a fair and a drive-in; west,
+// a farm and a quarry. No edge of the world is ever in sight.
 
 export const UNIT = 5; // screen pixels per world unit, at a zoom of 1
 export const SIZE = 1000; // the world's width and depth, in world units
 const COS = Math.cos(Math.PI / 6);
 
+// All of the world a screen can ever show, whatever its size and wherever the truck is: a rectangle on the
+// screen, so given across it (u = x - y) and down it (v = x + y). The drawing is exactly this big.
+export const VIEW = { u0: -660, u1: 1340, v0: 170, v1: 2170 };
+const inView = (x: number, y: number, pad = 0) => x - y > VIEW.u0 - pad && x - y < VIEW.u1 + pad && x + y > VIEW.v0 - pad && x + y < VIEW.v1 + pad;
+
 export type Mat =
   | 'ground' | 'white' | 'roof' | 'wine' | 'sun' | 'dark' | 'glass' | 'hill' | 'pallet' | 'pine' | 'panel';
-export type Flat = 'asphalt' | 'lane' | 'wheat' | 'soil' | 'pasture' | 'plaza' | 'rail' | 'shadow';
+export type Flat = 'asphalt' | 'lane' | 'wheat' | 'soil' | 'pasture' | 'plaza' | 'rail' | 'shadow' | 'water' | 'foam' | 'sand';
 export type Side = 't' | 'l' | 'r';
 
 export interface Pt { x: number; y: number }
 export interface Face { mat: Mat; side: Side; points: string }
 export interface Patch { kind: Flat; points: string }
-interface Box { x: number; y: number; z: number; w: number; d: number; h: number; mat: Mat; top?: Mat }
+// (`on`: a box that stands on another, wider one is drawn with it, after it: see standing.)
+interface Box { x: number; y: number; z: number; w: number; d: number; h: number; mat: Mat; top?: Mat; on?: { base: Box; at: Pt; order: number } }
 
 // World to screen, before the world's own offset.
 export const iso = (x: number, y: number, z = 0): Pt => ({ x: (x - y) * COS * UNIT, y: ((x + y) / 2 - z) * UNIT });
@@ -51,7 +63,18 @@ function faces(b: Box): Face[] {
 }
 
 // Painter's order: further boxes (smaller x + y) first, higher ones later.
-const depth = (b: Box) => b.x + b.w / 2 + b.y + b.d / 2 + b.z * 0.01;
+const depth = (b: Box) => (b.on ? b.on.at.x + b.on.at.y + b.on.order : b.x + b.w / 2 + b.y + b.d / 2 + b.z * 0.01);
+// Things standing on a wide base (the tiers of a mountain, the trees on them) are nearer the viewer than the
+// base's middle says, so the base would be painted over them: they are drawn with the base instead, tiers
+// first from the bottom up, then what stands on them from the back to the front.
+function standing(base: Box, tiers: Box[], things: Box[] = []): Box[] {
+  const at = { x: base.x + base.w / 2, y: base.y + base.d / 2 };
+  return [
+    base,
+    ...tiers.map((b) => ({ ...b, on: { base, at, order: 0.001 * b.z } })),
+    ...things.map((b) => ({ ...b, on: { base, at, order: 1 + 0.0001 * (b.x + b.y) + 0.000001 * b.z } })),
+  ];
+}
 const drawOrder = (boxes: Box[]) => [...boxes].sort((a, b) => depth(a) - depth(b)).flatMap(faces);
 
 // What stands in the world is drawn in bands of depth, back to front. A
@@ -145,14 +168,17 @@ export const LOOP: Pt[] = [
   P(700, 690), P(790, 690), P(790, 630), P(700, 630), P(700, 570), P(790, 570), // the switchbacks
   P(790, 330), P(300, 330), // down to Reno and through downtown
 ];
-// Roads that run off to the edges of the world.
+// Roads that run on out of sight (the first four carry traffic), and the side roads off them.
 const SPURS: Pt[][] = [
-  [P(300, 330), P(300, 0)], // the highway north
-  [P(790, 330), P(SIZE, 330)], // east
-  [P(620, 740), P(620, SIZE)], // south, through the farmland
-  [P(300, 640), P(0, 640)], // west
+  [P(300, 330), P(300, -170)], // the highway north
+  [P(790, 330), P(1076, 330)], // east, to the port
+  [P(620, 740), P(620, 1300)], // south, through the farmland
+  [P(300, 640), P(-30, 640)], // west
   [P(400, 330), P(400, 170)], // downtown
   [P(300, 244), P(530, 244)],
+  [P(1050, 330), P(1050, 584), P(1100, 584)], // the coast road, to the beach and the pier
+  [P(566, 1040), P(700, 1040)], // the lake, and the airfield
+  [P(300, -40), P(790, -40)], // past the stadium and the fair to the drive-in
 ];
 const HALF = 6; // half a road's width
 const LANE_BY = 3;
@@ -294,12 +320,54 @@ export const TRAIN = drawOrder([
   }),
 ]);
 export const RAIL_Y = 880;
+// The line runs from out of sight in the west to out of sight over the sea in the east.
+const RAIL_FROM = 120, RAIL_TO = 1330;
 const TRAIN_SPEED = 26;
 export function trainAt(seconds: number): { x: number; fade: number } {
-  const run = SIZE + TRAIN_LENGTH + 200;
-  const x = ((seconds * TRAIN_SPEED) % run) - 100;
-  const fade = Math.min(1, Math.max(0, (x - 10) / 40), Math.max(0, (SIZE - (x - TRAIN_LENGTH) - 10) / 40));
+  const run = RAIL_TO - RAIL_FROM + TRAIN_LENGTH + 100;
+  const x = RAIL_FROM + ((seconds * TRAIN_SPEED) % run);
+  const fade = Math.min(1, Math.max(0, (x - RAIL_FROM - 10) / 40), Math.max(0, (RAIL_TO - (x - TRAIN_LENGTH) - 10) / 40));
   return { x, fade };
+}
+
+// A light aircraft, its tail in a colour.
+const plane = (tail: Mat): Box[] => [
+  { x: -9, y: -1.2, z: 1.2, w: 18, d: 2.4, h: 2.4, mat: 'white' },
+  { x: -2, y: -9, z: 1.8, w: 4, d: 18, h: 0.6, mat: 'white' },
+  { x: -9.5, y: -3.4, z: 2.2, w: 2.4, d: 6.8, h: 0.5, mat: 'white' },
+  { x: -9, y: -0.4, z: 3.6, w: 3, d: 0.8, h: 2.8, mat: tail },
+  { x: 7.4, y: -1, z: 2.5, w: 1.6, d: 2, h: 1.1, mat: 'glass' },
+  { x: -1, y: -0.5, z: 0, w: 1, d: 1, h: 1.2, mat: 'dark' },
+];
+// Boats: one under sail, and the little ferry that plies between the pier and the island.
+const sailboat = (x: number, y: number, sail: Mat): Box[] => [
+  B(x - 4, y - 1.5, 0, 8, 3, 1.4, 'white'), B(x - 0.3, y - 0.3, 1.4, 0.6, 0.6, 9.5, 'dark'), B(x + 0.4, y - 0.2, 2.8, 3.8, 0.4, 7, sail),
+];
+export const FERRY = model([
+  { x: -6, y: -2.2, z: 0, w: 12, d: 4.4, h: 1.6, mat: 'white' },
+  { x: -3.5, y: -1.7, z: 1.6, w: 6, d: 3.4, h: 2.2, mat: 'wine' },
+  { x: 2.5, y: -1.5, z: 2.2, w: 0.2, d: 3, h: 1.2, mat: 'glass' },
+  { x: -5.4, y: -0.4, z: 1.6, w: 0.8, d: 0.8, h: 3.4, mat: 'glass' },
+]);
+
+// The sea's edge, north to south: the sea is everything east of it.
+const COAST: Pt[] = [
+  { x: 1040, y: -700 }, { x: 1040, y: -120 }, { x: 1100, y: -60 }, { x: 1100, y: 200 }, { x: 1090, y: 230 }, { x: 1090, y: 430 }, { x: 1120, y: 470 },
+  { x: 1120, y: 700 }, { x: 1070, y: 760 }, { x: 1070, y: 840 }, { x: 1110, y: 900 }, { x: 1110, y: 1010 }, { x: 1060, y: 1200 }, { x: 900, y: 1400 },
+];
+export function coastAt(y: number): number {
+  if (y <= COAST[0].y) return COAST[0].x;
+  for (let i = 1; i < COAST.length; i++) {
+    if (y <= COAST[i].y) return lerp(COAST[i - 1].x, COAST[i].x, (y - COAST[i - 1].y) / (COAST[i].y - COAST[i - 1].y));
+  }
+  return COAST[COAST.length - 1].x;
+}
+// A pond or a lake: a rounded shape about a centre, never quite a circle.
+function pond(cx: number, cy: number, rx: number, ry: number, wobble: number[]): string {
+  return pts(wobble.map((k, i): [number, number, number] => {
+    const a = (i / wobble.length) * Math.PI * 2;
+    return [cx + Math.cos(a) * rx * k, cy + Math.sin(a) * ry * k, 0.02];
+  }));
 }
 
 // — the world —
@@ -404,16 +472,18 @@ export function buildWorld(): World {
   // Each tier is forested along its two seen edges; the top is snow.
   const massif = (tiers: [number, number, number, number][], z0 = 0) => {
     let z = z0;
+    const slabs: Box[] = [], pines: Box[] = [];
     tiers.forEach(([x, y, w, d], i) => {
       const top = i === tiers.length - 1;
       const h = top ? 9 : 12;
-      add(B(x, y, z, w, d, h, top ? 'white' : 'hill'));
+      slabs.push(B(x, y, z, w, d, h, top ? 'white' : 'hill'));
       z += h;
       const next = tiers[i + 1];
       if (top || !next) return;
-      for (let px = x + 5; px < x + w - 4; px += 9) add(...pine(px, y + d - 4, 0.8, z));
-      for (let py = y + 5; py < y + d - 8; py += 9) add(...pine(x + w - 4, py, 0.8, z));
+      for (let px = x + 5; px < x + w - 4; px += 9) pines.push(...pine(px, y + d - 4, 0.8, z));
+      for (let py = y + 5; py < y + d - 8; py += 9) pines.push(...pine(x + w - 4, py, 0.8, z));
     });
+    add(...standing(slabs[0], slabs.slice(1), pines));
   };
   massif([[598, 430, 92, 180], [606, 444, 68, 140], [616, 462, 44, 100], [626, 480, 24, 60], [631, 494, 13, 30]]);
   massif([[806, 430, 120, 300], [816, 452, 92, 246], [830, 484, 62, 180], [842, 516, 38, 110], [852, 544, 18, 54]]);
@@ -442,6 +512,147 @@ export function buildWorld(): World {
     add(...tree(x + 18, y + 4, 0.7));
   }
 
+  const keep: Rect[] = []; // ground kept clear of trees
+  keep.push([360, 392, 80, 56], [326, 444, 250, 8], [468, 352, 8, 196], [498, 468, 56, 56]);
+  // The city park, between downtown and the yard: a pond, a bandstand, a ball field, paths and trees.
+  flats.push({ kind: 'pasture', points: rect(326, 352, 250, 196, 0.02) }, { kind: 'water', points: pond(400, 420, 38, 26, [1, 0.9, 1.08, 0.94, 1, 1.06, 0.9, 1.03]) });
+  flats.push({ kind: 'plaza', points: rect(326, 446, 250, 4, 0.03) }, { kind: 'plaza', points: rect(470, 352, 4, 196, 0.03) });
+  flats.push({ kind: 'sand', points: rect(500, 470, 52, 52, 0.03) }, { kind: 'pasture', points: rect(512, 482, 40, 40, 0.035) });
+  [[500, 470, 52, 0.7], [500, 470, 0.7, 52]].forEach(([x, y, w, d]) => flats.push({ kind: 'lane', points: rect(x, y, w, d, 0.06) }));
+  add(B(458, 432, 0, 12, 12, 1, 'white'), B(459, 433, 1, 1, 1, 5, 'white'), B(468, 433, 1, 1, 1, 5, 'white'), B(459, 442, 1, 1, 1, 5, 'white'), B(468, 442, 1, 1, 1, 5, 'white'), B(457, 431, 6, 14, 14, 1.6, 'wine'), B(461, 435, 7.6, 6, 6, 1.4, 'glass'));
+  add(B(396, 414, 0, 2.2, 2.2, 1.2, 'white'), B(397.6, 414.8, 1.2, 0.6, 0.6, 1.5, 'white'), B(350, 480, 0, 10, 3, 2.4, 'pallet'), B(352, 500, 0, 3, 3, 5, 'glass'), B(349.5, 497.5, 5, 8, 8, 0.8, 'wine'));
+
+  // — beyond the square: what the camera sees as it follows the truck out to the edges —
+  const rand2 = seeded(7741);
+  const pick = <T,>(list: T[]) => list[Math.floor(rand2() * list.length)];
+  const ground2 = (kind: Flat, x: number, y: number, w: number, d: number) => { flats.push({ kind, points: rect(x, y, w, d, 0.02) }); keep.push([x, y, w, d]); };
+
+  // East: the sea, a few waves on it.
+  flats.push({ kind: 'water', points: pts([...COAST.map((c): [number, number, number] => [c.x, c.y, 0.02]), [2300, 1400, 0.02], [2300, -700, 0.02]]) });
+  for (let i = 0; i < 150; i++) {
+    const y = -420 + rand2() * 1700, x = coastAt(y) + 14 + rand2() * 560;
+    if (inView(x, y)) flats.push({ kind: 'foam', points: rect(x, y, 6 + rand2() * 10, 0.7, 0.03) });
+  }
+
+  // The container port, where the road east ends: stacks, three gantry cranes and a ship alongside.
+  ground2('plaza', 1008, 236, 82, 188);
+  const CRATES: Mat[] = ['wine', 'sun', 'pallet', 'panel', 'white', 'glass'];
+  [246, 254, 262, 270, 278, 364, 372, 380, 388, 396, 404].forEach((y) => [1014, 1028, 1042].forEach((x) => {
+    const high = Math.floor(rand2() * 4);
+    for (let i = 0; i < high; i++) add(B(x, y, i * 4.2, 12, 5, 4.2, pick(CRATES)));
+  }));
+  [244, 288, 384].forEach((y) => add(
+    B(1066, y, 0, 2, 2, 24, 'wine'), B(1084, y, 0, 2, 2, 24, 'wine'), B(1066, y + 10, 0, 2, 2, 24, 'wine'), B(1084, y + 10, 0, 2, 2, 24, 'wine'),
+    B(1058, y + 2, 24, 58, 8, 2.4, 'wine', 'sun'), B(1098, y + 4, 19.6, 5, 4, 4.4, 'white'), B(1072, y + 3, 26.4, 6, 6, 4, 'white', 'roof'),
+  ));
+  add(...building(1014, 296, 28, 22, 10, 20), B(1056, 300, 0, 8, 6, 5, 'white', 'roof'));
+  add(B(1096, 250, 0, 20, 112, 5, 'dark'), B(1096, 250, 5, 20, 112, 0.8, 'wine'), B(1098, 338, 5.8, 16, 18, 12, 'white'), B(1099, 339, 17.8, 14, 4, 3, 'glass'), B(1103, 348, 17.8, 6, 6, 6, 'wine'));
+  for (let y = 256; y <= 320; y += 13) [1098, 1107].forEach((x) => {
+    const high = 1 + Math.floor(rand2() * 3);
+    for (let i = 0; i < high; i++) add(B(x, y, 5.8 + i * 4, 8, 12, 4, pick(CRATES)));
+  });
+  add(B(1124, 384, 0, 10, 5, 2, 'wine'), B(1126, 385, 2, 4, 3, 2.4, 'white')); // a tug
+  // The lighthouse on the point.
+  add(B(1089, 441, 0, 14, 14, 2, 'roof'), B(1093, 445, 2, 6, 6, 5, 'white'), B(1093, 445, 7, 6, 6, 5, 'wine'), B(1093, 445, 12, 6, 6, 5, 'white'),
+    B(1092.5, 444.5, 17, 7, 7, 1, 'dark'), B(1094, 446, 18, 4, 4, 3, 'glass'), B(1093.5, 445.5, 21, 5, 5, 1.2, 'wine'));
+
+  // The beach: sand, huts, umbrellas; the pier with the big wheel at its end.
+  flats.push({ kind: 'sand', points: rect(1100, 470, 20, 230, 0.03) }, { kind: 'sand', points: pts([[1120, 700, 0.03], [1070, 760, 0.03], [1056, 760, 0.03], [1100, 700, 0.03]]) });
+  keep.push([1084, 466, 40, 300]);
+  const BRIGHT: Mat[] = ['wine', 'glass', 'sun', 'pallet'];
+  for (let y = 474, i = 0; y < 566; y += 13, i++) add(B(1086, y, 0, 7, 8, 5, BRIGHT[i % 4]), B(1085.5, y - 0.5, 5, 8, 9, 1.4, 'white'));
+  for (let y = 482; y < 694; y += 15) {
+    if (y > 570 && y < 600) continue;
+    const x = 1106 + rand2() * 9, yy = y + rand2() * 6;
+    add(B(x, yy, 0, 0.5, 0.5, 3, 'white'), B(x - 2, yy - 2, 3, 4.5, 4.5, 0.8, pick(BRIGHT)));
+  }
+  add(B(1100, 580, 0.3, 80, 8, 0.8, 'pallet'), B(1128, 581, 1.1, 6, 5, 4, 'wine', 'white'), B(1146, 584, 1.1, 5, 4, 3.4, 'glass', 'white'));
+  for (let x = 1108; x < 1180; x += 12) add(B(x, 588, 0, 1, 1, 0.9, 'dark'));
+  add(B(1165.5, 581.6, 1.1, 1, 1, 16, 'white'), B(1165.5, 586.4, 1.1, 1, 1, 16, 'white'), B(1164.8, 582, 16, 2.4, 5, 2.4, 'wine'));
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * Math.PI * 2;
+    add(B(1166 + Math.cos(a) * 11.5 - 1.3, 583, 17.2 + Math.sin(a) * 11.5 - 1.3, 2.6, 2.6, 2.6, BRIGHT[i % 4]));
+  }
+  // A seaside row south of the pier.
+  [[1066, 612, 'wine'], [1066, 632, 'pallet'], [1066, 652, 'glass'], [1066, 672, 'sun']].forEach(([x, y, roof]) => add(...house(x as number, y as number, roof as Mat)));
+
+  // Out at sea: an island with a cabin, boats under sail, a liner, turbines, and a very large duck.
+  flats.push({ kind: 'sand', points: pond(1265, 560, 30, 27, [1, 0.9, 1.05, 0.95, 1, 1.1, 0.92, 1, 0.96, 1.06]) });
+  add(...standing(B(1250, 546, 0, 30, 28, 3, 'hill'), [], [B(1258, 553, 3, 10, 8, 5, 'pallet', 'wine'), ...pine(1255, 551, 0.9, 3), ...pine(1274, 566, 1.1, 3), ...pine(1272, 551, 0.8, 3)]), B(1232, 558, 0.2, 8, 3, 0.6, 'pallet'));
+  add(...sailboat(1180, 640, 'sun'), ...sailboat(1215, 716, 'glass'), ...sailboat(1300, 430, 'sun'), ...sailboat(1168, 150, 'glass'), ...sailboat(1190, 830, 'pallet'), ...sailboat(1150, -10, 'sun'));
+  add(B(1290, 236, 0, 18, 92, 4, 'white'), B(1292, 248, 4, 14, 66, 3, 'white'), B(1293.5, 256, 7, 11, 48, 3, 'white'), B(1306, 250, 5, 0.3, 62, 1.2, 'glass'), B(1304.5, 258, 8, 0.3, 44, 1.2, 'glass'), B(1296, 288, 10, 6, 8, 5, 'wine'), B(1296, 272, 10, 6, 8, 5, 'wine'));
+  add(B(1170, 500, 0, 11, 11, 6, 'glass'), B(1176, 502.5, 6, 6.5, 6.5, 5.5, 'glass'), B(1182.5, 504.4, 7.6, 2.6, 2.6, 1.4, 'pallet'), B(1168, 503, 3, 2, 5, 3, 'glass'));
+  [P(1200, 120), P(1252, 60), P(1312, 150)].forEach((t) => { turbines.push(t); add(B(t.x - 1, t.y - 1, 0, 2, 2, 26, 'white'), B(t.x - 1.6, t.y - 2, 26, 3.2, 4, 2.4, 'white'), B(t.x - 3, t.y - 3, 0, 6, 6, 1.2, 'glass')); });
+  [P(1150, 470), P(1210, 590), P(1140, 760), P(1160, 300)].forEach((b) => add(B(b.x, b.y, 0, 1.2, 1.2, 1.8, 'pallet')));
+  // The railway leaves the land on a causeway.
+  flats.push({ kind: 'plaza', points: rect(1090, 874, 250, 12, 0.03) });
+  for (let x = 1104; x < 1340; x += 26) add(B(x, 872, 0, 3, 16, 0.7, 'white'));
+
+  // South: a lake with a pier, an island, boats and a swan; a campsite on its north shore.
+  flats.push({ kind: 'water', points: pond(480, 1130, 96, 62, [1, 0.94, 1.06, 0.9, 1, 1.08, 0.95, 1.02, 0.9, 1.05, 0.97, 1.03]) });
+  keep.push([378, 1062, 204, 136], [396, 1014, 180, 50]);
+  add(B(470, 1120, 0, 16, 14, 1.5, 'hill'), ...tree(478, 1127, 0.8), B(450, 1062, 0.2, 4, 26, 0.7, 'pallet'), B(458, 1092, 0, 5, 2.4, 1, 'pallet'), B(506, 1146, 0, 2.4, 5, 1, 'wine'));
+  add(B(526, 1112, 0, 2.2, 2.2, 1.2, 'white'), B(527.6, 1112.8, 1.2, 0.6, 0.6, 1.5, 'white'), B(440, 1150, 0, 2.2, 2.2, 1.2, 'white'), B(441.6, 1150.8, 1.2, 0.6, 0.6, 1.5, 'white'));
+  const tent = (x: number, y: number, c: Mat) => add(B(x, y, 0, 6, 6, 1.6, c), B(x + 1, y + 1, 1.6, 4, 4, 1.4, c), B(x + 2.2, y + 2.2, 3, 1.6, 1.6, 1.2, c));
+  tent(408, 1030, 'glass'); tent(424, 1042, 'wine'); tent(442, 1026, 'sun'); tent(498, 1036, 'pallet');
+  add(B(433, 1054, 0, 1.6, 1.6, 1, 'glass'), B(431, 1056.4, 0, 5, 1, 0.8, 'pallet'), B(435.6, 1051, 0, 1, 5, 0.8, 'pallet'), ...placed(van('white'), 520, 1048, 'x'));
+  add(B(540, 1020, 0, 14, 12, 6, 'pallet'), B(539, 1019, 6, 16, 14, 2.4, 'dark'), B(550, 1022, 8.4, 2, 2, 3, 'roof'));
+
+  // The airfield: a runway, a terminal and its tower, hangars, and aircraft out on the apron.
+  flats.push({ kind: 'asphalt', points: rect(690, 1090, 330, 24, 0.04) }, { kind: 'asphalt', points: rect(770, 1058, 12, 34, 0.04) }, { kind: 'plaza', points: rect(700, 1012, 200, 46) });
+  keep.push([684, 1006, 340, 114]);
+  for (let x = 704; x < 1010; x += 16) flats.push({ kind: 'lane', points: rect(x, 1101.6, 8, 0.8, 0.08) });
+  [1093, 1097, 1105, 1109].forEach((y) => flats.push({ kind: 'lane', points: rect(694, y, 6, 1.6, 0.08) }, { kind: 'lane', points: rect(1010, y, 6, 1.6, 0.08) }));
+  add(...building(706, 1014, 64, 14, 9, 20), B(790, 1016, 0, 7, 7, 24, 'white'), B(788, 1014, 24, 11, 11, 4, 'glass'), B(787.5, 1013.5, 28, 12, 12, 1, 'roof'));
+  add(B(820, 1014, 0, 34, 22, 12, 'roof', 'white'), B(824, 1036, 0, 26, 0.4, 9, 'dark'), B(862, 1014, 0, 30, 22, 11, 'panel', 'white'), B(866, 1036, 0, 22, 0.4, 8, 'dark'));
+  add(...placed(plane('wine'), 730, 1046, 'x'), ...placed(plane('glass'), 838, 1048, '-y'), ...placed(plane('sun'), 906, 1102, 'x'), ...placed(plane('pallet'), 874, 1050, 'y'));
+  add(B(690, 1082, 0, 0.5, 0.5, 7, 'white'), B(690.5, 1082, 6, 4, 1, 1, 'pallet'));
+  flats.push(...field(640, 1132, 330, 96, ['wheat', 'pasture', 'soil'], 'y', 13));
+  keep.push([640, 1132, 330, 96]);
+
+  // North: the stadium, lit for a match, with its car park.
+  ground2('plaza', 330, -148, 40, 58);
+  for (let x = 336; x <= 362; x += 9) for (let y = -142; y <= -100; y += 8) if (rand2() < 0.8) add(...placed(car(pick(['white', 'wine', 'sun', 'glass', 'panel'] as Mat[])), x, y, 'y'));
+  ground2('pasture', 402, -124, 56, 56);
+  [[402, -124, 56, 0.7], [402, -68.7, 56, 0.7], [402, -124, 0.7, 56], [457.3, -124, 0.7, 56], [429.6, -124, 0.7, 56]].forEach(([x, y, w, d]) => flats.push({ kind: 'lane', points: rect(x, y, w, d, 0.06) }));
+  add(B(396, -138, 0, 68, 12, 11, 'white', 'roof'), B(398, -130, 0, 64, 5, 5, 'roof'), B(384, -126, 0, 12, 60, 11, 'white', 'roof'), B(394, -124, 0, 5, 56, 5, 'roof'));
+  add(B(398, -66, 0, 64, 7, 4, 'white', 'roof'), B(460, -124, 0, 7, 56, 4, 'white', 'roof'), B(420, -146, 11, 20, 1.4, 7, 'dark'), B(422, -144.4, 12, 16, 0.3, 5, 'glass'));
+  [[386, -146], [468, -146], [386, -58], [468, -58]].forEach(([x, y]) => add(B(x, y, 0, 1, 1, 22, 'white'), B(x - 1.5, y - 1.5, 22, 4, 4, 2, 'glass')));
+
+  // The fair: the big top, a carousel, stalls, food trucks, and a balloon going up.
+  ground2('pasture', 552, -176, 160, 124);
+  add(B(596, -150, 0, 44, 44, 7, 'wine'), B(602, -144, 7, 32, 32, 5, 'white'), B(608, -138, 12, 20, 20, 4, 'wine'), B(614, -132, 16, 8, 8, 3, 'white'), B(617.5, -128.5, 19, 1, 1, 5, 'dark'), B(618, -128.4, 22.4, 3.4, 0.4, 1.6, 'glass'));
+  add(B(566, -96, 0, 16, 16, 1, 'white'), B(573.5, -88.5, 1, 1, 1, 5, 'dark'), B(565, -97, 6, 18, 18, 1.6, 'glass'), B(570, -92, 7.6, 8, 8, 1.4, 'wine'));
+  [[568, -94, 'white'], [578, -94, 'pallet'], [568, -84, 'pallet'], [578, -84, 'white']].forEach(([x, y, c]) => add(B(x as number, y as number, 1, 1.6, 2.6, 1.6, c as Mat)));
+  add(B(660, -150, 0, 14, 14, 4, 'glass'), B(662, -148, 4, 10, 10, 3, 'white'), B(665, -145, 7, 4, 4, 2, 'glass'), B(684, -124, 0, 12, 12, 4, 'sun'), B(686, -122, 4, 8, 8, 3, 'white'), B(688.5, -119.5, 7, 3, 3, 2, 'sun'));
+  add(...placed(van('glass'), 652, -70, 'x'), ...placed(van('wine'), 672, -66, 'x'), B(630, -76, 0, 8, 5, 3, 'pallet', 'white'), B(612, -74, 0, 6, 5, 3, 'wine', 'white'));
+  add(B(700.5, -160.5, 18, 3, 3, 2, 'pallet'), B(697, -164, 24, 10, 10, 6, 'wine'), B(695.5, -165.5, 30, 13, 13, 7, 'glass'), B(697, -164, 37, 10, 10, 4, 'wine'), B(699, -162, 41, 6, 6, 2, 'glass'));
+
+  // The drive-in: tonight's film on the screen, a field of cars watching.
+  ground2('plaza', 792, -156, 104, 106);
+  add(B(800, -152, 0, 2, 2, 6, 'dark'), B(884, -152, 0, 2, 2, 6, 'dark'), B(796, -153, 6, 92, 2.4, 24, 'white'), B(802, -150.6, 9, 80, 0.3, 18, 'glass'), B(838, -62, 0, 9, 7, 5, 'wine', 'roof'));
+  for (let y = -116; y <= -70; y += 15) for (let x = 802; x <= 886; x += 10) if (rand2() < 0.78) add(...placed(car(pick(['white', 'wine', 'sun', 'panel', 'roof'] as Mat[])), x, y, '-y'));
+
+  // Further north: a reservoir, an observatory on its hill, a radio mast.
+  flats.push({ kind: 'water', points: pond(770, -330, 120, 58, [1, 0.92, 1.05, 0.96, 1.08, 0.9, 1, 1.04, 0.94, 1.02]) });
+  keep.push([644, -394, 252, 128]);
+  add(B(884, -322, 0, 10, 14, 5, 'pallet', 'dark'), B(880, -306, 0.2, 4, 18, 0.7, 'pallet'), ...sailboat(760, -330, 'glass'));
+  add(...standing(B(500, -330, 0, 72, 66, 10, 'hill'), [B(510, -320, 10, 50, 46, 10, 'hill'), B(523, -309, 20, 24, 24, 7, 'white'), B(527, -305, 27, 16, 16, 4, 'white'), B(531, -301, 31, 8, 8, 2.4, 'white')], [B(534, -285.2, 21, 2, 0.4, 9, 'dark')]));
+  for (let z = 0, i = 0; z < 48; z += 6, i++) add(B(918, -244, z, 2, 2, 6, i % 2 ? 'white' : 'wine'));
+  add(B(917, -245, 48, 4, 4, 1, 'glass'));
+
+  // West: a farm, with its elevator, barn, water tower and cows; a quarry further up.
+  ground2('pasture', -150, 410, 140, 110);
+  for (let i = 0; i < 4; i++) add(B(-58 + i * 10, 556, 0, 8, 8, 24, 'white', 'roof'));
+  add(B(-60, 544, 0, 42, 10, 30, 'white', 'roof'), B(-74, 560, 0, 12, 4, 3, 'dark'), B(-108, 470, 0, 22, 16, 9, 'pallet'), B(-109, 469, 9, 24, 18, 3, 'dark'), B(-98, 486, 0, 6, 0.4, 6, 'white'));
+  add(...house(-70, 478, 'wine'), B(-24, 524, 0, 1, 1, 12, 'dark'), B(-15, 524, 0, 1, 1, 12, 'dark'), B(-24, 533, 0, 1, 1, 12, 'dark'), B(-15, 533, 0, 1, 1, 12, 'dark'), B(-26, 522, 12, 14, 14, 7, 'white', 'roof'));
+  for (let i = 0; i < 11; i++) {
+    const x = -140 + rand2() * 118, y = 416 + rand2() * 46, along = rand2() < 0.5, c = pick(['white', 'dark', 'pallet'] as Mat[]);
+    add(B(x, y, 0.6, along ? 3 : 1.4, along ? 1.4 : 3, 1.3, c), B(x + (along ? 2.8 : 0.3), y + (along ? 0.3 : 2.8), 1, 0.9, 0.9, 1.1, c));
+  }
+  add(...standing(B(-110, 262, 0, 96, 124, 5, 'roof'), [B(-100, 274, 5, 66, 96, 5, 'roof'), B(-90, 288, 10, 40, 64, 5, 'roof'), B(-78, 304, 15, 18, 30, 4, 'white')]));
+  add(B(-2, 300, 0, 10, 8, 10, 'panel', 'roof'), B(8, 303, 6, 24, 2, 1, 'dark'), B(-40, 392, 0, 6, 4, 3, 'glass'), B(-36, 393.4, 3, 9, 1.2, 1.2, 'glass'), ...placed(boxTruck, -16, 396, 'x'));
+
   // The roads.
   const roadPaths: [Pt[], boolean][] = [[LOOP, true], ...SPURS.map((s): [Pt[], boolean] => [s, false])];
   roadPaths.forEach(([points, loop]) => roadRects(points, loop, HALF).forEach(([x, y, w, d]) => flats.push({ kind: 'asphalt', points: rect(x, y, w, d, 0.04) })));
@@ -458,17 +669,19 @@ export function buildWorld(): World {
     });
   });
 
-  // The railway along the south, sleepers and two rails.
-  for (let x = 0; x < SIZE; x += 4) flats.push({ kind: 'rail', points: rect(x, RAIL_Y - 3.2, 1.4, 6.4, 0.05) });
-  flats.push({ kind: 'rail', points: rect(0, RAIL_Y - 2.2, SIZE, 0.6, 0.12) }, { kind: 'rail', points: rect(0, RAIL_Y + 1.6, SIZE, 0.6, 0.12) });
+  // The railway along the south, sleepers and two rails, and on over the sea.
+  for (let x = RAIL_FROM; x < RAIL_TO; x += 4) flats.push({ kind: 'rail', points: rect(x, RAIL_Y - 3.2, 1.4, 6.4, 0.05) });
+  flats.push({ kind: 'rail', points: rect(RAIL_FROM, RAIL_Y - 2.2, RAIL_TO - RAIL_FROM, 0.6, 0.12) }, { kind: 'rail', points: rect(RAIL_FROM, RAIL_Y + 1.6, RAIL_TO - RAIL_FROM, 0.6, 0.12) });
 
   // Forests, grown where nothing else is.
   const clear: Rect[] = [
     ...roadPaths.flatMap(([points, loop]) => roadRects(points, loop, HALF + 6)),
     ...boxes.map((b): Rect => [b.x - 4, b.y - 4, b.w + 8, b.d + 8]),
-    [10, 700, 280, 160], [640, 760, 350, 100], [0, 860, SIZE, 140], [420, 756, 190, 110], [300, 648, 220, 90], [190, 552, 110, 70],
+    [10, 700, 280, 160], [640, 760, 350, 100], [0, 860, 1120, 140], [420, 756, 190, 110], [300, 648, 220, 90], [190, 552, 110, 70],
+    ...keep.map(([x, y, w, d]): Rect => [x - 4, y - 4, w + 8, d + 8]),
   ];
-  const isClear = (x: number, y: number) => !clear.some(([cx, cy, w, d]) => x > cx && x < cx + w && y > cy && y < cy + d);
+  // Nothing grows on what is built or kept clear, in the sea, or where no screen will ever show it.
+  const isClear = (x: number, y: number) => x < coastAt(y) - 8 && inView(x, y, 40) && !clear.some(([cx, cy, w, d]) => x > cx && x < cx + w && y > cy && y < cy + d);
   const rand = seeded(40218);
   const grow = (zone: Rect, count: number, kind: 'pine' | 'tree' | 'mix') => {
     for (let i = 0; i < count; i++) {
@@ -487,6 +700,18 @@ export function buildWorld(): World {
   grow([520, 470, 80, 160], 30, 'pine');
   grow([150, 250, 140, 90], 25, 'tree');
   grow([500, 560, 100, 70], 20, 'tree');
+  grow([330, 356, 240, 188], 46, 'tree');
+  // Beyond the square: woods and scattered trees between everything else, thinning out to open meadow.
+  grow([1000, -160, 96, 380], 60, 'mix');
+  grow([1000, 430, 80, 440], 46, 'tree');
+  grow([1000, 900, 110, 300], 40, 'pine');
+  grow([330, 1000, 290, 300], 120, 'mix');
+  grow([630, 1000, 440, 320], 70, 'tree');
+  grow([170, -200, 130, 200], 40, 'tree');
+  grow([310, -330, 700, 300], 190, 'mix');
+  grow([400, -600, 640, 280], 110, 'pine');
+  grow([-230, 180, 240, 470], 90, 'mix');
+  flats.push(...field(180, -150, 100, 130, ['wheat', 'soil'], 'x', 10), ...field(940, -30, 90, 110, ['pasture', 'wheat'], 'y', 12));
 
   // Shadows, cast toward the right by everything standing on the ground.
   const shadowOf = (b: Box) => {
@@ -497,18 +722,18 @@ export function buildWorld(): World {
 
   // What stands, by band of depth.
   const sorted = [...boxes].sort((a, b) => depth(a) - depth(b));
-  const bands: Face[][] = Array.from({ length: bandOf(SIZE, SIZE) + 2 }, () => []);
-  const bandFor = (b: Box) => Math.min(bands.length - 1, bandOf(b.x + b.w / 2, b.y + b.d / 2));
-  sorted.forEach((b) => bands[bandFor(b)].push(...faces(b)));
+  // (Only what a screen can show: the rest is never drawn.)
+  const seen = sorted.filter((b) => inView(b.x + b.w / 2, b.y + b.d / 2, 70));
+  const bands: Face[][] = Array.from({ length: bandOf(VIEW.v1 / 2, VIEW.v1 / 2) + 2 }, () => []);
+  const bandFor = (b: Box) => Math.min(bands.length - 1, b.on ? bandOf(b.on.at.x, b.on.at.y) : bandOf(b.x + b.w / 2, b.y + b.d / 2));
+  seen.forEach((b) => bands[bandFor(b)].push(...faces(b)));
   const occluders: Face[][] = bands.map(() => []);
-  sorted.filter(inFrontOfAMover).forEach((b) => occluders[bandFor(b)].push(...faces(b)));
+  // (What stands on a base goes with it: drawn over the movers if the base is, or it would be painted out.)
+  seen.filter((b) => inFrontOfAMover(b.on?.base ?? b)).forEach((b) => occluders[bandFor(b)].push(...faces(b)));
 
-  // The ground: one slab, its two seen sides and its top.
-  const ground = faces(B(0, 0, -14, SIZE, SIZE, 14, 'ground'));
-
-  const corners = [iso(0, 0), iso(SIZE, 0), iso(0, SIZE), iso(SIZE, SIZE, -14), iso(0, 0, 70)];
-  const minX = Math.min(...corners.map((p) => p.x)) - 40, maxX = Math.max(...corners.map((p) => p.x)) + 40;
-  const minY = Math.min(...corners.map((p) => p.y)) - 40, maxY = Math.max(...corners.map((p) => p.y)) + 40;
+  // The drawing is the rectangle of the world a screen can show, and the ground fills it: there is no edge to see.
+  const minX = VIEW.u0 * COS * UNIT, maxX = VIEW.u1 * COS * UNIT, minY = (VIEW.v0 / 2) * UNIT, maxY = (VIEW.v1 / 2) * UNIT;
+  const ground: Face[] = [{ mat: 'ground', side: 't', points: `${minX},${minY} ${maxX},${minY} ${maxX},${maxY} ${minX},${maxY}` }];
   return { ground, flats, bands, occluders, turbines, minX, minY, width: Math.ceil(maxX - minX), height: Math.ceil(maxY - minY) };
 }
 
@@ -558,6 +783,11 @@ export const FORKLIFTS: Shuttle[] = [
   { from: P(679, 709), to: P(661, 709), period: 7, offset: 0 }, // Fresno, into the reefer
   { from: P(592, 306), to: P(580, 306), period: 8, offset: 2.5 }, // Reno, out of a trailer
 ];
+// Boats that go to and fro: the ferry between the pier and the island, and a fishing boat off the port.
+export const FERRIES: Shuttle[] = [
+  { from: P(1190, 598), to: P(1228, 566), period: 34, offset: 0 },
+  { from: P(1150, 196), to: P(1150, 60), period: 52, offset: 11 },
+];
 export const WALKERS: Shuttle[] = [
   { from: P(212, 602), to: P(244, 602), period: 18, offset: 0 },
   { from: P(392, 664), to: P(392, 700), period: 14, offset: 5 },
@@ -565,6 +795,10 @@ export const WALKERS: Shuttle[] = [
   { from: P(410, 300), to: P(458, 300), period: 16, offset: 8 },
   { from: P(612, 690), to: P(612, 660), period: 13, offset: 1 },
   { from: P(150, 352), to: P(260, 352), period: 30, offset: 4 },
+  { from: P(1104, 576), to: P(1160, 576), period: 26, offset: 2 }, // along the pier
+  { from: P(1050, 432), to: P(1050, 344), period: 34, offset: 9 }, // the quay
+  { from: P(560, -60), to: P(650, -60), period: 28, offset: 6 }, // the fair
+  { from: P(712, 1062), to: P(760, 1062), period: 22, offset: 3 }, // the apron
 ];
 export function shuttleAt(s: Shuttle, seconds: number): { at: Pt; heading: Heading; out: boolean } {
   const t = ((((seconds + s.offset) % s.period) + s.period) % s.period) / s.period;
@@ -586,8 +820,8 @@ export const CLOUDS = [
 export const CLOUD_HEIGHT = 80;
 export function cloudAt(i: number, seconds: number): Pt {
   const c = CLOUDS[i];
-  const span = SIZE + 200;
-  const x = ((((c.x + 100 + c.speed * seconds) % span) + span) % span) - 100;
+  const span = 1900; // from out of sight in the west to out of sight in the east
+  const x = ((((c.x + 300 + c.speed * seconds) % span) + span) % span) - 300;
   return { x, y: c.y };
 }
 
@@ -599,4 +833,11 @@ export const PLACES: { x: number; y: number; z: number; name: string; where?: st
   { x: 750, y: 600, z: 10, name: 'The Sierra' },
   { x: 595, y: 268, z: 20, name: 'Delivery', where: 'Reno, NV' },
   { x: 433, y: 275, z: 72, name: 'The customer' },
+  { x: 1070, y: 330, z: 34, name: 'The port' },
+  { x: 1166, y: 584, z: 34, name: 'The pier' },
+  { x: 800, y: 1020, z: 34, name: 'The airfield' },
+  { x: 480, y: 1100, z: 8, name: 'The lake' },
+  { x: 618, y: -128, z: 30, name: 'The fair' },
+  { x: 430, y: -96, z: 28, name: 'The stadium' },
+  { x: 842, y: -152, z: 36, name: 'The drive-in' },
 ];
