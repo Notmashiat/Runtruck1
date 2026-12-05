@@ -39,8 +39,11 @@ const appTheme = (): Theme => (readText(STORAGE_KEY) === 'light' ? 'light' : 'da
 export function wearLandingTheme(): () => void {
   onLanding = true;
   document.documentElement.dataset.theme = landingTheme();
+  // (The document is the landing page's paper while it is: public/theme-init.js says so before the page is there.)
+  document.documentElement.dataset.landing = '';
   return () => {
     onLanding = false;
+    delete document.documentElement.dataset.landing;
     document.documentElement.dataset.theme = appTheme();
   };
 }

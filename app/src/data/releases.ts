@@ -981,6 +981,17 @@ export const RELEASES: Release[] = [
       },
     ],
   },
+  {
+    id: '1.67',
+    date: '2026-12-05',
+    title: 'The landing page opens plain, with the logo first',
+    changes: [
+      {
+        id: 'landing-opens-plain', kind: 'Updated', section: 'Website', title: 'The page opens in one plain colour, the logo comes first, and everything else follows (live for every company)',
+        details: 'As the page loaded, the world behind the opening could be seen being put together: it came up in pieces while the browser was still busy with it. The page now opens plain, dark by night and sand by day, and stays plain while the world is built and painted out of sight. The logo is the first thing on it: the truck’s chevron draws in, the trailer’s couples, the name is written. Once the logo is whole, the top bar, the world behind and the light on its roads fade in together, and then the logo opens onto the headline. The plain colour is the page’s own from the very first moment (before, it was the app’s grey or black for an instant, then the page’s). If the page is scrolled before the logo is done, or the device asks for reduced motion, everything comes in as soon as the page has settled.',
+      },
+    ],
+  },
 ];
 
 export const releaseIndex = (id: string) => RELEASES.findIndex((r) => r.id === id);

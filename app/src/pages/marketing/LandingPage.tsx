@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { CONTACT_EMAIL, FEATURES, HERO, PRICING, QUESTIONS } from '../../data/site';
 import { faArrowUp } from '@fortawesome/free-solid-svg-icons';
@@ -69,7 +69,11 @@ export function LandingPage() {
   const trailer = useRef<HTMLSpanElement>(null);
   const say = useRef<HTMLDivElement>(null);
   const word = useRef<SVGSVGElement>(null);
-  useCoupling({ hero, stage, truck, trailer, say, word });
+  // The page opens plain, and the logo is the first thing on it: the top bar, the world behind the opening and
+  // the light on its roads come in once the logo is whole (heroCoupling.ts says when).
+  const [opened, setOpened] = useState(false);
+  const open = useCallback(() => setOpened(true), []);
+  useCoupling({ hero, stage, truck, trailer, say, word }, open);
   // The headline, its action words marked (they take the action colour, when there is one).
   const headline = HERO.title.map((t) => (t.accent ? <em key={t.text} className="hm-act-word">{t.text}</em> : t.text));
   // The page's opening is laid over the start of How it works: the world is already there behind it, faint,
@@ -105,7 +109,7 @@ export function LandingPage() {
   return (
     <div className="hm">
       <a className="hm-skip" href="#top">Skip to content</a>
-      <header className={`hm-nav${barAway ? ' is-away' : ''}`}>
+      <header className={`hm-nav${opened ? ' is-in' : ' is-waiting'}${barAway ? ' is-away' : ''}`}>
         <div className="hm-nav-in">
           <a className="hm-brand" href="#top" aria-label="Kyngpyn, back to the top"><KyngpynLogo className="hm-logo" title="Kyngpyn" /></a>
           <nav className="hm-links" aria-label="Sections">
@@ -123,7 +127,7 @@ export function LandingPage() {
       <main id="top">
         {layered ? null : opening}
 
-        <JourneyWorld lead={layered ? opening : undefined}>
+        <JourneyWorld lead={layered ? opening : undefined} shown={opened}>
           <h2>Follow one load, booked to paid.</h2>
           <p>Scroll, or press the button below. The load crosses the country, and each step shows the Kyngpyn screen that does it.</p>
         </JourneyWorld>

@@ -15,6 +15,12 @@
 // On a phone it is the same, smaller. With reduced motion none of this
 // happens and the hero is simply there.
 //
+// The page opens plain, in its own colour, and the logo is the first thing
+// on it: everything else (the world behind, the light on its roads, the top
+// bar) waits to be told, and is told once the logo is whole (`onShown`). If
+// there is no intro to wait for (the page is scrolled, or motion is reduced)
+// it is told as soon as the page has settled.
+//
 // The intro keeps its own time. It does not start until the page has
 // settled (lib/calm.ts: the world behind it has only just been built, and
 // the browser is busy with it), and its clock goes on a frame at a time,
@@ -37,6 +43,7 @@ const ARRIVE = [1.2, 2.3] as const;    // the trailer's comes in from the right 
 const WRITE = [2.4, 3.0] as const;     // the name is written out
 const JOLT = [2.2, 2.8] as const;      // the truck's chevron takes up the jolt as the trailer's couples
 const OPEN = [4.3, 5.3] as const;      // the two open out onto the headline
+const SHOW = 3.1;                      // the logo is whole: the rest of the page comes in behind it
 const INTRO_SECONDS = OPEN[1];
 // The most the intro's clock goes on in one frame (s).
 const STEP = 0.034;
@@ -97,10 +104,10 @@ interface Geo {
   brackets: { truck: Move; trailer: Move };
 }
 
-export function useCoupling({ hero, stage, truck, trailer, say, word }: CouplingRefs): void {
+export function useCoupling({ hero, stage, truck, trailer, say, word }: CouplingRefs, onShown: () => void): void {
   useLayoutEffect(() => {
     const els = [hero.current, stage.current, truck.current, trailer.current, say.current, word.current];
-    if (els.some((e) => !e) || prefersReducedMotion()) return;
+    if (els.some((e) => !e) || prefersReducedMotion()) return onCalm(onShown);
     const [h, st, tk, tr, sy, wd] = els as [HTMLElement, HTMLElement, HTMLElement, HTMLElement, HTMLElement, SVGSVGElement];
 
     // Where everything goes, worked out from the layout without the transforms.
@@ -199,7 +206,8 @@ export function useCoupling({ hero, stage, truck, trailer, say, word }: Coupling
     // The intro plays unless the page is scrolled: then it is dropped, and whatever it had reached moves
     // straight (and quickly) to where the scroll has things, which is how they stay from then on.
     // (The intro's clock, in seconds: still until the page has settled, then on by a frame at a time.)
-    let clock = 0, going = false, last = 0;
+    let clock = 0, going = false, last = 0, told = false;
+    const tell = () => { if (!told) { told = true; onShown(); } };
     let mode: 'intro' | 'skip' | 'scroll' = window.scrollY > SCROLLED ? 'scroll' : 'intro';
     let from: Pose | null = null;
     let skipAt = 0;
@@ -207,7 +215,7 @@ export function useCoupling({ hero, stage, truck, trailer, say, word }: Coupling
     const closed = () => scrollClosed(-h.getBoundingClientRect().top, h.offsetHeight - st.offsetHeight);
     const tick = (now: number) => {
       frame = 0;
-      if (!geo) { clear(); return; }
+      if (!geo) { clear(); if (going) tell(); return; }
       if (going && last) clock += Math.min(STEP, Math.max(0, (now - last) / 1000));
       last = now;
       const t = clock;
@@ -217,6 +225,8 @@ export function useCoupling({ hero, stage, truck, trailer, say, word }: Coupling
         mode = 'skip';
       }
       if (mode === 'intro' && t >= INTRO_SECONDS) mode = 'scroll';
+      // (Not before the page has settled: what comes in would stutter.)
+      if (going && (mode !== 'intro' || t >= SHOW)) tell();
       const there = scrollPose(geo, closed());
       if (mode === 'intro') show(introPose(geo, introAt(t)));
       else if (mode === 'skip' && from) {
@@ -248,5 +258,5 @@ export function useCoupling({ hero, stage, truck, trailer, say, word }: Coupling
       window.removeEventListener('resize', resize);
       clear();
     };
-  }, [hero, stage, truck, trailer, say, word]);
+  }, [hero, stage, truck, trailer, say, word, onShown]);
 }

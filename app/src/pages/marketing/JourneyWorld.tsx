@@ -6,7 +6,6 @@ import {
 import { Fa } from '../../components/Fa';
 import { TRAILER as SMALL_ARROW, TRUCK as BIG_ARROW } from '../../components/Logo';
 import { ASIDES, JOURNEY } from '../../data/site';
-import { onCalm } from '../../lib/calm';
 import { inkIsUp, inkPrelude } from '../../lib/inkTransition';
 import { prefersReducedMotion, progressOf } from '../../lib/scrollFx';
 import {
@@ -194,7 +193,10 @@ const BEHIND = 0.91;
 // `lead`: the page's opening (its hero), laid over the start of the scene instead of standing above it: the
 // world is then already there behind it, faint, and comes forward as the opening scrolls away. Without it the
 // scene begins below whatever is above, rising out of the page as it arrives.
-export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: ReactNode }) {
+// `shown`: under an opening, the world is kept out of sight (the page plain) until this is true, and comes in
+// then, the light on its roads with it: the page builds and paints the world unseen, and the opening's logo is
+// the first thing on it.
+export function JourneyWorld({ children, lead, shown = true }: { children: ReactNode; lead?: ReactNode; shown?: boolean }) {
   const world = useMemo(() => buildWorld(), []);
   const section = useRef<HTMLElement>(null);
   const stage = useRef<HTMLDivElement>(null);
@@ -268,6 +270,10 @@ export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: R
     nextPuff: 0,
   });
   useEffect(() => { engine.current.scale = scale; }, [scale]);
+  // The light on the roads is switched on when the world is shown (the animation loop says how).
+  const lightsOn = useRef<(() => void) | null>(null);
+  const shownNow = useRef(shown);
+  useEffect(() => { shownNow.current = shown; if (shown) lightsOn.current?.(); }, [shown]);
   // Every screen, in both themes, is fetched once the page is quiet, so stepping on (or switching day and
   // night) never waits for a picture.
   useEffect(() => {
@@ -434,7 +440,8 @@ export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: R
       } else if (nature.style.contentVisibility) bringBack = idle(() => { bringBack = 0; nature.style.contentVisibility = ''; });
     });
     aside.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
-    const forgetCalm = lights ? onCalm(() => lights.switchOn(!e.lively)) : () => {};
+    lightsOn.current = lights ? () => lights.switchOn(!e.lively) : null;
+    if (shownNow.current) lightsOn.current?.();
     // Asked for a change of theme, the scene comes to rest first, the light on the roads with it, and says
     // how long that takes; the ink waits that long. (If no change then comes, it picks up again by itself.)
     let restGuard = 0;
@@ -831,7 +838,7 @@ export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: R
     });
     seen.observe(st);
     start();
-    return () => { seen.disconnect(); stopLoop(); forgetCalm(); inkPrelude(null); window.clearTimeout(restGuard); lights?.dispose(); aside.disconnect(); if (bringBack) unidle(bringBack); inkWatch?.disconnect(); window.removeEventListener('click', onPress, true); all.forEach((el) => el.remove()); };
+    return () => { seen.disconnect(); stopLoop(); lightsOn.current = null; inkPrelude(null); window.clearTimeout(restGuard); lights?.dispose(); aside.disconnect(); if (bringBack) unidle(bringBack); inkWatch?.disconnect(); window.removeEventListener('click', onPress, true); all.forEach((el) => el.remove()); };
   }, [world]);
 
   const onKeys = (ev: KeyboardEvent) => {
@@ -959,6 +966,7 @@ export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: R
         {metered && <div className="jw-meter" ref={meter} aria-hidden="true" />}
         <div className="jw-dim" ref={dim} aria-hidden="true" />
         {lead && <canvas className="jw-lights" ref={lightsEl} aria-hidden="true" />}
+        {lead && <div className={`jw-cover${shown ? ' is-gone' : ''}`} aria-hidden="true" />}
         <div className="jw-veil jw-veil-top" ref={veilTop} aria-hidden="true" />
         <div className="jw-veil jw-veil-bottom" ref={veilBottom} aria-hidden="true" />
         <div className="jw-ui" ref={ui}>
