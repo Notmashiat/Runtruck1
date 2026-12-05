@@ -37,7 +37,7 @@ const ARRIVE = [1.2, 2.3] as const;    // the trailer's comes in from the right 
 const WRITE = [2.4, 3.0] as const;     // the name is written out
 const JOLT = [2.2, 2.8] as const;      // the truck's chevron takes up the jolt as the trailer's couples
 const OPEN = [4.3, 5.3] as const;      // the two open out onto the headline
-export const INTRO_SECONDS = OPEN[1];
+const INTRO_SECONDS = OPEN[1];
 // The most the intro's clock goes on in one frame (s).
 const STEP = 0.034;
 // The share of the hero's pinned scroll that closes the brackets (the rest holds the name).
@@ -53,7 +53,7 @@ const span = ([a, b]: readonly [number, number], t: number) => clamp((t - a) / (
 const between = (a: number, b: number, v: number) => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); };
 const mix = (a: number, b: number, w: number) => a + (b - a) * w;
 
-export interface Intro {
+interface Intro {
   drawn: number;      // how much of the truck's chevron is drawn, from its top end round to its bottom
   jolt: number;       // the truck's chevron nudged along as the trailer's couples (0 to 1 and back)
   gathered: number;   // 0: the chevrons where the hero has them; 1: together as the logo
@@ -64,7 +64,7 @@ export interface Intro {
 }
 
 // Where the intro is at `t` seconds.
-export function introAt(t: number): Intro {
+function introAt(t: number): Intro {
   const opening = easeInOut(span(OPEN, t));
   return {
     drawn: easeOut(span(DRAW, t)),
@@ -78,11 +78,11 @@ export function introAt(t: number): Intro {
 }
 
 // How closed the brackets are with the hero `scrolled` pixels into a pinned stretch `track` pixels long.
-export function scrollClosed(scrolled: number, track: number): number {
+function scrollClosed(scrolled: number, track: number): number {
   return track > 0 ? easeInOut(clamp(scrolled / (track * CLOSED_BY))) : 0;
 }
 
-export interface CouplingRefs {
+interface CouplingRefs {
   hero: RefObject<HTMLElement | null>;
   stage: RefObject<HTMLElement | null>;
   truck: RefObject<HTMLElement | null>;
@@ -173,7 +173,7 @@ export function useCoupling({ hero, stage, truck, trailer, say, word }: Coupling
         wd: { dx: 0, dy: 0, s: 0.9 + 0.1 * named }, wdShown: named, unwritten: 0,
       };
     };
-    const between2 = (a: Pose, b: Pose, p: number): Pose => ({
+    const blendPose = (a: Pose, b: Pose, p: number): Pose => ({
       tk: blend(a.tk, b.tk, p), drawn: mix(a.drawn, b.drawn, p), tr: blend(a.tr, b.tr, p), trShown: mix(a.trShown, b.trShown, p), say: mix(a.say, b.say, p),
       wd: blend(a.wd, b.wd, p), wdShown: mix(a.wdShown, b.wdShown, p), unwritten: mix(a.unwritten, b.unwritten, p),
     });
@@ -223,10 +223,10 @@ export function useCoupling({ hero, stage, truck, trailer, say, word }: Coupling
         const u = clamp((now - skipAt) / (SKIP * 1000));
         // The name does not ride along (a chevron would cross it): it goes out where it was, at once,
         // and comes in where it belongs once the chevrons are nearly there.
-        const moved = between2(from, there, easeOut(u));
-        const going = 1 - between(0, 0.25, u), coming = between(0.55, 1, u);
-        show(going > 0
-          ? { ...moved, wd: from.wd, wdShown: from.wdShown * going, unwritten: from.unwritten }
+        const moved = blendPose(from, there, easeOut(u));
+        const leaving = 1 - between(0, 0.25, u), coming = between(0.55, 1, u);
+        show(leaving > 0
+          ? { ...moved, wd: from.wd, wdShown: from.wdShown * leaving, unwritten: from.unwritten }
           : { ...moved, wd: there.wd, wdShown: there.wdShown * coming, unwritten: 0 });
         if (u >= 1) mode = 'scroll';
       } else show(there);

@@ -20,13 +20,13 @@
 // campsite and an airfield; north, a stadium, a fair and a drive-in; west,
 // a farm and a quarry. No edge of the world is ever in sight.
 
-export const UNIT = 5; // screen pixels per world unit, at a zoom of 1
+const UNIT = 5; // screen pixels per world unit, at a zoom of 1
 export const SIZE = 1000; // the world's width and depth, in world units
 const COS = Math.cos(Math.PI / 6);
 
 // All of the world a screen can ever show, whatever its size and wherever the truck is: a rectangle on the
 // screen, so given across it (u = x - y) and down it (v = x + y). The drawing is exactly this big.
-export const VIEW = { u0: -660, u1: 1340, v0: 170, v1: 2170 };
+const VIEW = { u0: -660, u1: 1340, v0: 170, v1: 2170 };
 const inView = (x: number, y: number, pad = 0) => x - y > VIEW.u0 - pad && x - y < VIEW.u1 + pad && x + y > VIEW.v0 - pad && x + y < VIEW.v1 + pad;
 
 // (`beam`: the light a headlamp throws on the road, seen only by night; `lamp`: a light that is lit.)
@@ -83,7 +83,7 @@ const drawOrder = (boxes: Box[]) => [...boxes].sort((a, b) => depth(a) - depth(b
 // What stands in the world is drawn in bands of depth, back to front. A
 // thing that moves is put into the band it is in, so it passes in front of
 // what is behind it and behind what is in front.
-export const BAND = 10;
+const BAND = 10;
 export const bandOf = (x: number, y: number) => Math.max(0, Math.floor((x + y) / BAND));
 
 const clamp01 = (n: number) => (n > 1 ? 1 : n > 0 ? n : 0);
@@ -192,9 +192,11 @@ const LANE_BY = 3;
 export const OUR_LANE = path(lane(LOOP, LANE_BY, true), true);
 // The oncoming lane round the loop, and both lanes of each road off it.
 export const ONCOMING = path(lane(reversed(LOOP), LANE_BY, true), true);
-export const SPUR_LANES: Path[] = SPURS.slice(0, 4).flatMap((s) => [path(lane(s, LANE_BY, false)), path(lane(reversed(s), LANE_BY, false))]);
+const SPUR_LANES: Path[] = SPURS.slice(0, 4).flatMap((s) => [path(lane(s, LANE_BY, false)), path(lane(reversed(s), LANE_BY, false))]);
 export const ROUTE_LENGTH = OUR_LANE.length;
-export const onRoute = (distance: number) => along({ ...OUR_LANE, loop: false }, distance);
+// (Not round and round: the journey is once round it, and ends where it began.)
+const OUR_ROUTE: Path = { ...OUR_LANE, loop: false };
+export const onRoute = (distance: number) => along(OUR_ROUTE, distance);
 
 // The opening and the load's six steps.
 export const STOPS = 7;
@@ -505,7 +507,7 @@ export const PERSON = model([
 
 // A goods train: a locomotive and six wagons, facing +x, its front at 0.
 const WAGONS: Mat[] = ['sun', 'white', 'wine', 'white', 'sun', 'wine'];
-export const TRAIN_LENGTH = 16 + WAGONS.length * 15;
+const TRAIN_LENGTH = 16 + WAGONS.length * 15;
 export const TRAIN = drawOrder([
   { x: -16, y: -2.4, z: 0.4, w: 16, d: 4.8, h: 0.8, mat: 'dark' },
   { x: -16, y: -2.4, z: 1.2, w: 16, d: 4.8, h: 5, mat: 'wine' },
@@ -554,7 +556,7 @@ const COAST: Pt[] = [
   { x: 1040, y: -700 }, { x: 1040, y: -120 }, { x: 1100, y: -60 }, { x: 1100, y: 200 }, { x: 1090, y: 230 }, { x: 1090, y: 430 }, { x: 1120, y: 470 },
   { x: 1120, y: 700 }, { x: 1070, y: 760 }, { x: 1070, y: 840 }, { x: 1110, y: 900 }, { x: 1110, y: 1010 }, { x: 1060, y: 1200 }, { x: 900, y: 1400 },
 ];
-export function coastAt(y: number): number {
+function coastAt(y: number): number {
   if (y <= COAST[0].y) return COAST[0].x;
   for (let i = 1; i < COAST.length; i++) {
     if (y <= COAST[i].y) return lerp(COAST[i - 1].x, COAST[i].x, (y - COAST[i - 1].y) / (COAST[i].y - COAST[i - 1].y));
@@ -575,8 +577,6 @@ interface World {
   ground: Face[];
   flats: Patch[];
   bands: Face[][]; // what stands, in bands of depth, each back to front
-  // What stands just in front of a road or a path something moves along,
-  // drawn again over the moving things so they pass behind it.
   // What stands near enough in front of a road to hide what drives on it, band by band, to be drawn again over
   // the things that move: in runs, in the order they are painted, each all nature or all built.
   occluders: { wild: boolean; faces: Face[] }[][];

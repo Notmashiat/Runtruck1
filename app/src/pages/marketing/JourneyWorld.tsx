@@ -497,7 +497,7 @@ export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: R
       // so nothing leaps when it goes on.
       const changing = document.documentElement.classList;
       if (changing.contains('ink-prep') || changing.contains('ink-run')) {
-        // (The light on the roads runs by itself, and goes on running: it is only told the colours of the moment.)
+        // (The light on the roads keeps its own time, and has been brought to rest: it is only told its colours.)
         e.last = now;
         e.pace = 0;
         tellLights(true);
@@ -625,8 +625,8 @@ export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: R
       }
       if (cutEl.current) cutEl.current.style.opacity = dip.toFixed(3);
       // What is shown is what the page is at: the words never wait for the truck.
-      const showing2 = panelAt(e.want);
-      if (showing2 !== e.panel) { e.panel = showing2; setPanel(showing2); }
+      const panelNow = panelAt(e.want);
+      if (panelNow !== e.panel) { e.panel = panelNow; setPanel(panelNow); }
 
       // Where everything is at that moment, and what the camera looks at: the road where the truck is.
       const m = journeyAt(e.u);
@@ -678,7 +678,9 @@ export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: R
 
       // Your truck, a little bounce in it on the move: coupled, one drawing; apart, the tractor and its trailer.
       const bob = moving ? Math.abs(Math.sin(now / 60)) * 0.12 : 0;
-      const cab = m.coupled ? { at: { x: mid.at.x + turnPt(RIG_MID, 0, mid.heading).x, y: mid.at.y + turnPt(RIG_MID, 0, mid.heading).y }, heading: mid.heading } : onRoute(m.tractor);
+      let cab = mid;
+      if (m.coupled) { const ahead = turnPt(RIG_MID, 0, mid.heading); cab = { at: { x: mid.at.x + ahead.x, y: mid.at.y + ahead.y }, heading: mid.heading }; }
+      else cab = onRoute(m.tractor);
       if (showing !== (m.coupled ? 'one' : 'two')) {
         showing = m.coupled ? 'one' : 'two';
         if (m.coupled) ours.replaceChildren(rig); else ours.replaceChildren(trailer, truck);
@@ -807,9 +809,9 @@ export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: R
       // Clouds and their shadows are pictures of their own, slid by the graphics card: nothing is redrawn for them.
       CLOUDS.forEach((cl, i) => {
         const p = cloudAt(i, c);
-        const up2 = iso(p.x, p.y, CLOUD_HEIGHT), down = iso(p.x, p.y, 0);
+        const above = iso(p.x, p.y, CLOUD_HEIGHT), down = iso(p.x, p.y, 0);
         const cloud = clouds.current[i], shade = shades.current[i];
-        const high = `translate3d(${((up2.x + ox - 90 * cl.size) * z).toFixed(1)}px, ${((up2.y + oy - 40 * cl.size) * z).toFixed(1)}px, 0)`;
+        const high = `translate3d(${((above.x + ox - 90 * cl.size) * z).toFixed(1)}px, ${((above.y + oy - 40 * cl.size) * z).toFixed(1)}px, 0)`;
         const low = `translate3d(${((down.x + ox - 80 * cl.size) * z).toFixed(1)}px, ${((down.y + oy - 38 * cl.size) * z).toFixed(1)}px, 0)`;
         if (cloud && drifted[2 * i] !== high) { drifted[2 * i] = high; cloud.style.transform = high; }
         if (shade && drifted[2 * i + 1] !== low) { drifted[2 * i + 1] = low; shade.style.transform = low; }
@@ -977,8 +979,8 @@ export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: R
           <div className="jw-screens" ref={screens}>
             {PANELS.map(({ key, screen: s }, i) => (
               <figure key={key} className={`jw-screen${i === panel ? ' is-on' : ''}`} aria-hidden={i === panel ? undefined : true}>
-                <div className="jw-shot" data-slot={`screen-${key}`} data-kind="product" data-alt={s.caption} style={phoneCrop(s)}>
-                  <div className="jw-shot-in" data-keep>
+                <div className="jw-shot" data-slot={`screen-${key}`} style={phoneCrop(s)}>
+                  <div className="jw-shot-in">
                     <img className="is-night" src={s.src} alt={s.alt} width={1368} height={s.h} loading="lazy" decoding="async" />
                     <img className="is-day" src={s.day} alt={s.alt} width={1368} height={s.h} loading="lazy" decoding="async" />
                     <span

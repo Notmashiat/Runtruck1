@@ -304,7 +304,7 @@ function draw(flood: Flood, [kx, ky]: [number, number]): boolean {
 // the scroll included, in the same moment, so no frame shows the difference.
 // Pages that want to ignore the scroll this causes can look for ink-lock on
 // <html>.
-export function holdStill(): () => void {
+function holdStill(): () => void {
   const y = window.scrollY;
   if (y <= 0) return () => undefined;
   const root = document.documentElement, body = document.body;

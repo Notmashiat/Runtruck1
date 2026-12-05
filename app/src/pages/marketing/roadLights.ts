@@ -220,9 +220,9 @@ function paint(canvas: Canvas, ctx: Ctx, lines: Strand[], state: LightState, sec
         }
         if (!line.loop) for (const d of [FADE, whole - FADE]) if (d > s0 && d < s1) turns.push(d);
         turns.sort((x, y) => x - y);
-        const paint = ctx.createLinearGradient(a.x, a.y, b.x, b.y);
-        for (const d of turns) paint.addColorStop(Math.min(1, Math.max(0, (d - s0) / (s1 - s0))), inkAt(d, i - 1));
-        ctx.strokeStyle = paint;
+        const shade = ctx.createLinearGradient(a.x, a.y, b.x, b.y);
+        for (const d of turns) shade.addColorStop(Math.min(1, Math.max(0, (d - s0) / (s1 - s0))), inkAt(d, i - 1));
+        ctx.strokeStyle = shade;
         ctx.beginPath();
         ctx.moveTo(a.x, a.y);
         ctx.lineTo(b.x, b.y);
@@ -238,16 +238,16 @@ function paint(canvas: Canvas, ctx: Ctx, lines: Strand[], state: LightState, sec
         const next = Math.abs(q.x - p1.x) + Math.abs(q.y - p1.y);
         if (next <= 0) continue;
         const r2 = Math.min(BEND, next / 2);
-        const c = onScreen(p1), e2 = onScreen({ x: p1.x + ((q.x - p1.x) / next) * r2, y: p1.y + ((q.y - p1.y) / next) * r2 });
-        if (Math.max(b.x, e2.x) < -pad || Math.min(b.x, e2.x) > view.w + pad || Math.max(b.y, e2.y) < -pad || Math.min(b.y, e2.y) > view.h + pad) continue;
-        const paint = ctx.createLinearGradient(b.x, b.y, e2.x, e2.y);
-        paint.addColorStop(0, inkAt(d1 - r, i - 1));
-        paint.addColorStop(0.5, inkAt(d1, i - 1, 0.5));
-        paint.addColorStop(1, inkAt(d1 + r2, i - 1, 1));
-        ctx.strokeStyle = paint;
+        const c = onScreen(p1), e = onScreen({ x: p1.x + ((q.x - p1.x) / next) * r2, y: p1.y + ((q.y - p1.y) / next) * r2 });
+        if (Math.max(b.x, e.x) < -pad || Math.min(b.x, e.x) > view.w + pad || Math.max(b.y, e.y) < -pad || Math.min(b.y, e.y) > view.h + pad) continue;
+        const shade = ctx.createLinearGradient(b.x, b.y, e.x, e.y);
+        shade.addColorStop(0, inkAt(d1 - r, i - 1));
+        shade.addColorStop(0.5, inkAt(d1, i - 1, 0.5));
+        shade.addColorStop(1, inkAt(d1 + r2, i - 1, 1));
+        ctx.strokeStyle = shade;
         ctx.beginPath();
         ctx.moveTo(b.x, b.y);
-        ctx.quadraticCurveTo(c.x, c.y, e2.x, e2.y);
+        ctx.quadraticCurveTo(c.x, c.y, e.x, e.y);
         for (const [wide, strong] of passes) {
           ctx.lineWidth = Math.max(0.75, wide * 5 * view.z);
           ctx.globalAlpha = Math.min(1, strength * strong * (dark ? 1 : BY_DAY));

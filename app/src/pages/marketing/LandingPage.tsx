@@ -14,8 +14,7 @@ import dashboard from '../../assets/screens/dashboard.webp';
 import dashboardDay from '../../assets/screens/dashboard-light.webp';
 import '../../styles/landing.css';
 
-// The public marketing page ('/'), in the brand's three colours: pale pine
-// paper, deep burgundy and butter yellow (styles/landing.css).
+// The public marketing page ('/'), in the brand's colours (styles/landing.css).
 //
 // It opens on the logo's own idea at the size of the screen: the truck's
 // chevron on the left and the trailer's on the right, the headline coupled
@@ -141,7 +140,7 @@ export function LandingPage() {
               </ul>
             </div>
             <figure className="hm-dash">
-              <div className="hm-dash-shot" data-slot="dashboard" data-kind="product" data-alt="The Kyngpyn dashboard">
+              <div className="hm-dash-shot" data-slot="dashboard">
                 <img className="is-day" src={dashboardDay} width={1368} height={780} loading="lazy" decoding="async" alt="The Kyngpyn dashboard over the last twelve months: revenue, loads delivered, active trucks, and total profit by week against the twelve months before." />
                 <img className="is-night" src={dashboard} width={1368} height={780} loading="lazy" decoding="async" alt="The Kyngpyn dashboard over the last twelve months: revenue, loads delivered, active trucks, and total profit by week against the twelve months before." />
               </div>
