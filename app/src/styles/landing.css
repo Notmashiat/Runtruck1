@@ -225,6 +225,59 @@ html:has(.hm) { scroll-padding-top: 96px; scrollbar-color: var(--hm-doc-muted) v
 @keyframes hm-top-ring { from { opacity: 0.7; transform: scale(1); } to { opacity: 0; transform: scale(1.9); } }
 @media (max-width: 60rem) { .hm-top { right: var(--hm-space-md); bottom: calc(var(--hm-space-md) + 112px); width: 46px; height: 46px; } }
 
+/* — an action colour to try out (?accent=…, LandingPage.tsx): the main buttons, the headline's action words, the
+   moving truck in How it works (its own three shades, lit from the upper left), its label and the current step.
+   Cyprus stays the brand: the logo, the chevrons, headings and structure. Without ?accent the page is as it was. — */
+.hm-act-word { font-style: normal; }
+:root[data-theme="dark"] .hm[data-accent="amber"] {
+  --act: #F28A2E; --act-2: #F5A050; --on-act: #1A0F05; --act-words: #F59A45;
+  --act-t: oklch(80% 0.15 58); --act-l: oklch(71% 0.16 52); --act-r: oklch(62% 0.15 48);
+}
+:root:not([data-theme="dark"]) .hm[data-accent="amber"] {
+  --act: #E0741F; --act-2: #C9651A; --on-act: #1A0F05; --act-words: #B5531A;
+  --act-t: oklch(77% 0.15 58); --act-l: oklch(68% 0.16 52); --act-r: oklch(59% 0.15 48);
+}
+:root[data-theme="dark"] .hm[data-accent="marigold"] {
+  --act: #F5B83D; --act-2: #F8C866; --on-act: #1A1204; --act-words: #F5B83D;
+  --act-t: oklch(86% 0.14 82); --act-l: oklch(78% 0.15 77); --act-r: oklch(69% 0.14 72);
+}
+:root:not([data-theme="dark"]) .hm[data-accent="marigold"] {
+  --act: #E9A825; --act-2: #D69516; --on-act: #1A1204; --act-words: #8F6200;
+  --act-t: oklch(84% 0.14 82); --act-l: oklch(76% 0.15 77); --act-r: oklch(67% 0.14 72);
+}
+:root[data-theme="dark"] .hm[data-accent="coral"] {
+  --act: #FF7A5C; --act-2: #FF957C; --on-act: #1A0805; --act-words: #FF8A70;
+  --act-t: oklch(76% 0.16 36); --act-l: oklch(68% 0.17 33); --act-r: oklch(59% 0.16 31);
+}
+:root:not([data-theme="dark"]) .hm[data-accent="coral"] {
+  --act: #F0613F; --act-2: #DC5232; --on-act: #1A0805; --act-words: #C0442A;
+  --act-t: oklch(73% 0.16 36); --act-l: oklch(65% 0.17 33); --act-r: oklch(56% 0.16 31);
+}
+:root[data-theme="dark"] .hm[data-accent="burgundy"] {
+  --act: #C2405A; --act-2: #D45C74; --on-act: #FFF5F6; --act-words: #E27A8E;
+  --act-t: oklch(56% 0.16 12); --act-l: oklch(48% 0.15 12); --act-r: oklch(40% 0.13 12);
+}
+:root:not([data-theme="dark"]) .hm[data-accent="burgundy"] {
+  --act: #731328; --act-2: #8A1D35; --on-act: #F0EDE5; --act-words: #731328;
+  --act-t: oklch(46% 0.15 12); --act-l: oklch(39% 0.14 12); --act-r: oklch(33% 0.12 12);
+}
+.hm[data-accent]:not([data-accent="teal"]) {
+  .hm-act-word { color: var(--act-words); }
+  .hm-btn:not(.hm-btn-quiet), .jw-acts .hm-btn:not(.hm-btn-quiet), .hm-start .hm-btn:not(.hm-btn-quiet) { background: var(--act); border-color: var(--act); color: var(--on-act); }
+  .hm-btn:not(.hm-btn-quiet):hover, .jw-acts .hm-btn:not(.hm-btn-quiet):hover, .hm-start .hm-btn:not(.hm-btn-quiet):hover { background: var(--act-2); border-color: var(--act-2); }
+  .jw-steps .is-on button { background: var(--act); border-color: var(--act); color: var(--on-act); }
+  .jw-spot { outline-color: var(--act); }
+  .jw-ours .jw-pin { background: var(--act); border-color: var(--act); }
+  .jw-ours .jw-pin b { color: var(--on-act); }
+  .jw-truck .mt-wine.mt-t { --c: var(--act-t); }
+  .jw-truck .mt-wine.mt-l { --c: var(--act-l); }
+  .jw-truck .mt-wine.mt-r { --c: var(--act-r); }
+  .hm-top { background: var(--act); color: var(--on-act); }
+  .hm-top:hover { background: var(--act-2); }
+  .hm-top::after { border-color: var(--act); }
+  & ::selection { background: color-mix(in oklab, var(--act) 28%, transparent); }
+}
+
 /* — the hero: the logo's coupling at the size of the screen. The truck's
    chevron on the left, the trailer's on the right, the headline between;
    on load the truck draws itself in, the trailer comes in and couples as the logo, the name is written,

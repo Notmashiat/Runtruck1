@@ -787,6 +787,10 @@ export const RELEASES: Release[] = [
         details: 'The public page’s top bar has the same sun-and-moon switch as the app, beside Open app. It is dark by default; switching floods the page with the other theme like ink, and the choice is kept on that browser. In day mode the pictures of Kyngpyn in How it works, and the dashboard below, are the app in its day mode too.',
       },
       {
+        id: 'landing-accent-preview', kind: 'New', section: 'Website', title: 'Action colours to compare on the public page (preview)',
+        details: 'Adding ?accent=amber, ?accent=marigold, ?accent=coral or ?accent=burgundy to the public page’s address shows it with that colour for what you act on: the main buttons, the action words in the headline, the moving truck in How it works with its label, the current step and the highlight on the Kyngpyn screen. Cyprus stays the brand colour. Without it (or with ?accent=teal) the page is as it was. It combines with ?hero=layered.',
+      },
+      {
         id: 'landing-opens-at-top', kind: 'Updated', section: 'Website', title: 'The public page always opens at its top (live for every company)',
         details: 'Reloading the public page puts it at the top, not where it was scrolled to. A link to one of its sections, opened afresh, still goes to that section.',
       },

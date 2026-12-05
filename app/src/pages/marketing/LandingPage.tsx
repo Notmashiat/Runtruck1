@@ -27,6 +27,8 @@ import '../../styles/landing.css';
 // The 3D flythrough (Flythrough.tsx) and the flat page that came before
 // this one are no longer shown; their files are kept.
 
+const ACCENTS = ['amber', 'marigold', 'coral', 'burgundy', 'teal'];
+
 export function LandingPage() {
   // The landing page wears its own theme and hands the app's back when it is
   // left. It is put on before the first render too, so what is drawn first
@@ -74,7 +76,14 @@ export function LandingPage() {
   const say = useRef<HTMLDivElement>(null);
   const word = useRef<SVGSVGElement>(null);
   useCoupling({ hero, stage, truck, trailer, say, word });
-  const headline = HERO.title.map((t) => t.text).join('');
+  // The headline, its action words marked (they take the action colour, when there is one).
+  const headline = HERO.title.map((t) => (t.accent ? <em key={t.text} className="hm-act-word">{t.text}</em> : t.text));
+  // An action colour to try out, by the address (?accent=amber, marigold, coral or burgundy; teal is the page as it is):
+  // the main buttons, the headline's action words, and the moving truck in How it works take it.
+  const [accent] = useState(() => {
+    const asked = new URLSearchParams(window.location.search).get('accent');
+    return asked && ACCENTS.includes(asked) ? asked : undefined;
+  });
 
   // Two ways into How it works, to compare (?hero=layered in the address for the second):
   // the opening standing above the scene, which rises out of the page below it; or the opening laid over
@@ -107,7 +116,7 @@ export function LandingPage() {
   );
 
   return (
-    <div className="hm">
+    <div className="hm" data-accent={accent}>
       <a className="hm-skip" href="#top">Skip to content</a>
       <header className={`hm-nav${barAway ? ' is-away' : ''}`}>
         <div className="hm-nav-in">
