@@ -2,8 +2,8 @@
 // says matches what Kyngpyn bills.
 import { describe, expect, it } from 'vitest';
 import { progressOf } from '../lib/scrollFx';
-import { PLANS, TRIAL_DAYS, monthlyPrice, type ClientCompany } from './companies';
-import { FEATURES, HERO, JOURNEY, PRICING, TRIAL, contactHref, stepAt } from './site';
+import { PLANS, monthlyPrice, type ClientCompany } from './companies';
+import { FEATURES, HERO, JOURNEY, PRICING, contactHref } from './site';
 
 describe('scroll progress', () => {
   // A 5,000px section on a 1,000px screen: the scene is pinned for 4,000px.
@@ -36,12 +36,6 @@ describe('the load’s journey', () => {
     expect(JOURNEY.map((s) => s.from)).toEqual([...JOURNEY.map((s) => s.from)].sort((a, b) => a - b));
   });
 
-  it('shows the step the scroll position falls in', () => {
-    expect(stepAt(0)).toBe(0);
-    expect(JOURNEY[stepAt(0.2)].status).toBe('Dispatched');
-    expect(JOURNEY[stepAt(0.6)].status).toBe('Delivered');
-    expect(stepAt(1)).toBe(JOURNEY.length - 1);
-  });
 });
 
 describe('what the page says', () => {
@@ -51,10 +45,6 @@ describe('what the page says', () => {
     expect(PRICING[0].note).toContain(`$${monthlyPrice(company('Starter', 10))} a month`);
     expect(PRICING[1].price).toBe(`$${PLANS.Growth.perTruck}`);
     expect(PRICING[1].note).toContain(`$${monthlyPrice(company('Growth', 40))?.toLocaleString('en-US')} a month`);
-  });
-
-  it('quotes the real length of the trial', () => {
-    expect(TRIAL).toContain(`${TRIAL_DAYS}-day`);
   });
 
   it('has no empty entries', () => {

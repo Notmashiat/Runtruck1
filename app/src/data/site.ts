@@ -1,7 +1,7 @@
 // What the public marketing page (pages/marketing) says. Everything here is
 // checked against what Kyngpyn really does: a claim that the product cannot
 // back up does not belong on this page.
-import { PLANS, TRIAL_DAYS } from './companies';
+import { PLANS } from './companies';
 
 // Where "Get started" and "Talk to us" send people: an email address Kyngpyn
 // reads. While it is empty those buttons lead to the "Get started" section
@@ -12,8 +12,6 @@ export const contactHref = (subject: string, body = ''): string =>
   CONTACT_EMAIL
     ? `mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent(subject)}${body ? `&body=${encodeURIComponent(body)}` : ''}`
     : '#start';
-
-export const TRIAL = `${TRIAL_DAYS}-day free trial`;
 
 // — the top of the page —
 
@@ -98,15 +96,6 @@ export const ASIDES: JourneyAside[] = [
     body: 'The planner shows when each truck comes empty, and flags one with nothing booked for today or tomorrow, with a box to connect a load.',
   },
 ];
-
-// The step a share of the scene falls in.
-export const stepAt = (p: number): number => {
-  let at = 0;
-  JOURNEY.forEach((s, i) => {
-    if (p >= s.from) at = i;
-  });
-  return at;
-};
 
 // — what is in the product —
 

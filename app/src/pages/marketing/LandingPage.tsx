@@ -22,9 +22,6 @@ import '../../styles/landing.css';
 // Then How it works, the miniature world one load crosses (JourneyWorld.tsx),
 // the product, the prices as a table, the questions owners ask, and how to
 // start. What the page says lives in data/site.ts.
-//
-// The 3D flythrough (Flythrough.tsx) and the flat page that came before
-// this one are no longer shown; their files are kept.
 
 export function LandingPage() {
   // The landing page wears its own theme and hands the app's back when it is
