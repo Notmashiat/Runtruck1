@@ -14,19 +14,21 @@ export function getTheme(): Theme {
 }
 
 // The landing page ('/') has a theme of its own, kept apart from the app's
-// (which follows each person's Appearance setting): always dark, as it has no
-// switch. (A day choice saved by the old 3D page, which had one, is ignored.)
-// While the landing page is showing, it is the one the page wears.
+// (which follows each person's Appearance setting): dark, unless it has been
+// switched to day with the switch in its top bar. While the landing page is
+// showing, it is the one the page wears.
 const LANDING_KEY = 'runtruck-landing-theme';
 let onLanding = false;
 
 export function landingTheme(): Theme {
-  return 'dark';
+  return readText(LANDING_KEY) === 'light' ? 'light' : 'dark';
 }
 
 export function setLandingTheme(theme: Theme) {
   writeText(LANDING_KEY, theme);
-  if (onLanding) document.documentElement.dataset.theme = theme;
+  if (!onLanding) return;
+  if (held) waiting = theme;
+  else document.documentElement.dataset.theme = theme;
 }
 
 // Dark unless light has been chosen.
@@ -50,8 +52,10 @@ let held = false;
 let waiting: Theme | null = null;
 
 export function applyTheme(theme: Theme) {
-  if (held) waiting = theme;
-  else if (!onLanding) document.documentElement.dataset.theme = theme;
+  if (onLanding) {
+    // The landing page wears its own.
+  } else if (held) waiting = theme;
+  else document.documentElement.dataset.theme = theme;
   // Only when it changed: this runs on every settings change.
   if (readText(STORAGE_KEY) !== theme) writeText(STORAGE_KEY, theme);
 }
@@ -63,7 +67,7 @@ export function holdTheme(): () => void {
   return () => {
     if (!held) return;
     held = false;
-    if (waiting && !onLanding) document.documentElement.dataset.theme = waiting;
+    if (waiting) document.documentElement.dataset.theme = waiting;
     waiting = null;
   };
 }

@@ -777,6 +777,25 @@ export const RELEASES: Release[] = [
       },
     ],
   },
+  {
+    id: '1.55',
+    date: '2026-12-05',
+    title: 'Day and night on the website',
+    changes: [
+      {
+        id: 'landing-day-night', kind: 'New', section: 'Website', title: 'A day / night switch on the public page (live for every company)',
+        details: 'The public page’s top bar has the same sun-and-moon switch as the app, beside Open app. It is dark by default; switching floods the page with the other theme like ink, and the choice is kept on that browser. In day mode the pictures of Kyngpyn in How it works, and the dashboard below, are the app in its day mode too.',
+      },
+      {
+        id: 'landing-opens-at-top', kind: 'Updated', section: 'Website', title: 'The public page always opens at its top (live for every company)',
+        details: 'Reloading the public page puts it at the top, not where it was scrolled to. A link to one of its sections, opened afresh, still goes to that section.',
+      },
+      {
+        id: 'landing-arrow-sharp', kind: 'Fixed', section: 'Website', title: 'The big arrows stay sharp after scrolling (live for every company)',
+        details: 'After scrolling down and back up, the large arrows at the top of the public page could come back with a soft, jagged edge. They are now drawn afresh at every size.',
+      },
+    ],
+  },
 ];
 
 export const releaseIndex = (id: string) => RELEASES.findIndex((r) => r.id === id);

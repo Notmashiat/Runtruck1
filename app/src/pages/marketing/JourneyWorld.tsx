@@ -17,6 +17,12 @@ import transit from '../../assets/screens/transit.webp';
 import delivered from '../../assets/screens/delivered.webp';
 import invoiced from '../../assets/screens/invoiced.webp';
 import paid from '../../assets/screens/paid.webp';
+import bookedDay from '../../assets/screens/booked-light.webp';
+import dispatchedDay from '../../assets/screens/dispatched-light.webp';
+import transitDay from '../../assets/screens/transit-light.webp';
+import deliveredDay from '../../assets/screens/delivered-light.webp';
+import invoicedDay from '../../assets/screens/invoiced-light.webp';
+import paidDay from '../../assets/screens/paid-light.webp';
 
 // How it works, on the landing page: one load's round trip, told as a
 // living miniature world. It opens on your office and yard with a line on
@@ -40,13 +46,14 @@ import paid from '../../assets/screens/paid.webp';
 // Home and End), changes are read out to screen readers, and with "reduce
 // motion" on the camera cuts between stops and the world keeps still.
 
-const SCREENS: { src: string; h: number; caption: string; alt: string; spot: [number, number, number, number]; point: [number, number] }[] = [
-  { src: booked, h: 1032, caption: 'Loads, the Booked tab', spot: [0.506, 0.688, 0.211, 0.07], point: [0.6, 0.72], alt: 'Kyngpyn’s Loads page on the Booked tab: a load with its stops, customer, commodity, weight, equipment and rate, and the button that moves it to Dispatched.' },
-  { src: dispatched, h: 1128, caption: 'The planner, every truck’s week', spot: [0.821, 0.879, 0.158, 0.077], point: [0.9, 0.915], alt: 'Kyngpyn’s planner: each truck and driver as a row across the week, with the loads booked on it and the empty days between, the Fresno to Reno load on truck T-114.' },
-  { src: transit, h: 786, caption: 'The load’s own page', spot: [0.029, 0.472, 0.434, 0.228], point: [0.432, 0.56], alt: 'The page of the Fresno to Reno load: miles, line haul, driver pay and margin, then the pickup at Northgate Cold Storage marked complete, the fuel stop and the delivery.' },
-  { src: delivered, h: 993, caption: 'Accounting, delivered and not yet invoiced', spot: [0.006, 0.232, 0.988, 0.114], point: [0.64, 0.29], alt: 'Kyngpyn’s Uninvoiced list: delivered loads with their customer, route, delivery day, whether the proof of delivery is attached, and the amount.' },
-  { src: invoiced, h: 736, caption: 'Accounting, open invoices', spot: [0.006, 0.341, 0.988, 0.112], point: [0.87, 0.4], alt: 'Kyngpyn’s open invoices: each with its customer, load, issue and due dates, amount and whether it is a draft or sent.' },
-  { src: paid, h: 909, caption: 'Payroll, pay runs and drivers', spot: [0.006, 0.254, 0.988, 0.122], point: [0.94, 0.315], alt: 'Kyngpyn’s payroll: pay runs with their period, pay date, gross and net marked paid, and each driver with how they are paid.' },
+// Each screen as the app shows it by night (`src`) and by day (`day`): the page shows the one for the theme it wears.
+const SCREENS: { src: string; day: string; h: number; caption: string; alt: string; spot: [number, number, number, number]; point: [number, number] }[] = [
+  { src: booked, day: bookedDay, h: 1032, caption: 'Loads, the Booked tab', spot: [0.506, 0.688, 0.211, 0.07], point: [0.6, 0.72], alt: 'Kyngpyn’s Loads page on the Booked tab: a load with its stops, customer, commodity, weight, equipment and rate, and the button that moves it to Dispatched.' },
+  { src: dispatched, day: dispatchedDay, h: 1128, caption: 'The planner, every truck’s week', spot: [0.821, 0.879, 0.158, 0.077], point: [0.9, 0.915], alt: 'Kyngpyn’s planner: each truck and driver as a row across the week, with the loads booked on it and the empty days between, the Fresno to Reno load on truck T-114.' },
+  { src: transit, day: transitDay, h: 786, caption: 'The load’s own page', spot: [0.029, 0.472, 0.434, 0.228], point: [0.432, 0.56], alt: 'The page of the Fresno to Reno load: miles, line haul, driver pay and margin, then the pickup at Northgate Cold Storage marked complete, the fuel stop and the delivery.' },
+  { src: delivered, day: deliveredDay, h: 993, caption: 'Accounting, delivered and not yet invoiced', spot: [0.006, 0.232, 0.988, 0.114], point: [0.64, 0.29], alt: 'Kyngpyn’s Uninvoiced list: delivered loads with their customer, route, delivery day, whether the proof of delivery is attached, and the amount.' },
+  { src: invoiced, day: invoicedDay, h: 736, caption: 'Accounting, open invoices', spot: [0.006, 0.341, 0.988, 0.112], point: [0.87, 0.4], alt: 'Kyngpyn’s open invoices: each with its customer, load, issue and due dates, amount and whether it is a draft or sent.' },
+  { src: paid, day: paidDay, h: 909, caption: 'Payroll, pay runs and drivers', spot: [0.006, 0.254, 0.988, 0.122], point: [0.94, 0.315], alt: 'Kyngpyn’s payroll: pay runs with their period, pay date, gross and net marked paid, and each driver with how they are paid.' },
 ];
 
 // On a phone each screen is shown larger than its frame, so its words can
@@ -173,6 +180,17 @@ export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: R
     nextPuff: 0,
   });
   useEffect(() => { engine.current.scale = scale; }, [scale]);
+  // Every screen, in both themes, is fetched once the page is quiet, so stepping on (or switching day and
+  // night) never waits for a picture.
+  useEffect(() => {
+    const fetchAll = () => SCREENS.forEach((sc) => { new Image().src = sc.src; new Image().src = sc.day; });
+    if (typeof window.requestIdleCallback === 'function') {
+      const id = window.requestIdleCallback(fetchAll, { timeout: 5000 });
+      return () => window.cancelIdleCallback(id);
+    }
+    const timer = window.setTimeout(fetchAll, 2500);
+    return () => window.clearTimeout(timer);
+  }, []);
   useEffect(() => {
     const onResize = () => setScale(scaleFor(window.innerWidth));
     window.addEventListener('resize', onResize);
@@ -545,7 +563,8 @@ export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: R
               <figure key={s.src} className={`jw-screen${i === step ? ' is-on' : ''}`} aria-hidden={i === step ? undefined : true}>
                 <div className="jw-shot" data-slot={`step-${i + 1}`} data-kind="product" data-alt={s.caption} style={phoneCrop(s)}>
                   <div className="jw-shot-in" data-keep>
-                    <img src={s.src} alt={s.alt} width={1368} height={s.h} decoding="async" />
+                    <img className="is-night" src={s.src} alt={s.alt} width={1368} height={s.h} loading="lazy" decoding="async" />
+                    <img className="is-day" src={s.day} alt={s.alt} width={1368} height={s.h} loading="lazy" decoding="async" />
                     <span
                       className="jw-spot" aria-hidden="true"
                       style={{ left: `${s.spot[0] * 100}%`, top: `${s.spot[1] * 100}%`, width: `${s.spot[2] * 100}%`, height: `${s.spot[3] * 100}%` }}

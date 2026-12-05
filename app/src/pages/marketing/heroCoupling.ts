@@ -160,7 +160,9 @@ export function useCoupling({ hero, stage, truck, trailer, say, word }: Coupling
       wd: blend(a.wd, b.wd, p), wdShown: mix(a.wdShown, b.wdShown, p), unwritten: mix(a.unwritten, b.unwritten, p),
     });
     const show = (o: Pose) => {
-      const at = (m: Move) => `translate3d(${m.dx.toFixed(2)}px, ${m.dy.toFixed(2)}px, 0) scale(${m.s.toFixed(4)})`;
+      // (Plain 2D moves, with nothing asking the browser to keep a picture of the chevron: a picture taken while
+      // it was small would be stretched when it grows again, and its edge would go soft.)
+      const at = (m: Move) => `translate(${m.dx.toFixed(2)}px, ${m.dy.toFixed(2)}px) scale(${m.s.toFixed(4)})`;
       tk.style.transform = at(o.tk);
       tr.style.transform = at(o.tr);
       tr.style.opacity = o.trShown.toFixed(3);

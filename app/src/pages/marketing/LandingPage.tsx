@@ -4,12 +4,14 @@ import { CONTACT_EMAIL, FEATURES, HERO, PRICING, QUESTIONS } from '../../data/si
 import { faArrowUp } from '@fortawesome/free-solid-svg-icons';
 import { Fa } from '../../components/Fa';
 import { prefersReducedMotion, useBarAway, useTopButton } from '../../lib/scrollFx';
-import { wearLandingTheme } from '../../lib/theme';
+import { landingTheme, setLandingTheme, wearLandingTheme } from '../../lib/theme';
+import { ThemeToggle } from '../../components/ThemeSwitch';
 import { KyngpynLogo, KyngpynMark, KyngpynWord, TRAILER, TRUCK } from '../../components/Logo';
 import { useCoupling } from './heroCoupling';
 import { OPEN_APP, salesHref, startHref } from './links';
 import { JourneyWorld } from './JourneyWorld';
 import dashboard from '../../assets/screens/dashboard.webp';
+import dashboardDay from '../../assets/screens/dashboard-light.webp';
 import '../../styles/landing.css';
 
 // The public marketing page ('/'), in the brand's three colours: pale pine
@@ -31,6 +33,32 @@ export function LandingPage() {
   // reads the right one.
   useState(wearLandingTheme);
   useLayoutEffect(() => wearLandingTheme(), []);
+  // Day or night, from the switch in the top bar (kept for next time).
+  const [night, setNight] = useState(() => landingTheme() === 'dark');
+  const flipTheme = () => {
+    const next = landingTheme() === 'dark' ? 'light' : 'dark';
+    setLandingTheme(next);
+    setNight(next === 'dark');
+  };
+  // The page always opens at its top: a reload does not put it back where it was scrolled to (or at a
+  // section it was last sent to). A link to a section, opened afresh, still goes there.
+  useLayoutEffect(() => {
+    const was = window.history.scrollRestoration;
+    window.history.scrollRestoration = 'manual';
+    const how = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
+    if (how?.type === 'reload') {
+      if (window.location.hash) window.history.replaceState(null, '', window.location.pathname + window.location.search);
+      window.scrollTo(0, 0);
+    } else if (window.location.hash.length > 1) {
+      // (Again once the page has settled: the sections above are still finding their heights at first.)
+      const go = () => document.getElementById(window.location.hash.slice(1))?.scrollIntoView({ behavior: 'instant' });
+      go();
+      const later = window.setTimeout(go, 400);
+      window.addEventListener('load', go, { once: true });
+      return () => { window.clearTimeout(later); window.removeEventListener('load', go); window.history.scrollRestoration = was; };
+    }
+    return () => { window.history.scrollRestoration = was; };
+  }, []);
   // Marks the document as scripted, so what waits for a scroll (the step
   // cards and screens) is only hidden once there is something to show it.
   useLayoutEffect(() => {
@@ -90,6 +118,7 @@ export function LandingPage() {
             <a href="#pricing">Pricing</a>
           </nav>
           <div className="hm-nav-act">
+            <ThemeToggle dark={night} flip={flipTheme} className="hm-theme" />
             <Link className="hm-btn hm-btn-quiet" to="/login">{OPEN_APP}</Link>
           </div>
         </div>
@@ -113,7 +142,8 @@ export function LandingPage() {
             </div>
             <figure className="hm-dash">
               <div className="hm-dash-shot" data-slot="dashboard" data-kind="product" data-alt="The Kyngpyn dashboard">
-                <img src={dashboard} width={1368} height={780} loading="lazy" decoding="async" alt="The Kyngpyn dashboard over the last twelve months: revenue, loads delivered, active trucks, and total profit by week against the twelve months before." />
+                <img className="is-day" src={dashboardDay} width={1368} height={780} loading="lazy" decoding="async" alt="The Kyngpyn dashboard over the last twelve months: revenue, loads delivered, active trucks, and total profit by week against the twelve months before." />
+                <img className="is-night" src={dashboard} width={1368} height={780} loading="lazy" decoding="async" alt="The Kyngpyn dashboard over the last twelve months: revenue, loads delivered, active trucks, and total profit by week against the twelve months before." />
               </div>
               <figcaption>The dashboard, the last twelve months</figcaption>
             </figure>

@@ -6,29 +6,19 @@ import { useSettings } from '../lib/settingsStore';
 import { inkSwitch, warmInk } from '../lib/inkTransition';
 import { Fa } from './Fa';
 
-// Light or dark, beside Settings in the sidebar: one switch, the same choice
-// as Settings › Appearance › Theme, saved for this account. Each switch
-// floods the page with the other theme like ink (lib/inkTransition.ts),
-// spreading from the switch itself.
-export function ThemeSwitch() {
-  const [s, update] = useSettings();
+// The light / dark switch itself: a sun and a moon, a knob that slides to
+// the one in use. Each switch floods the page with the other theme like ink
+// (lib/inkTransition.ts), spreading from the switch. `flip` makes the change
+// (it must change the page there and then).
+export function ThemeToggle({ dark, flip, className = '' }: { dark: boolean; flip: () => void; className?: string }) {
   const button = useRef<HTMLButtonElement>(null);
-  const dark = wantsDark(s.appearance);
   // The ink is made ready ahead of the first switch.
   useEffect(warmInk, []);
-
-  const toggle = () => {
-    // The page must have changed by the time the transition looks at it. The
-    // other theme from whichever is on at that moment: switched twice in a
-    // hurry, the second switch takes back the first.
-    inkSwitch(button.current ?? { x: 0, y: window.innerHeight }, () =>
-      flushSync(() => update((prev) => ({ ...prev, appearance: { ...prev.appearance, theme: wantsDark(prev.appearance) ? 'Light' : 'Dark' } }))));
-  };
-
   return (
     <button
       ref={button} type="button" role="switch" aria-checked={dark} aria-label="Dark mode" title={dark ? 'Switch to light mode' : 'Switch to dark mode'}
-      className={`ui-theme${dark ? ' is-dark' : ''}`} onClick={toggle} data-ink=""
+      className={`ui-theme${dark ? ' is-dark' : ''}${className ? ` ${className}` : ''}`} data-ink=""
+      onClick={() => inkSwitch(button.current ?? { x: 0, y: window.innerHeight }, () => flushSync(flip))}
     >
       <span className="ui-theme-icon is-sun" aria-hidden="true"><Fa icon={faSun} /></span>
       <span className="ui-theme-icon is-moon" aria-hidden="true"><Fa icon={faMoon} /></span>
@@ -37,5 +27,19 @@ export function ThemeSwitch() {
         <span className="ui-theme-knob-face is-moon"><Fa icon={faMoon} /></span>
       </span>
     </button>
+  );
+}
+
+// In the app, beside Settings in the sidebar: the same choice as Settings ›
+// Appearance › Theme, saved for this account.
+export function ThemeSwitch() {
+  const [s, update] = useSettings();
+  // The other theme from whichever is on at that moment: switched twice in a
+  // hurry, the second switch takes back the first.
+  return (
+    <ThemeToggle
+      dark={wantsDark(s.appearance)}
+      flip={() => update((prev) => ({ ...prev, appearance: { ...prev.appearance, theme: wantsDark(prev.appearance) ? 'Light' : 'Dark' } }))}
+    />
   );
 }

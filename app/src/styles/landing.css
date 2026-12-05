@@ -195,7 +195,11 @@ html:has(.hm) { scroll-padding-top: 96px; scrollbar-color: var(--hm-doc-muted) v
 .hm-links { display: flex; gap: var(--hm-space-lg); }
 .hm-links a { font-size: var(--hm-text-sm); font-weight: 500; text-decoration: none; color: var(--hm-color-ink-2); white-space: nowrap; }
 .hm-links a:hover { color: var(--hm-color-field); text-decoration: underline; }
-.hm-nav-act { display: flex; gap: var(--hm-space-xs); margin-left: auto; }
+.hm-nav-act { display: flex; align-items: center; gap: var(--hm-space-sm); margin-left: auto; }
+/* The day / night switch, the app's own (styles/shell.css), in the bar's colours. */
+.hm .hm-theme { --ui-expand: var(--hm-color-paper-2); --ui-shadow: oklch(0% 0 0 / 0.25); --ui-card: var(--hm-color-paper); --ui-border: var(--hm-color-rule); --ui-dash: var(--hm-color-muted); --ui-muted: var(--hm-color-muted); --ui-text: var(--hm-color-ink); --ui-primary: var(--hm-color-field); --ui-on-primary: var(--hm-color-on-field); flex: none; }
+/* Pictures of the app: the one taken in the theme the page wears. */
+:root[data-theme="dark"] .hm img.is-day, :root:not([data-theme="dark"]) .hm img.is-night { display: none; }
 .hm-nav-act .hm-btn { min-height: 44px; padding-inline: var(--hm-space-md); font-size: var(--hm-text-sm); }
 @media (max-width: 60rem) { .hm-links { display: none; } }
 @media (max-width: 40rem) { .hm-nav-act .hm-btn-quiet { display: none; } .hm-nav-in { padding-left: var(--hm-space-md); } }
@@ -256,7 +260,6 @@ html:has(.hm) { scroll-padding-top: 96px; scrollbar-color: var(--hm-doc-muted) v
   .hm { --hm-hero-h: calc(max(640px, 100svh) + 70svh); }
   .hm-hero { display: block; min-height: 0; height: var(--hm-hero-h); padding: 0; }
   .hm-hero-in { position: sticky; top: 0; height: max(640px, 100svh); align-content: center; padding-block: calc(var(--hm-nav-h) + var(--hm-space-2xl)) var(--hm-space-2xl); }
-  .hm-slot { will-change: transform; }
 }
 @keyframes hm-take-up { 0%, 100% { transform: none; } 50% { transform: translateX(10px); } }
 /* Phones and small tablets: the same hero, smaller, the chevrons close in either side of the headline. */
