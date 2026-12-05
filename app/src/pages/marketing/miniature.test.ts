@@ -2,8 +2,8 @@
 // round trip and the world's own life.
 import { describe, expect, it } from 'vitest';
 import {
-  FORKLIFTS, LOOP, ONCOMING, OUR_LANE, ROUTE_LENGTH, SHOTS, STOPS, TRAFFIC, TRUCK_AT,
-  along, bandOf, buildWorld, distanceTo, flightAt, flightTime, onRoute, shareOf, shuttleAt, stopOf, trafficAt, trainAt,
+  FORKLIFTS, HITCH, LOOP, ONCOMING, OUR_LANE, PALLETS, REST, ROUTE_LENGTH, SHOTS, STOPS, TRAFFIC, TRUCK_AT,
+  along, bandOf, buildWorld, distanceTo, flightAt, flightTime, freightAt, journeyAt, momentOf, onRoute, shareOf, shuttleAt, stopOf, trafficAt, trainAt,
 } from './miniature';
 
 describe('scrolling through the stops', () => {
@@ -11,6 +11,75 @@ describe('scrolling through the stops', () => {
     expect(stopOf(0)).toBe(0);
     expect(stopOf(1)).toBe(STOPS - 1);
     for (let s = 0; s < STOPS; s++) expect(stopOf(shareOf(s))).toBe(s);
+  });
+});
+
+describe('the journey, as the scroll carries it', () => {
+  it('is at a stop exactly in the middle of that stop’s stretch of the page', () => {
+    for (let k = 0; k < STOPS; k++) expect(momentOf(shareOf(k))).toBeCloseTo(k, 9);
+    expect(momentOf(0)).toBe(0);
+    expect(momentOf(1)).toBe(STOPS - 1);
+  });
+
+  it('rests the truck at each stop, where that stop has it', () => {
+    for (let k = 0; k < STOPS; k++) {
+      expect(journeyAt(k).tractor).toBeCloseTo(TRUCK_AT[k], 6);
+      expect(journeyAt(k + REST * 0.9).tractor).toBeCloseTo(TRUCK_AT[k], 6);
+      if (k) expect(journeyAt(k - REST * 0.9).tractor).toBeCloseTo(TRUCK_AT[k], 6);
+    }
+  });
+
+  it('starts as a tractor alone, which backs under its trailer and couples when dispatched', () => {
+    const waiting = journeyAt(0.5), backing = journeyAt(1 + REST + 0.1), coupled = journeyAt(1.5), out = journeyAt(2);
+    expect(waiting.coupled).toBe(false);
+    expect(waiting.tractor - waiting.trailer).toBeGreaterThan(HITCH + 5);
+    expect(backing.coupled).toBe(false);
+    expect(backing.tractor).toBeLessThan(waiting.tractor);
+    expect(backing.trailer).toBe(waiting.trailer);
+    expect(coupled.coupled).toBe(true);
+    expect(out.tractor - out.trailer).toBeCloseTo(HITCH, 9);
+    // The moment they meet, nothing jumps: the trailer is where it was parked.
+    let was = journeyAt(1).trailer;
+    for (let t = 1; t <= 2; t += 0.002) {
+      const now = journeyAt(t).trailer;
+      expect(Math.abs(now - was)).toBeLessThan(4);
+      was = now;
+    }
+  });
+
+  it('never jumps: a little further through the journey is a little further along the road', () => {
+    let was = journeyAt(0).tractor;
+    for (let t = 0; t <= STOPS - 1; t += 0.001) {
+      const now = journeyAt(t).tractor;
+      expect(Math.abs(now - was)).toBeLessThan(4);
+      was = now;
+    }
+  });
+
+  it('is loaded at the pickup and unloaded at the drop', () => {
+    expect(journeyAt(2).aboard).toBe(0);
+    expect(journeyAt(2.5).lift?.at).toBe('pickup');
+    expect(journeyAt(3).aboard).toBe(PALLETS);
+    expect(journeyAt(4 - REST / 2).lift?.at).toBe('drop');
+    expect(journeyAt(4).aboard).toBe(0);
+    expect(journeyAt(4).tag).toMatch(/Delivered/);
+    expect(journeyAt(6).tag).toMatch(/Home/);
+  });
+
+  it('takes the freight off the ground at the pickup and sets it down at the drop, a stack a trip', () => {
+    expect(freightAt(journeyAt(0))).toEqual({ pickup: 3, drop: 0 });
+    expect(freightAt(journeyAt(2))).toEqual({ pickup: 3, drop: 0 });
+    expect(freightAt(journeyAt(3))).toEqual({ pickup: 0, drop: 0 });
+    expect(freightAt(journeyAt(4))).toEqual({ pickup: 0, drop: 3 });
+    expect(freightAt(journeyAt(6))).toEqual({ pickup: 0, drop: 3 });
+    // One way only: scrolling on never puts a stack back at the pickup or takes one from the drop.
+    let was = freightAt(journeyAt(0));
+    for (let t = 0; t <= STOPS - 1; t += 0.002) {
+      const now = freightAt(journeyAt(t));
+      expect(now.pickup).toBeLessThanOrEqual(was.pickup);
+      expect(now.drop).toBeGreaterThanOrEqual(was.drop);
+      was = now;
+    }
   });
 });
 

@@ -29,9 +29,10 @@ const COS = Math.cos(Math.PI / 6);
 export const VIEW = { u0: -660, u1: 1340, v0: 170, v1: 2170 };
 const inView = (x: number, y: number, pad = 0) => x - y > VIEW.u0 - pad && x - y < VIEW.u1 + pad && x + y > VIEW.v0 - pad && x + y < VIEW.v1 + pad;
 
+// (`beam`: the light a headlamp throws on the road, seen only by night; `lamp`: a light that is lit.)
 export type Mat =
-  | 'ground' | 'white' | 'roof' | 'wine' | 'sun' | 'dark' | 'glass' | 'hill' | 'pallet' | 'pine' | 'panel';
-export type Flat = 'asphalt' | 'lane' | 'wheat' | 'soil' | 'pasture' | 'plaza' | 'rail' | 'shadow' | 'water' | 'foam' | 'sand';
+  | 'ground' | 'white' | 'roof' | 'wine' | 'sun' | 'dark' | 'glass' | 'hill' | 'pallet' | 'pine' | 'panel' | 'beam' | 'lamp';
+export type Flat = 'asphalt' | 'lane' | 'wheat' | 'soil' | 'pasture' | 'plaza' | 'rail' | 'shadow' | 'water' | 'foam' | 'sand' | 'glow';
 export type Side = 't' | 'l' | 'r';
 
 export interface Pt { x: number; y: number }
@@ -48,6 +49,8 @@ const pts = (corners: [number, number, number][]) => corners.map(([x, y, z]) => 
   const p = iso(x, y, z);
   return `${r1(p.x)},${r1(p.y)}`;
 }).join(' ');
+// A round patch on the ground (a pool of light under a lamp).
+const disc = (x: number, y: number, r: number, z = 0.05) => pts(Array.from({ length: 12 }, (_, i): [number, number, number] => [x + r * Math.cos((i * Math.PI) / 6), y + r * Math.sin((i * Math.PI) / 6), z]));
 const rect = (x: number, y: number, w: number, d: number, z = 0) => pts([[x, y, z], [x + w, y, z], [x + w, y + d, z], [x, y + d, z]]);
 
 function faces(b: Box): Face[] {
@@ -213,17 +216,105 @@ export const STOPS = SHOTS.length; // the opening and six steps
 // pulling out when dispatched, up in the mountains, at the Reno docks,
 // downtown, and back home.
 export const TRUCK_AT: number[] = [
-  distanceTo(OUR_LANE, P(325, 640)),
-  distanceTo(OUR_LANE, P(325, 640)),
-  distanceTo(OUR_LANE, P(470, 640)),
+  distanceTo(OUR_LANE, P(396, 640)),
+  distanceTo(OUR_LANE, P(396, 640)),
+  distanceTo(OUR_LANE, P(500, 640)),
   distanceTo(OUR_LANE, P(748, 630)),
   distanceTo(OUR_LANE, P(598, 330)),
   distanceTo(OUR_LANE, P(436, 330)),
   distanceTo(OUR_LANE, P(300, 634)),
 ];
 
+// — the journey, as one line of time —
+//
+// Where everything is at a moment `T` of the journey: T counts the stops (0 the opening, 1 Booked … 6 Paid) and
+// runs smoothly between them, so the page's scroll can carry the truck along rather than start it and wait.
+// Round each stop the truck rests a while (REST either side); between, it drives. What happens on the way:
+//   0–1  the tractor waits at home, alone, its trailer parked behind it;
+//   1–2  dispatched: it backs under the trailer and couples (the logo: the small chevron into the large one),
+//        then pulls out;
+//   2–3  it stops at the cold store in Fresno and is loaded, then climbs into the mountains;
+//   3–4  down to Reno, where it is unloaded;
+//   4–6  through downtown, and home.
+export const REST = 0.12;
+const GAP = 13;            // how far the tractor backs to its trailer
+export const PALLETS = 22;
+const PICKUP = distanceTo(OUR_LANE, P(688, 740));
+export interface Moment {
+  tractor: number;         // how far round its lane the tractor's turning point is
+  trailer: number;         // and the trailer's
+  coupled: boolean;
+  aboard: number;          // pallets on the trailer
+  loaded: number;          // how much of the loading at the pickup is done by now (0 to 1)
+  unloaded: number;        // and of the unloading at the drop
+  // A forklift at work on the load: where (the pickup or the drop), and how far through the job (0 to 1).
+  lift: { at: 'pickup' | 'drop'; k: number } | null;
+  tag: string;             // what the truck's label says
+}
+export function journeyAt(T: number): Moment {
+  const t = Math.min(STOPS - 1, Math.max(0, T));
+  const leg = Math.min(STOPS - 2, Math.floor(t));
+  const f = clamp01((t - leg - REST) / (1 - 2 * REST));   // how far through this leg's drive
+  const [home, , out, hills, drop, town, back] = TRUCK_AT;
+  const parked = home - GAP - HITCH;
+  // (Eased gently: the scroll carries the truck, and a sharper ease would whisk it through the middle of a leg.)
+  const go = (a: number, b: number, k: number) => { const u = clamp01(k); return lerp(a, b, u * u * (3 - 2 * u)); };
+  let tractor = home, coupled = leg >= 2, aboard = 0;
+  let lift: Moment['lift'] = null;
+  if (leg === 1) {
+    coupled = f >= 0.3;
+    tractor = f < 0.3 ? go(home, home - GAP, f / 0.3) : go(home - GAP, out, (f - 0.4) / 0.6);
+  } else if (leg === 2) {
+    tractor = f < 0.4 ? go(out, PICKUP, f / 0.4) : go(PICKUP, hills, (f - 0.62) / 0.38);
+    const k = clamp01((f - 0.4) / 0.22);
+    aboard = Math.round(PALLETS * k);
+    if (f > 0.39 && f < 0.63) lift = { at: 'pickup', k };
+  } else if (leg === 3) {
+    tractor = go(hills, drop, f);
+    aboard = PALLETS;
+    // Unloaded as it comes to rest at the dock.
+    const k = clamp01((t - (4 - REST)) / REST);
+    if (t > 4 - REST) { aboard = Math.round(PALLETS * (1 - k)); lift = { at: 'drop', k }; }
+  } else if (leg === 4) {
+    tractor = go(drop, town, f);
+    if (t < 4 + REST / 2) lift = { at: 'drop', k: 1 };
+  } else if (leg === 5) tractor = go(town, back, f);
+  const trailer = coupled ? tractor - HITCH : parked;
+  const tag = !coupled ? (leg === 1 && f > 0 ? 'Coupling up' : 'Your truck')
+    : lift?.at === 'pickup' && lift.k < 1 ? `Loading ${aboard} of ${PALLETS} pallets`
+    : lift?.at === 'drop' && lift.k < 1 ? `Unloading · ${aboard} to go`
+    : aboard > 0 ? 'Your load · 41,200 lb'
+    : t >= 4 - REST ? (t >= 6 - REST ? 'Home · paid' : 'Delivered · heading home')
+    : 'Hooked up · empty';
+  const loaded = leg < 2 ? 0 : leg > 2 ? 1 : clamp01((f - 0.4) / 0.22);
+  const unloaded = clamp01((t - (4 - REST)) / REST);
+  return { tractor, trailer, coupled, aboard, loaded, unloaded, lift, tag };
+}
+// How long each leg's drive takes at the least, in seconds: the truck is never whisked along faster.
+export const LEG_SECONDS = [0.8, 2.8, 3.8, 3.2, 1.9, 2.4];
+// Where the forklifts that load and unload your trailer run: from the dock to the trailer's side.
+export const LOADERS: Record<'pickup' | 'drop', { from: Pt; to: Pt; trips: number }> = {
+  pickup: { from: P(681, 708), to: P(681, 737), trips: 3 },
+  drop: { from: P(604, 306), to: P(604, 322), trips: 3 },
+};
+// Your freight on the ground, a stack a trip: waiting by the cold store until the forklift takes it, and set
+// down at the dock in Reno as it comes off. How many are standing at each place follows from the moment.
+export const FREIGHT: Record<'pickup' | 'drop', Pt[]> = {
+  pickup: [P(686, 705.5), P(690.5, 705.5), P(695, 705.5)],
+  drop: [P(616.5, 305), P(621, 305), P(625.5, 305)],
+};
+export function freightAt(m: Moment): { pickup: number; drop: number } {
+  const n = LOADERS.pickup.trips, d = LOADERS.drop.trips;
+  // Lifted at the start of a trip out to the trailer; set down at the end of a trip back from it.
+  const gone = m.loaded >= 1 ? n : Math.min(n, Math.max(0, Math.ceil(m.loaded * n - 0.05)));
+  const down = m.unloaded >= 1 ? d : Math.max(0, Math.floor(m.unloaded * d + 0.05));
+  return { pickup: n - gone, drop: down };
+}
+
 // Scrolling through the scene: each stop has an equal stretch of the page.
 export const stopOf = (p: number) => Math.min(Math.floor(clamp01(p) * STOPS), STOPS - 1);
+// The moment of the journey a scroll position is at: a stop exactly, in the middle of its stretch.
+export const momentOf = (p: number) => Math.min(STOPS - 1, Math.max(0, clamp01(p) * STOPS - 0.5));
 // The share of the scroll in the middle of a stop's stretch.
 export const shareOf = (stop: number) => (stop + 0.5) / STOPS;
 
@@ -270,6 +361,45 @@ const RIG: Box[] = [
 ];
 export const TRUCK = model(RIG);
 
+// Your truck is a tractor and its trailer, each drawn about its own turning point, so the tractor can run
+// alone, back under the trailer and couple, and the two bend at a corner (the trailer's point follows the
+// tractor's along the road, HITCH behind it). Wheels on both sides, glass, stacks, a reefer unit, lights.
+export const HITCH = 7;
+const wheels = (xs: number[]): Box[] => xs.flatMap((wx) => [
+  { x: wx, y: 2.25, z: 0, w: 1.9, d: 0.65, h: 1.9, mat: 'dark' as Mat },
+  { x: wx, y: -2.9, z: 0, w: 1.9, d: 0.65, h: 1.9, mat: 'dark' as Mat },
+]);
+export const TRACTOR = model([
+  { x: -2.8, y: -2, z: 0.7, w: 11.6, d: 4, h: 0.7, mat: 'dark' },            // frame
+  { x: -2, y: -1.5, z: 1.4, w: 2.6, d: 3, h: 0.35, mat: 'roof' },             // fifth wheel
+  { x: 1.2, y: -2.6, z: 1.4, w: 5.2, d: 5.2, h: 6.2, mat: 'wine' },           // sleeper and cab
+  { x: 1.4, y: -2.4, z: 7.6, w: 3.4, d: 4.8, h: 0.7, mat: 'wine' },           // roof fairing
+  { x: 6.4, y: -2.3, z: 1.4, w: 2.6, d: 4.6, h: 3.1, mat: 'wine' },           // hood
+  { x: 6.4, y: -2.2, z: 4.5, w: 0.25, d: 4.4, h: 2.3, mat: 'glass' },         // windscreen
+  { x: 3.9, y: 2.6, z: 4.7, w: 2.2, d: 0.2, h: 2, mat: 'glass' },             // side windows
+  { x: 3.9, y: -2.8, z: 4.7, w: 2.2, d: 0.2, h: 2, mat: 'glass' },
+  { x: 0.6, y: 2, z: 1.4, w: 0.5, d: 0.5, h: 7.4, mat: 'white' },             // stacks
+  { x: 0.6, y: -2.5, z: 1.4, w: 0.5, d: 0.5, h: 7.4, mat: 'white' },
+  { x: 9, y: -2.4, z: 0.9, w: 0.4, d: 4.8, h: 1.1, mat: 'white' },            // bumper
+  { x: 9.05, y: 1.5, z: 2.1, w: 0.3, d: 0.8, h: 0.8, mat: 'lamp' },           // headlamps
+  { x: 9.05, y: -2.3, z: 2.1, w: 0.3, d: 0.8, h: 0.8, mat: 'lamp' },
+  ...wheels([6.2, -2.4, -0.2]),
+  { x: 9.4, y: -3.4, z: 0.06, w: 20, d: 6.8, h: 0.01, mat: 'beam' },          // their light on the road, brighter close to
+  { x: 9.4, y: -2.6, z: 0.08, w: 10, d: 5.2, h: 0.01, mat: 'beam' },
+]);
+export const TRAILER = model([
+  { x: -9.2, y: -2, z: 1.2, w: 16.4, d: 4, h: 0.8, mat: 'dark' },             // frame
+  { x: -9.4, y: -2.6, z: 2, w: 17, d: 5.2, h: 0.5, mat: 'sun' },              // floor rail
+  { x: -9.4, y: -2.6, z: 2.5, w: 17, d: 5.2, h: 6.2, mat: 'wine' },           // the box
+  { x: 7.6, y: -1.8, z: 4.6, w: 0.9, d: 3.6, h: 3.6, mat: 'white' },          // reefer unit
+  { x: 2.6, y: -1.6, z: 0, w: 0.5, d: 0.5, h: 1.2, mat: 'dark' },             // landing gear
+  { x: 2.6, y: 1.1, z: 0, w: 0.5, d: 0.5, h: 1.2, mat: 'dark' },
+  { x: -9.6, y: -2.2, z: 2.9, w: 0.2, d: 4.4, h: 5.4, mat: 'roof' },          // doors
+  { x: -9.65, y: 1.7, z: 2.2, w: 0.2, d: 0.7, h: 0.6, mat: 'pallet' },        // tail lamps
+  { x: -9.65, y: -2.4, z: 2.2, w: 0.2, d: 0.7, h: 0.6, mat: 'pallet' },
+  ...wheels([-8.2, -6]),
+]);
+
 const car = (body: Mat): Box[] => [
   { x: -2.8, y: -1.3, z: 0.1, w: 5.6, d: 2.6, h: 0.4, mat: 'dark' },
   { x: -3, y: -1.5, z: 0.5, w: 6, d: 3, h: 1.4, mat: body },
@@ -295,6 +425,8 @@ export const FORKLIFT = model([
   { x: 1, y: -0.9, z: 0.3, w: 0.3, d: 1.8, h: 3.8, mat: 'dark' },
   { x: 1.3, y: -0.7, z: 0.3, w: 1.7, d: 1.4, h: 0.2, mat: 'dark' },
 ]);
+// A stack of freight on a pallet, standing on the ground.
+export const STACK = model([{ x: -1.7, y: -1.7, z: 0, w: 3.4, d: 3.4, h: 0.4, mat: 'dark' }, { x: -1.5, y: -1.5, z: 0.4, w: 3, d: 3, h: 2, mat: 'pallet' }, { x: -1.5, y: -1.5, z: 2.4, w: 3, d: 3, h: 1.6, mat: 'pallet' }]);
 export const LOAD_ON_FORKS = model([{ x: 1.4, y: -1, z: 0.5, w: 2, d: 2, h: 1.8, mat: 'pallet' }]);
 
 // A person in a hi-vis vest.
@@ -400,12 +532,21 @@ const orchardTree = (x: number, y: number): Box[] => [
   { x: x - 2.2, y: y - 2.2, z: 1.6, w: 4.4, d: 4.4, h: 3.4, mat: 'sun' },
 ];
 const B = (x: number, y: number, z: number, w: number, d: number, h: number, mat: Mat, top?: Mat): Box => ({ x, y, z, w, d, h, mat, top });
-// A building with bands of windows on its two seen sides.
+// A building with bands of windows on its two seen sides. On the roof, as roofs have: a plant unit and a
+// vent, and on a warehouse rows of skylights, lit from inside at night. (What is on the roof is drawn with the
+// building, after it, wherever on the roof it is: see standing.)
 function building(x: number, y: number, w: number, d: number, h: number, every = 6, crown?: Mat): Box[] {
-  const out = [B(x, y, 0, w, d, h, 'white', 'roof')];
+  const base = B(x, y, 0, w, d, h, 'white', 'roof');
+  const out = [base];
   for (let z = 4; z < h - 3; z += every) out.push(B(x + 2, y + d, z, w - 4, 0.4, 2, 'glass'), B(x + w, y + 2, z, 0.4, d - 4, 2, 'glass'));
   if (crown) out.push(B(x, y, h, w, d, 3, crown));
-  return out;
+  const top = h + (crown ? 3 : 0);
+  const roof: Box[] = [];
+  if (w >= 18 && d >= 16) roof.push(B(x + w * 0.2, y + d * 0.22, top, 4.5, 3.4, 1.7, 'roof', 'white'), B(x + w * 0.62, y + d * 0.55, top, 2, 2, 1.1, 'white', 'dark'));
+  if (every >= 20 && w >= 40 && d >= 30) {
+    for (const ry of [y + d * 0.42, y + d * 0.74]) for (let sx = x + 6; sx <= x + w - 10; sx += 9) roof.push(B(sx, ry, top, 5, 2.6, 0.3, 'glass'));
+  }
+  return [...out, ...standing(base, [], roof).slice(1)];
 }
 const house = (x: number, y: number, roof: Mat): Box[] => [B(x, y, 0, 12, 10, 6, 'white'), B(x - 0.6, y - 0.6, 6, 13.2, 11.2, 2.6, roof)];
 
@@ -449,6 +590,10 @@ export function buildWorld(): World {
   flats.push({ kind: 'plaza', points: rect(310, 652, 200, 80) });
   add(B(310, 653, 0, 120, 0.8, 2, 'white'), B(450, 653, 0, 60, 0.8, 2, 'white'));
   [330, 346, 362, 378].forEach((x) => add(...placed(RIG, x, 690, '-y')));
+  // (Painted bays for the fleet, and light under the fuel island's canopy and at the shop's door.)
+  [322, 338, 354, 370, 386].forEach((x) => flats.push({ kind: 'lane', points: rect(x - 0.2, 672, 0.4, 34, 0.04) }));
+  flats.push({ kind: 'glow', points: rect(403, 663, 30, 24, 0.05) }, { kind: 'glow', points: rect(409, 668, 18, 14, 0.05) }, { kind: 'glow', points: rect(460, 698.6, 20, 9, 0.05) });
+  add(B(469, 698.4, 8.6, 2, 0.5, 0.5, 'lamp'));
   [[404, 664], [432, 664], [404, 686], [432, 686]].forEach(([x, y]) => add(B(x, y, 0, 1.2, 1.2, 9, 'white')));
   add(B(410, 670, 0, 2, 3, 4, 'white'), B(426, 670, 0, 2, 3, 4, 'white'), B(410, 680, 0, 2, 3, 4, 'white'), B(426, 680, 0, 2, 3, 4, 'white'));
   add(B(401, 661, 9, 34, 28, 2, 'wine', 'sun'));
@@ -457,10 +602,12 @@ export function buildWorld(): World {
 
   // The cold store in Fresno, a reefer at its door, and the farm around it.
   add(...building(636, 652, 48, 50, 14, 20));
-  [642, 652, 662, 672].forEach((x) => add(B(x, 702, 0, 6, 0.4, 7, 'dark')));
+  [642, 652, 662, 672].forEach((x) => {
+    add(B(x, 702, 0, 6, 0.4, 7, 'dark'), B(x + 2.4, 702.4, 7.6, 1.2, 0.5, 0.5, 'lamp'));
+    flats.push({ kind: 'glow', points: rect(x - 1, 702.6, 8, 8, 0.05) });
+  });
   add(B(646, 662, 14, 8, 6, 3, 'roof'), B(664, 662, 14, 8, 6, 3, 'roof'));
   add(...placed(RIG, 655, 715, 'y'));
-  add(B(680, 706, 0, 4, 4, 2.4, 'pallet'), B(680, 706, 2.4, 4, 4, 2.4, 'pallet'));
   add(B(540, 700, 0, 18, 14, 8, 'wine', 'roof'), B(562, 702, 0, 6, 6, 16, 'white', 'roof'));
   for (let x = 430; x <= 596; x += 12) for (let y = 766; y <= 852; y += 12) add(...orchardTree(x, y));
   flats.push(...field(10, 700, 280, 160, ['wheat', 'soil'], 'x', 10));
@@ -493,7 +640,10 @@ export function buildWorld(): World {
 
   // Reno: the distribution centre, two rigs at its docks, the solar farm.
   add(...building(550, 236, 90, 64, 15, 30));
-  for (let x = 556; x < 636; x += 13) add(B(x, 300, 0, 7, 0.4, 7.5, 'dark'));
+  for (let x = 556; x < 636; x += 13) {
+    add(B(x, 300, 0, 7, 0.4, 7.5, 'dark'), B(x + 3, 304.4, 8.6, 1, 0.3, 0.5, 'lamp'));
+    flats.push({ kind: 'glow', points: rect(x - 1, 300.6, 9, 9, 0.05) });
+  }
   add(B(552, 300.4, 8.5, 86, 4, 0.8, 'sun'));
   add(...placed(RIG, 572, 313, 'y'), ...placed(RIG, 598, 313, 'y'));
   add(B(604, 302, 0, 4, 4, 2.4, 'pallet'), B(604, 302, 2.4, 4, 4, 2.4, 'pallet'), B(610, 302, 0, 4, 4, 2.4, 'pallet'));
@@ -669,6 +819,40 @@ export function buildWorld(): World {
     });
   });
 
+  // A thin line along each edge of every road (left open at the junctions), and street lamps round the loop,
+  // lit, on alternate sides, wherever there is room for one.
+  roadPaths.forEach(([points, loop]) => {
+    const all = loop ? [...points, points[0]] : points;
+    all.slice(1).forEach((b, i) => {
+      const a = all[i];
+      const len = Math.abs(b.x - a.x) + Math.abs(b.y - a.y) - 2 * (HALF + 2);
+      if (len <= 0) return;
+      const sx = Math.sign(b.x - a.x), sy = Math.sign(b.y - a.y);
+      const x0 = a.x + sx * (HALF + 2), y0 = a.y + sy * (HALF + 2);
+      for (const side of [-1, 1]) {
+        const off = side * (HALF - 0.9);
+        flats.push({ kind: 'lane', points: sx ? rect(Math.min(x0, x0 + sx * len), y0 + off - 0.15, len, 0.3, 0.07) : rect(x0 + off - 0.15, Math.min(y0, y0 + sy * len), 0.3, len, 0.07) });
+      }
+    });
+  });
+  const roadGround = roadPaths.flatMap(([points, loop]) => roadRects(points, loop, HALF + 0.5));
+  const taken = (x: number, y: number) => roadGround.some(([rx, ry, w, d]) => x > rx && x < rx + w && y > ry && y < ry + d)
+    || boxes.some((b) => b.z === 0 && x > b.x - 2 && x < b.x + b.w + 2 && y > b.y - 2 && y < b.y + b.d + 2);
+  [...LOOP, LOOP[0]].slice(1).forEach((b, i) => {
+    const a = LOOP[i];
+    const len = Math.abs(b.x - a.x) + Math.abs(b.y - a.y);
+    const sx = Math.sign(b.x - a.x), sy = Math.sign(b.y - a.y);
+    for (let s = 24, n = i; s < len - 16; s += 46, n++) {
+      const side = n % 2 ? 1 : -1, off = side * (HALF + 2.2);
+      const x = a.x + sx * s + (sy ? off : 0), y = a.y + sy * s + (sx ? off : 0);
+      if (taken(x, y)) continue;
+      // The arm reaches in over the road.
+      const ax = sy ? -side * 2.4 : 0, ay = sx ? -side * 2.4 : 0;
+      flats.push({ kind: 'glow', points: disc(x + ax, y + ay, 9) }, { kind: 'glow', points: disc(x + ax, y + ay, 4.5) });
+      add(B(x - 0.3, y - 0.3, 0, 0.6, 0.6, 9, 'roof'), B(Math.min(x, x + ax) - 0.3, Math.min(y, y + ay) - 0.3, 9, Math.abs(ax) + 0.6, Math.abs(ay) + 0.6, 0.4, 'roof'), B(x + ax - 0.7, y + ay - 0.7, 8.5, 1.4, 1.4, 0.5, 'lamp'));
+    }
+  });
+
   // The railway along the south, sleepers and two rails, and on over the sea.
   for (let x = RAIL_FROM; x < RAIL_TO; x += 4) flats.push({ kind: 'rail', points: rect(x, RAIL_Y - 3.2, 1.4, 6.4, 0.05) });
   flats.push({ kind: 'rail', points: rect(RAIL_FROM, RAIL_Y - 2.2, RAIL_TO - RAIL_FROM, 0.6, 0.12) }, { kind: 'rail', points: rect(RAIL_FROM, RAIL_Y + 1.6, RAIL_TO - RAIL_FROM, 0.6, 0.12) });
@@ -780,7 +964,7 @@ export function trafficAt(v: Vehicle, seconds: number): { at: Pt; heading: Headi
 // seconds for the round trip; each waits a moment at either end.
 export interface Shuttle { from: Pt; to: Pt; period: number; offset: number }
 export const FORKLIFTS: Shuttle[] = [
-  { from: P(679, 709), to: P(661, 709), period: 7, offset: 0 }, // Fresno, into the reefer
+  { from: P(674, 709), to: P(661, 709), period: 7, offset: 0 }, // Fresno, into the reefer
   { from: P(592, 306), to: P(580, 306), period: 8, offset: 2.5 }, // Reno, out of a trailer
 ];
 // Boats that go to and fro: the ferry between the pier and the island, and a fishing boat off the port.
@@ -828,7 +1012,7 @@ export function cloudAt(i: number, seconds: number): Pt {
 // Labels over places in the world.
 export const PLACES: { x: number; y: number; z: number; name: string; where?: string }[] = [
   { x: 225, y: 580, z: 26, name: 'Your office' },
-  { x: 418, y: 676, z: 14, name: 'Home', where: 'Your yard' },
+  { x: 446, y: 704, z: 14, name: 'Home', where: 'Your yard' },
   { x: 660, y: 676, z: 20, name: 'Pickup', where: 'Fresno, CA' },
   { x: 750, y: 600, z: 10, name: 'The Sierra' },
   { x: 595, y: 268, z: 20, name: 'Delivery', where: 'Reno, NV' },

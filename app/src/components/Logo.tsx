@@ -1,9 +1,12 @@
 // The Kyngpyn logo, drawn as strokes so it is sharp at any size and takes
 // the colour of the text around it (currentColor).
 //
-// The mark is two chevrons: the big one is the truck, the small one the
-// trailer, locked into it the way a trailer's kingpin locks into the
-// truck's fifth wheel. The wordmark, KYNGPYN, is drawn in the same rounded
+// The mark is two chevrons, locked together the way a trailer's kingpin
+// locks into a truck's fifth wheel. As the owner reads it, the small one is
+// the semi-truck and the large one the trailer it backs up to (How it works
+// plays exactly that: pages/marketing/JourneyWorld.tsx). The names below
+// (`TRUCK`, `kp-truck` for the large one; `TRAILER`, `kp-trailer` for the
+// small one) are older than that reading: take them as "large" and "small". The wordmark, KYNGPYN, is drawn in the same rounded
 // stroke. With `animate`, the truck draws itself in and the trailer backs
 // in and couples (styles in styles/logo.css); with reduced motion on, the
 // logo is simply there.

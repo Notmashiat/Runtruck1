@@ -4,12 +4,13 @@ import {
   faRoute, faTruckFast, type IconDefinition,
 } from '@fortawesome/free-solid-svg-icons';
 import { Fa } from '../../components/Fa';
+import { TRAILER as SMALL_ARROW, TRUCK as BIG_ARROW } from '../../components/Logo';
 import { JOURNEY } from '../../data/site';
 import { prefersReducedMotion, progressOf } from '../../lib/scrollFx';
 import {
-  CLOUDS, CLOUD_HEIGHT, FERRIES, FERRY, FORKLIFT, FORKLIFTS, LOAD_ON_FORKS, PERSON, PLACES, RAIL_Y, ROUTE_LENGTH, SHOTS, STOPS, TRAFFIC, TRAFFIC_MODELS, TRAIN, TRUCK,
-  TRUCK_AT, WALKERS, bandOf, buildWorld, cloudAt, easeInOut, flightAt, flightTime, iso, onRoute, shareOf, shuttleAt, stopOf,
-  trafficAt, trainAt, type Face, type Heading, type Pt, type Shot,
+  CLOUDS, CLOUD_HEIGHT, FERRIES, FERRY, FORKLIFT, FORKLIFTS, FREIGHT, HITCH, LEG_SECONDS, LOADERS, LOAD_ON_FORKS, PERSON, PLACES, RAIL_Y, ROUTE_LENGTH, STACK, STOPS,
+  TRACTOR, TRAFFIC, TRAFFIC_MODELS, TRAILER, TRAIN, TRUCK_AT, WALKERS, bandOf, buildWorld, cloudAt, easeInOut, freightAt, iso, journeyAt, momentOf, onRoute,
+  shareOf, shuttleAt, trafficAt, trainAt, type Face, type Heading, type Pt,
 } from './miniature';
 import booked from '../../assets/screens/booked.webp';
 import dispatched from '../../assets/screens/dispatched.webp';
@@ -26,12 +27,17 @@ import paidDay from '../../assets/screens/paid-light.webp';
 
 // How it works, on the landing page: one load's round trip, told as a
 // living miniature world. It opens on your office and yard with a line on
-// what follows. Each step of the load is a stop: scrolling a stretch further, or
-// pressing the step's button ("Move to Dispatched", "Move to En route", the
-// same words as the button in Kyngpyn), sends your truck driving to the
-// next place with the camera following it; the card says what happens and
-// the Kyngpyn screen for that step comes in beside it, a pointer showing
-// the control that does it. The camera keeps the truck in the open part of
+// what follows. Each step of the load is a stop, and the page's scroll is
+// the journey's own time: scrolling carries your truck along the road, the
+// camera with it, and rests it at each stop (pressing the step's button,
+// "Move to Dispatched", "Move to En route", the same words as the button
+// in Kyngpyn, scrolls there for you). On the way the tractor backs under
+// its trailer at home and couples, the way the two chevrons of the logo
+// do (the small one is the truck, the large one the trailer: the logo is
+// in the truck's label, its arrows as far apart as the two are); it is loaded at the cold store and unloaded at the dock, a forklift
+// working as you scroll. The card says what happens and the Kyngpyn screen
+// for that step comes in beside it, a pointer showing the control that
+// does it. The camera keeps the truck in the open part of
 // the scene (clear of the screen and the card), so the screen never hides
 // it or the road it is on. The world lives while the camera holds: traffic
 // both ways, a goods train, forklifts loading, people walking, a ferry
@@ -107,9 +113,18 @@ const PUFFS = 10;
 // Wide enough to see the world around each place, the way a model is seen.
 const scaleFor = (w: number) => (w < 760 ? 0.46 : Math.min(0.82, Math.max(0.6, (w / 1440) * 0.7)));
 
-// (`at`: milliseconds into the flight, counted frame by frame with long frames cut short. A flight on the wall
-// clock would leap ahead after any stall, such as the moment the page changes theme, and the truck with it.)
-interface Flight { from: Shot; to: Shot; at: number; ms: number; truckFrom: number; truckTo: number; back: boolean }
+// The scene follows the moment the scroll asks for like a weight on a spring: no start, no stop, only easing
+// (this is how tight the spring is). Scrolled by hand, that is all: the truck goes as fast as the page does,
+// a moment behind it. Sent to a stop by a button, the page jumps there at once and the truck is driven after
+// it, no faster than that leg may be driven (miniature.ts: LEG_SECONDS). Time is counted frame by frame with
+// long frames cut short, so a stall, such as the page changing theme, pauses the journey instead of making it leap.
+const FOLLOW = 5;
+// Further behind than this many stops (a button for a step far away, the End key, a drag of the scroll bar),
+// the journey is not driven: the scene dips to the page's colour, is there, and comes back (seconds, each way).
+const FAR = 1.5;
+const CUT = 0.22;
+// Things that move are only redrawn while they are on screen, or this close to it (px).
+const NEAR = 160;
 
 // The camera looks at the middle of the stretch of road the truck is on (this far either side of it, in the
 // world's units), so it rounds the road's corners instead of snapping round them, and never falls behind.
@@ -154,8 +169,11 @@ export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: R
   const slots = useRef<(SVGGElement | null)[]>([]);
   const train = useRef<SVGGElement>(null);
   const blades = useRef<(SVGGElement | null)[]>([]);
-  const clouds = useRef<(SVGGElement | null)[]>([]);
-  const shades = useRef<(SVGGElement | null)[]>([]);
+  const clouds = useRef<(SVGSVGElement | null)[]>([]);
+  const shades = useRef<(SVGSVGElement | null)[]>([]);
+  const sky = useRef<HTMLDivElement>(null);
+  const ground = useRef<HTMLDivElement>(null);
+  const cutEl = useRef<HTMLDivElement>(null);
   const puffs = useRef<(SVGCircleElement | null)[]>([]);
 
   const reduced = useMemo(() => prefersReducedMotion(), []);
@@ -166,16 +184,20 @@ export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: R
 
   // The animation's own state, kept out of React.
   const engine = useRef({
-    target: 0,
-    cam: { ...SHOTS[0] } as Shot,
-    fly: null as Flight | null,
-    truck: TRUCK_AT[0],
+    want: 0,                 // the moment of the journey the page's scroll asks for (miniature.ts: journeyAt)
+    T: 0,                    // the moment the scene is at, following it
+    v: 0,                    // and how fast it is getting there (stops a second)
+    stop: 0,
+    paced: false,            // sent to a stop by a button: driven there at the leg's own pace
+    goal: 0,                 // (the stop it was sent to)
+    cut: null as { at: number; done: boolean } | null,
+    was: TRUCK_AT[0],        // where the tractor was last frame
+    tag: '',
     clock: 0,
     last: 0,
     lively: !reduced,
     scale,
     visible: true,
-    ignoreScroll: 0,
     arrived: -1,
     leaving: -1,
     smoke: Array.from({ length: PUFFS }, () => ({ x: 0, y: 0, z: 0, age: 9 })),
@@ -199,26 +221,14 @@ export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: R
     return () => window.removeEventListener('resize', onResize);
   }, []);
 
-  // Fly to a stop.
-  const fly = useCallback((to: number) => {
-    const e = engine.current;
-    if (to === e.target) return;
-    const back = to < e.target;
-    // Long enough for the drive there to be watched.
-    const drive = back ? 0 : Math.min(3.4, 0.9 + Math.abs(TRUCK_AT[to] - e.truck) / 280);
-    e.fly = {
-      from: { ...e.cam }, to: SHOTS[to], at: 0, ms: reduced ? 0 : Math.max(flightTime(e.cam, SHOTS[to]), drive) * 1000,
-      truckFrom: e.truck, truckTo: TRUCK_AT[to], back,
-    };
-    e.target = to;
-    setStop(to);
-  }, [reduced]);
-
-  // Go to a stop from a control: fly there, and put the page's scroll in
-  // that stop's stretch so scrolling carries on from it.
+  // Go to a stop from a control: the page's scroll is put in the middle of that stop's stretch, and the scene
+  // follows it there as it follows any scroll. A stop far away is cut to, not driven to.
   const goTo = useCallback((to: number) => {
     const next = Math.max(0, Math.min(STOPS - 1, to));
-    fly(next);
+    const e = engine.current;
+    e.paced = true;
+    e.goal = next;
+    e.want = next;
     setSaid(next === 0 ? 'Back at the start.' : `The load is ${JOURNEY[next - 1].status}. ${JOURNEY[next - 1].title}`);
     const el = section.current;
     if (!el) return;
@@ -226,27 +236,25 @@ export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: R
     const before = leadBox.current?.offsetHeight ?? 0;
     const top = el.getBoundingClientRect().top + window.scrollY + before;
     const travel = el.offsetHeight - before - window.innerHeight;
-    engine.current.ignoreScroll = performance.now() + 150;
     window.scrollTo({ top: top + shareOf(next) * travel, behavior: 'instant' });
-  }, [fly]);
+  }, []);
 
-  // Scrolling: which stop's stretch the page is in. Within a stretch the
-  // camera holds still; crossing into the next one flies it there.
+  // Scrolling: the moment of the journey the page is at.
   useEffect(() => {
     const el = section.current;
     if (!el) return;
     const onScroll = () => {
-      const e = engine.current;
-      if (performance.now() < e.ignoreScroll) return;
       const rect = el.getBoundingClientRect();
       const before = leadBox.current?.offsetHeight ?? 0;
-      const s = stopOf(progressOf(rect.top + before, rect.height - before, window.innerHeight, 'through'));
-      if (s !== e.target) fly(s);
+      const e = engine.current;
+      e.want = momentOf(progressOf(rect.top + before, rect.height - before, window.innerHeight, 'through'));
+      // Scrolled away from where a button sent it: the scroll leads again.
+      if (e.paced && Math.abs(e.want - e.goal) > 0.02) e.paced = false;
     };
     onScroll();
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => window.removeEventListener('scroll', onScroll);
-  }, [fly]);
+  }, []);
 
   // The animation loop, running while the scene is on screen.
   useEffect(() => {
@@ -255,20 +263,42 @@ export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: R
     const e = engine.current;
 
     // What moves, made here and slotted into the bands as it goes.
-    const truck = makeMover([TRUCK], 'jw-truck');
+    const trailer = makeMover([TRAILER], 'jw-truck jw-trailer');
+    const truck = makeMover([TRACTOR], 'jw-truck');
+    const loader = makeMover([FORKLIFT, LOAD_ON_FORKS], 'jw-lift');
+    // Your freight, on the ground at the pickup and at the drop: each stack is put where it stands once, then only shown or not.
+    const freight = (['pickup', 'drop'] as const).map((at) => ({ at, stacks: FREIGHT[at].map((spot) => ({ spot, el: makeMover([STACK], 'jw-stack'), put: false, shown: -1 })) }));
+    // How far apart the tractor and its trailer start, to say how nearly coupled they are.
+    const apart = journeyAt(0).tractor - journeyAt(0).trailer - HITCH;
+    const mark = tag.current?.querySelector<SVGPathElement>('.jw-rig-cab') ?? null;
+    let gapWas = -1;
     const cars = TRAFFIC.map((v) => makeMover([TRAFFIC_MODELS[v.model]], 'jw-car'));
     const lifts = FORKLIFTS.map(() => makeMover([FORKLIFT, LOAD_ON_FORKS], 'jw-lift'));
     const people = WALKERS.map(() => makeMover([PERSON], 'jw-person'));
     const boats = FERRIES.map(() => makeMover([FERRY], 'jw-boat'));
-    const all = [truck, ...cars, ...lifts, ...people, ...boats];
+    const all = [trailer, truck, loader, ...freight.flatMap((f) => f.stacks.map((k) => k.el)), ...cars, ...lifts, ...people, ...boats];
     const ox = -world.minX, oy = -world.minY;
-    const place = (el: SVGGElement, p: Pt, heading: Heading, lift = 0, ahead = 0) => {
+    // Where the drawing sits on the screen this frame, to tell what is in sight.
+    const view = { tx: 0, ty: 0, w: 0, h: 0, z: 1 };
+    const inSight = (bx: number, by: number, pad = NEAR) => {
+      const sx = bx * view.z + view.tx, sy = by * view.z + view.ty;
+      return sx > -pad && sx < view.w + pad && sy > -pad && sy < view.h + pad;
+    };
+    // Puts a thing that moves where it is, in the band of depth it is in. Out of sight, it is left alone.
+    const place = (el: SVGGElement, p: Pt, heading: Heading, lift = 0, ahead = 0): boolean => {
       const s = iso(p.x, p.y, lift);
+      if (!inSight(s.x + ox, s.y + oy)) return false;
       el.setAttribute('transform', `translate(${(s.x + ox).toFixed(1)} ${(s.y + oy).toFixed(1)})`);
       if (el.dataset.heading !== heading) el.dataset.heading = heading;
       const slot = slots.current[bandOf(p.x + ahead, p.y + ahead)];
       if (slot && el.parentNode !== slot) slot.appendChild(el);
+      return true;
     };
+    const fade = (el: SVGGElement, to: number) => {
+      const v = to.toFixed(2);
+      if (el.getAttribute('opacity') !== v) el.setAttribute('opacity', v);
+    };
+    const label = tag.current?.querySelector('b') ?? null;
 
     let frame = 0;
     const tick = (now: number) => {
@@ -296,7 +326,7 @@ export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: R
           } else {
             const risen = ease(0.2, 0.92);
             const lift = e.lively ? `translate3d(0, ${((1 - risen) * 34).toFixed(1)}px, 0)` : '';
-            for (const el of [up.current, life.current]) {
+            for (const el of [up.current, life.current, sky.current, ground.current]) {
               if (!el) continue;
               el.style.opacity = risen.toFixed(3);
               el.style.transform = lift;
@@ -317,29 +347,45 @@ export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: R
         }
       }
 
-      // The truck, and what the camera looks at: the road where the truck is.
-      let moving = false;
-      let aim: Pt | null = null;
-      let shown = 1;
-      if (e.fly) {
-        const f = e.fly;
-        f.at += dt * 1000;
-        const t = f.ms ? f.at / f.ms : 1;
-        e.cam = flightAt(f.from, f.to, t);
-        // Forward, the truck drives and the camera goes with it. Back, the truck is simply where it was then:
-        // it slips out of sight as the camera leaves, the camera crosses straight over, and it is there on arrival.
-        const k = easeInOut(Math.min(Math.max(t, 0), 1));
-        e.truck = f.back ? (t < 0.5 ? f.truckFrom : f.truckTo) : f.truckFrom + (f.truckTo - f.truckFrom) * k;
-        moving = !f.back && f.truckTo !== f.truckFrom && t < 1;
-        if (f.back && t < 1) {
-          const a = roadAt(f.truckFrom), b = roadAt(f.truckTo);
-          aim = { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k };
-          shown = Math.min(1, Math.max(0, Math.abs(t - 0.5) * 4 - 1));
+      // The moment of the journey: the scene follows the one the scroll asks for.
+      let dip = 0;
+      if (!e.lively) {
+        e.T = Math.round(e.want);
+        e.v = 0;
+      } else if (e.cut) {
+        e.cut.at += dt;
+        // (Once dark, it is wherever the page is, and stays with it as it comes back.)
+        if (e.cut.at >= CUT) { e.T = e.want; e.v = 0; e.cut.done = true; }
+        dip = e.cut.done ? Math.max(0, 1 - (e.cut.at - CUT) / CUT) : e.cut.at / CUT;
+        if (e.cut.at >= 2 * CUT) e.cut = null;
+      } else {
+        const gap = e.want - e.T;
+        if (Math.abs(gap) > FAR) e.cut = { at: 0, done: false };
+        else {
+          e.v += (FOLLOW * FOLLOW * gap - 2 * FOLLOW * e.v) * dt;
+          if (e.paced) {
+            const leg = Math.min(STOPS - 2, Math.max(0, Math.floor(gap >= 0 ? e.T + 1e-6 : e.T - 1e-6)));
+            const top = 1 / LEG_SECONDS[leg];
+            e.v = Math.min(top, Math.max(-top, e.v));
+          }
+          e.T += e.v * dt;
+          if (Math.abs(gap) < 0.0005 && Math.abs(e.v) < 0.002) { e.T = e.want; e.v = 0; e.paced = false; }
         }
-        if (t >= 1) { e.fly = null; e.cam = { ...f.to }; e.truck = f.truckTo; }
       }
-      const { at, heading } = onRoute(e.truck);
-      aim ??= roadAt(e.truck);
+      if (cutEl.current) cutEl.current.style.opacity = dip.toFixed(3);
+      // The step shown is the one the page is at: the words never wait for the truck.
+      const at2 = Math.min(STOPS - 1, Math.max(0, Math.round(e.want)));
+      if (at2 !== e.stop) { e.stop = at2; setStop(at2); }
+
+      // Where everything is at that moment, and what the camera looks at: the road where the truck is.
+      const m = journeyAt(e.T);
+      const moving = Math.abs(m.tractor - e.was) > 0.004;
+      e.was = m.tractor;
+      const { at, heading } = onRoute(m.tractor);
+      const behind = onRoute(m.trailer);
+      // (The middle of the tractor and its trailer, so both are in the open, coupled or not.)
+      const aim = roadAt((m.tractor + m.trailer) / 2);
+      const rest = !moving && !e.cut && e.v === 0;
 
       // Where on the screen that point is held: the middle of the open space, beside the step's screen and
       // above the card (on a phone: between the screen and the card). The same on the opening, so the truck
@@ -360,16 +406,44 @@ export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: R
       const focus = iso(aim.x, aim.y, 0);
       let tx = fx - (focus.x + ox) * z, ty = fy - (focus.y + oy) * z;
       // At rest, on whole pixels, so nothing is resampled.
-      if (!e.fly) { tx = Math.round(tx); ty = Math.round(ty); }
+      if (rest) { tx = Math.round(tx); ty = Math.round(ty); }
       bd.style.transform = `translate3d(${tx.toFixed(2)}px, ${ty.toFixed(2)}px, 0)`;
+      Object.assign(view, { tx, ty, w, h, z });
 
-      truck.setAttribute('opacity', shown.toFixed(2));
-      if (tag.current) tag.current.style.opacity = shown.toFixed(2);
-      place(truck, at, heading, moving ? Math.abs(Math.sin(now / 60)) * 0.12 : 0, 4);
+      // The tractor and its trailer, a little bounce in them on the move.
+      const bob = moving ? Math.abs(Math.sin(now / 60)) * 0.12 : 0;
+      place(trailer, behind.at, behind.heading, bob * 0.6, 2);
+      place(truck, at, heading, bob, 4);
+      // The logo in the label: its small arrow is your truck and its large one the trailer, as far apart as those are.
+      const gap = Math.round(Math.min(1, Math.max(0, (m.tractor - m.trailer - HITCH) / apart)) * 100) / 100;
+      if (mark && gap !== gapWas) { gapWas = gap; mark.style.transform = `translateX(${(gap * 56).toFixed(1)}px)`; mark.style.opacity = (1 - gap * 0.45).toFixed(2); }
       if (tag.current) {
-        const s = iso(at.x, at.y, 12);
+        // (Held a little higher while the two are apart, clear of the trailer waiting behind.)
+        const s = iso(at.x, at.y, 13 + 7 * gap);
         tag.current.style.transform = `translate(${((s.x + ox) * z).toFixed(1)}px, ${((s.y + oy) * z).toFixed(1)}px)`;
       }
+      if (label && m.tag !== e.tag) { e.tag = m.tag; label.textContent = m.tag; }
+      // Your freight: waiting at the pickup until the forklift takes it, standing at the drop once it is off.
+      const standingNow = freightAt(m);
+      for (const f of freight) {
+        f.stacks.forEach((k, i) => {
+          if (!k.put) k.put = place(k.el, k.spot, 'x');
+          const on = i < standingNow[f.at] ? 1 : 0;
+          if (k.put && on !== k.shown) { k.shown = on; fade(k.el, on); }
+        });
+      }
+      // The forklift that loads and unloads it: there while the job lasts, and as far through its trips as the scroll is.
+      if (m.lift && m.lift.k < 1) {
+        const job = LOADERS[m.lift.at];
+        const trip = (m.lift.k * job.trips) % 1, out = trip < 0.5;
+        const k = easeInOut(Math.min(1, Math.max(0, ((out ? trip : trip - 0.5) * 2 - 0.1) / 0.8)));
+        const a = out ? job.from : job.to, b = out ? job.to : job.from;
+        const facing: Heading = Math.abs(job.to.x - job.from.x) > Math.abs(job.to.y - job.from.y)
+          ? (job.to.x > job.from.x ? 'x' : '-x') : (job.to.y > job.from.y ? 'y' : '-y');
+        place(loader, { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k }, facing);
+        loader.dataset.carrying = (m.lift.at === 'pickup') === out ? 'yes' : 'no';
+        fade(loader, 1);
+      } else fade(loader, 0);
 
       // Exhaust while the truck drives.
       if (moving && now > e.nextPuff) {
@@ -390,50 +464,54 @@ export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: R
         el.setAttribute('opacity', (0.55 * (1 - p.age / life)).toFixed(2));
       });
 
-      // The world's own life.
+      // The world's own life (only what is in sight is touched).
       const c = e.clock;
       TRAFFIC.forEach((v, i) => {
-        const m = trafficAt(v, c);
-        place(cars[i], m.at, m.heading, 0, 2);
-        cars[i].setAttribute('opacity', m.fade.toFixed(2));
+        const mv = trafficAt(v, c);
+        if (place(cars[i], mv.at, mv.heading, 0, 2)) fade(cars[i], mv.fade);
       });
-      FORKLIFTS.forEach((s, i) => {
-        const f = shuttleAt(s, c);
+      FORKLIFTS.forEach((sh, i) => {
+        const f = shuttleAt(sh, c);
         // Facing the trailer on the way out, reversing back for the next.
-        place(lifts[i], f.at, f.out ? f.heading : ({ x: '-x', '-x': 'x', y: '-y', '-y': 'y' } as const)[f.heading]);
-        lifts[i].dataset.carrying = f.out ? 'yes' : 'no';
+        if (place(lifts[i], f.at, f.out ? f.heading : ({ x: '-x', '-x': 'x', y: '-y', '-y': 'y' } as const)[f.heading])) lifts[i].dataset.carrying = f.out ? 'yes' : 'no';
       });
-      WALKERS.forEach((s, i) => {
-        const f = shuttleAt(s, c);
+      WALKERS.forEach((sh, i) => {
+        const f = shuttleAt(sh, c);
         place(people[i], f.at, f.heading, e.lively ? Math.abs(Math.sin(c * 7 + i)) * 0.25 : 0);
       });
-      FERRIES.forEach((s, i) => {
-        const f = shuttleAt(s, c);
+      FERRIES.forEach((sh, i) => {
+        const f = shuttleAt(sh, c);
         place(boats[i], f.at, f.heading, e.lively ? Math.sin(c * 1.7 + i) * 0.12 : 0);
       });
       const tr = trainAt(c);
       if (train.current) {
-        const s = iso(tr.x, RAIL_Y, 0);
-        train.current.setAttribute('transform', `translate(${(s.x + ox).toFixed(1)} ${(s.y + oy).toFixed(1)})`);
-        train.current.setAttribute('opacity', tr.fade.toFixed(2));
+        const head = iso(tr.x, RAIL_Y, 0), tail = iso(tr.x - 110, RAIL_Y, 0);
+        if (inSight(head.x + ox, head.y + oy, 60) || inSight(tail.x + ox, tail.y + oy, 60)) {
+          train.current.setAttribute('transform', `translate(${(head.x + ox).toFixed(1)} ${(head.y + oy).toFixed(1)})`);
+          fade(train.current, tr.fade);
+        }
       }
-      blades.current.forEach((b, i) => {
-        if (!b) return;
+      blades.current.forEach((bl, i) => {
+        if (!bl) return;
         const t = world.turbines[i];
         const s = iso(t.x, t.y, 27.2);
-        b.setAttribute('transform', `translate(${(s.x + ox).toFixed(1)} ${(s.y + oy).toFixed(1)}) rotate(${((c * 70 + i * 40) % 360).toFixed(1)})`);
+        if (!inSight(s.x + ox, s.y + oy, 80)) return;
+        bl.setAttribute('transform', `translate(${(s.x + ox).toFixed(1)} ${(s.y + oy).toFixed(1)}) rotate(${((c * 70 + i * 40) % 360).toFixed(1)})`);
       });
-      CLOUDS.forEach((_, i) => {
+      // Clouds and their shadows are pictures of their own, slid by the graphics card: nothing is redrawn for them.
+      CLOUDS.forEach((cl, i) => {
         const p = cloudAt(i, c);
-        const up = iso(p.x, p.y, CLOUD_HEIGHT), down = iso(p.x, p.y, 0);
-        clouds.current[i]?.setAttribute('transform', `translate(${(up.x + ox).toFixed(1)} ${(up.y + oy).toFixed(1)})`);
-        shades.current[i]?.setAttribute('transform', `translate(${(down.x + ox).toFixed(1)} ${(down.y + oy).toFixed(1)})`);
+        const up2 = iso(p.x, p.y, CLOUD_HEIGHT), down = iso(p.x, p.y, 0);
+        const cloud = clouds.current[i], shade = shades.current[i];
+        if (cloud) cloud.style.transform = `translate3d(${((up2.x + ox - 90 * cl.size) * z).toFixed(1)}px, ${((up2.y + oy - 40 * cl.size) * z).toFixed(1)}px, 0)`;
+        if (shade) shade.style.transform = `translate3d(${((down.x + ox - 80 * cl.size) * z).toFixed(1)}px, ${((down.y + oy - 38 * cl.size) * z).toFixed(1)}px, 0)`;
       });
 
       if (e.visible) frame = window.requestAnimationFrame(tick);
     };
 
-    const start = () => { if (!frame) { e.last = 0; frame = window.requestAnimationFrame(tick); } };
+    // (Coming back on screen, the scene is where the page is: nothing is driven or cut to out of sight.)
+    const start = () => { if (!frame) { e.last = 0; e.T = e.want; e.v = 0; e.cut = null; frame = window.requestAnimationFrame(tick); } };
     const stopLoop = () => { if (frame) window.cancelAnimationFrame(frame); frame = 0; };
     const seen = new IntersectionObserver(([entry]) => {
       e.visible = entry.isIntersecting;
@@ -474,11 +552,6 @@ export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: R
     const offset = `translate(${-world.minX} ${-world.minY})`;
     return (
       <>
-        <g className="jw-shades">
-          {CLOUDS.map((cl, i) => (
-            <g key={i} ref={(el) => { shades.current[i] = el; }}><ellipse rx={80 * cl.size} ry={38 * cl.size} className="mt-cloudshade" /></g>
-          ))}
-        </g>
         {world.occluders.map((band, i) => (
           <g key={i}>
             {band.length > 0 && <g transform={offset}>{faceList(band)}</g>}
@@ -496,15 +569,6 @@ export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: R
         </g>
         <g className="jw-smoke">
           {Array.from({ length: PUFFS }, (_, i) => <circle key={i} r={1} opacity={0} ref={(el) => { puffs.current[i] = el; }} />)}
-        </g>
-        <g className="jw-clouds">
-          {CLOUDS.map((cl, i) => (
-            <g key={i} ref={(el) => { clouds.current[i] = el; }}>
-              <ellipse cx={-34 * cl.size} cy={6 * cl.size} rx={50 * cl.size} ry={22 * cl.size} />
-              <ellipse cx={26 * cl.size} cy={4 * cl.size} rx={56 * cl.size} ry={24 * cl.size} />
-              <ellipse cx={-4 * cl.size} cy={-12 * cl.size} rx={42 * cl.size} ry={24 * cl.size} />
-            </g>
-          ))}
         </g>
       </>
     );
@@ -531,11 +595,32 @@ export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: R
           <svg className="jw-map jw-over" ref={up} width={Math.round(world.width * scale)} height={Math.round(world.height * scale)} viewBox={`0 0 ${world.width} ${world.height}`} aria-hidden="true">
             {standing}
           </svg>
+          <div className="jw-drifts" ref={ground} aria-hidden="true">
+            {CLOUDS.map((cl, i) => (
+              <svg key={i} className="jw-drift" ref={(el) => { shades.current[i] = el; }} width={Math.ceil(160 * cl.size * scale)} height={Math.ceil(76 * cl.size * scale)} viewBox={`${-80 * cl.size} ${-38 * cl.size} ${160 * cl.size} ${76 * cl.size}`}>
+                <ellipse rx={80 * cl.size} ry={38 * cl.size} className="mt-cloudshade" />
+              </svg>
+            ))}
+          </div>
           <svg ref={life} className="jw-map jw-over" width={Math.round(world.width * scale)} height={Math.round(world.height * scale)} viewBox={`0 0 ${world.width} ${world.height}`} aria-hidden="true">
             {moving}
           </svg>
+          <div className="jw-drifts" ref={sky} aria-hidden="true">
+            {CLOUDS.map((cl, i) => (
+              <svg key={i} className="jw-drift jw-cloud" ref={(el) => { clouds.current[i] = el; }} width={Math.ceil(180 * cl.size * scale)} height={Math.ceil(72 * cl.size * scale)} viewBox={`${-90 * cl.size} ${-40 * cl.size} ${180 * cl.size} ${72 * cl.size}`}>
+                <ellipse cx={-34 * cl.size} cy={6 * cl.size} rx={50 * cl.size} ry={22 * cl.size} />
+                <ellipse cx={26 * cl.size} cy={4 * cl.size} rx={56 * cl.size} ry={24 * cl.size} />
+                <ellipse cx={-4 * cl.size} cy={-12 * cl.size} rx={42 * cl.size} ry={24 * cl.size} />
+              </svg>
+            ))}
+          </div>
           <div className="jw-places" ref={places} aria-hidden="true">
-            <span className="jw-place jw-ours" ref={tag}><span className="jw-pin"><b>Your load</b></span></span>
+            <span className="jw-place jw-ours" ref={tag}>
+              <span className="jw-pin">
+                <svg className="jw-rig" viewBox="0 0 184 151" aria-hidden="true"><path d={BIG_ARROW} /><path className="jw-rig-cab" d={SMALL_ARROW} /></svg>
+                <b>Your truck</b>
+              </span>
+            </span>
             {PLACES.map((pl) => (
               <span key={pl.name} className="jw-place" style={{ transform: at(pl.x, pl.y, pl.z) }}>
                 <span className="jw-pin"><b>{pl.name}</b>{pl.where && <span>{pl.where}</span>}</span>
@@ -545,6 +630,7 @@ export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: R
         </div>
         <div className="jw-tilt jw-tilt-top" aria-hidden="true" />
         <div className="jw-tilt jw-tilt-bottom" aria-hidden="true" />
+        <div className="jw-cut" ref={cutEl} aria-hidden="true" />
         <div className="jw-dim" ref={dim} aria-hidden="true" />
         <div className="jw-veil jw-veil-top" ref={veilTop} aria-hidden="true" />
         <div className="jw-veil jw-veil-bottom" ref={veilBottom} aria-hidden="true" />

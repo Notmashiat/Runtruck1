@@ -3,7 +3,7 @@
  * axes: light/grotesk-sans/chromatic-teal · posture: committed (field and signal Cyprus #004643, paper Sand Dune #F0EDE5, ink; burgundy kept for urgent) · contrast: pass · fold: pass · v2.0.0 */
 /* Hallmark · pre-emit critique: P4 H5 E4 S5 R4 V5 · weakest: E, the coupling hero rests on one motion; it is drawn from the owner's own logo, plays once on load and is simply there with reduced motion */
 /* Hallmark · note · draw 835fca taken with three swaps: no period switch on the pricing table (one monthly price per truck is all Kyngpyn bills), the code sample is the product's own screens (not a developer tool), and the close is the start band, not a code sample. Its Get started action waits on a contact address (CONTACT_EMAIL in data/site.ts): until then the pricing buttons lead to that band, and its one button opens the app. No free trial is offered on the page */
-/* Hallmark · note · motion: the hero's truck draws in and the trailer backs in once, on load; in How it works the camera never zooms, holds on each place and travels to the next, the truck driving there; the world's own life is one ambient loop with a visible pause (Pause the town), off by default under reduced motion, where the camera cuts */
+/* Hallmark · note · motion: the hero's truck draws in and the trailer backs in once, on load; in How it works the camera never zooms and the page's scroll is the journey's time: it carries the truck and the camera along the road, eased, resting at each step (the step buttons drive it there at the leg's own pace; a step far away is a short dip-cut); the world's own life is one ambient loop, still under reduced motion, where the camera cuts between steps */
 /* Hallmark · waive 80 · a miniature town of boxes, named in its aria-label · the owner asked for the reel's trucking miniature, the How it works section */
 /* Hallmark · waive 47c · the town is boxes, not a picture of Kyngpyn · every Kyngpyn screen on the page is a real screenshot of the app */
 /* Hallmark · note · tokens carry an --hm- prefix and the base rules are scoped to .hm instead of imported, because the app shares this document and its own :root tokens use the same names */
@@ -58,6 +58,7 @@
   --hm-mt-wheat: oklch(89% 0.045 90); --hm-mt-soil: oklch(84% 0.03 75); --hm-mt-pasture: oklch(91% 0.04 150);
   --hm-mt-plaza: oklch(91% 0.01 88); --hm-mt-rail: oklch(40% 0.02 190);
   --hm-mt-water: oklch(80% 0.05 215); --hm-mt-foam: oklch(93% 0.02 215); --hm-mt-sand: oklch(92% 0.04 85);
+  --hm-mt-beam: transparent; --hm-mt-glow: transparent; --hm-mt-lamp: oklch(97% 0.02 90);
   --hm-mt-blade: oklch(99% 0.004 90);
   --hm-haze: oklch(94.6% 0.011 89.7 / 0.7);
   --hm-mt-smoke: oklch(92% 0.005 90);
@@ -112,6 +113,7 @@
   --hm-mt-wheat: oklch(40% 0.04 90); --hm-mt-soil: oklch(31% 0.025 70); --hm-mt-pasture: oklch(33% 0.035 150);
   --hm-mt-plaza: oklch(30% 0.012 195); --hm-mt-rail: oklch(52% 0.02 195);
   --hm-mt-water: oklch(27% 0.05 225); --hm-mt-foam: oklch(38% 0.05 220); --hm-mt-sand: oklch(46% 0.04 80);
+  --hm-mt-beam: oklch(94% 0.09 92 / 0.1); --hm-mt-glow: oklch(92% 0.1 88 / 0.055); --hm-mt-lamp: oklch(93% 0.13 90);
   --hm-mt-blade: oklch(82% 0.008 200);
   --hm-haze: oklch(15.5% 0.012 195 / 0.7);
   --hm-mt-smoke: oklch(46% 0.008 200);
@@ -245,6 +247,7 @@ html:has(.hm) { scroll-padding-top: 96px; scrollbar-color: var(--hm-doc-muted) v
   .jw-spot { outline-color: var(--act); }
   .jw-ours .jw-pin { background: var(--act); border-color: var(--act); }
   .jw-ours .jw-pin b { color: var(--on-act); }
+  .jw-rig { stroke: var(--on-act); }
   .jw-truck .mt-wine.mt-t { --c: var(--act-t); }
   .jw-truck .mt-wine.mt-l { --c: var(--act-l); }
   .jw-truck .mt-wine.mt-r { --c: var(--act-r); }
@@ -336,13 +339,23 @@ html:has(.hm) { scroll-padding-top: 96px; scrollbar-color: var(--hm-doc-muted) v
 .mt-water { --c: var(--hm-mt-water); }
 .mt-foam { --c: var(--hm-mt-foam); }
 .mt-sand { --c: var(--hm-mt-sand); }
+.mt-beam { --c: var(--hm-mt-beam); }
+.mt-lamp { --c: var(--hm-mt-lamp); }
+.mt-glow { --c: var(--hm-mt-glow); }
+/* Light is see-through: no outline, or its edge would be twice as bright. */
+.jw-map .mt-beam, .jw-map .mt-glow { stroke: none; }
 .jw-map .mt-shadow { fill: var(--hm-mt-shadow); stroke: none; }
 .jw-mover > g { display: none; }
 .jw-mover[data-heading="x"] > [data-face="x"], .jw-mover[data-heading="-y"] > [data-face="-y"],
 .jw-mover[data-heading="y"] > [data-face="y"], .jw-mover[data-heading="-x"] > [data-face="-x"] { display: inline; }
 .jw-lift[data-carrying="no"] .jw-pallet { display: none; }
 .jw-smoke circle { fill: var(--hm-mt-smoke); }
-.jw-clouds ellipse { fill: var(--hm-mt-cloud); }
+.jw-cloud ellipse { fill: var(--hm-mt-cloud); }
+/* Clouds and their shadows: small pictures of their own, slid about without anything being redrawn. */
+.jw-drifts { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; }
+.jw-drift { position: absolute; left: 0; top: 0; overflow: visible; will-change: transform; }
+/* A cut to a stop far away: the scene dips to the page's colour and comes back. */
+.jw-cut { position: absolute; inset: 0; background: var(--hm-color-paper); opacity: 0; pointer-events: none; }
 .jw-blades rect, .jw-blades circle { fill: var(--hm-mt-blade); stroke: var(--hm-mt-roof-r); stroke-width: 0.6; }
 .jw-map { shape-rendering: geometricPrecision; }
 .mt-cloudshade { fill: var(--hm-mt-cloudshade); }
@@ -379,6 +392,9 @@ html:has(.hm) { scroll-padding-top: 96px; scrollbar-color: var(--hm-doc-muted) v
 .jw-pin b { font-weight: 600; color: var(--hm-color-field); }
 .jw-ours .jw-pin { background: var(--hm-color-field); border-color: var(--hm-color-field); }
 .jw-ours .jw-pin b { color: var(--hm-color-on-field); }
+/* The logo in the truck's label: its small arrow (the truck) stands off from the large one (the trailer) until they couple. */
+.jw-ours .jw-pin { display: flex; align-items: center; gap: 0.5em; }
+.jw-rig { height: 1em; width: auto; flex: none; overflow: visible; fill: none; stroke: var(--hm-color-on-field); stroke-width: 21; stroke-linecap: round; stroke-linejoin: round; }
 
 /* The layer of words and screens over the town. */
 .jw-ui {

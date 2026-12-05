@@ -815,6 +815,29 @@ export const RELEASES: Release[] = [
       },
     ],
   },
+  {
+    id: '1.57',
+    date: '2026-12-05',
+    title: 'How it works: the scroll drives the truck',
+    changes: [
+      {
+        id: 'journey-scroll-drives', kind: 'Updated', section: 'Website', title: 'How it works follows your scroll, smoothly (live for every company)',
+        details: 'The load’s journey no longer plays as a set of separate drives between steps. The page’s scroll is now the journey’s own time: scrolling carries the truck along the road with the camera, a moment behind your hand and with no starts or stops, and scrolling back up drives it back. The step shown always matches where you have scrolled, so the words never wait for the truck. The step buttons still drive it to the next step at an easy pace, and a step far away (or Run it again) is a quick cut, not a race across the map.',
+      },
+      {
+        id: 'journey-tractor-trailer', kind: 'New', section: 'Website', title: 'The truck starts alone and couples to its trailer, like the logo (live for every company)',
+        details: 'Your truck now starts as a tractor on its own, with its trailer parked behind it at Home. When the load is dispatched the tractor backs under the trailer and couples, the way the small arrow of the logo meets the large one (the small arrow is the truck, the large one the trailer). The truck’s label carries the logo and its two arrows close as the two couple. The rig then bends at corners as a real one does. It leaves empty, is loaded at the cold store in Fresno and unloaded at the dock in Reno: a forklift works as you scroll, the label counts the pallets on and off, and the freight leaves the ground at the pickup and is set down at the drop.',
+      },
+      {
+        id: 'journey-detail', kind: 'Updated', section: 'Website', title: 'A more detailed world, most of all at night (live for every company)',
+        details: 'The truck is drawn in more detail (cab, sleeper, glass, stacks, a reefer unit, landing gear, wheels on both sides, headlamps that light the road at night). The roads have edge lines and lit street lamps with pools of light under them; the warehouses have skylights that glow at night, lights over their dock doors and plant on their roofs; the yard has painted bays for the fleet. The label for Home now sits over the yard, clear of the truck on a phone.',
+      },
+      {
+        id: 'journey-lighter', kind: 'Updated', section: 'Website', title: 'How it works does less work while it holds still',
+        details: 'Things that move are only redrawn while they are on screen, and the clouds and their shadows are now pictures of their own that the graphics card slides, so nothing is repainted for them. Holding at a step takes less of the page’s time than it did.',
+      },
+    ],
+  },
 ];
 
 export const releaseIndex = (id: string) => RELEASES.findIndex((r) => r.id === id);
