@@ -31,8 +31,11 @@ import { getTheme, holdTheme, wantedTheme, type Theme } from './theme';
 
 export interface Point { x: number; y: number }
 
+// How fast the ink runs: the matte's own flood (lib/inkMatte.ts) takes 2.2 seconds, and is played at
+// one and a half times that speed, so the page is covered in a little under a second and a half.
+const SPEED = 1.5;
 // The first frame already shows the splash, not an empty page.
-const FIRST_STEP = 1 / 60;
+const FIRST_STEP = SPEED / 60;
 // A stalled frame slows the ink down rather than making it jump (seconds).
 const MAX_STEP = 1 / 24;
 // Once the person has moved on to something else, the ink is gone within this (seconds).
@@ -238,7 +241,7 @@ interface Run {
   vt: ViewTransition | null;
   phase: 'picture' | 'ink' | 'over';   // the browser is taking its picture; the ink is spreading; done
   flood: Flood;
-  rate: number;                 // 1, or faster once the flood has been told to hurry
+  rate: number;                 // seconds of the matte's flood to a second of the clock: SPEED, or more once told to hurry
   more: Array<() => void>;      // changes asked for while the picture was being taken
   release: (() => void) | null; // lets go of the held theme
   next: { origin: Point; from: Element | null } | null;   // where the flood waiting behind this one sets off from
@@ -279,7 +282,7 @@ function start(origin: Point, held: Element | null, change: () => void) {
   const root = document.documentElement;
   const before: Theme = getTheme();
   const state: Run = {
-    vt: null, phase: 'picture', flood: { origin, seed: newSeed(), t: 0 }, rate: 1, more: [], release: null, next: null, hold: null,
+    vt: null, phase: 'picture', flood: { origin, seed: newSeed(), t: 0 }, rate: SPEED, more: [], release: null, next: null, hold: null,
     scale: fit(), last: 0, frame: 0, watch: 0, gaps: [], rushed: false, held,
     // Anything done elsewhere: the ink hurries out of the way. (The switch itself starts another flood instead.)
     onAct: (e) => {

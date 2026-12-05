@@ -9,8 +9,8 @@
 // depend on time, so it is drawn once for each flood into a texture (the
 // "bake") and every frame is a single lookup of it: a threshold that grows,
 // seen through a slow zoom. Nothing boils or flickers, and a frame costs the
-// graphics card next to nothing. The pace follows a measured flood: a burst,
-// a slower creep, and the corner farthest from the switch last.
+// graphics card next to nothing. The front moves at one steady speed, and
+// the corner farthest from the switch is the last to go.
 
 export const INK_SECONDS = 2.2;
 
@@ -198,35 +198,18 @@ void main() {
   gl_FragColor = vec4(vec3(a), 1.0);
 }`;
 
-// --- timing (in "law seconds": s = t * 2.2 / duration) ------------------------------------------
-const law = (s: number) => 0.073 + 0.254 * (1 - Math.exp(-s / 0.18)) + 0.333 * s;
+// --- timing ------------------------------------------------------------------------------------
+// The front moves at one steady speed from the first splash to the far corner: on screen its
+// radius grows evenly, from FRONT_0 to FRONT_1 times the distance to the farthest corner. (The
+// figure's laggards are all reached by about 1.13, so the page is covered a little before the end.)
+const FRONT_0 = 0.073;
+const FRONT_1 = 1.2;
 const ZOOM_K = 0.25;       // how much of the growth is the figure itself expanding (0: none, 1: all)
-// The pace: law seconds as a function of real (2.2 s flood) seconds, fitted to the reel's coverage. Monotone cubic through the knots.
-const PACE_T = [0.0, 0.017, 0.05, 0.1, 0.2, 0.3, 0.4, 0.55, 0.7, 0.85, 1.0, 1.2, 1.4, 1.6, 1.8, 2.0, 2.1, 2.16, 2.2];
-const PACE_S = [0.0, 0.0134, 0.0406, 0.0516, 0.1084, 0.1592, 0.2221, 0.3437, 0.5009, 0.6025, 0.6933, 0.8092, 1.038, 1.3048, 1.4031, 1.5833, 1.6847, 1.7879, 2.2];
-const PACE_M = (() => {
-  const n = PACE_T.length;
-  const d: number[] = [];
-  const m = new Array<number>(n);
-  for (let i = 0; i < n - 1; i++) d.push((PACE_S[i + 1] - PACE_S[i]) / (PACE_T[i + 1] - PACE_T[i]));
-  m[0] = d[0]; m[n - 1] = d[n - 2];
-  for (let i = 1; i < n - 1; i++) m[i] = d[i - 1] * d[i] <= 0 ? 0 : (2 * d[i - 1] * d[i]) / (d[i - 1] + d[i]);   // harmonic mean: no overshoot
-  return m;
-})();
-function pace(t: number): number {
-  if (t <= 0) return 0;
-  if (t >= 2.2) return 2.2;
-  let i = 0;
-  while (t > PACE_T[i + 1]) i++;
-  const h = PACE_T[i + 1] - PACE_T[i], x = (t - PACE_T[i]) / h, x2 = x * x, x3 = x2 * x;
-  return (2 * x3 - 3 * x2 + 1) * PACE_S[i] + (x3 - 2 * x2 + x) * h * PACE_M[i] + (-2 * x3 + 3 * x2) * PACE_S[i + 1] + (x3 - x2) * h * PACE_M[i + 1];
-}
-function timing(t22: number): { g: number; rho: number } {
-  const s = pace(t22);
-  const R = law(s) * Math.min(1, Math.max(t22, 0) / 0.02);
-  const g = Math.pow(law(s) / law(2.2), ZOOM_K);
-  const x = Math.min(1, Math.max(0, (s - 1.6) / 0.6));
-  return { g, rho: R / g + 0.42 * x * x };
+function timing(t: number): { g: number; rho: number } {
+  const u = Math.min(1, Math.max(0, t / INK_SECONDS));
+  const front = FRONT_0 + (FRONT_1 - FRONT_0) * u;
+  const g = Math.pow(front / FRONT_1, ZOOM_K);
+  return { g, rho: (front * Math.min(1, Math.max(t, 0) / 0.02)) / g };
 }
 
 interface Bake { key: string; box: [number, number, number, number]; D: number }
@@ -293,7 +276,7 @@ export function createInkMatte(gl: WebGLRenderingContext): InkMatte {
     const side = [origin[0] / D, (size[0] - origin[0]) / D, origin[1] / D, (size[1] - origin[1]) / D];   // left, right, up, down
     const ext = [0, 0, 0, 0];
     for (let i = 0; i <= 220; i++) {
-      const { g, rho } = timing(i / 100);
+      const { g, rho } = timing((i / 220) * INK_SECONDS);
       for (let j = 0; j < 4; j++) ext[j] = Math.max(ext[j], Math.min(rho + REACH + DEL_MAX, side[j] / g));
     }
     const pad = 4 / D;
