@@ -48,6 +48,36 @@ export function LandingPage() {
   useCoupling({ hero, stage, truck, trailer, say, word });
   const headline = HERO.title.map((t) => t.text).join('');
 
+  // Two ways into How it works, to compare (?hero=layered in the address for the second):
+  // the opening standing above the scene, which rises out of the page below it; or the opening laid over
+  // the scene, the world already there behind it, faint, coming forward as the opening scrolls away.
+  const [layered] = useState(() => new URLSearchParams(window.location.search).get('hero') === 'layered');
+  const opening = (
+    <section className="hm-hero" ref={hero} aria-labelledby="hero-head">
+      <div className="hm-hero-in" ref={stage}>
+        <span className="hm-slot" ref={truck}>
+          <svg className="hm-couple hm-truck" viewBox="0 0 86 151" aria-hidden="true">
+            <path d={TRUCK} pathLength={1} />
+          </svg>
+        </span>
+        <div className="hm-hero-text">
+          <div className="hm-hero-say" ref={say}>
+            <h1 id="hero-head">{headline}</h1>
+            <div className="hm-actions">
+              <a className="hm-btn" href="#journey">See how it works</a>
+            </div>
+          </div>
+          <KyngpynWord className="hm-hero-word" ref={word} />
+        </div>
+        <span className="hm-slot" ref={trailer}>
+          <svg className="hm-couple hm-trailer" viewBox="73 31 55 89" aria-hidden="true">
+            <path d={TRAILER} />
+          </svg>
+        </span>
+      </div>
+    </section>
+  );
+
   return (
     <div className="hm">
       <a className="hm-skip" href="#top">Skip to content</a>
@@ -66,31 +96,9 @@ export function LandingPage() {
       </header>
 
       <main id="top">
-        <section className="hm-hero" ref={hero} aria-labelledby="hero-head">
-          <div className="hm-hero-in" ref={stage}>
-            <span className="hm-slot" ref={truck}>
-              <svg className="hm-couple hm-truck" viewBox="0 0 86 151" aria-hidden="true">
-                <path d={TRUCK} pathLength={1} />
-              </svg>
-            </span>
-            <div className="hm-hero-text">
-              <div className="hm-hero-say" ref={say}>
-                <h1 id="hero-head">{headline}</h1>
-                <div className="hm-actions">
-                  <a className="hm-btn" href="#journey">See how it works</a>
-                </div>
-              </div>
-              <KyngpynWord className="hm-hero-word" ref={word} />
-            </div>
-            <span className="hm-slot" ref={trailer}>
-              <svg className="hm-couple hm-trailer" viewBox="73 31 55 89" aria-hidden="true">
-                <path d={TRAILER} />
-              </svg>
-            </span>
-          </div>
-        </section>
+        {layered ? null : opening}
 
-        <JourneyWorld>
+        <JourneyWorld lead={layered ? opening : undefined}>
           <h2>Follow one load, booked to paid.</h2>
           <p>Scroll, or press the button below. The load crosses the country, and each step shows the Kyngpyn screen that does it.</p>
         </JourneyWorld>

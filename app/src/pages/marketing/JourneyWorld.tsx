@@ -119,12 +119,27 @@ const LOW = 14;
 // The top of the scene that the page's bar covers (px).
 const BAR = 72;
 
-export function JourneyWorld({ children }: { children: ReactNode }) {
+// How dark the world is behind the page's opening, in the layered version (0: as it is; 1: gone).
+const BEHIND = 0.84;
+
+// `lead`: the page's opening (its hero), laid over the start of the scene instead of standing above it: the
+// world is then already there behind it, faint, and comes forward as the opening scrolls away. Without it the
+// scene begins below whatever is above, rising out of the page as it arrives.
+export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: ReactNode }) {
   const world = useMemo(() => buildWorld(), []);
   const section = useRef<HTMLElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const board = useRef<HTMLDivElement>(null);
   const tag = useRef<HTMLSpanElement>(null);
+  // What comes in as the scene arrives: see the animation loop.
+  const up = useRef<SVGSVGElement>(null);
+  const life = useRef<SVGSVGElement>(null);
+  const places = useRef<HTMLDivElement>(null);
+  const ui = useRef<HTMLDivElement>(null);
+  const leadBox = useRef<HTMLDivElement>(null);
+  const dim = useRef<HTMLDivElement>(null);
+  const veilTop = useRef<HTMLDivElement>(null);
+  const veilBottom = useRef<HTMLDivElement>(null);
   const cards = useRef<HTMLDivElement>(null);
   const screens = useRef<HTMLDivElement>(null);
   const slots = useRef<(SVGGElement | null)[]>([]);
@@ -152,6 +167,8 @@ export function JourneyWorld({ children }: { children: ReactNode }) {
     scale,
     visible: true,
     ignoreScroll: 0,
+    arrived: -1,
+    leaving: -1,
     smoke: Array.from({ length: PUFFS }, () => ({ x: 0, y: 0, z: 0, age: 9 })),
     nextPuff: 0,
   });
@@ -185,8 +202,10 @@ export function JourneyWorld({ children }: { children: ReactNode }) {
     setSaid(next === 0 ? 'Back at the start.' : `The load is ${JOURNEY[next - 1].status}. ${JOURNEY[next - 1].title}`);
     const el = section.current;
     if (!el) return;
-    const top = el.getBoundingClientRect().top + window.scrollY;
-    const travel = el.offsetHeight - window.innerHeight;
+    // (The scene's own scroll starts after the opening laid over it, if there is one.)
+    const before = leadBox.current?.offsetHeight ?? 0;
+    const top = el.getBoundingClientRect().top + window.scrollY + before;
+    const travel = el.offsetHeight - before - window.innerHeight;
     engine.current.ignoreScroll = performance.now() + 150;
     window.scrollTo({ top: top + shareOf(next) * travel, behavior: 'instant' });
   }, [fly]);
@@ -200,7 +219,8 @@ export function JourneyWorld({ children }: { children: ReactNode }) {
       const e = engine.current;
       if (performance.now() < e.ignoreScroll) return;
       const rect = el.getBoundingClientRect();
-      const s = stopOf(progressOf(rect.top, rect.height, window.innerHeight, 'through'));
+      const before = leadBox.current?.offsetHeight ?? 0;
+      const s = stopOf(progressOf(rect.top + before, rect.height - before, window.innerHeight, 'through'));
       if (s !== e.target) fly(s);
     };
     onScroll();
@@ -236,6 +256,46 @@ export function JourneyWorld({ children }: { children: ReactNode }) {
       const dt = Math.min(0.05, e.last ? (now - e.last) / 1000 : 0);
       e.last = now;
       if (e.lively) e.clock += dt;
+
+      // Arriving. The scene does not start at a line across the page. Standing below the page's opening, it
+      // rises out of the page's own dark as it comes up the screen, and the town comes up out of the ground
+      // with it (everything that stands, a little way, fading in). Laid under the opening, it is there from
+      // the start, faint, and comes forward as the opening scrolls away. Either way the words come last.
+      // Leaving at the bottom, it sinks back into the page.
+      const sect = section.current?.getBoundingClientRect();
+      if (sect) {
+        const tall = window.innerHeight || 1;
+        const before = leadBox.current?.offsetHeight ?? 0;
+        const layered = before > 0;
+        const arrived = Math.round(Math.min(1, Math.max(0, 1 - (sect.top + before) / tall)) * 500) / 500;
+        if (arrived !== e.arrived) {
+          e.arrived = arrived;
+          const ease = (a: number, b: number) => { const t = Math.min(1, Math.max(0, (arrived - a) / (b - a))); return t * t * (3 - 2 * t); };
+          if (layered) {
+            if (dim.current) dim.current.style.opacity = (BEHIND * (1 - ease(0.05, 0.9))).toFixed(3);
+          } else {
+            const risen = ease(0.2, 0.92);
+            const lift = e.lively ? `translate3d(0, ${((1 - risen) * 34).toFixed(1)}px, 0)` : '';
+            for (const el of [up.current, life.current]) {
+              if (!el) continue;
+              el.style.opacity = risen.toFixed(3);
+              el.style.transform = lift;
+            }
+            // The veil keeps the scene's top edge the page's own colour all the way up, and draws in as it gets there.
+            if (veilTop.current) veilTop.current.style.transform = `scaleY(${(1 - ease(0.45, 1)).toFixed(4)})`;
+          }
+          if (places.current) places.current.style.opacity = ease(0.55, 1).toFixed(3);
+          if (ui.current) {
+            ui.current.style.opacity = ease(0.6, 1).toFixed(3);
+            ui.current.inert = arrived < 0.5;
+          }
+        }
+        const leaving = Math.round(Math.min(1, Math.max(0, 1 - sect.bottom / tall)) * 500) / 500;
+        if (leaving !== e.leaving) {
+          e.leaving = leaving;
+          if (veilBottom.current) veilBottom.current.style.opacity = Math.min(1, leaving * 3).toFixed(3);
+        }
+      }
 
       // The truck, and what the camera looks at: the road where the truck is.
       let moving = false;
@@ -371,22 +431,24 @@ export function JourneyWorld({ children }: { children: ReactNode }) {
     goTo(stop === STOPS - 1 && ev.key === 'ArrowRight' ? 1 : keys[ev.key]);
   };
 
-  // The drawing, made once, in two layers. The world itself never changes,
-  // so it is painted once and only slides: the ground, what lies flat on it
-  // and what stands. Over it, a light layer for everything that moves:
+  // The drawing, made once, in three layers. The world itself never changes,
+  // so it is painted once and only slides: the ground and what lies flat on
+  // it; then what stands (its own layer, so the town can rise out of the
+  // ground as the scene arrives). Over them, a light layer for everything that moves:
   // cloud shadows, then band by band what stands just in front of a road
   // (drawn again here) with a slot after each band for whatever is moving
   // through it; the train, the turbines' blades, exhaust and clouds on top.
-  const still = useMemo(() => {
-    const offset = `translate(${-world.minX} ${-world.minY})`;
-    return (
-      <g transform={offset}>
-        <g>{faceList(world.ground)}</g>
-        <g>{world.flats.map((f, i) => <polygon key={i} className={`mt-${f.kind}`} points={f.points} />)}</g>
-        {world.bands.map((band, i) => <g key={i}>{faceList(band)}</g>)}
-      </g>
-    );
-  }, [world]);
+  const floor = useMemo(() => (
+    <g transform={`translate(${-world.minX} ${-world.minY})`}>
+      <g>{faceList(world.ground)}</g>
+      <g>{world.flats.map((f, i) => <polygon key={i} className={`mt-${f.kind}`} points={f.points} />)}</g>
+    </g>
+  ), [world]);
+  const standing = useMemo(() => (
+    <g transform={`translate(${-world.minX} ${-world.minY})`}>
+      {world.bands.map((band, i) => <g key={i}>{faceList(band)}</g>)}
+    </g>
+  ), [world]);
   const moving = useMemo(() => {
     const offset = `translate(${-world.minX} ${-world.minY})`;
     return (
@@ -433,7 +495,8 @@ export function JourneyWorld({ children }: { children: ReactNode }) {
     return `translate(${((p.x - world.minX) * scale).toFixed(0)}px, ${((p.y - world.minY) * scale).toFixed(0)}px)`;
   };
   return (
-    <section className="jw" ref={section} aria-label="One load, from booked to paid">
+    <section className={`jw${lead ? ' is-layered' : ''}`} ref={section} aria-label="One load, from booked to paid">
+      {lead && <div className="jw-lead" ref={leadBox}>{lead}</div>}
       {/* "How it works" lands at the start of the section. */}
       <span id="journey" className="jw-mark" aria-hidden="true" />
       <div className={`jw-stage${lively ? '' : ' is-still'}`} ref={stage} data-stop={stop}>
@@ -442,21 +505,29 @@ export function JourneyWorld({ children }: { children: ReactNode }) {
             className="jw-map" width={Math.round(world.width * scale)} height={Math.round(world.height * scale)} viewBox={`0 0 ${world.width} ${world.height}`}
             role="img" aria-label="A miniature of the load’s round trip: your office and yard, the orchards and the cold store in Fresno where it is picked up, the switchbacks over the snowy Sierra, the warehouse district in Reno where it is delivered, downtown with the customer’s tower, and home again; with traffic, a goods train, forklifts, wind turbines and people at work."
           >
-            {still}
+            {floor}
           </svg>
-          <svg className="jw-map jw-life" width={Math.round(world.width * scale)} height={Math.round(world.height * scale)} viewBox={`0 0 ${world.width} ${world.height}`} aria-hidden="true">
+          <svg className="jw-map jw-over" ref={up} width={Math.round(world.width * scale)} height={Math.round(world.height * scale)} viewBox={`0 0 ${world.width} ${world.height}`} aria-hidden="true">
+            {standing}
+          </svg>
+          <svg ref={life} className="jw-map jw-over" width={Math.round(world.width * scale)} height={Math.round(world.height * scale)} viewBox={`0 0 ${world.width} ${world.height}`} aria-hidden="true">
             {moving}
           </svg>
-          <span className="jw-place jw-ours" ref={tag} aria-hidden="true"><span className="jw-pin"><b>Your load</b></span></span>
-          {PLACES.map((pl) => (
-            <span key={pl.name} className="jw-place" style={{ transform: at(pl.x, pl.y, pl.z) }} aria-hidden="true">
-              <span className="jw-pin"><b>{pl.name}</b>{pl.where && <span>{pl.where}</span>}</span>
-            </span>
-          ))}
+          <div className="jw-places" ref={places} aria-hidden="true">
+            <span className="jw-place jw-ours" ref={tag}><span className="jw-pin"><b>Your load</b></span></span>
+            {PLACES.map((pl) => (
+              <span key={pl.name} className="jw-place" style={{ transform: at(pl.x, pl.y, pl.z) }}>
+                <span className="jw-pin"><b>{pl.name}</b>{pl.where && <span>{pl.where}</span>}</span>
+              </span>
+            ))}
+          </div>
         </div>
         <div className="jw-tilt jw-tilt-top" aria-hidden="true" />
         <div className="jw-tilt jw-tilt-bottom" aria-hidden="true" />
-        <div className="jw-ui">
+        <div className="jw-dim" ref={dim} aria-hidden="true" />
+        <div className="jw-veil jw-veil-top" ref={veilTop} aria-hidden="true" />
+        <div className="jw-veil jw-veil-bottom" ref={veilBottom} aria-hidden="true" />
+        <div className="jw-ui" ref={ui}>
           <div className="jw-cards" ref={cards}>
             <div className={`jw-card jw-hero${stop === 0 ? ' is-on' : ''}`} aria-hidden={stop === 0 ? undefined : true} inert={stop !== 0}>
               {children}

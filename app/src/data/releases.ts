@@ -764,6 +764,10 @@ export const RELEASES: Release[] = [
         details: 'The miniature world now goes on as far as any screen can see, so its edge never comes into view as the camera follows the truck. East is the sea: a container port with cranes and a ship alongside, a lighthouse, a beach with huts and umbrellas, a pier with a big wheel, an island the ferry crosses to, boats under sail, a liner, turbines offshore and one very large duck; the railway leaves the land on a causeway. South, a lake with a campsite, and an airfield. North, a stadium lit for a match, a fair with its big top and a balloon, and a drive-in showing a film. West, a farm with cows and a quarry. Between downtown and the yard there is now a city park. The mountains show their forested tiers and snow again.',
       },
       {
+        id: 'journey-arrival', kind: 'Updated', section: 'Website', title: 'How it works arrives without a line across the page (live for every company)',
+        details: 'Scrolling down from the top of the public page, How it works no longer starts at a hard edge. The scene rises out of the page’s own dark through a soft fade, the buildings come up out of the ground as it arrives, and its card and buttons come in last; leaving at the bottom, it sinks back into the page the same way. A second version is there to compare, by adding ?hero=layered to the address: the miniature world is already behind the top of the page, faint, and comes forward as you scroll.',
+      },
+      {
         id: 'landing-back-to-top', kind: 'New', section: 'Website', title: 'A back-to-the-top button when you scroll up (live for every company)',
         details: 'Scroll up anywhere on the public page and a round, pulsing arrow appears at the bottom right; press it to go back to the top. It goes away again as soon as you scroll down, and is never there near the top.',
       },
