@@ -14,7 +14,14 @@
 //
 // On a phone it is the same, smaller. With reduced motion none of this
 // happens and the hero is simply there.
+//
+// The intro keeps its own time. It does not start until the page has
+// settled (lib/calm.ts: the world behind it has only just been built, and
+// the browser is busy with it), and its clock goes on a frame at a time,
+// never by more than a frame's worth: a frame that comes late holds the
+// intro up for a moment; it does not make the chevron leap.
 import { useLayoutEffect, type RefObject } from 'react';
+import { onCalm } from '../../lib/calm';
 import { prefersReducedMotion } from '../../lib/scrollFx';
 
 // The logo's own geometry (components/Logo.tsx), in its units: the truck's
@@ -23,12 +30,16 @@ import { prefersReducedMotion } from '../../lib/scrollFx';
 const LOGO_W = 588;
 const LOGO_H = 151;
 
-// The intro, in seconds from load.
+// The intro, in seconds of its own time.
+const DRAW = [0.05, 1.25] as const;    // the truck's chevron draws itself in
 const GATHER = [1.1, 2.05] as const;   // the truck's chevron moves into the logo
 const ARRIVE = [1.2, 2.3] as const;    // the trailer's comes in from the right and couples
 const WRITE = [2.4, 3.0] as const;     // the name is written out
+const JOLT = [2.2, 2.8] as const;      // the truck's chevron takes up the jolt as the trailer's couples
 const OPEN = [4.3, 5.3] as const;      // the two open out onto the headline
 export const INTRO_SECONDS = OPEN[1];
+// The most the intro's clock goes on in one frame (s).
+const STEP = 0.034;
 // The share of the hero's pinned scroll that closes the brackets (the rest holds the name).
 const CLOSED_BY = 0.8;
 // Scrolled this far (px) during the intro, the intro is dropped; what it had reached settles within SKIP seconds.
@@ -43,6 +54,8 @@ const between = (a: number, b: number, v: number) => { const t = clamp((v - a) /
 const mix = (a: number, b: number, w: number) => a + (b - a) * w;
 
 export interface Intro {
+  drawn: number;      // how much of the truck's chevron is drawn, from its top end round to its bottom
+  jolt: number;       // the truck's chevron nudged along as the trailer's couples (0 to 1 and back)
   gathered: number;   // 0: the chevrons where the hero has them; 1: together as the logo
   arrived: number;    // the trailer's chevron, 0 off the right of the screen, 1 coupled
   written: number;    // how much of the name is written out, left to right
@@ -54,6 +67,8 @@ export interface Intro {
 export function introAt(t: number): Intro {
   const opening = easeInOut(span(OPEN, t));
   return {
+    drawn: easeOut(span(DRAW, t)),
+    jolt: Math.sin(Math.PI * easeInOut(span(JOLT, t))),
     gathered: t < OPEN[0] ? easeInOut(span(GATHER, t)) : 1 - opening,
     arrived: easeOut(span(ARRIVE, t)),
     written: easeInOut(span(WRITE, t)),
@@ -130,17 +145,20 @@ export function useCoupling({ hero, stage, truck, trailer, say, word }: Coupling
       };
     };
 
-    const clear = () => { for (const el of [tk, tr, sy, wd]) el.removeAttribute('style'); };
+    // (The chevron that draws itself: its line is one unit long, so what is not yet drawn is a share of it.)
+    const line = tk.querySelector<SVGPathElement>('path');
+    const clear = () => { for (const el of [tk, tr, sy, wd, line]) el?.removeAttribute('style'); };
 
     // Everything that moves, as numbers: where the two chevrons and the name are, and how much of each shows.
-    interface Pose { tk: Move; tr: Move; trShown: number; say: number; wd: Move; wdShown: number; unwritten: number }
+    interface Pose { tk: Move; drawn: number; tr: Move; trShown: number; say: number; wd: Move; wdShown: number; unwritten: number }
     const part = (m: Move, p: number): Move => ({ dx: m.dx * p, dy: m.dy * p, s: 1 + (m.s - 1) * p });
     const blend = (a: Move, b: Move, p: number): Move => ({ dx: mix(a.dx, b.dx, p), dy: mix(a.dy, b.dy, p), s: mix(a.s, b.s, p) });
     // The intro: the chevrons gathered into the logo, the name beside them.
     const introPose = (g: Geo, i: Intro): Pose => {
       const tr0 = part(g.logo.trailer, i.gathered);
+      const tk0 = part(g.logo.truck, i.gathered);
       return {
-        tk: part(g.logo.truck, i.gathered),
+        tk: { ...tk0, dx: tk0.dx + i.jolt * 10 }, drawn: i.drawn,
         tr: { ...tr0, dx: tr0.dx + (1 - i.arrived) * g.logo.enter }, trShown: between(0, 0.12, i.arrived),
         say: i.said,
         wd: part(g.logo.word, i.gathered), wdShown: i.named, unwritten: 1 - i.written,
@@ -150,13 +168,13 @@ export function useCoupling({ hero, stage, truck, trailer, say, word }: Coupling
     const scrollPose = (g: Geo, closed: number): Pose => {
       const named = between(0.45, 0.92, closed);
       return {
-        tk: part(g.brackets.truck, closed), tr: part(g.brackets.trailer, closed), trShown: 1,
+        tk: part(g.brackets.truck, closed), drawn: 1, tr: part(g.brackets.trailer, closed), trShown: 1,
         say: 1 - between(0.08, 0.5, closed),
         wd: { dx: 0, dy: 0, s: 0.9 + 0.1 * named }, wdShown: named, unwritten: 0,
       };
     };
     const between2 = (a: Pose, b: Pose, p: number): Pose => ({
-      tk: blend(a.tk, b.tk, p), tr: blend(a.tr, b.tr, p), trShown: mix(a.trShown, b.trShown, p), say: mix(a.say, b.say, p),
+      tk: blend(a.tk, b.tk, p), drawn: mix(a.drawn, b.drawn, p), tr: blend(a.tr, b.tr, p), trShown: mix(a.trShown, b.trShown, p), say: mix(a.say, b.say, p),
       wd: blend(a.wd, b.wd, p), wdShown: mix(a.wdShown, b.wdShown, p), unwritten: mix(a.unwritten, b.unwritten, p),
     });
     const show = (o: Pose) => {
@@ -164,6 +182,11 @@ export function useCoupling({ hero, stage, truck, trailer, say, word }: Coupling
       // it was small would be stretched when it grows again, and its edge would go soft.)
       const at = (m: Move) => `translate(${m.dx.toFixed(2)}px, ${m.dy.toFixed(2)}px) scale(${m.s.toFixed(4)})`;
       tk.style.transform = at(o.tk);
+      if (line) {
+        line.style.strokeDasharray = o.drawn < 1 ? '1 1' : '';
+        line.style.strokeDashoffset = o.drawn < 1 ? (1 - o.drawn).toFixed(4) : '';
+        line.style.opacity = o.drawn < 0.02 ? (o.drawn / 0.02).toFixed(3) : '';
+      }
       tr.style.transform = at(o.tr);
       tr.style.opacity = o.trShown.toFixed(3);
       sy.style.opacity = o.say.toFixed(3);
@@ -175,7 +198,8 @@ export function useCoupling({ hero, stage, truck, trailer, say, word }: Coupling
 
     // The intro plays unless the page is scrolled: then it is dropped, and whatever it had reached moves
     // straight (and quickly) to where the scroll has things, which is how they stay from then on.
-    const start = performance.now();
+    // (The intro's clock, in seconds: still until the page has settled, then on by a frame at a time.)
+    let clock = 0, going = false, last = 0;
     let mode: 'intro' | 'skip' | 'scroll' = window.scrollY > SCROLLED ? 'scroll' : 'intro';
     let from: Pose | null = null;
     let skipAt = 0;
@@ -184,7 +208,9 @@ export function useCoupling({ hero, stage, truck, trailer, say, word }: Coupling
     const tick = (now: number) => {
       frame = 0;
       if (!geo) { clear(); return; }
-      const t = (now - start) / 1000;
+      if (going && last) clock += Math.min(STEP, Math.max(0, (now - last) / 1000));
+      last = now;
+      const t = clock;
       if (mode === 'intro' && window.scrollY > SCROLLED) {
         from = introPose(geo, introAt(t));
         skipAt = now;
@@ -204,17 +230,20 @@ export function useCoupling({ hero, stage, truck, trailer, say, word }: Coupling
           : { ...moved, wd: there.wd, wdShown: there.wdShown * coming, unwritten: 0 });
         if (u >= 1) mode = 'scroll';
       } else show(there);
-      if (mode !== 'scroll') frame = requestAnimationFrame(tick);
+      // (Waiting for the page to settle, nothing moves: the next frame is asked for when it has.)
+      if (mode === 'skip' || (mode === 'intro' && going)) frame = requestAnimationFrame(tick);
     };
     const ask = () => { if (!frame) frame = requestAnimationFrame(tick); };
     const resize = () => { clear(); measure(); ask(); };
 
     measure();
-    tick(start);
+    tick(performance.now());
+    const forget = onCalm(() => { going = true; last = 0; ask(); });
     window.addEventListener('scroll', ask, { passive: true });
     window.addEventListener('resize', resize);
     return () => {
       cancelAnimationFrame(frame);
+      forget();
       window.removeEventListener('scroll', ask);
       window.removeEventListener('resize', resize);
       clear();

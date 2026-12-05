@@ -283,9 +283,9 @@ html:has(.hm) { scroll-padding-top: 96px; scrollbar-color: var(--hm-doc-muted) v
 .hm-hero .lead { max-width: 40ch; color: var(--hm-color-ink-2); }
 .hm-hero .hm-actions { justify-content: center; }
 @media (prefers-reduced-motion: no-preference) {
-  .hm-truck path { stroke-dasharray: 1 1; stroke-dashoffset: 1; animation: kp-draw 1.2s cubic-bezier(0.22, 0.8, 0.3, 1) 0.05s both; }
-  /* The trailer's chevron is brought in by pages/marketing/heroCoupling.ts; the truck's takes up the jolt as it couples. */
-  .hm-truck { animation: hm-take-up 0.6s cubic-bezier(0.65, 0, 0.35, 1) 2.2s; }
+  /* (The chevrons are drawn in, brought together and nudged by pages/marketing/heroCoupling.ts, on a clock of its
+     own that waits for the page to settle: a stylesheet's animation starts the instant the page opens, while the
+     browser is still busy building the world behind, and stutters.) */
   /* The headline is there from the first frame; its actions follow. */
   .hm-hero-say > .hm-actions { animation: jw-rise 0.7s var(--hm-ease-out) 0.25s both; }
 }
@@ -296,7 +296,6 @@ html:has(.hm) { scroll-padding-top: 96px; scrollbar-color: var(--hm-doc-muted) v
   .hm-hero { display: block; min-height: 0; height: var(--hm-hero-h); padding: 0; }
   .hm-hero-in { position: sticky; top: 0; height: max(640px, 100svh); align-content: center; padding-block: calc(var(--hm-nav-h) + var(--hm-space-2xl)) var(--hm-space-2xl); }
 }
-@keyframes hm-take-up { 0%, 100% { transform: none; } 50% { transform: translateX(10px); } }
 /* Phones and small tablets: the same hero, smaller, the chevrons close in either side of the headline. */
 @media (max-width: 60rem) {
   .hm-hero-in { gap: var(--hm-space-sm); }
@@ -385,6 +384,8 @@ html:has(.hm) { scroll-padding-top: 96px; scrollbar-color: var(--hm-doc-muted) v
 .jw.is-layered .jw-dim { opacity: 0.84; }
 .jw.is-layered .jw-veil-top { display: none; }
 .jw.is-layered .jw-ui { opacity: 0; }
+/* (Behind the opening only the ground and its roads show; what stands on them comes up as it scrolls away: JourneyWorld.tsx.) */
+.jw.is-layered .jw-over, .jw.is-layered .jw-drifts { opacity: 0; }
 .jw-lead { position: absolute; inset: 0 0 auto 0; z-index: 2; }
 .jw-lead .hm-hero { height: var(--hm-hero-h); min-height: 0; }
 .jw-veil-top { top: 0; height: 72%; transform-origin: top; will-change: transform; background: linear-gradient(to bottom, var(--hm-color-paper) 0%, var(--hm-color-paper) 16%, color-mix(in oklab, var(--hm-color-paper) 78%, transparent) 38%, color-mix(in oklab, var(--hm-color-paper) 38%, transparent) 64%, transparent 100%); }

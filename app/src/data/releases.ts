@@ -898,6 +898,25 @@ export const RELEASES: Release[] = [
       },
     ],
   },
+  {
+    id: '1.62',
+    date: '2026-12-05',
+    title: 'A smoother opening and a quicker switch between day and night',
+    changes: [
+      {
+        id: 'landing-intro-waits', kind: 'Fixed', section: 'Website', title: 'The opening’s arrow no longer stutters as the page loads (live for every company)',
+        details: 'The arrow began drawing itself the instant the page opened, while the browser was still busy building the world behind it, and stuttered. The opening now waits until the page has settled (a few frames that came on time), then plays on a clock of its own that goes on a frame at a time: a frame that comes late holds it up for a moment and never makes it leap. The light on the roads is made ready before anything moves and is switched on in step with it.',
+      },
+      {
+        id: 'landing-clean-opening', kind: 'Updated', section: 'Website', title: 'Behind the opening there is only the dark ground and its lit roads (live for every company)',
+        details: 'The trees, buildings and orchards of the world showed faintly behind the headline. They are now out of sight there: behind the opening lie only the ground and the roads with their light. Everything that stands comes up out of the ground and fades in as the opening scrolls away, as the light on the roads fades.',
+      },
+      {
+        id: 'theme-switch-sooner', kind: 'Updated', section: 'Website', title: 'Switching day and night answers at once and sets off sooner (live for every company)',
+        details: 'On the public page the ink set off a noticeable moment after the press. Three things changed. The switch’s knob now gives and slides the instant it is pressed, ahead of the page. On a scrolled page, the step that held the page still while the ink ran made the browser lay out the whole world again; in Chrome and Edge that step was not needed and is gone (it took a third of the wait). And while the page changes, the world stands still, so the browser is left to colour the page and run the ink, and nothing leaps when it goes on. What remains of the wait is the browser colouring the world’s twenty thousand shapes again, twice, which it does for any such change. The readout shown with ?fps now also gives the time from the press to the ink moving.',
+      },
+    ],
+  },
 ];
 
 export const releaseIndex = (id: string) => RELEASES.findIndex((r) => r.id === id);

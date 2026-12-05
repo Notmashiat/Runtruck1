@@ -18,7 +18,13 @@ export function ThemeToggle({ dark, flip, className = '' }: { dark: boolean; fli
     <button
       ref={button} type="button" role="switch" aria-checked={dark} aria-label="Dark mode" title={dark ? 'Switch to light mode' : 'Switch to dark mode'}
       className={`ui-theme${dark ? ' is-dark' : ''}${className ? ` ${className}` : ''}`} data-ink=""
-      onClick={() => inkSwitch(button.current ?? { x: 0, y: window.innerHeight }, () => flushSync(flip))}
+      onClick={() => {
+        // The knob sets off at once, ahead of the page: a big page takes the browser a moment to colour again
+        // before the ink can move, and the press is answered meanwhile. (The change, when it is made, gives
+        // the switch this same class, so nothing is undone.)
+        button.current?.classList.toggle('is-dark');
+        inkSwitch(button.current ?? { x: 0, y: window.innerHeight }, () => flushSync(flip));
+      }}
     >
       <span className="ui-theme-icon is-sun" aria-hidden="true"><Fa icon={faSun} /></span>
       <span className="ui-theme-icon is-moon" aria-hidden="true"><Fa icon={faMoon} /></span>

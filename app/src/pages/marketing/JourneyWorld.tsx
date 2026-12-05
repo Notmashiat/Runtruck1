@@ -6,6 +6,7 @@ import {
 import { Fa } from '../../components/Fa';
 import { TRAILER as SMALL_ARROW, TRUCK as BIG_ARROW } from '../../components/Logo';
 import { ASIDES, JOURNEY } from '../../data/site';
+import { onCalm } from '../../lib/calm';
 import { prefersReducedMotion, progressOf } from '../../lib/scrollFx';
 import {
   ASIDE_AT, CLOUDS, CLOUD_HEIGHT, COUPLED, CRUISE, FERRIES, FERRY, FORKLIFT, FORKLIFTS, FREIGHT, HITCH, LEG_SECONDS, LOADERS, LOAD_ON_FORKS, PERSON, PLACES, RAIL_Y, RIG_MID,
@@ -245,7 +246,10 @@ export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: R
     cut: null as { k: number; phase: 'in' | 'hold' | 'out' } | null,
     aboard: 0,               // the pallets the label is showing
     lit: 0,                  // how lit the roads are behind the opening (1 at the top of the page, 0 once it has scrolled away)
-    litFrom: 0,              // when they were switched on
+    litFrom: 0,              // when they were switched on: once the page has settled (lib/calm.ts), with the opening's intro
+    litWarm: false,
+    litClock: 0,             // the time their pulses run by (s): it stands still when the scene does
+    litDark: null as boolean | null,   // the theme they were last drawn in
     litSlow: 0,              // how long frames have been slow with them on (s): past LIGHTS_PATIENCE they are drawn lean
     litLean: false,
     fx: -1, fy: -1,          // where on the screen the truck is held (eased, as the words beside it change)
@@ -408,22 +412,60 @@ export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: R
     // that ask what the whole page contains.)
     const label = tag.current?.querySelector('b')?.firstChild ?? null;
     const lights = lightsEl.current ? makeRoadLights(lightsEl.current) : null;
+    const forgetCalm = lights ? onCalm((at) => { e.litFrom = at; lights.clear(); }) : () => {};
 
     // The readout (?fps): frames a second against what the screen can show (its refresh rate, taken from the
     // quickest frames lately), the slowest frame lately, and how many of the screen's refreshes were missed
     // while the truck drove.
     const meterEl = meter.current;
-    const run = { since: 0, frames: 0, slowest: 0, slowAt: 0, driving: 0, missed: 0, card: '', took: [] as number[], beat: 1000 / 60, work: 0 };
+    const run = { since: 0, frames: 0, slowest: 0, slowAt: 0, driving: 0, missed: 0, card: '', took: [] as number[], beat: 1000 / 60, work: 0, switched: '' };
     if (meterEl) {
       const gl = document.createElement('canvas').getContext('webgl');
       const info = gl?.getExtension('WEBGL_debug_renderer_info');
       run.card = gl && info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : 'graphics card: not reported';
     }
+    // (And how long the last switch between day and night took to set off: from the press to the ink's first frame.)
+    let pressedAt = 0;
+    const onPress = (ev: Event) => { if (ev.target instanceof Element && ev.target.closest('[data-ink]')) pressedAt = performance.now(); };
+    const inkWatch = meterEl ? new MutationObserver(() => {
+      if (!pressedAt || !document.documentElement.classList.contains('ink-run')) return;
+      const from = pressedAt;
+      pressedAt = 0;
+      window.requestAnimationFrame(() => { run.switched = ` · last day/night switch: ${Math.round(performance.now() - from)} ms from the press to the ink moving`; });
+    }) : null;
+    if (meterEl) window.addEventListener('click', onPress, true);
+    inkWatch?.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
 
     const drifted: string[] = [];
+    // The light on the roads, as the scene stands (its place is in `view`).
+    const paintLights = (now: number) => {
+      if (!lights) return;
+      const dark = document.documentElement.dataset.theme === 'dark';
+      const where = { tx: view.tx, ty: view.ty, z: view.z, w: view.w, h: view.h, ox, oy };
+      // (Before the page has settled they are drawn once, all but unseen: the first drawing is the costly
+      // one, and it is done with before anything is moving.)
+      if (!e.litFrom) {
+        if (!e.litWarm && view.w) { e.litWarm = true; lights.draw(where, 0, 0.004, dark, 1, 0, 0); }
+        return;
+      }
+      const on = Math.min(1, Math.max(0, (now - e.litFrom - LIGHTS_AFTER) / LIGHTS_SPREAD));
+      if (e.lit > 0.004 && on > 0) lights.draw(where, e.litClock, e.lit, dark, e.lively ? on * on * (3 - 2 * on) : 1, e.fx, e.fy, e.litLean);
+      else lights.clear();
+      e.litDark = dark;
+    };
     let frame = 0;
     const tick = (now: number) => {
       frame = 0;
+      // While the page changes between day and night (lib/inkTransition.ts) the scene stands still: the browser
+      // has the whole page to colour again and the ink to run, and is left to it. Time stands still with it,
+      // so nothing leaps when it goes on. (The light on the roads is drawn again, once, in the new colours.)
+      const changing = document.documentElement.classList;
+      if (changing.contains('ink-prep') || changing.contains('ink-run')) {
+        e.last = now;
+        if (lights && e.litDark !== null && e.litDark !== (document.documentElement.dataset.theme === 'dark')) paintLights(now);
+        if (e.visible) frame = window.requestAnimationFrame(tick);
+        return;
+      }
       const began = meterEl ? performance.now() : 0;
       if (meterEl && e.last) {
         const took = now - e.last;
@@ -437,7 +479,7 @@ export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: R
           // The screen's own beat: the quickest tenth of the frames lately come at it.
           if (run.took.length >= 60) run.beat = [...run.took].sort((a, b) => a - b)[Math.floor(run.took.length / 10)];
           const share = run.driving ? ` (${((run.missed * 100) / run.driving).toFixed(1)}%)` : '';
-          meterEl.textContent = `${Math.round((run.frames * 1000) / (now - run.since))} fps on a screen of about ${Math.round(1000 / run.beat)} Hz · slowest frame in the last 5 s: ${Math.round(run.slowest)} ms · refreshes missed while driving: ${run.missed} of ${run.driving}${share}\nthe scene's own work: ${(run.work / Math.max(1, run.frames)).toFixed(2)} ms a frame · ${run.card}`;
+          meterEl.textContent = `${Math.round((run.frames * 1000) / (now - run.since))} fps on a screen of about ${Math.round(1000 / run.beat)} Hz · slowest frame in the last 5 s: ${Math.round(run.slowest)} ms · refreshes missed while driving: ${run.missed} of ${run.driving}${share}\nthe scene's own work: ${(run.work / Math.max(1, run.frames)).toFixed(2)} ms a frame${run.switched} · ${run.card}`;
           run.since = now;
           run.frames = 0;
           run.work = 0;
@@ -465,6 +507,15 @@ export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: R
             if (dim.current) dim.current.style.opacity = (BEHIND * (1 - ease(0.05, 0.9))).toFixed(3);
             // (The light on the roads goes as the world comes forward, a little sooner.)
             e.lit = 1 - ease(0.04, 0.72);
+            // Behind the opening there is only the dark ground and its roads. Everything that stands on it
+            // (the trees, the buildings, what moves) comes up out of the ground as the opening scrolls away.
+            const risen = ease(0.1, 0.8);
+            const lift = e.lively ? `translate3d(0, ${((1 - risen) * 26).toFixed(1)}px, 0)` : '';
+            for (const el of [up.current, life.current, sky.current, ground.current]) {
+              if (!el) continue;
+              el.style.opacity = risen.toFixed(3);
+              el.style.transform = lift;
+            }
           } else {
             const risen = ease(0.2, 0.92);
             const lift = e.lively ? `translate3d(0, ${((1 - risen) * 34).toFixed(1)}px, 0)` : '';
@@ -575,14 +626,13 @@ export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: R
       // Light on the roads, while the page's opening is over the scene: switched on from the yard a moment
       // after the page opens, spreading out along the roads, and fading as the opening scrolls away.
       if (lights) {
-        if (!e.litFrom) e.litFrom = now;
-        const on = Math.min(1, Math.max(0, (now - e.litFrom - LIGHTS_AFTER) / LIGHTS_SPREAD));
-        if (e.lit > 0.004 && on > 0) {
-          // (A device that cannot keep up with them, for a second and a half on end, gets them lean from then on.)
+        // (A device that cannot keep up with them, for a second and a half on end, gets them lean from then on.)
+        if (e.litFrom && e.lit > 0.004) {
           e.litSlow = dt > 0.03 ? e.litSlow + dt : 0;
           if (e.litSlow > LIGHTS_PATIENCE) e.litLean = true;
-          lights.draw({ tx, ty, z, w, h, ox, oy }, e.lively ? now / 1000 : 0, e.lit, document.documentElement.dataset.theme === 'dark', e.lively ? on * on * (3 - 2 * on) : 1, e.fx, e.fy, e.litLean);
-        } else lights.clear();
+        }
+        if (e.lively) e.litClock += dt;
+        paintLights(now);
       }
 
       // Your truck, a little bounce in it on the move: coupled, one drawing; apart, the tractor and its trailer.
@@ -738,7 +788,7 @@ export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: R
     });
     seen.observe(st);
     start();
-    return () => { seen.disconnect(); stopLoop(); all.forEach((el) => el.remove()); };
+    return () => { seen.disconnect(); stopLoop(); forgetCalm(); inkWatch?.disconnect(); window.removeEventListener('click', onPress, true); all.forEach((el) => el.remove()); };
   }, [world]);
 
   const onKeys = (ev: KeyboardEvent) => {

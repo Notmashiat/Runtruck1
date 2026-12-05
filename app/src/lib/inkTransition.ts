@@ -298,7 +298,8 @@ function draw(flood: Flood, [kx, ky]: [number, number]): boolean {
 // that scrolls the whole window, such as the landing page, does. So for the
 // switch the page is held still where it is, looking exactly the same, with
 // the window at its top: the page is moved up by the amount it was scrolled,
-// and whatever sticks while the page scrolls (marked data-ink-pin) is set
+// and, in the engines where the page is pictured inside the transition,
+// whatever sticks while the page scrolls (marked data-ink-pin) is set
 // where it is stuck. Afterwards everything is put back,
 // the scroll included, in the same moment, so no frame shows the difference.
 // Pages that want to ignore the scroll this causes can look for ink-lock on
@@ -308,7 +309,10 @@ export function holdStill(): () => void {
   if (y <= 0) return () => undefined;
   const root = document.documentElement, body = document.body;
   // Whatever sticks: where it is stuck now, as an offset from where it would sit.
-  const pins = [...document.querySelectorAll<HTMLElement>('[data-ink-pin]')].map((el) => {
+  // (Not where the page stays under the ink as it is, Chromium's way: there what sticks goes on sticking to the
+  // window's top through all this, and taking it out of its place makes the browser lay out everything in it,
+  // which on a page as big as the landing page is most of the wait before the ink moves.)
+  const pins = inkModeHere() === 'under' ? [] : [...document.querySelectorAll<HTMLElement>('[data-ink-pin]')].map((el) => {
     const stuck = el.getBoundingClientRect();
     const was = { position: el.style.position, top: el.style.top };
     el.style.position = 'relative';

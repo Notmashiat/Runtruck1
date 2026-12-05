@@ -1002,12 +1002,14 @@ label.ui-btn:focus-within { outline: 2px solid var(--ui-primary); outline-offset
 /* ink-held: still under the pointer, at a moment the browser cannot tell (lib/inkTransition.ts). */
 .ui-theme:hover, .ui-theme.ink-held { color: var(--ui-text); border-color: var(--ui-dash); }
 .ui-theme:focus-visible { outline: 2px solid var(--ui-primary); outline-offset: 2px; }
+/* Pressed, the knob gives at once: the page takes a moment to be coloured again before the ink sets off. */
+.ui-theme:active .ui-theme-knob { scale: 0.86; }
 .ui-theme-icon { display: grid; place-items: center; line-height: 1; }
 .ui-theme-knob {
   position: absolute; top: 2px; left: 2px; display: grid; place-items: center;
   width: calc(var(--ts-h) - 6px); height: calc(var(--ts-h) - 6px);
   color: var(--ui-on-primary); background: var(--ui-primary); border-radius: 999px; box-shadow: 0 1px 3px var(--ui-shadow);
-  transition: transform 420ms cubic-bezier(0.65, 0, 0.35, 1), background-color 220ms ease-out;
+  transition: transform 420ms cubic-bezier(0.65, 0, 0.35, 1), scale 110ms ease-out, background-color 220ms ease-out;
 }
 .ui-theme.is-dark .ui-theme-knob { transform: translateX(calc(var(--ts-w) - var(--ts-h))); }
 .ui-theme-knob-face { grid-area: 1 / 1; display: grid; place-items: center; font-size: 13px; transition: opacity 220ms ease-out, transform 420ms cubic-bezier(0.65, 0, 0.35, 1); }
