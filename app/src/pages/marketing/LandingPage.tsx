@@ -1,12 +1,10 @@
 import { useLayoutEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import {
-  CONTACT_EMAIL, FEATURES, HERO, PRICING, QUESTIONS, TRIAL,
-} from '../../data/site';
+import { CONTACT_EMAIL, FEATURES, HERO, PRICING, QUESTIONS } from '../../data/site';
 import { useBarAway } from '../../lib/scrollFx';
 import { wearLandingTheme } from '../../lib/theme';
 import { KyngpynLogo, KyngpynMark, TRAILER, TRUCK } from '../../components/Logo';
-import { OPEN_APP, salesHref, trialHref } from './links';
+import { OPEN_APP, salesHref, startHref } from './links';
 import { JourneyWorld } from './JourneyWorld';
 import dashboard from '../../assets/screens/dashboard.webp';
 import '../../styles/landing.css';
@@ -52,7 +50,6 @@ export function LandingPage() {
           </nav>
           <div className="hm-nav-act">
             <Link className="hm-btn hm-btn-quiet" to="/login">{OPEN_APP}</Link>
-            <a className="hm-btn" href={trialHref}>Start free trial</a>
           </div>
         </div>
       </header>
@@ -66,10 +63,8 @@ export function LandingPage() {
             <div className="hm-hero-text">
               <KyngpynMark className="hm-hero-mark" animate />
               <h1 id="hero-head">{headline}</h1>
-              <p className="lead">{HERO.lede}</p>
               <div className="hm-actions">
-                <a className="hm-btn" href={trialHref}>Start your {TRIAL}</a>
-                <a className="hm-btn hm-btn-quiet" href="#journey">See how it works</a>
+                <a className="hm-btn" href="#journey">See how it works</a>
               </div>
             </div>
             <svg className="hm-couple hm-trailer" viewBox="73 31 55 89" aria-hidden="true">
@@ -114,7 +109,7 @@ export function LandingPage() {
                     <td data-label="Fleet">{p.fits}</td>
                     <td data-label="Price" className="hm-price"><strong>{p.price}</strong> <span>{p.unit}</span></td>
                     <td data-label="What it comes to">{p.note}</td>
-                    <td><a className={`hm-btn${p.featured ? '' : ' hm-btn-quiet'}`} href={p.name === 'Enterprise' ? salesHref : trialHref}>{p.cta}</a></td>
+                    <td><a className={`hm-btn${p.featured ? '' : ' hm-btn-quiet'}`} href={p.name === 'Enterprise' ? salesHref : startHref}>{p.cta}</a></td>
                   </tr>
                 ))}
               </tbody>
@@ -142,11 +137,11 @@ export function LandingPage() {
             <div className="hm-start-text">
               <h2>Run your next load on Kyngpyn.</h2>
               <p>
-                Tell us your company name and how many trucks you run. We set up your company, send your login,
-                and your {TRIAL} begins.
+                Tell us your company name and how many trucks you run. We set up your company and send your login,
+                and you are ready for your first load.
               </p>
               <div className="hm-actions">
-                {CONTACT_EMAIL && <a className="hm-btn" href={trialHref}>Start your {TRIAL}</a>}
+                {CONTACT_EMAIL && <a className="hm-btn" href={startHref}>Get started</a>}
                 <Link className={`hm-btn${CONTACT_EMAIL ? ' hm-btn-quiet' : ''}`} to="/login">{OPEN_APP}</Link>
               </div>
             </div>
@@ -171,7 +166,6 @@ export function LandingPage() {
             <nav aria-label="Your account">
               <h2 className="hm-footer-head">Your account</h2>
               <Link to="/login">{OPEN_APP}</Link>
-              <a href={trialHref}>Start free trial</a>
             </nav>
           </div>
           <small className="hm-legal">© {new Date().getFullYear()} Kyngpyn</small>

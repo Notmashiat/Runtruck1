@@ -3,7 +3,7 @@
 // back up does not belong on this page.
 import { PLANS, TRIAL_DAYS } from './companies';
 
-// Where "Start trial" and "Talk to us" send people: an email address Kyngpyn
+// Where "Get started" and "Talk to us" send people: an email address Kyngpyn
 // reads. While it is empty those buttons lead to the "Get started" section
 // instead of opening an email.
 export const CONTACT_EMAIL = '';
@@ -87,21 +87,17 @@ export const FEATURES = [
 // — pricing: the same figures Kyngpyn bills by (data/companies.ts) —
 
 export const PRICING = [
-  { name: 'Starter', fits: PLANS.Starter.fits, price: `$${PLANS.Starter.perTruck}`, unit: 'per truck / month', note: `A 10-truck fleet pays $${(PLANS.Starter.perTruck ?? 0) * 10} a month.`, cta: `Start ${TRIAL}`, featured: false },
-  { name: 'Growth', fits: PLANS.Growth.fits, price: `$${PLANS.Growth.perTruck}`, unit: 'per truck / month', note: `A 40-truck fleet pays $${((PLANS.Growth.perTruck ?? 0) * 40).toLocaleString('en-US')} a month.`, cta: `Start ${TRIAL}`, featured: true },
+  { name: 'Starter', fits: PLANS.Starter.fits, price: `$${PLANS.Starter.perTruck}`, unit: 'per truck / month', note: `A 10-truck fleet pays $${(PLANS.Starter.perTruck ?? 0) * 10} a month.`, cta: 'Get started', featured: false },
+  { name: 'Growth', fits: PLANS.Growth.fits, price: `$${PLANS.Growth.perTruck}`, unit: 'per truck / month', note: `A 40-truck fleet pays $${((PLANS.Growth.perTruck ?? 0) * 40).toLocaleString('en-US')} a month.`, cta: 'Get started', featured: true },
   { name: 'Enterprise', fits: '100+ trucks', price: 'Custom', unit: 'priced for your fleet', note: 'One price agreed for the whole fleet.', cta: 'Talk to us', featured: false },
 ];
 
 // — questions owners ask before they start —
-// Each answer is what Kyngpyn does today (the trial and its lock-out:
-// lib/auth.ts and StatusBanners.tsx; messages: InvoiceDialog.tsx; driver pay
-// and partner carriers: the journey above).
+// Each answer is what Kyngpyn does today (messages: InvoiceDialog.tsx; driver
+// pay and partner carriers: the journey above). The landing page offers no
+// free trial, so it does not ask about one.
 
 export const QUESTIONS: { q: string; a: string }[] = [
-  {
-    q: 'What happens when the trial ends?',
-    a: 'Nobody at your company can sign in until the account is renewed. Nothing is deleted.',
-  },
   {
     q: 'Can a partner carrier cover a load?',
     a: 'Yes. Assign your own driver, tractor and trailer, or cover the load with a partner carrier, on the same record.',

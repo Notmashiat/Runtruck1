@@ -731,6 +731,21 @@ export const RELEASES: Release[] = [
       },
     ],
   },
+  {
+    id: '1.53',
+    date: '2026-12-05',
+    title: 'Dark by default',
+    changes: [
+      {
+        id: 'dark-default', kind: 'Updated', section: 'Everywhere', title: 'Kyngpyn is dark unless you choose light (live for every company)',
+        details: 'Anyone who has not picked a theme now gets dark mode, on the website and in the app. A choice already made in Settings › Appearance › Theme, or with the switch beside Settings, is kept.',
+      },
+      {
+        id: 'landing-dark-no-trial', kind: 'Updated', section: 'Website', title: 'The website is dark, and no longer offers a free trial (live for every company)',
+        details: 'The public page is now dark, its miniature town at night with lit windows. The line under the headline is gone, and so is every free-trial button: the plans say Get started, and the question about trials is gone from the questions.',
+      },
+    ],
+  },
 ];
 
 export const releaseIndex = (id: string) => RELEASES.findIndex((r) => r.id === id);

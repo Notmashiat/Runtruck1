@@ -2,7 +2,7 @@
  * paper: oklch(94.6% 0.011 89.7) · accent: oklch(35.6% 0.061 189.9) · display: Rethink Sans · body: Inter · wordmark: the owner's logo, drawn as strokes · hero: Corridor · nav: edge-aligned (a floating bar) · footer: index columns · signature: the logo's coupling at the size of the screen, the headline held between the truck's chevron and the trailer's as it backs in; then a miniature world one load crosses
  * axes: light/grotesk-sans/chromatic-teal · posture: committed (field and signal Cyprus #004643, paper Sand Dune #F0EDE5, ink; burgundy kept for urgent) · contrast: pass · fold: pass · v2.0.0 */
 /* Hallmark · pre-emit critique: P4 H5 E4 S5 R4 V5 · weakest: E, the coupling hero rests on one motion; it is drawn from the owner's own logo, plays once on load and is simply there with reduced motion */
-/* Hallmark · note · draw 835fca taken with three swaps: no period switch on the pricing table (one monthly price per truck is all Kyngpyn bills), the code sample is the product's own screens (not a developer tool), and the close is the start band, not a code sample. Its trial action waits on a contact address (CONTACT_EMAIL in data/site.ts): until then every trial button leads to that band, and its one button opens the app */
+/* Hallmark · note · draw 835fca taken with three swaps: no period switch on the pricing table (one monthly price per truck is all Kyngpyn bills), the code sample is the product's own screens (not a developer tool), and the close is the start band, not a code sample. Its Get started action waits on a contact address (CONTACT_EMAIL in data/site.ts): until then the pricing buttons lead to that band, and its one button opens the app. No free trial is offered on the page */
 /* Hallmark · note · motion: the hero's truck draws in and the trailer backs in once, on load; in How it works the camera never zooms, holds on each place and travels to the next, the truck driving there; the world's own life is one ambient loop with a visible pause (Pause the town), off by default under reduced motion, where the camera cuts */
 /* Hallmark · waive 80 · a miniature town of boxes, named in its aria-label · the owner asked for the reel's trucking miniature, the How it works section */
 /* Hallmark · waive 47c · the town is boxes, not a picture of Kyngpyn · every Kyngpyn screen on the page is a real screenshot of the app */
@@ -75,6 +75,55 @@
   --hm-doc-paper: oklch(94.6% 0.011 89.7);
   --hm-doc-muted: oklch(46% 0.03 190);
 }
+/* Night: the default (lib/theme.ts). Near-black with a breath of Cyprus, the same family as the app's
+   Midnight dark mode; Sand Dune becomes the ink, and the field (buttons, signal) a lit Cyprus teal with
+   dark lettering. The town is the same town after dark: lit windows, dim walls, pale lane marks. */
+:root[data-theme="dark"] {
+  --hm-color-paper: oklch(15.5% 0.012 195);
+  --hm-color-paper-2: oklch(19.5% 0.015 195);
+  --hm-color-paper-3: oklch(24% 0.018 195);
+  --hm-color-ink: oklch(94.6% 0.011 89.7);
+  --hm-color-ink-2: oklch(86% 0.013 88);
+  --hm-color-muted: oklch(72% 0.022 190);
+  --hm-color-rule: oklch(29% 0.018 195);
+  --hm-color-field: oklch(73% 0.085 184);
+  --hm-color-field-2: oklch(80% 0.075 184);
+  --hm-color-on-field: oklch(15.5% 0.012 195);
+  --hm-color-accent: oklch(73% 0.085 184);
+  --hm-color-accent-2: oklch(80% 0.075 184);
+  --hm-color-accent-ink: oklch(15.5% 0.012 195);
+  --hm-color-focus: oklch(80% 0.075 184);
+  --hm-color-urgent: oklch(64% 0.15 14);
+  --hm-color-focus-on-field: oklch(15.5% 0.012 195);
+  --hm-shadow-card: 0 1px 2px oklch(0% 0 0 / 0.4), 0 12px 32px -12px oklch(0% 0 0 / 0.6);
+
+  --hm-mt-ground-t: oklch(27% 0.014 195); --hm-mt-ground-l: oklch(22% 0.013 195); --hm-mt-ground-r: oklch(18% 0.012 195);
+  --hm-mt-white-t: oklch(44% 0.012 200); --hm-mt-white-l: oklch(37% 0.012 200); --hm-mt-white-r: oklch(31% 0.012 200);
+  --hm-mt-roof-t: oklch(34% 0.012 200); --hm-mt-roof-l: oklch(29% 0.012 200); --hm-mt-roof-r: oklch(25% 0.011 200);
+  --hm-mt-wine-t: oklch(52% 0.075 186); --hm-mt-wine-l: oklch(44% 0.07 187); --hm-mt-wine-r: oklch(36% 0.06 188);
+  --hm-mt-sun-t: oklch(78% 0.08 165); --hm-mt-sun-l: oklch(69% 0.08 165); --hm-mt-sun-r: oklch(60% 0.075 165);
+  --hm-mt-dark-t: oklch(21% 0.014 195); --hm-mt-dark-l: oklch(17% 0.012 195); --hm-mt-dark-r: oklch(13% 0.01 195);
+  --hm-mt-glass-t: oklch(84% 0.1 85); --hm-mt-glass-l: oklch(76% 0.11 80); --hm-mt-glass-r: oklch(66% 0.11 75);
+  --hm-mt-hill-t: oklch(33% 0.03 150); --hm-mt-hill-l: oklch(27% 0.028 150); --hm-mt-hill-r: oklch(22% 0.025 150);
+  --hm-mt-pallet-t: oklch(58% 0.08 66); --hm-mt-pallet-l: oklch(50% 0.08 60); --hm-mt-pallet-r: oklch(43% 0.075 56);
+  --hm-mt-pine-t: oklch(42% 0.06 170); --hm-mt-pine-l: oklch(35% 0.055 172); --hm-mt-pine-r: oklch(29% 0.05 175);
+  --hm-mt-panel-t: oklch(30% 0.035 220); --hm-mt-panel-l: oklch(25% 0.03 220); --hm-mt-panel-r: oklch(20% 0.025 220);
+  --hm-mt-wheat: oklch(40% 0.04 90); --hm-mt-soil: oklch(31% 0.025 70); --hm-mt-pasture: oklch(33% 0.035 150);
+  --hm-mt-plaza: oklch(30% 0.012 195); --hm-mt-rail: oklch(52% 0.02 195);
+  --hm-mt-blade: oklch(82% 0.008 200);
+  --hm-haze: oklch(15.5% 0.012 195 / 0.7);
+  --hm-mt-smoke: oklch(46% 0.008 200);
+  --hm-mt-cloud: oklch(34% 0.012 200 / 0.85);
+  --hm-mt-cloudshade: oklch(0% 0 0 / 0.25);
+  --hm-mt-asphalt: oklch(30% 0.008 200);
+  --hm-mt-lane: oklch(86% 0.04 90);
+  --hm-mt-shadow: oklch(0% 0 0 / 0.35);
+
+  --hm-shadow-nav: 0 1px 2px oklch(0% 0 0 / 0.5);
+  --hm-outline-shot: oklch(100% 0 0 / 0.1);
+  --hm-doc-paper: oklch(15.5% 0.012 195);
+  --hm-doc-muted: oklch(72% 0.022 190);
+}
 .hm {
   position: relative;
   background: var(--hm-color-paper);
@@ -90,6 +139,7 @@
 
 /* — the base the Floor decides, scoped — */
 html:has(.hm), html:has(.hm) body { overflow-x: clip; background: var(--hm-doc-paper); color-scheme: light; }
+:root[data-theme="dark"]:has(.hm) { color-scheme: dark; }
 html:has(.hm) { scroll-padding-top: 96px; scrollbar-color: var(--hm-doc-muted) var(--hm-doc-paper); }
 .hm *, .hm *::before, .hm *::after { box-sizing: border-box; }
 .hm ::selection { background: color-mix(in oklab, var(--hm-color-accent) 22%, transparent); color: var(--hm-color-ink); }

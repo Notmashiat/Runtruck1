@@ -13,15 +13,15 @@ export function getTheme(): Theme {
   return document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
 }
 
-// The landing page ('/') has a theme of its own: dark, unless someone has
-// switched it to day there. It is kept apart from the app's theme, which
-// follows each person's Appearance setting, so neither changes the other.
+// The landing page ('/') has a theme of its own, kept apart from the app's
+// (which follows each person's Appearance setting): always dark, as it has no
+// switch. (A day choice saved by the old 3D page, which had one, is ignored.)
 // While the landing page is showing, it is the one the page wears.
 const LANDING_KEY = 'runtruck-landing-theme';
 let onLanding = false;
 
 export function landingTheme(): Theme {
-  return readText(LANDING_KEY) === 'light' ? 'light' : 'dark';
+  return 'dark';
 }
 
 export function setLandingTheme(theme: Theme) {
@@ -29,7 +29,8 @@ export function setLandingTheme(theme: Theme) {
   if (onLanding) document.documentElement.dataset.theme = theme;
 }
 
-const appTheme = (): Theme => (readText(STORAGE_KEY) === 'dark' ? 'dark' : 'light');
+// Dark unless light has been chosen.
+const appTheme = (): Theme => (readText(STORAGE_KEY) === 'light' ? 'light' : 'dark');
 
 // Puts the landing page's theme on. Returns what puts the app's back, for
 // when the landing page is left.
