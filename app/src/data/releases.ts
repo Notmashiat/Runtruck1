@@ -887,6 +887,17 @@ export const RELEASES: Release[] = [
       },
     ],
   },
+  {
+    id: '1.61',
+    date: '2026-12-05',
+    title: 'Light on the roads behind the opening',
+    changes: [
+      {
+        id: 'landing-road-lights', kind: 'New', section: 'Website', title: 'The roads behind the opening are lit with moving trails of light (live for every company)',
+        details: 'Behind the headline the world lies dimmed, and its roads now carry trails of light, the way a long exposure shows a road at night: on each side of every road a bundle of fine strands, mint one way and coral the other, each faintly lit all along with brighter pulses streaming down it, a white-hot head and a long tail. The strands add up to a bright core with a soft bloom, and round the road’s corners in a bend. They are switched on from your yard a moment after the page opens and spread out along the roads; they fade as the opening scrolls away and are gone before How it works begins. By day they are lines of teal and coral ink on the paper. With reduced motion they are there but still. A device that cannot keep up with them gets a lighter version (half the strands, no bloom), and the non-layered opening (?hero=plain) has none.',
+      },
+    ],
+  },
 ];
 
 export const releaseIndex = (id: string) => RELEASES.findIndex((r) => r.id === id);

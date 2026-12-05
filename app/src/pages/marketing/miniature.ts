@@ -183,6 +183,8 @@ const SPURS: Pt[][] = [
   [P(566, 1040), P(700, 1040)], // the lake, and the airfield
   [P(300, -40), P(790, -40)], // past the stadium and the fair to the drive-in
 ];
+// Every road, by its centre line (for what runs along them all: the lights behind the page's opening).
+export const ROADS: { points: Pt[]; loop: boolean }[] = [{ points: LOOP, loop: true }, ...SPURS.map((points) => ({ points, loop: false }))];
 const HALF = 6; // half a road's width
 const LANE_BY = 3;
 

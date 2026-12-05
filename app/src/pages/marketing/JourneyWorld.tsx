@@ -12,6 +12,7 @@ import {
   ROUTE_LENGTH, STACK, STOPS, STOP_AT, TAKES_OVER, TRACTOR, TRAFFIC, TRAFFIC_MODELS, TRAILER, TRAIN, TRUCK_AT, WALKERS, aboardAt, bandOf, buildWorld, cloudAt, easeInOut,
   freightAt, iso, journeyAt, legAt, momentOf, onRoute, shareOf, shuttleAt, stopAt, tagOf, trafficAt, trainAt, type Face, type Heading, type Pt,
 } from './miniature';
+import { makeRoadLights } from './roadLights';
 import booked from '../../assets/screens/booked.webp';
 import dispatched from '../../assets/screens/dispatched.webp';
 import transit from '../../assets/screens/transit.webp';
@@ -157,6 +158,11 @@ const CUT = 0.22;
 const RACE = CRUISE * 6;
 // The most the truck's speed changes in a second (units a second, a second): it pulls away, it does not leap.
 const PULL = 900;
+// The light on the roads behind the opening is switched on this long after the scene starts, and takes this
+// long to spread out from the yard (ms).
+const LIGHTS_AFTER = 500;
+const LIGHTS_SPREAD = 2600;
+const LIGHTS_PATIENCE = 1.5;
 // The truck's label counts pallets on and off one at a time, at least this many a second.
 const COUNT = 9;
 // Things that move are only redrawn while they are on screen, or this close to it (px).
@@ -211,6 +217,8 @@ export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: R
   const sky = useRef<HTMLDivElement>(null);
   const ground = useRef<HTMLDivElement>(null);
   const cutEl = useRef<HTMLDivElement>(null);
+  // Light on the roads, over the dimmed world behind the page's opening (roadLights.ts).
+  const lightsEl = useRef<HTMLCanvasElement>(null);
   // With ?fps in the address, a small readout of how smoothly this screen is drawing the scene (for testing on a real machine).
   const meter = useRef<HTMLDivElement>(null);
   const metered = useMemo(() => typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('fps'), []);
@@ -236,6 +244,10 @@ export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: R
     goal: 0,                 // (where it was sent)
     cut: null as { k: number; phase: 'in' | 'hold' | 'out' } | null,
     aboard: 0,               // the pallets the label is showing
+    lit: 0,                  // how lit the roads are behind the opening (1 at the top of the page, 0 once it has scrolled away)
+    litFrom: 0,              // when they were switched on
+    litSlow: 0,              // how long frames have been slow with them on (s): past LIGHTS_PATIENCE they are drawn lean
+    litLean: false,
     fx: -1, fy: -1,          // where on the screen the truck is held (eased, as the words beside it change)
     fxWas: -1, fyWas: -1,
     was: TRUCK_AT[0],        // where the tractor was last frame
@@ -395,6 +407,7 @@ export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: R
     // (The label's words are changed in place: putting a new text node in makes the browser look again at rules
     // that ask what the whole page contains.)
     const label = tag.current?.querySelector('b')?.firstChild ?? null;
+    const lights = lightsEl.current ? makeRoadLights(lightsEl.current) : null;
 
     // The readout (?fps): frames a second against what the screen can show (its refresh rate, taken from the
     // quickest frames lately), the slowest frame lately, and how many of the screen's refreshes were missed
@@ -450,6 +463,8 @@ export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: R
           const ease = (a: number, b: number) => { const t = Math.min(1, Math.max(0, (arrived - a) / (b - a))); return t * t * (3 - 2 * t); };
           if (layered) {
             if (dim.current) dim.current.style.opacity = (BEHIND * (1 - ease(0.05, 0.9))).toFixed(3);
+            // (The light on the roads goes as the world comes forward, a little sooner.)
+            e.lit = 1 - ease(0.04, 0.72);
           } else {
             const risen = ease(0.2, 0.92);
             const lift = e.lively ? `translate3d(0, ${((1 - risen) * 34).toFixed(1)}px, 0)` : '';
@@ -556,6 +571,19 @@ export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: R
       if (rest) { tx = Math.round(tx); ty = Math.round(ty); }
       bd.style.transform = `translate3d(${tx.toFixed(2)}px, ${ty.toFixed(2)}px, 0)`;
       Object.assign(view, { tx, ty, w, h, z });
+
+      // Light on the roads, while the page's opening is over the scene: switched on from the yard a moment
+      // after the page opens, spreading out along the roads, and fading as the opening scrolls away.
+      if (lights) {
+        if (!e.litFrom) e.litFrom = now;
+        const on = Math.min(1, Math.max(0, (now - e.litFrom - LIGHTS_AFTER) / LIGHTS_SPREAD));
+        if (e.lit > 0.004 && on > 0) {
+          // (A device that cannot keep up with them, for a second and a half on end, gets them lean from then on.)
+          e.litSlow = dt > 0.03 ? e.litSlow + dt : 0;
+          if (e.litSlow > LIGHTS_PATIENCE) e.litLean = true;
+          lights.draw({ tx, ty, z, w, h, ox, oy }, e.lively ? now / 1000 : 0, e.lit, document.documentElement.dataset.theme === 'dark', e.lively ? on * on * (3 - 2 * on) : 1, e.fx, e.fy, e.litLean);
+        } else lights.clear();
+      }
 
       // Your truck, a little bounce in it on the move: coupled, one drawing; apart, the tractor and its trailer.
       const bob = moving ? Math.abs(Math.sin(now / 60)) * 0.12 : 0;
@@ -824,6 +852,7 @@ export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: R
         <div className="jw-cut" ref={cutEl} aria-hidden="true" />
         {metered && <div className="jw-meter" ref={meter} aria-hidden="true" />}
         <div className="jw-dim" ref={dim} aria-hidden="true" />
+        {lead && <canvas className="jw-lights" ref={lightsEl} aria-hidden="true" />}
         <div className="jw-veil jw-veil-top" ref={veilTop} aria-hidden="true" />
         <div className="jw-veil jw-veil-bottom" ref={veilBottom} aria-hidden="true" />
         <div className="jw-ui" ref={ui}>

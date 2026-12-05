@@ -3,9 +3,10 @@
 import { describe, expect, it } from 'vitest';
 import { ASIDES, JOURNEY } from '../../data/site';
 import {
-  ASIDE_AT, CRUISE, FORKLIFTS, HITCH, LEG_SECONDS, LOOP, MILES, ONCOMING, OUR_LANE, PALLETS, ROUTE_LENGTH, STOPS, STOP_AT, TAKES_OVER, TRAFFIC, TRUCK_AT, UNITS,
+  ASIDE_AT, CRUISE, FORKLIFTS, HITCH, LEG_SECONDS, LOOP, MILES, ONCOMING, OUR_LANE, PALLETS, ROADS, ROUTE_LENGTH, STOPS, STOP_AT, TAKES_OVER, TRAFFIC, TRUCK_AT, UNITS,
   aboardAt, along, bandOf, buildWorld, distanceTo, exactOrder, freightAt, journeyAt, legAt, momentOf, onRoute, shareOf, shuttleAt, stopAt, tagOf, trafficAt, trainAt,
 } from './miniature';
+import { beside } from './roadLights';
 
 describe('scrolling through the journey', () => {
   it('has the truck at each stop at that stop’s share of the page, in order', () => {
@@ -149,6 +150,34 @@ describe('the journey, as the scroll carries it', () => {
       expect(now.drop).toBeGreaterThanOrEqual(was.drop);
       was = now;
     }
+  });
+});
+
+describe('the light on the roads', () => {
+  it('runs beside a road at a set distance, round its corners too', () => {
+    const road = [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 60 }];
+    const out = beside(road, false, 3), back = beside(road, false, -3);
+    expect(out).toHaveLength(3);
+    // Along the first stretch it is 3 to one side; along the second, 3 to the same side of that; the corner is both.
+    expect(Math.abs(out[0].y)).toBeCloseTo(3, 9);
+    expect(out[0].x).toBeCloseTo(0, 9);
+    expect(Math.abs(out[2].x - 100)).toBeCloseTo(3, 9);
+    expect(Math.abs(out[1].x - 100)).toBeCloseTo(3, 9);
+    expect(Math.abs(out[1].y)).toBeCloseTo(3, 9);
+    // The other side is its mirror about the road.
+    out.forEach((p, i) => { expect(p.x + back[i].x).toBeCloseTo(2 * road[i].x, 9); expect(p.y + back[i].y).toBeCloseTo(2 * road[i].y, 9); });
+  });
+
+  it('closes a loop on itself, and has every road to run along', () => {
+    const square = [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 10 }, { x: 0, y: 10 }];
+    const round = beside(square, true, 1);
+    expect(round).toHaveLength(5);
+    expect(round[4]).toEqual(round[0]);
+    // One side of a loop is inside it all the way round, the other outside.
+    const inside = round.every((p) => p.x > 0 && p.x < 10 && p.y > 0 && p.y < 10), outside = round.every((p) => p.x < 0 || p.x > 10 || p.y < 0 || p.y > 10);
+    expect(inside || outside).toBe(true);
+    expect(ROADS.length).toBeGreaterThan(5);
+    expect(ROADS[0]).toEqual({ points: LOOP, loop: true });
   });
 });
 
