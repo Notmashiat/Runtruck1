@@ -7,7 +7,7 @@ import { Fa } from '../../components/Fa';
 import { TRAILER as SMALL_ARROW, TRUCK as BIG_ARROW } from '../../components/Logo';
 import { ASIDES, JOURNEY } from '../../data/site';
 import { onCalm } from '../../lib/calm';
-import { inkPrelude } from '../../lib/inkTransition';
+import { inkInstead, inkPrelude } from '../../lib/inkTransition';
 import { prefersReducedMotion, progressOf } from '../../lib/scrollFx';
 import {
   ASIDE_AT, CLOUDS, CLOUD_HEIGHT, COUPLED, CRUISE, FERRIES, FERRY, FORKLIFT, FORKLIFTS, FREIGHT, HITCH, LEG_SECONDS, LOADERS, LOAD_ON_FORKS, PERSON, PLACES, RAIL_Y, RIG_MID,
@@ -160,7 +160,15 @@ const CUT = 0.22;
 const RACE = CRUISE * 6;
 // The most the truck's speed changes in a second (units a second, a second): it pulls away, it does not leap.
 const PULL = 900;
-// Before the page changes between day and night, everything in the scene comes to rest, over this long (ms):
+// Behind the opening, with the light on the roads showing, the page changes between day and night without the
+// ink: the ink starts from a still picture of the page and holds the screen a moment to take it, and the
+// light must not be held. There the page's colours pass from the one theme to the other over this long (ms;
+// the stylesheet's .hm-fade), the light's look with them, and nothing stops. The dimmed world, which changes
+// all at once, is covered while it does: the dimming is whole for COVER_HOLD ms and thins back over COVER_BACK.
+const THEME_FADE = 520;
+const COVER_HOLD = 120;
+const COVER_BACK = 420;
+// Elsewhere, before the page changes between day and night, everything in the scene comes to rest, over this long (ms):
 // the ink sets off from a still picture of the page, and what was moving would be caught mid-step in it.
 // Afterwards it picks up again, over this long.
 const TO_REST = 160;
@@ -249,6 +257,8 @@ export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: R
     goal: 0,                 // (where it was sent)
     cut: null as { k: number; phase: 'in' | 'hold' | 'out' } | null,
     aboard: 0,               // the pallets the label is showing
+    dimBase: 0,              // how dim the world is behind the opening, by the scroll (0 to BEHIND)
+    coverAt: 0,              // when the dimming was made whole, to cover the world while it changes theme
     pace: 1,                 // how fast the scene's time runs (1: as usual; 0: at rest, for a change of theme)
     resting: false,          // it is coming to rest, or at rest, for one
     lit: 0,                  // how lit the roads are behind the opening (1 at the top of the page, 0 once it has scrolled away)
@@ -444,13 +454,34 @@ export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: R
       e.resting = false;
       lights?.pace(1, FROM_REST);
     };
+    // Behind the opening, where the light shows at its full, the change is made without the ink (see THEME_FADE).
+    let fadeEnd = 0;
+    inkInstead((change) => {
+      if (!lights || !e.lively || !e.visible || !leadBox.current || e.lit < 0.97) return false;
+      const root = document.documentElement, nature = up.current;
+      // (Nature, out of sight here, is set aside while the page's colours are worked out again.)
+      if (nature && e.wild === 0) {
+        if (bringBack) unidle(bringBack);
+        nature.style.contentVisibility = 'hidden';
+        bringBack = idle(() => { bringBack = 0; nature.style.contentVisibility = ''; });
+      }
+      root.classList.add('hm-fade');
+      e.coverAt = performance.now();
+      if (dim.current) dim.current.style.opacity = '1';
+      change();
+      window.clearTimeout(fadeEnd);
+      fadeEnd = window.setTimeout(() => root.classList.remove('hm-fade'), THEME_FADE + 120);
+      return true;
+    });
     inkPrelude(() => {
       if (!e.visible || !e.lively) return 0;
       e.resting = true;
       lights?.pace(0, TO_REST);
       window.clearTimeout(restGuard);
       restGuard = window.setTimeout(() => { if (!wasChanging) wake(); }, TO_REST + 1200);
-      return TO_REST;
+      // (And a few frames more, at rest: the picture the browser takes of the light, which is drawn on another
+      // thread, can be a frame or two behind it.)
+      return TO_REST + 70;
     });
 
     // The readout (?fps): frames a second against what the screen can show (its refresh rate, taken from the
@@ -541,7 +572,8 @@ export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: R
           e.arrived = arrived;
           const ease = (a: number, b: number) => { const t = Math.min(1, Math.max(0, (arrived - a) / (b - a))); return t * t * (3 - 2 * t); };
           if (layered) {
-            if (dim.current) dim.current.style.opacity = (BEHIND * (1 - ease(0.05, 0.9))).toFixed(3);
+            e.dimBase = BEHIND * (1 - ease(0.05, 0.9));
+            if (dim.current && !e.coverAt) dim.current.style.opacity = e.dimBase.toFixed(3);
             // (The light on the roads goes as the world comes forward, a little sooner.)
             e.lit = 1 - ease(0.04, 0.72);
             // Behind the opening the world is there without its nature: the town, its trucks and its traffic,
@@ -581,6 +613,13 @@ export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: R
           e.leaving = leaving;
           if (veilBottom.current) veilBottom.current.style.opacity = Math.min(1, leaving * 3).toFixed(3);
         }
+      }
+
+      // (The dimming, made whole to cover the world as it changed theme, thinning back to what the scroll has it.)
+      if (e.coverAt && dim.current) {
+        const k = Math.min(1, Math.max(0, (now - e.coverAt - COVER_HOLD) / COVER_BACK));
+        dim.current.style.opacity = (e.dimBase + (1 - e.dimBase) * (1 - k * k * (3 - 2 * k))).toFixed(3);
+        if (k >= 1) e.coverAt = 0;
       }
 
       // The moment of the journey: the scene follows the one the scroll asks for.
@@ -824,7 +863,7 @@ export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: R
     });
     seen.observe(st);
     start();
-    return () => { seen.disconnect(); stopLoop(); forgetCalm(); inkPrelude(null); window.clearTimeout(restGuard); lights?.dispose(); aside.disconnect(); if (bringBack) unidle(bringBack); inkWatch?.disconnect(); window.removeEventListener('click', onPress, true); all.forEach((el) => el.remove()); };
+    return () => { seen.disconnect(); stopLoop(); forgetCalm(); inkPrelude(null); inkInstead(null); window.clearTimeout(restGuard); window.clearTimeout(fadeEnd); document.documentElement.classList.remove('hm-fade'); lights?.dispose(); aside.disconnect(); if (bringBack) unidle(bringBack); inkWatch?.disconnect(); window.removeEventListener('click', onPress, true); all.forEach((el) => el.remove()); };
   }, [world]);
 
   const onKeys = (ev: KeyboardEvent) => {

@@ -970,6 +970,17 @@ export const RELEASES: Release[] = [
       },
     ],
   },
+  {
+    id: '1.66',
+    date: '2026-12-05',
+    title: 'Behind the opening, day and night change without the ink',
+    changes: [
+      {
+        id: 'theme-fade-opening', kind: 'Updated', section: 'Website', title: 'At the top of the public page the theme changes by a fade, and the road lights never stop (live for every company)',
+        details: 'The ink starts from a still picture of the page, and the browser holds the screen for a moment to take it. With the light on the roads showing, that could not be hidden: the light was held, and where the still picture met the live page it shook. So where the light is showing at its full (the top of the public page, until the opening starts to scroll away), the page now changes between day and night without the ink: its colours pass from one theme to the other over half a second, the light’s look with them, and the light runs on at its own pace throughout, with nothing held and nothing brought to rest. The dimmed world behind, which changes all at once, is covered for that moment and comes back through the fade. Measured through the browser’s own picture of the screen, the longest moment with nothing changing during a switch there fell from about half a second to one ordinary frame. Everywhere else (How it works, pricing, the app) the ink floods the page as before.',
+      },
+    ],
+  },
 ];
 
 export const releaseIndex = (id: string) => RELEASES.findIndex((r) => r.id === id);

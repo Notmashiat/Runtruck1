@@ -548,6 +548,16 @@ export function inkPrelude(settle: (() => number) | null): void {
   prelude = settle;
 }
 
+//
+// And a page can make the change in a way of its own where the ink does not suit (inkInstead): the ink starts
+// from a still picture of the page and holds the screen a moment to take it, which shows where something on
+// the page must not be interrupted. `instead` is given the change to make; it makes it and answers true, or
+// answers false to leave the change to the ink.
+let instead: ((change: () => void) => boolean) | null = null;
+export function inkInstead(way: ((change: () => void) => boolean) | null): void {
+  instead = way;
+}
+
 export function inkSwitch(from: Element | Point, change: () => void): void {
   const el = typeof Element !== 'undefined' && from instanceof Element ? from : null;
   let origin: Point;
@@ -556,6 +566,7 @@ export function inkSwitch(from: Element | Point, change: () => void): void {
     origin = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
   } else origin = from as Point;
   if (run && run.phase !== 'over') { again(run, origin, el, change); return; }
+  if (!settling && instead?.(change)) return;
   if (typeof document === 'undefined' || !able()) { change(); return; }
   // (Asked again while the page is coming to rest: both changes are made together when the ink sets off.)
   if (settling) { settling.more.push(change); return; }
