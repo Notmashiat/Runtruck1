@@ -742,7 +742,7 @@ export const RELEASES: Release[] = [
       },
       {
         id: 'landing-brackets', kind: 'Updated', section: 'Website', title: 'The hero’s chevrons close round the name (live for every company)',
-        details: 'On the public page, the truck’s chevron draws itself in, then the trailer’s comes in from the right of the screen and couples to it exactly as in the logo, and KYNGPYN is written out beside them. Then the two open out to either side onto the headline. Scrolling down then closes them round the name step by step while the top of the page stays put, before it moves on to How it works; scrolling back up opens them again. On narrow screens, and with reduce motion on, the top of the page stays as it was.',
+        details: 'On the public page, the truck’s chevron draws itself in, then the trailer’s comes in from the right of the screen and couples to it exactly as in the logo, and KYNGPYN is written out beside them. Then the two open out to either side onto the headline. Scrolling down then closes them round the name step by step while the top of the page stays put, before it moves on to How it works; scrolling back up opens them again. It plays the same on phones and tablets, sized to the screen. With reduce motion on, the top of the page is simply there.',
       },
       {
         id: 'landing-dark-no-trial', kind: 'Updated', section: 'Website', title: 'The website is dark, and no longer offers a free trial (live for every company)',

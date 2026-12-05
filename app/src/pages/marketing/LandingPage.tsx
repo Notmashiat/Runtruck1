@@ -72,7 +72,6 @@ export function LandingPage() {
             </span>
             <div className="hm-hero-text">
               <div className="hm-hero-say" ref={say}>
-                <KyngpynMark className="hm-hero-mark" animate />
                 <h1 id="hero-head">{headline}</h1>
                 <div className="hm-actions">
                   <a className="hm-btn" href="#journey">See how it works</a>

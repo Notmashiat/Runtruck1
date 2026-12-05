@@ -10,8 +10,8 @@
 // the chevrons in round the name like brackets, a little at a time, and
 // scrolling back up opens them again.
 //
-// With reduced motion, or on a narrow screen where the chevrons are not
-// shown, none of this happens and the hero is simply there.
+// On a phone it is the same, smaller. With reduced motion none of this
+// happens and the hero is simply there.
 import { useLayoutEffect, type RefObject } from 'react';
 import { prefersReducedMotion } from '../../lib/scrollFx';
 
@@ -101,8 +101,11 @@ export function useCoupling({ hero, stage, truck, trailer, say, word }: Coupling
       const unit = t.h / LOGO_H;   // the hero's chevrons, px per logo unit
 
       // The logo, whole, centred where the headline is.
-      const u = Math.min((st.clientWidth * 0.62) / LOGO_W, 980 / LOGO_W, (st.clientHeight * 0.42) / LOGO_H);
-      const lx = cx - (LOGO_W * u) / 2, ly = cy - (LOGO_H * u) / 2;
+      // (Nearly the full width on a phone; less of it on a wider screen, where it would otherwise be huge.)
+      const share = st.clientWidth < 720 ? 0.84 : 0.62;
+      const u = Math.min((st.clientWidth * share) / LOGO_W, 980 / LOGO_W, (st.clientHeight * 0.42) / LOGO_H);
+      // Centred on the screen (the headline's column is off centre where the chevrons differ in width).
+      const lx = st.clientWidth / 2 - (LOGO_W * u) / 2, ly = cy - (LOGO_H * u) / 2;
       const ls = u / unit;
       const trailerLeft = lx + 73 * u;
       // The brackets: the name at its own size, a chevron close on either side.
