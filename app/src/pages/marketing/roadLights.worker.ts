@@ -17,8 +17,9 @@ const cancelFrame = scope.cancelAnimationFrame ? (id: number) => scope.cancelAni
 
 let engine: ReturnType<typeof lightsEngine> | null = null;
 scope.onmessage = (e) => {
-  const m = e.data as { type: 'canvas'; canvas: OffscreenCanvas } | { type: 'set'; state: LightState } | { type: 'on'; still: boolean };
+  const m = e.data as { type: 'canvas'; canvas: OffscreenCanvas } | { type: 'set'; state: LightState } | { type: 'on'; still: boolean } | { type: 'pace'; to: number; over: number };
   if (m.type === 'canvas') engine = lightsEngine(m.canvas, eachFrame, cancelFrame);
   else if (m.type === 'set') engine?.set(m.state);
   else if (m.type === 'on') engine?.switchOn(m.still);
+  else if (m.type === 'pace') engine?.pace(m.to, m.over);
 };

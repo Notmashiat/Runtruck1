@@ -955,6 +955,21 @@ export const RELEASES: Release[] = [
       },
     ],
   },
+  {
+    id: '1.65',
+    date: '2026-12-05',
+    title: 'The road lights merge at junctions, and come to rest for a change of theme',
+    changes: [
+      {
+        id: 'lights-junctions', kind: 'Fixed', section: 'Website', title: 'The light on the roads no longer crosses itself where roads meet (live for every company)',
+        details: 'Each road carried its own two bundles of light, so where a side road met another the strands crossed in a grid. The light now follows the road network as traffic does, keeping to the right and, at a junction, hugging the kerb: it bends into the road that joins, or runs straight on where there is none. No line of it crosses another anywhere (a test checks every road of the world). The colours go by the way the light is heading: mint coming toward you, coral going away, as a road at night shows headlamps and tail lamps, and where a bend changes that the colour changes through the bend. Where a road ends, its light fades in and out.',
+      },
+      {
+        id: 'theme-switch-rest', kind: 'Updated', section: 'Website', title: 'Everything comes to rest before the ink sets off, and picks up after it (live for every company)',
+        details: 'The browser makes the ink from a still picture of the page, so the light on the roads (and the traffic) was caught mid-step in it: it stopped dead, and where the ink’s edge met it, the still light and the moving light did not match, which showed as a shake. Now, when the switch is pressed, the light and the world slow smoothly to rest over about a sixth of a second, the ink sets off from a page that is still, and afterwards they pick up speed again over the best part of a second. The switch’s knob still moves the instant it is pressed; the ink sets off that sixth of a second later than it did.',
+      },
+    ],
+  },
 ];
 
 export const releaseIndex = (id: string) => RELEASES.findIndex((r) => r.id === id);

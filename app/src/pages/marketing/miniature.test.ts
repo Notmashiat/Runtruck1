@@ -6,7 +6,7 @@ import {
   ASIDE_AT, CRUISE, FORKLIFTS, HITCH, LEG_SECONDS, LOOP, MILES, ONCOMING, OUR_LANE, PALLETS, ROADS, ROUTE_LENGTH, STOPS, STOP_AT, TAKES_OVER, TRAFFIC, TRUCK_AT, UNITS,
   aboardAt, along, bandOf, buildWorld, distanceTo, exactOrder, freightAt, journeyAt, legAt, momentOf, onRoute, shareOf, shuttleAt, stopAt, tagOf, trafficAt, trainAt,
 } from './miniature';
-import { beside } from './roadLights';
+import { beside, kerbs } from './roadLights';
 
 describe('scrolling through the journey', () => {
   it('has the truck at each stop at that stop’s share of the page, in order', () => {
@@ -154,30 +154,53 @@ describe('the journey, as the scroll carries it', () => {
 });
 
 describe('the light on the roads', () => {
-  it('runs beside a road at a set distance, round its corners too', () => {
-    const road = [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 60 }];
-    const out = beside(road, false, 3), back = beside(road, false, -3);
-    expect(out).toHaveLength(3);
-    // Along the first stretch it is 3 to one side; along the second, 3 to the same side of that; the corner is both.
-    expect(Math.abs(out[0].y)).toBeCloseTo(3, 9);
-    expect(out[0].x).toBeCloseTo(0, 9);
-    expect(Math.abs(out[2].x - 100)).toBeCloseTo(3, 9);
-    expect(Math.abs(out[1].x - 100)).toBeCloseTo(3, 9);
-    expect(Math.abs(out[1].y)).toBeCloseTo(3, 9);
-    // The other side is its mirror about the road.
-    out.forEach((p, i) => { expect(p.x + back[i].x).toBeCloseTo(2 * road[i].x, 9); expect(p.y + back[i].y).toBeCloseTo(2 * road[i].y, 9); });
+  const P = (x: number, y: number) => ({ x, y });
+  it('follows the kerbs of a T: round each corner of it, and straight along its far side', () => {
+    // A road east to west, and a side road south from its middle.
+    const lines = kerbs([{ points: [P(0, 0), P(100, 0)], loop: false }, { points: [P(50, 0), P(50, 60)], loop: false }]);
+    const drawn = lines.map((k) => k.points.map((p) => `${p.x},${p.y}`).join(' ')).sort();
+    expect(drawn).toEqual(['0,0 50,0 50,60', '100,0 0,0', '50,60 50,0 100,0']);
+    expect(lines.every((k) => !k.loop)).toBe(true);
   });
 
-  it('closes a loop on itself, and has every road to run along', () => {
-    const square = [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 10 }, { x: 0, y: 10 }];
-    const round = beside(square, true, 1);
-    expect(round).toHaveLength(5);
-    expect(round[4]).toEqual(round[0]);
-    // One side of a loop is inside it all the way round, the other outside.
-    const inside = round.every((p) => p.x > 0 && p.x < 10 && p.y > 0 && p.y < 10), outside = round.every((p) => p.x < 0 || p.x > 10 || p.y < 0 || p.y > 10);
-    expect(inside || outside).toBe(true);
-    expect(ROADS.length).toBeGreaterThan(5);
+  it('turns right at a crossing, each way, and goes round a block', () => {
+    const cross = kerbs([{ points: [P(0, 50), P(100, 50)], loop: false }, { points: [P(50, 0), P(50, 100)], loop: false }]);
+    expect(cross).toHaveLength(4);
+    cross.forEach((k) => { expect(k.points).toHaveLength(3); expect(k.points[1]).toEqual(P(50, 50)); expect((k.headings[0] + 1) % 4).toBe(k.headings[1]); });
+    const block = kerbs([{ points: [P(0, 0), P(10, 0), P(10, 10), P(0, 10)], loop: true }]);
+    expect(block).toHaveLength(2);
+    block.forEach((k) => { expect(k.loop).toBe(true); expect(k.headings).toHaveLength(4); expect(k.points[4]).toEqual(k.points[0]); });
+  });
+
+  it('runs beside its kerb at a set distance, to the right of the way it goes, round corners too', () => {
+    const [k] = kerbs([{ points: [P(0, 0), P(100, 0), P(100, 60)], loop: false }]).filter((x) => x.headings[0] === 0);
+    const line = beside(k, 3);
+    // Heading east, the right is south; then heading south, the right is west: the corner is inside the turn.
+    expect(line).toEqual([P(0, 3), P(97, 3), P(97, 60)]);
+    const block = kerbs([{ points: [P(0, 0), P(10, 0), P(10, 10), P(0, 10)], loop: true }]).map((x) => beside(x, 1));
+    // One of a block's two kerbs is inside it all the way round, the other outside.
+    const inside = (pts: { x: number; y: number }[]) => pts.every((p) => p.x > 0 && p.x < 10 && p.y > 0 && p.y < 10);
+    const outside = (pts: { x: number; y: number }[]) => pts.every((p) => p.x < 0 || p.x > 10 || p.y < 0 || p.y > 10);
+    expect([inside(block[0]) && outside(block[1]), inside(block[1]) && outside(block[0])]).toContain(true);
+  });
+
+  it('takes in every road of the world, each side of each once, and no two lines of it cross', () => {
+    const lines = kerbs(ROADS);
     expect(ROADS[0]).toEqual({ points: LOOP, loop: true });
+    // Every stretch of a kerb is on a road; taken together they cover each road twice (once each way).
+    const length = (pts: { x: number; y: number }[]) => pts.slice(1).reduce((s, p, i) => s + Math.abs(p.x - pts[i].x) + Math.abs(p.y - pts[i].y), 0);
+    const roads = ROADS.reduce((s, r) => s + length(r.loop ? [...r.points, r.points[0]] : r.points), 0);
+    expect(lines.reduce((s, k) => s + length(k.points), 0)).toBeCloseTo(2 * roads, 6);
+    // Moved to the right of their way, no stretch of one crosses a stretch of another at right angles.
+    const segs = lines.flatMap((k) => { const pts = beside(k, 3); return pts.slice(1).map((q, i) => [pts[i], q] as const); });
+    let crossings = 0;
+    for (let i = 0; i < segs.length; i++) for (let j = i + 1; j < segs.length; j++) {
+      const [a, b] = segs[i], [c, d] = segs[j];
+      if ((a.y === b.y) === (c.y === d.y)) continue;
+      const [h0, h1, v0, v1] = a.y === b.y ? [a, b, c, d] : [c, d, a, b];
+      if (v0.x > Math.min(h0.x, h1.x) + 0.01 && v0.x < Math.max(h0.x, h1.x) - 0.01 && h0.y > Math.min(v0.y, v1.y) + 0.01 && h0.y < Math.max(v0.y, v1.y) - 0.01) crossings++;
+    }
+    expect(crossings).toBe(0);
   });
 });
 

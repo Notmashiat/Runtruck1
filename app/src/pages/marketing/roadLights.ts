@@ -1,7 +1,8 @@
 // Light on the roads, behind the page's opening. The world lies dimmed behind the headline; over it, along
 // every road, run trails of light the way a long exposure shows a road at night: a bundle of fine strands on
-// each side of the road, one side in the brand's mint and the other in the action coral, each strand faintly
-// lit all along and carrying brighter pulses that stream down it, a bright head with a long tail. Strands
+// each side of the road, in the brand's mint where it comes toward the viewer and the action coral where it
+// goes away, each strand faintly lit all along and carrying brighter pulses that stream down it, a bright
+// head with a long tail. At a junction the bundles run straight on or bend into the road that joins. Strands
 // overlap and add up, so a bundle has a hot core and a soft bloom. (JourneyWorld.tsx draws it while the opening
 // is over the scene, and fades it as the page scrolls into How it works.)
 //
@@ -37,38 +38,114 @@ const DAY: [number, number, number][] = [[0, 98, 90], [228, 80, 46]];
 const HOT = 0.75;
 // A road's corners are rounded for the light, this far back from each (the world's units): it bends, as a
 // stream does, where the road turns square.
-const BEND = 5;
+const BEND = 6;
+// A road that ends: its light fades over this far (the world's units).
+const FADE = 18;
 
-interface Strand { pts: Pt[]; at: number[]; loop: boolean; passes: [number, number][]; lean: boolean; way: 1 | -1; hue: 0 | 1; speed: number; tail: number; apart: number; lit: number; phase: number }
+interface Strand { pts: Pt[]; at: number[]; hues: (0 | 1)[]; loop: boolean; passes: [number, number][]; lean: boolean; speed: number; tail: number; apart: number; lit: number; phase: number }
 
-// A road's centre line moved sideways by `d` (roads run along the axes, so a corner moves both ways).
-export function beside(points: Pt[], loop: boolean, d: number): Pt[] {
-  const all = loop ? [...points, points[0]] : points;
-  const normals = all.slice(1).map((b, i) => { const a = all[i]; const len = Math.abs(b.x - a.x) + Math.abs(b.y - a.y) || 1; return { x: -(b.y - a.y) / len, y: (b.x - a.x) / len }; });
-  const n = normals.length;
-  const out = all.map((p, i) => {
-    const before = i > 0 ? normals[i - 1] : loop ? normals[n - 1] : normals[0];
-    const after = i < n ? normals[i] : loop ? normals[0] : normals[n - 1];
+// — where the light runs —
+//
+// The roads are a network: they meet at corners, at T-junctions and at crossings. Light keeps to the right of
+// its road, as traffic does, and at a junction it does what a driver hugging the kerb does: turns right if
+// there is a road to the right, else goes straight on, else turns left. Followed that way, every side of
+// every road belongs to one line of light that never crosses another: at a junction a bundle either runs
+// straight through or bends round the corner into the road that joins. (A bundle drawn along each road by
+// itself, as these once were, crosses the bundles of the road it meets.)
+//
+// Headings: 0 east (+x), 1 south (+y), 2 west, 3 north. A right turn is the next heading on.
+const STEP: Pt[] = [{ x: 1, y: 0 }, { x: 0, y: 1 }, { x: -1, y: 0 }, { x: 0, y: -1 }];
+export interface Kerb { points: Pt[]; headings: number[]; loop: boolean }
+
+export function kerbs(roads: { points: Pt[]; loop: boolean }[]): Kerb[] {
+  // Every straight stretch of road, cut wherever another road meets or crosses it.
+  const stretches: [Pt, Pt][] = roads.flatMap((r) => { const all = r.loop ? [...r.points, r.points[0]] : r.points; return all.slice(1).map((b, i): [Pt, Pt] => [all[i], b]); });
+  const on = (p: Pt, [a, b]: [Pt, Pt]) => p.x >= Math.min(a.x, b.x) && p.x <= Math.max(a.x, b.x) && p.y >= Math.min(a.y, b.y) && p.y <= Math.max(a.y, b.y);
+  const key = (p: Pt) => `${p.x},${p.y}`;
+  const nodes = new Map<string, { at: Pt; out: (string | undefined)[] }>();
+  const node = (p: Pt) => { let n = nodes.get(key(p)); if (!n) { n = { at: p, out: [undefined, undefined, undefined, undefined] }; nodes.set(key(p), n); } return n; };
+  stretches.forEach((st, i) => {
+    const [a, b] = st, flat = a.y === b.y;
+    const cuts: Pt[] = [a, b];
+    stretches.forEach((other, j) => {
+      if (j === i) return;
+      const [c, d] = other;
+      // (Its ends, where they lie on this one; and where it crosses this one at right angles.)
+      for (const end of [c, d]) if (on(end, st)) cuts.push(end);
+      if ((c.y === d.y) !== flat) { const x = flat ? { x: c.x, y: a.y } : { x: a.x, y: c.y }; if (on(x, st) && on(x, other)) cuts.push(x); }
+    });
+    cuts.sort((p, q) => (flat ? p.x - q.x : p.y - q.y));
+    for (let k = 1; k < cuts.length; k++) {
+      const p = cuts[k - 1], q = cuts[k];
+      if (p.x === q.x && p.y === q.y) continue;
+      node(p).out[flat ? 0 : 1] = key(q);
+      node(q).out[flat ? 2 : 3] = key(p);
+    }
+  });
+  // Each stretch, each way, is one step of a kerb; the step after it is the turn a driver hugging the kerb makes.
+  const next = new Map<string, string>(), fed = new Set<string>();
+  const step = (from: string, h: number) => `${from}|${h}`;
+  nodes.forEach((n, from) => n.out.forEach((to, h) => {
+    if (!to) return;
+    const there = nodes.get(to)!;
+    const turn = [(h + 1) % 4, h, (h + 3) % 4].find((t) => there.out[t]);
+    if (turn === undefined) return;
+    next.set(step(from, h), step(to, turn));
+    fed.add(step(to, turn));
+  }));
+  const done = new Set<string>(), out: Kerb[] = [];
+  const follow = (first: string) => {
+    const points: Pt[] = [], headings: number[] = [];
+    let at: string | undefined = first, loop = false;
+    while (at && !done.has(at)) {
+      done.add(at);
+      const [from, h] = at.split('|');
+      // (Stretches on the same heading run on as one.)
+      if (headings[headings.length - 1] !== Number(h)) { points.push(nodes.get(from)!.at); headings.push(Number(h)); }
+      const to = nodes.get(from)!.out[Number(h)]!;
+      at = next.get(at);
+      if (!at) points.push(nodes.get(to)!.at);
+      else if (at === first) loop = true;
+    }
+    if (loop) {
+      // (Round a loop, a first stretch that carries on from the last is part of it.)
+      if (headings.length > 1 && headings[0] === headings[headings.length - 1]) { points.shift(); headings.shift(); }
+      points.push(points[0]);
+    }
+    out.push({ points, headings, loop });
+  };
+  // Those that begin at a road's end first, then what is left, which goes round.
+  nodes.forEach((n, from) => n.out.forEach((to, h) => { if (to && !fed.has(step(from, h))) follow(step(from, h)); }));
+  nodes.forEach((n, from) => n.out.forEach((to, h) => { if (to && !done.has(step(from, h))) follow(step(from, h)); }));
+  return out;
+}
+
+// A kerb's line moved `d` to the right of the way it runs (a corner moves both ways).
+export function beside(kerb: Kerb, d: number): Pt[] {
+  const right = (h: number) => STEP[(h + 1) % 4];
+  const n = kerb.headings.length;
+  return kerb.points.map((p, i) => {
+    const before = right(kerb.headings[i > 0 ? i - 1 : kerb.loop ? n - 1 : 0]), after = right(kerb.headings[i < n ? i : kerb.loop ? 0 : n - 1]);
     const same = before.x === after.x && before.y === after.y;
     return { x: p.x + d * (same ? before.x : before.x + after.x), y: p.y + d * (same ? before.y : before.y + after.y) };
   });
-  return out;
 }
 
 function strands(): Strand[] {
   const out: Strand[] = [];
-  ROADS.forEach((road, r) => {
-    for (const side of [1, -1] as const) {
-      STRANDS.forEach((s, k) => {
-        const pts = beside(road.points, road.loop, side * s.off);
-        const at = [0];
-        for (let i = 1; i < pts.length; i++) at.push(at[i - 1] + Math.abs(pts[i].x - pts[i - 1].x) + Math.abs(pts[i].y - pts[i - 1].y));
-        const length = at[at.length - 1];
-        // (Round a loop a whole number of pulses fit, so none appears from nowhere where it closes.)
-        const apart = road.loop ? length / Math.max(1, Math.round(length / s.apart)) : s.apart;
-        out.push({ pts, at, loop: road.loop, passes: k === 1 || k === 4 ? [...BLOOM, ...FINE] : FINE, lean: k === 1 || k === 3 || k === 4, way: side, hue: side > 0 ? 0 : 1, speed: s.speed, tail: s.tail, apart, lit: s.lit, phase: ((r * 97 + k * 61 + (side > 0 ? 0 : 131)) % 360) / 360 * apart });
-      });
-    }
+  kerbs(ROADS).forEach((kerb, r) => {
+    // Light coming toward the viewer (east or south, down the screen) is mint; going away, coral: as a road
+    // at night shows headlamps one way and tail lamps the other.
+    const hues = kerb.headings.map((h): 0 | 1 => (h < 2 ? 0 : 1));
+    STRANDS.forEach((s, k) => {
+      const pts = beside(kerb, s.off);
+      const at = [0];
+      for (let i = 1; i < pts.length; i++) at.push(at[i - 1] + Math.abs(pts[i].x - pts[i - 1].x) + Math.abs(pts[i].y - pts[i - 1].y));
+      const length = at[at.length - 1];
+      // (Round a loop a whole number of pulses fit, so none appears from nowhere where it closes.)
+      const apart = kerb.loop ? length / Math.max(1, Math.round(length / s.apart)) : s.apart;
+      out.push({ pts, at, hues, loop: kerb.loop, passes: k === 1 || k === 4 ? [...BLOOM, ...FINE] : FINE, lean: k === 1 || k === 3 || k === 4, speed: s.speed, tail: s.tail, apart, lit: s.lit, phase: ((r * 97 + k * 61) % 360) / 360 * apart });
+    });
   });
   return out;
 }
@@ -104,13 +181,18 @@ function paint(canvas: Canvas, ctx: Ctx, lines: Strand[], state: LightState, sec
     const passes = lean ? FINE : line.passes;
     // Where, along the strand, a pulse's head is (the others are whole gaps from it), and how lit a place
     // along it is: full at a head, falling away down its tail behind, and coming up softly just ahead.
-    const head = (((line.phase + line.way * line.speed * seconds) % line.apart) + line.apart) % line.apart;
-    const [cr, cg, cb] = hues[line.hue];
-    const inkAt = (d: number) => {
-      const ahead = ((((head - d) * line.way) % line.apart) + line.apart) % line.apart;   // how far on the next head is
+    const head = (((line.phase + line.speed * seconds) % line.apart) + line.apart) % line.apart;
+    const whole = line.at[line.at.length - 1];
+    // (`blend`: how far the colour is toward the next stretch's, round a bend between two that differ.)
+    const inkAt = (d: number, stretch: number, blend = 0) => {
+      const ahead = (((head - d) % line.apart) + line.apart) % line.apart;   // how far on the next head is
       const pulse = ahead < line.tail ? (1 - ahead / line.tail) ** 2 : line.apart - ahead < 4 ? 1 - (line.apart - ahead) / 4 : 0;
       const hot = dark ? HOT * pulse ** 4 : 0;
-      return `rgba(${Math.round(cr + (255 - cr) * hot)}, ${Math.round(cg + (255 - cg) * hot)}, ${Math.round(cb + (255 - cb) * hot)}, ${((GLOW + (1 - GLOW) * pulse) * line.lit).toFixed(3)})`;
+      const a = hues[line.hues[stretch]], b = hues[line.hues[(stretch + 1) % line.hues.length]];
+      const cr = a[0] + (b[0] - a[0]) * blend, cg = a[1] + (b[1] - a[1]) * blend, cb = a[2] + (b[2] - a[2]) * blend;
+      // (A road's end, where the light comes from nowhere or goes nowhere: it fades in, and out.)
+      const ends = line.loop ? 1 : Math.min(1, Math.max(0, Math.min(d, whole - d) / FADE));
+      return `rgba(${Math.round(cr + (255 - cr) * hot)}, ${Math.round(cg + (255 - cg) * hot)}, ${Math.round(cb + (255 - cb) * hot)}, ${((GLOW + (1 - GLOW) * pulse) * line.lit * ends).toFixed(3)})`;
     };
     const last = line.pts.length - 1;
     for (let i = 1; i <= last; i++) {
@@ -132,13 +214,14 @@ function paint(canvas: Canvas, ctx: Ctx, lines: Strand[], state: LightState, sec
         for (let k = first; k <= end; k++) {
           const h = head + k * line.apart;
           for (const back of [-4, -0.01, 0, 0.06, 0.14, 0.3, 0.55, 1]) {
-            const d = back < 0 ? h + line.way * -back : h - line.way * back * line.tail;
+            const d = back < 0 ? h - back : h - back * line.tail;
             if (d > s0 && d < s1) turns.push(d);
           }
         }
+        if (!line.loop) for (const d of [FADE, whole - FADE]) if (d > s0 && d < s1) turns.push(d);
         turns.sort((x, y) => x - y);
         const paint = ctx.createLinearGradient(a.x, a.y, b.x, b.y);
-        for (const d of turns) paint.addColorStop(Math.min(1, Math.max(0, (d - s0) / (s1 - s0))), inkAt(d));
+        for (const d of turns) paint.addColorStop(Math.min(1, Math.max(0, (d - s0) / (s1 - s0))), inkAt(d, i - 1));
         ctx.strokeStyle = paint;
         ctx.beginPath();
         ctx.moveTo(a.x, a.y);
@@ -158,9 +241,9 @@ function paint(canvas: Canvas, ctx: Ctx, lines: Strand[], state: LightState, sec
         const c = onScreen(p1), e2 = onScreen({ x: p1.x + ((q.x - p1.x) / next) * r2, y: p1.y + ((q.y - p1.y) / next) * r2 });
         if (Math.max(b.x, e2.x) < -pad || Math.min(b.x, e2.x) > view.w + pad || Math.max(b.y, e2.y) < -pad || Math.min(b.y, e2.y) > view.h + pad) continue;
         const paint = ctx.createLinearGradient(b.x, b.y, e2.x, e2.y);
-        paint.addColorStop(0, inkAt(d1 - r));
-        paint.addColorStop(0.5, inkAt(d1));
-        paint.addColorStop(1, inkAt(d1 + r2));
+        paint.addColorStop(0, inkAt(d1 - r, i - 1));
+        paint.addColorStop(0.5, inkAt(d1, i - 1, 0.5));
+        paint.addColorStop(1, inkAt(d1 + r2, i - 1, 1));
         ctx.strokeStyle = paint;
         ctx.beginPath();
         ctx.moveTo(b.x, b.y);
@@ -203,6 +286,9 @@ export function lightsEngine(canvas: Canvas, eachFrame: (run: (now: number) => v
   const lines = strands();
   let state: LightState | null = null;
   let onAt = -1, still = false, lean = false, slow = 0, clock = 0, last = 0, frame = 0, drawn = false, warmed = false;
+  // How fast their time runs (1: as usual; 0: at rest), eased from one pace to another; and whether anything
+  // has changed since they were last drawn (at rest and unchanged, they need no drawing).
+  let rate = 1, rateFrom = 1, rateTo = 1, rateAt = 0, rateOver = 0, fresh = true;
   const clear = () => {
     if (!ctx || !drawn) return;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -224,23 +310,31 @@ export function lightsEngine(canvas: Canvas, eachFrame: (run: (now: number) => v
     if (onAt === 0) onAt = now;
     const on = Math.min(1, Math.max(0, (now - onAt - AFTER) / SPREAD));
     if (state.strength <= 0.004) { clear(); last = 0; return; }   // nothing to see: at rest until told otherwise
-    if (!still) clock += dt;
+    if (rateOver > 0) {
+      // (Eased between the two paces: slowing to rest, and picking up again.)
+      const u = Math.min(1, (now - rateAt) / rateOver);
+      rate = rateFrom + (rateTo - rateFrom) * u * u * (3 - 2 * u);
+      if (u >= 1) rateOver = 0;
+    }
+    if (!still) clock += dt * rate;
     slow = dt > SLOW ? slow + dt : 0;
     if (slow > PATIENCE) lean = true;
-    if (on > 0) { paint(canvas, ctx, lines, state, clock, state.strength, still ? 1 : on * on * (3 - 2 * on), lean); drawn = true; }
+    if (on > 0 && (fresh || rate > 0 || on < 1)) { paint(canvas, ctx, lines, state, clock, state.strength, still ? 1 : on * on * (3 - 2 * on), lean); drawn = true; fresh = false; }
     // (Still, they need drawing again only when something about them changes.)
     if (!still || on < 1) frame = eachFrame(tick);
   };
   const wake = () => { if (!frame) frame = eachFrame(tick); };
   return {
-    set(next: LightState) { state = next; wake(); },
+    set(next: LightState) { state = next; fresh = true; wake(); },
+    // Bring their motion to another pace (0: rest; 1: as usual) over `over` ms.
+    pace(to: number, over: number) { rateFrom = rate; rateTo = to; rateAt = last || 0; rateOver = Math.max(1, over); wake(); },
     switchOn(asStill: boolean) { if (onAt < 0) { onAt = 0; still = asStill; clear(); } wake(); },
     stop() { if (frame) cancelFrame(frame); frame = 0; clear(); state = null; },
   };
 }
 
 // What the page sees of them.
-export interface RoadLights { set(state: LightState): void; switchOn(still: boolean): void; dispose(): void }
+export interface RoadLights { set(state: LightState): void; switchOn(still: boolean): void; pace(to: number, over: number): void; dispose(): void }
 
 const same = (a: LightState | null, b: LightState) => a !== null && a.strength === b.strength && a.dark === b.dark && a.cx === b.cx && a.cy === b.cy
   && a.view.tx === b.view.tx && a.view.ty === b.view.ty && a.view.z === b.view.z && a.view.w === b.view.w && a.view.h === b.view.h && a.view.dpr === b.view.dpr;
@@ -263,12 +357,13 @@ export function makeRoadLights(el: HTMLCanvasElement): RoadLights {
     end = () => worker.terminate();
   } else {
     const engine = lightsEngine(el, (run) => window.requestAnimationFrame(run), (id) => window.cancelAnimationFrame(id));
-    post = (m) => { const msg = m as { type: string; state: LightState; still: boolean }; if (msg.type === 'set') engine.set(msg.state); else if (msg.type === 'on') engine.switchOn(msg.still); };
+    post = (m) => { const msg = m as { type: string; state: LightState; still: boolean; to: number; over: number }; if (msg.type === 'set') engine.set(msg.state); else if (msg.type === 'on') engine.switchOn(msg.still); else if (msg.type === 'pace') engine.pace(msg.to, msg.over); };
     end = () => engine.stop();
   }
   const lights: RoadLights = {
     set(state) { if (same(sent, state)) return; sent = { ...state, view: { ...state.view } }; post({ type: 'set', state: sent }); },
     switchOn(still) { post({ type: 'on', still }); },
+    pace(to, over) { post({ type: 'pace', to, over }); },
     // (Let go a moment later, in case the same canvas is asked for again at once.)
     dispose() { const entry = made.get(el); if (entry) entry.ending = window.setTimeout(() => { made.delete(el); end(); }, 200); },
   };

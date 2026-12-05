@@ -536,6 +536,18 @@ function again(state: Run, origin: Point, from: Element | null, change: () => vo
 // starting from the middle of `from`: the control that was used (give it
 // the attribute data-ink, so that using it again starts another flood), or
 // a point in the window (CSS pixels).
+//
+// A page with things in motion can ask for a moment first (inkPrelude): the browser takes a still picture of
+// the page as the ink sets off, and whatever was moving is caught mid-step in it. Given the moment, the page
+// brings its motion to rest, and the picture is of a page at rest.
+let prelude: (() => number) | null = null;
+let settling: { timer: number; more: Array<() => void> } | null = null;
+// `settle` is called as a switch is asked for: it starts bringing the page to rest and says how long that
+// takes (ms; 0 for no wait). Pass null to take it away.
+export function inkPrelude(settle: (() => number) | null): void {
+  prelude = settle;
+}
+
 export function inkSwitch(from: Element | Point, change: () => void): void {
   const el = typeof Element !== 'undefined' && from instanceof Element ? from : null;
   let origin: Point;
@@ -545,7 +557,15 @@ export function inkSwitch(from: Element | Point, change: () => void): void {
   } else origin = from as Point;
   if (run && run.phase !== 'over') { again(run, origin, el, change); return; }
   if (typeof document === 'undefined' || !able()) { change(); return; }
-  start(origin, el?.matches(':hover') ? el : null, change);
+  // (Asked again while the page is coming to rest: both changes are made together when the ink sets off.)
+  if (settling) { settling.more.push(change); return; }
+  const held = el?.matches(':hover') ? el : null;
+  const wait = prelude?.() ?? 0;
+  if (wait <= 0) { start(origin, held, change); return; }
+  const mine = settling = { more: [] as Array<() => void>, timer: window.setTimeout(() => {
+    settling = null;
+    start(origin, held, () => { change(); mine.more.forEach((more) => more()); });
+  }, wait) };
 }
 
 // ?ink=force, ?ink=off or ?ink=auto in the address: see SWITCH_KEY.

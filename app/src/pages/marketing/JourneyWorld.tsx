@@ -7,6 +7,7 @@ import { Fa } from '../../components/Fa';
 import { TRAILER as SMALL_ARROW, TRUCK as BIG_ARROW } from '../../components/Logo';
 import { ASIDES, JOURNEY } from '../../data/site';
 import { onCalm } from '../../lib/calm';
+import { inkPrelude } from '../../lib/inkTransition';
 import { prefersReducedMotion, progressOf } from '../../lib/scrollFx';
 import {
   ASIDE_AT, CLOUDS, CLOUD_HEIGHT, COUPLED, CRUISE, FERRIES, FERRY, FORKLIFT, FORKLIFTS, FREIGHT, HITCH, LEG_SECONDS, LOADERS, LOAD_ON_FORKS, PERSON, PLACES, RAIL_Y, RIG_MID,
@@ -159,6 +160,11 @@ const CUT = 0.22;
 const RACE = CRUISE * 6;
 // The most the truck's speed changes in a second (units a second, a second): it pulls away, it does not leap.
 const PULL = 900;
+// Before the page changes between day and night, everything in the scene comes to rest, over this long (ms):
+// the ink sets off from a still picture of the page, and what was moving would be caught mid-step in it.
+// Afterwards it picks up again, over this long.
+const TO_REST = 160;
+const FROM_REST = 800;
 // The truck's label counts pallets on and off one at a time, at least this many a second.
 const COUNT = 9;
 // Things that move are only redrawn while they are on screen, or this close to it (px).
@@ -243,6 +249,8 @@ export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: R
     goal: 0,                 // (where it was sent)
     cut: null as { k: number; phase: 'in' | 'hold' | 'out' } | null,
     aboard: 0,               // the pallets the label is showing
+    pace: 1,                 // how fast the scene's time runs (1: as usual; 0: at rest, for a change of theme)
+    resting: false,          // it is coming to rest, or at rest, for one
     lit: 0,                  // how lit the roads are behind the opening (1 at the top of the page, 0 once it has scrolled away)
     wild: -1,                // how far nature has come in behind the opening (0 to 1)
     fx: -1, fy: -1,          // where on the screen the truck is held (eased, as the words beside it change)
@@ -416,6 +424,8 @@ export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: R
       const cl = document.documentElement.classList, changing = cl.contains('ink-prep') || cl.contains('ink-run');
       if (changing === wasChanging) return;
       wasChanging = changing;
+      // (The change is over: everything picks up again.)
+      if (!changing) wake();
       const nature = up.current;
       if (!nature) return;
       if (changing) {
@@ -425,6 +435,23 @@ export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: R
     });
     aside.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
     const forgetCalm = lights ? onCalm(() => lights.switchOn(!e.lively)) : () => {};
+    // Asked for a change of theme, the scene comes to rest first, the light on the roads with it, and says
+    // how long that takes; the ink waits that long. (If no change then comes, it picks up again by itself.)
+    let restGuard = 0;
+    const wake = () => {
+      window.clearTimeout(restGuard);
+      if (!e.resting) return;
+      e.resting = false;
+      lights?.pace(1, FROM_REST);
+    };
+    inkPrelude(() => {
+      if (!e.visible || !e.lively) return 0;
+      e.resting = true;
+      lights?.pace(0, TO_REST);
+      window.clearTimeout(restGuard);
+      restGuard = window.setTimeout(() => { if (!wasChanging) wake(); }, TO_REST + 1200);
+      return TO_REST;
+    });
 
     // The readout (?fps): frames a second against what the screen can show (its refresh rate, taken from the
     // quickest frames lately), the slowest frame lately, and how many of the screen's refreshes were missed
@@ -467,6 +494,7 @@ export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: R
       if (changing.contains('ink-prep') || changing.contains('ink-run')) {
         // (The light on the roads runs by itself, and goes on running: it is only told the colours of the moment.)
         e.last = now;
+        e.pace = 0;
         tellLights();
         if (e.visible) frame = window.requestAnimationFrame(tick);
         return;
@@ -490,8 +518,12 @@ export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: R
           run.work = 0;
         }
       }
-      const dt = Math.min(0.05, e.last ? (now - e.last) / 1000 : 0);
+      // The scene's time: the frame's, cut short if it was a long one, and slowed as the scene comes to rest
+      // for a change of theme or picks up after one (so nothing stops dead, or starts with a jolt).
+      const real = Math.min(0.05, e.last ? (now - e.last) / 1000 : 0);
       e.last = now;
+      e.pace = e.resting ? Math.max(0, e.pace - (real * 1000) / TO_REST) : Math.min(1, e.pace + (real * 1000) / FROM_REST);
+      const dt = real * e.pace * e.pace * (3 - 2 * e.pace);
       if (e.lively) e.clock += dt;
 
       // Arriving. The scene does not start at a line across the page. Standing below the page's opening, it
@@ -792,7 +824,7 @@ export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: R
     });
     seen.observe(st);
     start();
-    return () => { seen.disconnect(); stopLoop(); forgetCalm(); lights?.dispose(); aside.disconnect(); if (bringBack) unidle(bringBack); inkWatch?.disconnect(); window.removeEventListener('click', onPress, true); all.forEach((el) => el.remove()); };
+    return () => { seen.disconnect(); stopLoop(); forgetCalm(); inkPrelude(null); window.clearTimeout(restGuard); lights?.dispose(); aside.disconnect(); if (bringBack) unidle(bringBack); inkWatch?.disconnect(); window.removeEventListener('click', onPress, true); all.forEach((el) => el.remove()); };
   }, [world]);
 
   const onKeys = (ev: KeyboardEvent) => {
