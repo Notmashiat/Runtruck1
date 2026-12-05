@@ -1,7 +1,7 @@
 // The ink that floods the page when the theme is switched: the parts that
 // can be checked without a graphics card.
 import { describe, expect, it, vi } from 'vitest';
-import { hurried, inkEngine, inkSwitch, pace, veilScale } from './inkTransition';
+import { hurried, inkMode, inkSwitch, pace, veilScale } from './inkTransition';
 
 describe('a flood told to hurry', () => {
   it('is over in time, and is never slowed down', () => {
@@ -12,18 +12,30 @@ describe('a flood told to hurry', () => {
   });
 });
 
-describe('which browsers get the ink', () => {
+describe('which browsers get the ink, and how', () => {
   const ua = (userAgent: string, brands?: Array<{ brand: string; version: string }>) => ({ userAgent, userAgentData: brands && { brands } });
-  it('is those built on Chromium, recent enough', () => {
-    expect(inkEngine(ua('Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36'))).toBe(true);
-    expect(inkEngine(ua('whatever', [{ brand: 'Not A;Brand', version: '99' }, { brand: 'Chromium', version: '131' }]))).toBe(true);
-    expect(inkEngine(ua('whatever', [{ brand: 'Chromium', version: '110' }]))).toBe(false);
-    expect(inkEngine(ua('Mozilla/5.0 (Windows NT 10.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'))).toBe(false);
+  const chromium = { cssCanvas: false, mozElement: false };
+  const firefox = { cssCanvas: false, mozElement: true };
+  const webkit = { cssCanvas: true, mozElement: false };
+  it('is under the transition in browsers built on Chromium, recent enough', () => {
+    expect(inkMode(ua('Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36'), chromium)).toBe('under');
+    expect(inkMode(ua('whatever', [{ brand: 'Not A;Brand', version: '99' }, { brand: 'Chromium', version: '131' }]), chromium)).toBe('under');
+    expect(inkMode(ua('whatever', [{ brand: 'Chromium', version: '110' }]), chromium)).toBe(null);
+    expect(inkMode(ua('Mozilla/5.0 (Windows NT 10.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'), chromium)).toBe(null);
   });
-  it('is not Safari, Firefox, or anything on an iPhone', () => {
-    expect(inkEngine(ua('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15'))).toBe(false);
-    expect(inkEngine(ua('Mozilla/5.0 (X11; Linux x86_64; rv:161.0) Gecko/20100101 Firefox/161.0'))).toBe(false);
-    expect(inkEngine(ua('Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/140.0.0.0 Mobile/15E148 Safari/604.1'))).toBe(false);
+  it('is inside the transition in Firefox', () => {
+    expect(inkMode(ua('Mozilla/5.0 (X11; Linux x86_64; rv:161.0) Gecko/20100101 Firefox/161.0'), firefox)).toBe('over');
+    expect(inkMode(ua('Mozilla/5.0 (X11; Linux x86_64; rv:150.0) Gecko/20100101 Firefox/150.0'), firefox)).toBe(null);
+  });
+  it('is a mask in Safari, and in every browser on an iPhone', () => {
+    expect(inkMode(ua('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15'), webkit)).toBe('mask');
+    expect(inkMode(ua('Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/140.0.0.0 Mobile/15E148 Safari/604.1'), webkit)).toBe('mask');
+    expect(inkMode(ua('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Safari/605.1.15'), webkit)).toBe(null);
+  });
+  it('lets an unchecked version through when asked to', () => {
+    expect(inkMode(ua('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Safari/605.1.15'), webkit, true)).toBe('mask');
+    expect(inkMode(ua('Mozilla/5.0 (X11; Linux x86_64; rv:150.0) Gecko/20100101 Firefox/150.0'), firefox, true)).toBe('over');
+    expect(inkMode(ua('something else entirely'), chromium, true)).toBe(null);
   });
 });
 

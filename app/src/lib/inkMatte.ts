@@ -20,6 +20,7 @@ export interface InkShot {
   size: [number, number];    // the canvas, in pixels
   seed: number;              // another seed, another flood of the same character
   invert: boolean;           // draw the share the ink has not reached instead
+  mask?: boolean;            // as transparency (for a CSS mask) rather than as grey
 }
 
 export interface InkMatte {
@@ -167,6 +168,7 @@ uniform float uInvG;        // 1 / zoom of the pattern at this moment
 uniform float uRho;         // the disc's radius in pattern space
 uniform float uGate;        // 0: nothing yet, 1: all done, 0.5: in between
 uniform float uInvert;
+uniform float uMask;
 
 float phiAt(vec4 b) { return (b.r * 255.0 + b.g - 0.5) * ${(PHI_MAX / 255).toFixed(8)}; }
 
@@ -195,7 +197,7 @@ void main() {
   a = uGate < 0.25 ? 0.0 : a;
   a = uGate > 0.75 ? 1.0 : a;
   a = mix(a, 1.0 - a, uInvert);
-  gl_FragColor = vec4(vec3(a), 1.0);
+  gl_FragColor = uMask > 0.5 ? vec4(0.0, 0.0, 0.0, a) : vec4(vec3(a), 1.0);
 }`;
 
 // --- timing ------------------------------------------------------------------------------------
@@ -237,7 +239,7 @@ export function createInkMatte(gl: WebGLRenderingContext): InkMatte {
     return { prog, U };
   };
   const bake = program(BAKE, ['uBox', 'uTex', 'uPh0', 'uO1', 'uO2', 'uO3', 'uO4', 'uO5', 'uO6', 'uO7'] as const);
-  const frame = program(FRAME(deriv), ['uBake', 'uBox', 'uTexel', 'uSize', 'uOrigin', 'uD', 'uInvG', 'uRho', 'uGate', 'uInvert'] as const);
+  const frame = program(FRAME(deriv), ['uBake', 'uBox', 'uTexel', 'uSize', 'uOrigin', 'uD', 'uInvG', 'uRho', 'uGate', 'uInvert', 'uMask'] as const);
   const buf = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, buf);
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
@@ -309,7 +311,7 @@ export function createInkMatte(gl: WebGLRenderingContext): InkMatte {
 
   return {
     prepare,
-    draw({ t, origin, size, seed, invert }) {
+    draw({ t, origin, size, seed, invert, mask }) {
       prepare({ origin, size, seed });      // nothing to do when this flood is already baked
       if (!baked) return;
       const { g, rho } = timing(t);
@@ -327,6 +329,7 @@ export function createInkMatte(gl: WebGLRenderingContext): InkMatte {
       gl.uniform1f(frame.U.uRho, rho);
       gl.uniform1f(frame.U.uGate, !(t > 0) ? 0 : t >= INK_SECONDS ? 1 : 0.5);
       gl.uniform1f(frame.U.uInvert, invert ? 1 : 0);
+      gl.uniform1f(frame.U.uMask, mask ? 1 : 0);
       tri();
     },
     release() {

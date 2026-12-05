@@ -20,9 +20,11 @@
 // Scroll, or click or type anywhere else meanwhile, and the ink hurries out
 // of the way; a dialog opening ends it there and then.
 //
-// Only where this is known to come out exactly: browsers built on Chromium
-// (Chrome, Edge and the like) with a real graphics card. Anywhere else, or
-// when the device asks for reduced motion, the theme simply changes.
+// Browsers do not agree on how such layers are put together, so the same
+// result is reached in one of three ways (INK_MODES below), each checked on
+// that browser's own engine: Chromium (Chrome, Edge and the like), Firefox,
+// and WebKit (Safari, and every browser on an iPhone or iPad). Anywhere
+// else, or when the device asks for reduced motion, the theme simply changes.
 
 import { createInkMatte, INK_SECONDS, type InkMatte } from './inkMatte';
 import { prefersReducedMotion } from './scrollFx';
@@ -72,17 +74,38 @@ const SLOW = 22;       // ms between frames: under about 45 frames a second
 const VERY_SLOW = 44;  // under about 23
 const middle = (list: number[]) => [...list].sort((a, b) => a - b)[Math.floor(list.length / 2)] ?? 0;
 
-// Which browsers get the ink: those built on Chromium, from the version
-// whose view transitions this was checked against. (Every browser on an
-// iPhone or iPad is Safari underneath, whatever it calls itself.)
-export function inkEngine(nav: { userAgent: string; userAgentData?: { brands?: Array<{ brand: string; version: string }> } }): boolean {
+// How the two themes are laid together, which depends on the browser's engine:
+//   under  Chromium. The page stays out of the transition, and the transition's layer (the old
+//          picture, cut by its canvas) is added onto the live page (cut by the other canvas).
+//   over   Firefox, whose transition layer will not blend with the page under it: the page is
+//          pictured live inside the transition and added there instead. Clicks pass through.
+//   mask   WebKit, which does not blend layers of this kind at all: no blending, one canvas.
+//          The page stays out of the transition and the old picture over it is cut away by
+//          the canvas as a CSS mask, transparent where the ink has reached.
+export type InkMode = 'under' | 'over' | 'mask';
+
+interface Nav { userAgent: string; userAgentData?: { brands?: Array<{ brand: string; version: string }> } }
+// What the engine can do tells the three apart: only WebKit has CSS canvases, only Firefox element() images.
+interface Can { cssCanvas: boolean; mozElement: boolean }
+
+// Which way this browser lays the ink, or null where it does not get the ink: an engine or a
+// version this was not checked against (`anyVersion` lets those through: see SWITCH_KEY).
+export function inkMode(nav: Nav, can: Can, anyVersion = false): InkMode | null {
+  const ua = nav.userAgent;
+  const at = (found: RegExpExecArray | null) => (found ? Number(found[1]) : 0);
+  if (can.cssCanvas) {
+    // Safari, or any browser on an iPhone or iPad (all of which are Safari underneath, numbered like the system).
+    const version = at(/Version\/(\d+)/.exec(ua)) || at(/\bOS (\d+)_/.exec(ua));
+    return anyVersion || version >= WEBKIT_MIN ? 'mask' : null;
+  }
+  if (can.mozElement) return anyVersion || at(/Firefox\/(\d+)/.exec(ua)) >= FIREFOX_MIN ? 'over' : null;
   const brand = nav.userAgentData?.brands?.find((b) => b.brand === 'Chromium');
-  if (brand) return Number(brand.version) >= CHROMIUM_MIN;
-  if (/Firefox\/|FxiOS|CriOS|EdgiOS|iPhone|iPad/.test(nav.userAgent)) return false;
-  const m = /(?:Chrome|Chromium)\/(\d+)/.exec(nav.userAgent);
-  return m !== null && Number(m[1]) >= CHROMIUM_MIN;
+  const chromium = brand ? Number(brand.version) : at(/(?:Chrome|Chromium)\/(\d+)/.exec(ua));
+  return chromium >= CHROMIUM_MIN || (anyVersion && chromium > 0) ? 'under' : null;
 }
 const CHROMIUM_MIN = 125;
+const FIREFOX_MIN = 155;
+const WEBKIT_MIN = 26;
 
 // — how many pixels the canvases get, learned from how the device keeps up —
 
@@ -90,7 +113,7 @@ const BUDGETS = [0.5e6, 1.0e6, 2.1e6];
 const LEVEL_KEY = 'runtruck-ink-level';
 // In this key, 'off' turns the ink off on this browser, and 'force' lets it
 // run anywhere: on a graphics card emulated in software (which is how it is
-// tested) and in browsers it has not been checked in. Opening any page with
+// tested) and in versions of a browser it has not been checked in. Opening any page with
 // ?ink=force, ?ink=off or ?ink=auto in its address sets it.
 const SWITCH_KEY = 'runtruck-ink';
 let level = -1;
@@ -118,9 +141,30 @@ function learn(gaps: number[]) {
 
 interface Veil {
   shows: 'new' | 'old';   // which theme's share this canvas holds
+  mask: boolean;          // drawn as transparency, for a CSS mask (the canvas is then a CSS canvas, not in the page)
   canvas: HTMLCanvasElement;
   gl: WebGLRenderingContext;
   matte: InkMatte | null; // null while the graphics card has taken the context back
+}
+
+// WebKit's CSS canvases: a canvas with a name, which a stylesheet can use as an image with -webkit-canvas(name).
+type CssCanvases = Document & { getCSSCanvasContext?: (kind: string, name: string, width: number, height: number) => unknown };
+const MASK_CANVAS = 'ink-matte';   // the name is also in styles/shell.css
+const cssCanvas = (width: number, height: number) =>
+  (document as CssCanvases).getCSSCanvasContext?.('webgl', MASK_CANVAS, width, height) as WebGLRenderingContext | null | undefined;
+
+let mode: InkMode | null | undefined;
+function inkModeHere(): InkMode | null {
+  if (mode !== undefined) return mode;
+  if (typeof document === 'undefined' || typeof document.startViewTransition !== 'function'
+    || typeof CSS === 'undefined' || typeof CSS.supports !== 'function' || !CSS.supports('selector(:active-view-transition)')) return (mode = null);
+  const can: Can = {
+    cssCanvas: typeof (document as CssCanvases).getCSSCanvasContext === 'function',
+    mozElement: CSS.supports('mask-image', '-moz-element(#ink)'),
+  };
+  mode = inkMode(navigator, can, readText(SWITCH_KEY) === 'force');
+  if (mode !== 'mask' && !CSS.supports('mix-blend-mode', 'plus-lighter')) mode = null;
+  return mode;
 }
 
 let veils: Veil[] | null = null;
@@ -130,21 +174,29 @@ function build(): boolean {
   if (veils) return veils.every((v) => v.matte);
   if (unusable || typeof document === 'undefined') return false;
   document.querySelectorAll('.ink-veil').forEach((el) => el.remove());
+  const masked = inkModeHere() === 'mask';
   const made: Veil[] = [];
   try {
-    for (const shows of ['old', 'new'] as const) {
-      const canvas = document.createElement('canvas');
-      canvas.className = `ink-veil ink-veil-${shows}`;
-      canvas.setAttribute('aria-hidden', 'true');
-      canvas.width = 1;
-      canvas.height = 1;
-      const gl = canvas.getContext('webgl', {
-        alpha: false, antialias: false, depth: false, stencil: false, preserveDrawingBuffer: false,
-        // Not on a graphics card emulated in software: there the ink would stutter.
-        failIfMajorPerformanceCaveat: readText(SWITCH_KEY) !== 'force',
-      });
-      if (!gl) throw new Error('ink: no WebGL');
-      const veil: Veil = { shows, canvas, gl, matte: null };
+    for (const shows of masked ? ['old'] as const : ['old', 'new'] as const) {
+      let canvas: HTMLCanvasElement;
+      let gl: WebGLRenderingContext | null | undefined;
+      if (masked) {
+        gl = cssCanvas(1, 1);
+        canvas = gl?.canvas as HTMLCanvasElement;
+      } else {
+        canvas = document.createElement('canvas');
+        canvas.className = `ink-veil ink-veil-${shows}`;
+        canvas.setAttribute('aria-hidden', 'true');
+        canvas.width = 1;
+        canvas.height = 1;
+        gl = canvas.getContext('webgl', {
+          alpha: false, antialias: false, depth: false, stencil: false, preserveDrawingBuffer: false,
+          // Not on a graphics card emulated in software: there the ink would stutter.
+          failIfMajorPerformanceCaveat: readText(SWITCH_KEY) !== 'force',
+        });
+      }
+      if (!gl || !canvas) throw new Error('ink: no WebGL');
+      const veil: Veil = { shows, mask: masked, canvas, gl, matte: null };
       made.push(veil);
       gl.disable(gl.DITHER);
       veil.matte = createInkMatte(gl);
@@ -164,10 +216,10 @@ function build(): boolean {
     }
   } catch {
     unusable = true;
-    made.forEach((v) => v.canvas.remove());
+    made.forEach((v) => v.canvas?.remove());
     return false;
   }
-  made.forEach((v) => document.body.append(v.canvas));
+  made.forEach((v) => { if (!v.mask) document.body.append(v.canvas); });
   veils = made;
   return true;
 }
@@ -186,11 +238,16 @@ export function warmInk(): void {
   else window.setTimeout(go, 1200);
 }
 
-function supported(): boolean {
-  if (typeof document === 'undefined' || typeof document.startViewTransition !== 'function') return false;
-  if (typeof CSS === 'undefined' || typeof CSS.supports !== 'function') return false;
-  if (!CSS.supports('selector(:active-view-transition)') || !CSS.supports('mix-blend-mode', 'plus-lighter')) return false;
-  return readText(SWITCH_KEY) === 'force' || inkEngine(navigator);
+const supported = () => inkModeHere() !== null;
+
+// Gives a canvas its size. (A CSS canvas is sized by asking for it again.)
+function resize(v: Veil, w: number, h: number) {
+  if (v.canvas.width === w && v.canvas.height === h) return;
+  if (v.mask) cssCanvas(w, h);
+  else {
+    v.canvas.width = w;
+    v.canvas.height = h;
+  }
 }
 
 // Whether a flood can run right now.
@@ -206,10 +263,7 @@ function fit(): [number, number] {
   const scale = veilScale(width, height, window.devicePixelRatio || 1, budget());
   const w = Math.max(1, Math.round(width * scale));
   const h = Math.max(1, Math.round(height * scale));
-  for (const v of veils ?? []) {
-    if (v.canvas.width !== w) v.canvas.width = w;
-    if (v.canvas.height !== h) v.canvas.height = h;
-  }
+  for (const v of veils ?? []) resize(v, w, h);
   return [w / width, h / height];
 }
 
@@ -229,7 +283,7 @@ function draw(flood: Flood, [kx, ky]: [number, number]): boolean {
     gl.viewport(0, 0, canvas.width, canvas.height);
     matte.draw({
       t: flood.t, origin: [flood.origin.x * kx, flood.origin.y * ky], size: [canvas.width, canvas.height], seed: flood.seed,
-      invert: v.shows === 'old',
+      invert: v.shows === 'old', mask: v.mask,
     });
   }
   return true;
@@ -306,7 +360,7 @@ function start(origin: Point, held: Element | null, change: () => void) {
   try {
     state.vt = document.startViewTransition(() => {
       root.classList.remove('ink-prep');
-      root.classList.add('ink-run');
+      root.classList.add('ink-run', `ink-${inkModeHere() ?? 'under'}`);
       flip(() => {
         change();
         state.more.splice(0).forEach((more) => more());
@@ -379,7 +433,7 @@ function finish(state: Run) {
   const hovered = next?.from && (next.from === state.held || next.from.matches(':hover')) ? next.from : null;
   state.onMove();
   state.release = null;
-  document.documentElement.classList.remove('ink-run', 'ink-prep');
+  document.documentElement.classList.remove('ink-run', 'ink-prep', 'ink-under', 'ink-over', 'ink-mask');
   state.hold?.cancel();
   try {
     state.vt?.skipTransition();
@@ -389,8 +443,7 @@ function finish(state: Run) {
   if (run === state) run = null;
   for (const v of veils ?? []) {
     v.matte?.release();
-    v.canvas.width = 1;
-    v.canvas.height = 1;
+    resize(v, 1, 1);
   }
   if (settled && !state.rushed && !next) learn(state.gaps);
   if (!release) return;
