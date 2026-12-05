@@ -788,7 +788,7 @@ export const RELEASES: Release[] = [
       },
       {
         id: 'landing-coral', kind: 'Updated', section: 'Website', title: 'Coral for what you act on, and the world behind the opening (live for every company)',
-        details: 'The public page now has an action colour, coral, across the colour wheel from Cyprus: the main buttons, the words “dispatch” and “paid” in the headline, and your load in How it works (the truck, its label, the current step and the highlight on the Kyngpyn screen). Cyprus stays the brand colour. And the miniature world is now already there behind the top of the page, faint, coming forward as you scroll into How it works.',
+        details: 'The public page now has an action colour, coral, across the colour wheel from Cyprus: the main buttons (See how it works, which only takes you down the page, stays in Cyprus), the words “dispatch” and “paid” in the headline, and your load in How it works (the truck, its label, the current step and the highlight on the Kyngpyn screen). Cyprus stays the brand colour. And the miniature world is now already there behind the top of the page, faint, coming forward as you scroll into How it works.',
       },
       {
         id: 'landing-opens-at-top', kind: 'Updated', section: 'Website', title: 'The public page always opens at its top (live for every company)',

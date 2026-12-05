@@ -248,6 +248,9 @@ html:has(.hm) { scroll-padding-top: 96px; scrollbar-color: var(--hm-doc-muted) v
   .jw-truck .mt-wine.mt-t { --c: var(--act-t); }
   .jw-truck .mt-wine.mt-l { --c: var(--act-l); }
   .jw-truck .mt-wine.mt-r { --c: var(--act-r); }
+  /* "See how it works" only takes you down the page: it stays in the brand's colour, not the action colour. */
+  .hm-hero .hm-btn:not(.hm-btn-quiet) { background: var(--hm-color-accent); border-color: var(--hm-color-accent); color: var(--hm-color-accent-ink); }
+  .hm-hero .hm-btn:not(.hm-btn-quiet):hover { background: var(--hm-color-accent-2); border-color: var(--hm-color-accent-2); }
   .hm-top { background: var(--act); color: var(--on-act); }
   .hm-top:hover { background: var(--act-2); }
   .hm-top::after { border-color: var(--act); }
