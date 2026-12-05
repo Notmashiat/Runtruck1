@@ -225,44 +225,20 @@ html:has(.hm) { scroll-padding-top: 96px; scrollbar-color: var(--hm-doc-muted) v
 @keyframes hm-top-ring { from { opacity: 0.7; transform: scale(1); } to { opacity: 0; transform: scale(1.9); } }
 @media (max-width: 60rem) { .hm-top { right: var(--hm-space-md); bottom: calc(var(--hm-space-md) + 112px); width: 46px; height: 46px; } }
 
-/* — an action colour to try out (?accent=…, LandingPage.tsx): the main buttons, the headline's action words, the
-   moving truck in How it works (its own three shades, lit from the upper left), its label and the current step.
-   Cyprus stays the brand: the logo, the chevrons, headings and structure. Without ?accent the page is as it was. — */
-.hm-act-word { font-style: normal; }
-:root[data-theme="dark"] .hm[data-accent="amber"] {
-  --act: #F28A2E; --act-2: #F5A050; --on-act: #1A0F05; --act-words: #F59A45;
-  --act-t: oklch(80% 0.15 58); --act-l: oklch(71% 0.16 52); --act-r: oklch(62% 0.15 48);
-}
-:root:not([data-theme="dark"]) .hm[data-accent="amber"] {
-  --act: #E0741F; --act-2: #C9651A; --on-act: #1A0F05; --act-words: #B5531A;
-  --act-t: oklch(77% 0.15 58); --act-l: oklch(68% 0.16 52); --act-r: oklch(59% 0.15 48);
-}
-:root[data-theme="dark"] .hm[data-accent="marigold"] {
-  --act: #F5B83D; --act-2: #F8C866; --on-act: #1A1204; --act-words: #F5B83D;
-  --act-t: oklch(86% 0.14 82); --act-l: oklch(78% 0.15 77); --act-r: oklch(69% 0.14 72);
-}
-:root:not([data-theme="dark"]) .hm[data-accent="marigold"] {
-  --act: #E9A825; --act-2: #D69516; --on-act: #1A1204; --act-words: #8F6200;
-  --act-t: oklch(84% 0.14 82); --act-l: oklch(76% 0.15 77); --act-r: oklch(67% 0.14 72);
-}
-:root[data-theme="dark"] .hm[data-accent="coral"] {
+/* — the action colour, coral: what you act on (the main buttons, the headline's action words), and your load in
+   How it works (the moving truck in three shaded faces, lit from the upper left, its label, the current step and
+   the highlight on the Kyngpyn screen). Coral sits across the wheel from Cyprus, which stays the brand: the logo,
+   the chevrons, headings and structure. A night shade and a day one. — */
+.hm-act-word { font-style: normal; color: var(--act-words); }
+:root[data-theme="dark"] .hm {
   --act: #FF7A5C; --act-2: #FF957C; --on-act: #1A0805; --act-words: #FF8A70;
   --act-t: oklch(76% 0.16 36); --act-l: oklch(68% 0.17 33); --act-r: oklch(59% 0.16 31);
 }
-:root:not([data-theme="dark"]) .hm[data-accent="coral"] {
+:root:not([data-theme="dark"]) .hm {
   --act: #F0613F; --act-2: #DC5232; --on-act: #1A0805; --act-words: #C0442A;
   --act-t: oklch(73% 0.16 36); --act-l: oklch(65% 0.17 33); --act-r: oklch(56% 0.16 31);
 }
-:root[data-theme="dark"] .hm[data-accent="burgundy"] {
-  --act: #C2405A; --act-2: #D45C74; --on-act: #FFF5F6; --act-words: #E27A8E;
-  --act-t: oklch(56% 0.16 12); --act-l: oklch(48% 0.15 12); --act-r: oklch(40% 0.13 12);
-}
-:root:not([data-theme="dark"]) .hm[data-accent="burgundy"] {
-  --act: #731328; --act-2: #8A1D35; --on-act: #F0EDE5; --act-words: #731328;
-  --act-t: oklch(46% 0.15 12); --act-l: oklch(39% 0.14 12); --act-r: oklch(33% 0.12 12);
-}
-.hm[data-accent]:not([data-accent="teal"]) {
-  .hm-act-word { color: var(--act-words); }
+.hm {
   .hm-btn:not(.hm-btn-quiet), .jw-acts .hm-btn:not(.hm-btn-quiet), .hm-start .hm-btn:not(.hm-btn-quiet) { background: var(--act); border-color: var(--act); color: var(--on-act); }
   .hm-btn:not(.hm-btn-quiet):hover, .jw-acts .hm-btn:not(.hm-btn-quiet):hover, .hm-start .hm-btn:not(.hm-btn-quiet):hover { background: var(--act-2); border-color: var(--act-2); }
   .jw-steps .is-on button { background: var(--act); border-color: var(--act); color: var(--on-act); }
@@ -377,8 +353,8 @@ html:has(.hm) { scroll-padding-top: 96px; scrollbar-color: var(--hm-doc-muted) v
 /* The scene's ends, as it comes up the page and as it leaves: the page's own colour, thinning to nothing, so the
    world rises out of the page and sinks back into it with no line between (JourneyWorld.tsx fades them). */
 .jw-veil { position: absolute; inset-inline: 0; pointer-events: none; }
-/* The layered way in (?hero=layered): the page's opening lies over the start of the scene, which is already
-   there behind it, darkened to a faint backdrop (.jw-dim), and comes forward as the opening scrolls away. */
+/* The layered way in: the page's opening lies over the start of the scene, which is already there behind it,
+   darkened to a faint backdrop (.jw-dim), and comes forward as the opening scrolls away. */
 .jw-dim { position: absolute; inset: 0; background: var(--hm-color-paper); opacity: 0; pointer-events: none; }
 .jw.is-layered { height: calc(var(--hm-hero-h) + 100dvh + 7 * 90dvh); }
 .jw.is-layered .jw-mark { top: calc(var(--hm-hero-h) + 96px); }

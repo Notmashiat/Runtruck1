@@ -765,7 +765,7 @@ export const RELEASES: Release[] = [
       },
       {
         id: 'journey-arrival', kind: 'Updated', section: 'Website', title: 'How it works arrives without a line across the page (live for every company)',
-        details: 'Scrolling down from the top of the public page, How it works no longer starts at a hard edge. The scene rises out of the page’s own dark through a soft fade, the buildings come up out of the ground as it arrives, and its card and buttons come in last; leaving at the bottom, it sinks back into the page the same way. A second version is there to compare, by adding ?hero=layered to the address: the miniature world is already behind the top of the page, faint, and comes forward as you scroll.',
+        details: 'Scrolling down from the top of the public page, How it works no longer starts at a hard edge. The scene rises out of the page’s own dark through a soft fade, the buildings come up out of the ground as it arrives, and its card and buttons come in last; leaving at the bottom, it sinks back into the page the same way.',
       },
       {
         id: 'landing-back-to-top', kind: 'New', section: 'Website', title: 'A back-to-the-top button when you scroll up (live for every company)',
@@ -787,8 +787,8 @@ export const RELEASES: Release[] = [
         details: 'The public page’s top bar has the same sun-and-moon switch as the app, beside Open app. It is dark by default; switching floods the page with the other theme like ink, and the choice is kept on that browser. In day mode the pictures of Kyngpyn in How it works, and the dashboard below, are the app in its day mode too.',
       },
       {
-        id: 'landing-accent-preview', kind: 'New', section: 'Website', title: 'Action colours to compare on the public page (preview)',
-        details: 'Adding ?accent=amber, ?accent=marigold, ?accent=coral or ?accent=burgundy to the public page’s address shows it with that colour for what you act on: the main buttons, the action words in the headline, the moving truck in How it works with its label, the current step and the highlight on the Kyngpyn screen. Cyprus stays the brand colour. Without it (or with ?accent=teal) the page is as it was. It combines with ?hero=layered.',
+        id: 'landing-coral', kind: 'Updated', section: 'Website', title: 'Coral for what you act on, and the world behind the opening (live for every company)',
+        details: 'The public page now has an action colour, coral, across the colour wheel from Cyprus: the main buttons, the words “dispatch” and “paid” in the headline, and your load in How it works (the truck, its label, the current step and the highlight on the Kyngpyn screen). Cyprus stays the brand colour. And the miniature world is now already there behind the top of the page, faint, coming forward as you scroll into How it works.',
       },
       {
         id: 'landing-opens-at-top', kind: 'Updated', section: 'Website', title: 'The public page always opens at its top (live for every company)',

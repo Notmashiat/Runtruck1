@@ -126,7 +126,7 @@ const LOW = 14;
 // The top of the scene that the page's bar covers (px).
 const BAR = 72;
 
-// How dark the world is behind the page's opening, in the layered version (0: as it is; 1: gone).
+// How dark the world is behind the page's opening, when it is laid over the scene (0: as it is; 1: gone).
 const BEHIND = 0.84;
 
 // `lead`: the page's opening (its hero), laid over the start of the scene instead of standing above it: the
