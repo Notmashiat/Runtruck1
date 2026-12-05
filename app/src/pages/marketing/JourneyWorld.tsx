@@ -517,7 +517,7 @@ export function JourneyWorld({ children, lead }: { children: ReactNode; lead?: R
       {lead && <div className="jw-lead" ref={leadBox}>{lead}</div>}
       {/* "How it works" lands at the start of the section. */}
       <span id="journey" className="jw-mark" aria-hidden="true" />
-      <div className={`jw-stage${lively ? '' : ' is-still'}`} ref={stage} data-stop={stop}>
+      <div className={`jw-stage${lively ? '' : ' is-still'}`} ref={stage} data-stop={stop} data-ink-pin="">
         <div className="jw-board" ref={board} style={{ width: Math.round(world.width * scale), height: Math.round(world.height * scale) }}>
           <svg
             className="jw-map" width={Math.round(world.width * scale)} height={Math.round(world.height * scale)} viewBox={`0 0 ${world.width} ${world.height}`}

@@ -289,6 +289,53 @@ function draw(flood: Flood, [kx, ky]: [number, number]): boolean {
   return true;
 }
 
+// — holding a scrolled page still —
+
+// Chrome stops blending the layers this rests on once the window itself is
+// scrolled more than a few thousand pixels down (measured: from about 4,800
+// px, the two themes are simply added together, a washed-out page). Pages
+// that scroll inside a panel, as the app's do, never get there; a long page
+// that scrolls the whole window, such as the landing page, does. So for the
+// switch the page is held still where it is, looking exactly the same, with
+// the window at its top: the page is moved up by the amount it was scrolled,
+// and whatever sticks while the page scrolls (marked data-ink-pin) is set
+// where it is stuck. Afterwards everything is put back,
+// the scroll included, in the same moment, so no frame shows the difference.
+// Pages that want to ignore the scroll this causes can look for ink-lock on
+// <html>.
+export function holdStill(): () => void {
+  const y = window.scrollY;
+  if (y <= 0) return () => undefined;
+  const root = document.documentElement, body = document.body;
+  // Whatever sticks: where it is stuck now, as an offset from where it would sit.
+  const pins = [...document.querySelectorAll<HTMLElement>('[data-ink-pin]')].map((el) => {
+    const stuck = el.getBoundingClientRect();
+    const was = { position: el.style.position, top: el.style.top };
+    el.style.position = 'relative';
+    el.style.top = '0px';
+    const flat = el.getBoundingClientRect();
+    return { el, was, top: stuck.top - flat.top };
+  });
+  pins.forEach((p) => { p.el.style.top = `${p.top}px`; });
+  // The page moved up by its own margin (a margin, not a position or a transform: those would set it apart from
+  // the layers the ink blends with), and the window put at its top.
+  const was = { marginTop: body.style.marginTop, behavior: root.style.scrollBehavior };
+  const margin = parseFloat(getComputedStyle(body).marginTop) || 0;
+  root.classList.add('ink-lock');
+  root.style.scrollBehavior = 'auto';
+  body.style.marginTop = `${margin - y}px`;
+  window.scrollTo(window.scrollX, 0);
+  return () => {
+    // (Anything scrolled meanwhile is kept.)
+    const more = window.scrollY;
+    body.style.marginTop = was.marginTop;
+    pins.forEach((p) => Object.assign(p.el.style, p.was));
+    window.scrollTo(window.scrollX, y + more);
+    root.style.scrollBehavior = was.behavior;
+    root.classList.remove('ink-lock');
+  };
+}
+
 // — one flood, from the click until the ink has settled —
 
 interface Run {
@@ -300,6 +347,7 @@ interface Run {
   release: (() => void) | null; // lets go of the held theme
   next: { origin: Point; from: Element | null } | null;   // where the flood waiting behind this one sets off from
   hold: Animation | null;       // keeps the transition open while the ink spreads
+  still: (() => void) | null;   // lets a scrolled page go again (see holdStill)
   scale: [number, number];
   last: number;
   frame: number;
@@ -336,7 +384,7 @@ function start(origin: Point, held: Element | null, change: () => void) {
   const root = document.documentElement;
   const before: Theme = getTheme();
   const state: Run = {
-    vt: null, phase: 'picture', flood: { origin, seed: newSeed(), t: 0 }, rate: SPEED, more: [], release: null, next: null, hold: null,
+    vt: null, phase: 'picture', flood: { origin, seed: newSeed(), t: 0 }, rate: SPEED, more: [], release: null, next: null, hold: null, still: null,
     scale: fit(), last: 0, frame: 0, watch: 0, gaps: [], rushed: false, held,
     // Anything done elsewhere: the ink hurries out of the way. (The switch itself starts another flood instead.)
     onAct: (e) => {
@@ -355,6 +403,8 @@ function start(origin: Point, held: Element | null, change: () => void) {
   // While it takes its picture, the browser stops tracking what the pointer is over, and the switch
   // would lose its hovered look for a frame or two: it is held on until the pointer next moves.
   held?.classList.add('ink-held');
+  // A scrolled page is held still at the window's top, as it looks (see holdStill).
+  state.still = holdStill();
   // The page as it is now becomes the transition's picture of the old theme, kept apart from the page itself.
   root.classList.add('ink-prep');
   try {
@@ -371,6 +421,7 @@ function start(origin: Point, held: Element | null, change: () => void) {
   } catch {
     root.classList.remove('ink-prep');
     held?.classList.remove('ink-held');
+    state.still?.();
     run = null;
     change();
     return;
@@ -440,6 +491,8 @@ function finish(state: Run) {
   } catch {
     // It is already over.
   }
+  state.still?.();
+  state.still = null;
   if (run === state) run = null;
   for (const v of veils ?? []) {
     v.matte?.release();

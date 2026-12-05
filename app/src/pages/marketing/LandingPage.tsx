@@ -80,7 +80,7 @@ export function LandingPage() {
   // and comes forward as the opening scrolls away (JourneyWorld.tsx).
   const opening = (
     <section className="hm-hero" ref={hero} aria-labelledby="hero-head">
-      <div className="hm-hero-in" ref={stage}>
+      <div className="hm-hero-in" ref={stage} data-ink-pin="">
         <span className="hm-slot" ref={truck}>
           <svg className="hm-couple hm-truck" viewBox="0 0 86 151" aria-hidden="true">
             <path d={TRUCK} pathLength={1} />

@@ -800,6 +800,17 @@ export const RELEASES: Release[] = [
       },
     ],
   },
+  {
+    id: '1.56',
+    date: '2026-12-05',
+    title: 'Day and night, anywhere on the page',
+    changes: [
+      {
+        id: 'landing-ink-deep', kind: 'Fixed', section: 'Website', title: 'Switching day and night far down the public page no longer washes it out (live for every company)',
+        details: 'Switched far enough down the public page (from about the third step of How it works onwards), the ink showed both themes at once, a washed-out page, instead of flooding from one to the other. Chrome stops blending the ink’s layers once a page is scrolled that far, so for the moment of the switch the page is now held still exactly where it is, with nothing moving or jumping, and put back the instant the ink has settled. The app itself was never affected.',
+      },
+    ],
+  },
 ];
 
 export const releaseIndex = (id: string) => RELEASES.findIndex((r) => r.id === id);

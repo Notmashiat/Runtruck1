@@ -129,6 +129,8 @@ export function useTopButton(): boolean {
   useEffect(() => {
     let last = window.scrollY;
     const onScroll = () => {
+      // (Held still for a switch of theme: the window's scroll is not the page's. See lib/inkTransition.ts.)
+      if (document.documentElement.classList.contains('ink-lock')) return;
       const y = window.scrollY;
       const moved = y - last;
       setShown((was) => topButton(was, y, moved));
@@ -146,6 +148,7 @@ export function useBarAway(): boolean {
   useEffect(() => {
     let last = window.scrollY;
     const onScroll = () => {
+      if (document.documentElement.classList.contains('ink-lock')) return;
       const y = window.scrollY;
       const moved = y - last;
       setAway((was) => barAway(was, y, moved));
