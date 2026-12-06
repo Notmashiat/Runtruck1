@@ -43,30 +43,8 @@
   --hm-color-focus-on-field: oklch(94.6% 0.011 89.7);
   --hm-shadow-card: 0 1px 2px oklch(20% 0.03 190 / 0.08), 0 12px 32px -12px oklch(20% 0.03 190 / 0.22);
 
-  /* The town: three shades a material, lit from the upper left. */
-  --hm-mt-ground-t: oklch(97% 0.008 90); --hm-mt-ground-l: oklch(88% 0.015 85); --hm-mt-ground-r: oklch(82% 0.018 80);
-  --hm-mt-white-t: oklch(99% 0.004 90); --hm-mt-white-l: oklch(93% 0.01 88); --hm-mt-white-r: oklch(87% 0.013 85);
-  --hm-mt-roof-t: oklch(89% 0.012 86); --hm-mt-roof-l: oklch(83% 0.014 84); --hm-mt-roof-r: oklch(77% 0.016 82);
-  --hm-mt-wine-t: oklch(45% 0.07 190); --hm-mt-wine-l: oklch(35.6% 0.061 189.9); --hm-mt-wine-r: oklch(28% 0.05 190);
-  --hm-mt-sun-t: oklch(80% 0.07 165); --hm-mt-sun-l: oklch(72% 0.075 165); --hm-mt-sun-r: oklch(63% 0.07 165);
-  --hm-mt-dark-t: oklch(33% 0.02 190); --hm-mt-dark-l: oklch(27% 0.018 190); --hm-mt-dark-r: oklch(22% 0.015 190);
-  --hm-mt-glass-t: oklch(62% 0.035 195); --hm-mt-glass-l: oklch(55% 0.035 195); --hm-mt-glass-r: oklch(47% 0.035 195);
-  --hm-mt-hill-t: oklch(88% 0.025 120); --hm-mt-hill-l: oklch(78% 0.03 115); --hm-mt-hill-r: oklch(69% 0.032 110);
-  --hm-mt-pallet-t: oklch(72% 0.09 66); --hm-mt-pallet-l: oklch(64% 0.09 60); --hm-mt-pallet-r: oklch(56% 0.085 56);
-  --hm-mt-pine-t: oklch(55% 0.07 170); --hm-mt-pine-l: oklch(47% 0.065 172); --hm-mt-pine-r: oklch(40% 0.058 175);
-  --hm-mt-panel-t: oklch(40% 0.04 200); --hm-mt-panel-l: oklch(33% 0.035 200); --hm-mt-panel-r: oklch(27% 0.03 200);
-  --hm-mt-wheat: oklch(89% 0.045 90); --hm-mt-soil: oklch(84% 0.03 75); --hm-mt-pasture: oklch(91% 0.04 150);
-  --hm-mt-plaza: oklch(91% 0.01 88); --hm-mt-rail: oklch(40% 0.02 190);
-  --hm-mt-water: oklch(80% 0.05 215); --hm-mt-foam: oklch(93% 0.02 215); --hm-mt-sand: oklch(92% 0.04 85);
-  --hm-mt-beam: transparent; --hm-mt-glow: transparent; --hm-mt-lamp: oklch(97% 0.02 90);
-  --hm-mt-blade: oklch(99% 0.004 90);
+  /* The haze at the top and bottom of the scene (.jw-tilt). */
   --hm-haze: oklch(94.6% 0.011 89.7 / 0.7);
-  --hm-mt-smoke: oklch(92% 0.005 90);
-  --hm-mt-cloud: oklch(99% 0.008 85 / 0.92);
-  --hm-mt-cloudshade: oklch(20% 0.03 190 / 0.07);
-  --hm-mt-asphalt: oklch(80% 0.012 80);
-  --hm-mt-lane: oklch(98% 0.005 90);
-  --hm-mt-shadow: oklch(20% 0.03 190 / 0.09);
 
   --hm-font-display: "Rethink Sans", ui-sans-serif, system-ui, sans-serif;
   --hm-font-body: "Inter", ui-sans-serif, system-ui, sans-serif;
@@ -99,29 +77,7 @@
   --hm-color-focus-on-field: oklch(15.5% 0.012 195);
   --hm-shadow-card: 0 1px 2px oklch(0% 0 0 / 0.4), 0 12px 32px -12px oklch(0% 0 0 / 0.6);
 
-  --hm-mt-ground-t: oklch(27% 0.014 195); --hm-mt-ground-l: oklch(22% 0.013 195); --hm-mt-ground-r: oklch(18% 0.012 195);
-  --hm-mt-white-t: oklch(44% 0.012 200); --hm-mt-white-l: oklch(37% 0.012 200); --hm-mt-white-r: oklch(31% 0.012 200);
-  --hm-mt-roof-t: oklch(34% 0.012 200); --hm-mt-roof-l: oklch(29% 0.012 200); --hm-mt-roof-r: oklch(25% 0.011 200);
-  --hm-mt-wine-t: oklch(52% 0.075 186); --hm-mt-wine-l: oklch(44% 0.07 187); --hm-mt-wine-r: oklch(36% 0.06 188);
-  --hm-mt-sun-t: oklch(78% 0.08 165); --hm-mt-sun-l: oklch(69% 0.08 165); --hm-mt-sun-r: oklch(60% 0.075 165);
-  --hm-mt-dark-t: oklch(21% 0.014 195); --hm-mt-dark-l: oklch(17% 0.012 195); --hm-mt-dark-r: oklch(13% 0.01 195);
-  --hm-mt-glass-t: oklch(84% 0.1 85); --hm-mt-glass-l: oklch(76% 0.11 80); --hm-mt-glass-r: oklch(66% 0.11 75);
-  --hm-mt-hill-t: oklch(33% 0.03 150); --hm-mt-hill-l: oklch(27% 0.028 150); --hm-mt-hill-r: oklch(22% 0.025 150);
-  --hm-mt-pallet-t: oklch(58% 0.08 66); --hm-mt-pallet-l: oklch(50% 0.08 60); --hm-mt-pallet-r: oklch(43% 0.075 56);
-  --hm-mt-pine-t: oklch(42% 0.06 170); --hm-mt-pine-l: oklch(35% 0.055 172); --hm-mt-pine-r: oklch(29% 0.05 175);
-  --hm-mt-panel-t: oklch(30% 0.035 220); --hm-mt-panel-l: oklch(25% 0.03 220); --hm-mt-panel-r: oklch(20% 0.025 220);
-  --hm-mt-wheat: oklch(40% 0.04 90); --hm-mt-soil: oklch(31% 0.025 70); --hm-mt-pasture: oklch(33% 0.035 150);
-  --hm-mt-plaza: oklch(30% 0.012 195); --hm-mt-rail: oklch(52% 0.02 195);
-  --hm-mt-water: oklch(27% 0.05 225); --hm-mt-foam: oklch(38% 0.05 220); --hm-mt-sand: oklch(46% 0.04 80);
-  --hm-mt-beam: oklch(94% 0.09 92 / 0.1); --hm-mt-glow: oklch(92% 0.1 88 / 0.055); --hm-mt-lamp: oklch(93% 0.13 90);
-  --hm-mt-blade: oklch(82% 0.008 200);
   --hm-haze: oklch(15.5% 0.012 195 / 0.7);
-  --hm-mt-smoke: oklch(46% 0.008 200);
-  --hm-mt-cloud: oklch(34% 0.012 200 / 0.85);
-  --hm-mt-cloudshade: oklch(0% 0 0 / 0.25);
-  --hm-mt-asphalt: oklch(30% 0.008 200);
-  --hm-mt-lane: oklch(86% 0.04 90);
-  --hm-mt-shadow: oklch(0% 0 0 / 0.35);
 
   --hm-shadow-nav: 0 1px 2px oklch(0% 0 0 / 0.5);
   --hm-outline-shot: oklch(100% 0 0 / 0.1);
@@ -255,9 +211,6 @@ html:has(.hm) { scroll-padding-top: 96px; scrollbar-color: var(--hm-doc-muted) v
   .jw-ours .jw-pin { background: var(--act); border-color: var(--act); }
   .jw-ours .jw-pin b { color: var(--on-act); }
   .jw-rig { stroke: var(--on-act); }
-  .jw-truck .mt-wine.mt-t { --c: var(--act-t); }
-  .jw-truck .mt-wine.mt-l { --c: var(--act-l); }
-  .jw-truck .mt-wine.mt-r { --c: var(--act-r); }
   /* "See how it works" only takes you down the page: it stays in the brand's colour, not the action colour. */
   .hm-hero .hm-btn:not(.hm-btn-quiet) { background: var(--hm-color-accent); border-color: var(--hm-color-accent); color: var(--hm-color-accent-ink); }
   .hm-hero .hm-btn:not(.hm-btn-quiet):hover { background: var(--hm-color-accent-2); border-color: var(--hm-color-accent-2); }
@@ -321,62 +274,17 @@ html:has(.hm) { scroll-padding-top: 96px; scrollbar-color: var(--hm-doc-muted) v
 .jw-board { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
 /* The world, drawn in 3D (world3d/): the size of the stage, under the place names and everything over the scene. */
 .jw-gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-.jw-map { overflow: hidden; will-change: transform; } /* each layer painted on its own, so what moves never repaints the world */
-.jw-over { position: absolute; left: 0; top: 0; pointer-events: none; }
 .jw-places { position: absolute; left: 0; top: 0; width: 0; height: 0; }
 
-/* Each face fills and strokes in its colour, so neighbouring faces meet with no hairline between them. */
-.jw-map polygon { fill: var(--c); stroke: var(--c); stroke-width: 0.6; stroke-linejoin: round; }
-.mt-ground.mt-t { --c: var(--hm-mt-ground-t); } .mt-ground.mt-l { --c: var(--hm-mt-ground-l); } .mt-ground.mt-r { --c: var(--hm-mt-ground-r); }
-.mt-white.mt-t { --c: var(--hm-mt-white-t); } .mt-white.mt-l { --c: var(--hm-mt-white-l); } .mt-white.mt-r { --c: var(--hm-mt-white-r); }
-.mt-roof.mt-t { --c: var(--hm-mt-roof-t); } .mt-roof.mt-l { --c: var(--hm-mt-roof-l); } .mt-roof.mt-r { --c: var(--hm-mt-roof-r); }
-.mt-wine.mt-t { --c: var(--hm-mt-wine-t); } .mt-wine.mt-l { --c: var(--hm-mt-wine-l); } .mt-wine.mt-r { --c: var(--hm-mt-wine-r); }
-.mt-sun.mt-t { --c: var(--hm-mt-sun-t); } .mt-sun.mt-l { --c: var(--hm-mt-sun-l); } .mt-sun.mt-r { --c: var(--hm-mt-sun-r); }
-.mt-dark.mt-t { --c: var(--hm-mt-dark-t); } .mt-dark.mt-l { --c: var(--hm-mt-dark-l); } .mt-dark.mt-r { --c: var(--hm-mt-dark-r); }
-.mt-glass.mt-t { --c: var(--hm-mt-glass-t); } .mt-glass.mt-l { --c: var(--hm-mt-glass-l); } .mt-glass.mt-r { --c: var(--hm-mt-glass-r); }
-.mt-hill.mt-t { --c: var(--hm-mt-hill-t); } .mt-hill.mt-l { --c: var(--hm-mt-hill-l); } .mt-hill.mt-r { --c: var(--hm-mt-hill-r); }
-.mt-pallet.mt-t { --c: var(--hm-mt-pallet-t); } .mt-pallet.mt-l { --c: var(--hm-mt-pallet-l); } .mt-pallet.mt-r { --c: var(--hm-mt-pallet-r); }
-.mt-pine.mt-t { --c: var(--hm-mt-pine-t); } .mt-pine.mt-l { --c: var(--hm-mt-pine-l); } .mt-pine.mt-r { --c: var(--hm-mt-pine-r); }
-.mt-panel.mt-t { --c: var(--hm-mt-panel-t); } .mt-panel.mt-l { --c: var(--hm-mt-panel-l); } .mt-panel.mt-r { --c: var(--hm-mt-panel-r); }
-.mt-asphalt { --c: var(--hm-mt-asphalt); }
-.mt-lane { --c: var(--hm-mt-lane); }
-.mt-wheat { --c: var(--hm-mt-wheat); }
-.mt-soil { --c: var(--hm-mt-soil); }
-.mt-pasture { --c: var(--hm-mt-pasture); }
-.mt-plaza { --c: var(--hm-mt-plaza); }
-.mt-rail { --c: var(--hm-mt-rail); }
-.mt-water { --c: var(--hm-mt-water); }
-.mt-foam { --c: var(--hm-mt-foam); }
-.mt-sand { --c: var(--hm-mt-sand); }
-.mt-beam { --c: var(--hm-mt-beam); }
-.mt-lamp { --c: var(--hm-mt-lamp); }
-.mt-glow { --c: var(--hm-mt-glow); }
 /* Light is see-through: no outline, or its edge would be twice as bright. */
-.jw-map .mt-beam, .jw-map .mt-glow { stroke: none; }
-.jw-map .mt-shadow { fill: var(--hm-mt-shadow); stroke: none; }
-.jw-mover > g { display: none; }
-.jw-mover[data-heading="x"] > [data-face="x"], .jw-mover[data-heading="-y"] > [data-face="-y"],
-.jw-mover[data-heading="y"] > [data-face="y"], .jw-mover[data-heading="-x"] > [data-face="-x"] { display: inline; }
-.jw-lift[data-carrying="no"] .jw-pallet { display: none; }
-.jw-smoke circle { fill: var(--hm-mt-smoke); }
-.jw-cloud ellipse { fill: var(--hm-mt-cloud); }
-/* Clouds and their shadows: small pictures of their own, slid about without anything being redrawn. */
-.jw-drifts { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; }
-.jw-drift { position: absolute; left: 0; top: 0; overflow: visible; will-change: transform; }
 /* A cut to a stop far away: the scene dips to the page's colour and comes back. */
 .jw-cut { position: absolute; inset: 0; background: var(--hm-color-paper); opacity: 0; pointer-events: none; }
 /* The frame-rate readout shown with ?fps in the address. */
 .jw-meter { position: absolute; left: 12px; top: 84px; z-index: 5; padding: 6px 10px; border-radius: 8px; background: oklch(15% 0 0 / 0.86); color: oklch(96% 0 0); font: 12px/1.5 ui-monospace, monospace; white-space: pre; pointer-events: none; }
-.jw-blades rect, .jw-blades circle { fill: var(--hm-mt-blade); stroke: var(--hm-mt-roof-r); stroke-width: 0.6; }
-.jw-map { shape-rendering: geometricPrecision; }
-.mt-cloudshade { fill: var(--hm-mt-cloudshade); }
 
 /* A haze at the top and bottom of the scene, the paper's own colour, so the
    world fades into the page the way a model does into its table. (A blur
    would have to be redrawn every frame anything moves under it.) */
-/* Nothing in the drawing is pressed or hovered. This lies over it and takes the pointer, so the browser never has
-   to search twenty thousand shapes for what is under it, which it otherwise does every frame the world moves. */
-.jw-shield { position: absolute; inset: 0; }
 .jw-tilt { position: absolute; inset-inline: 0; height: 18%; pointer-events: none; }
 .jw-tilt-top { top: 0; background: linear-gradient(to bottom, var(--hm-haze), transparent); }
 .jw-tilt-bottom { bottom: 0; background: linear-gradient(to top, var(--hm-haze), transparent); }
@@ -397,8 +305,6 @@ html:has(.hm) { scroll-padding-top: 96px; scrollbar-color: var(--hm-doc-muted) v
 .jw.is-layered .jw-dim { opacity: 0.84; }
 .jw.is-layered .jw-veil-top { display: none; }
 .jw.is-layered .jw-ui { opacity: 0; }
-/* (Behind the opening the world shows without its nature, which fades in as it scrolls away: JourneyWorld.tsx.) */
-.jw.is-layered .jw-wild, .jw.is-layered .jw-wild-part { opacity: 0; }
 .jw-lead { position: absolute; inset: 0 0 auto 0; z-index: 2; }
 .jw-lead .hm-hero { height: var(--hm-hero-h); min-height: 0; }
 .jw-veil-top { top: 0; height: 72%; transform-origin: top; will-change: transform; background: linear-gradient(to bottom, var(--hm-color-paper) 0%, var(--hm-color-paper) 16%, color-mix(in oklab, var(--hm-color-paper) 78%, transparent) 38%, color-mix(in oklab, var(--hm-color-paper) 38%, transparent) 64%, transparent 100%); }

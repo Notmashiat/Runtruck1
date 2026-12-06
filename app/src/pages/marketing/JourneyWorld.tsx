@@ -310,15 +310,22 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
     const isDark = () => document.documentElement.dataset.theme === 'dark';
     const draw = () => { if (w3 && view.w) w3.render({ ...view, ox, oy, dpr: window.devicePixelRatio || 1 }); };
     const glCanvas = gl.current;
-    if (glCanvas) {
+    const build = () => {
+      if (!glCanvas) { setReady(true); return; }
       import('./world3d').then(({ createWorld3D, makeMovers }) => {
         if (gone) return;
         w3 = createWorld3D(glCanvas, world, { dark: isDark(), lean: leanDevice() });
-        if (w3) { mv = makeMovers(w3, world); w3.nature(e.wild < 0 ? 1 : e.wild); }
+        if (w3) { mv = makeMovers(w3, world); w3.nature(e.wild < 0 ? 1 : e.wild); showing = ''; }
         setReady(true);
         if (frame) draw(); else start();
       }, () => { if (!gone) setReady(true); });
-    } else setReady(true);
+    };
+    build();
+    // If the graphics card lets the drawing go (short of memory, or its driver restarting), the world is built
+    // again when it is given back.
+    const onLost = (ev: Event) => { ev.preventDefault(); w3 = null; mv = null; };
+    glCanvas?.addEventListener('webglcontextlost', onLost);
+    glCanvas?.addEventListener('webglcontextrestored', build);
     // Day and night: the world is drawn in the new colours at once, in the same moment the page changes (so the
     // ink's picture of the page as it was, and the page under it, are each in their own theme throughout).
     const themeWatch = new MutationObserver(() => { if (w3) { w3.theme(isDark()); draw(); } });
@@ -711,7 +718,7 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
     });
     seen.observe(st);
     start();
-    return () => { seen.disconnect(); stopLoop(); lightsOn.current = null; inkPrelude(null); window.clearTimeout(restGuard); lights?.dispose(); aside.disconnect(); inkWatch?.disconnect(); window.removeEventListener('click', onPress, true); gone = true; themeWatch.disconnect(); w3?.dispose(); };
+    return () => { seen.disconnect(); stopLoop(); lightsOn.current = null; inkPrelude(null); window.clearTimeout(restGuard); lights?.dispose(); aside.disconnect(); inkWatch?.disconnect(); window.removeEventListener('click', onPress, true); gone = true; themeWatch.disconnect(); glCanvas?.removeEventListener('webglcontextlost', onLost); glCanvas?.removeEventListener('webglcontextrestored', build); w3?.dispose(); };
   }, [world]);
 
   const onKeys = (ev: KeyboardEvent) => {
