@@ -52,7 +52,7 @@ const x = num('x', room ? 300 : 380), y = num('y', room ? 300 : 690), z = num('z
 const W = innerWidth, H = innerHeight;
 const ox = -world.minX, oy = -world.minY;
 const s = iso(x, y, 0);
-const view = { tx: W / 2 - (s.x + ox) * z, ty: H / 2 - (s.y + oy) * z, z, w: W, h: H, ox, oy, dpr: devicePixelRatio || 1 };
+const view = { tx: W / 2 - (s.x + ox) * z, ty: H / 2 - (s.y + oy) * z, z, w: W, h: H, ox, oy, dpr: devicePixelRatio || 1, seconds: t };
 
 const all = [mv.trailer, mv.tractor, mv.rig, mv.loader, ...mv.freight.pickup, ...mv.freight.drop, ...mv.cars, ...mv.lifts, ...mv.people, ...mv.boats, mv.train, ...mv.rotors, ...mv.clouds, ...mv.puffs];
 all.forEach((m) => m.show(false));

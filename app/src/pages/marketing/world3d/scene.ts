@@ -22,8 +22,8 @@
 // unevenness. A cloud is no geometry at all, only its shadow, worked out where it falls (one sample of a small
 // texture per cloud). How much of this a frame asks for is the quality governor's (quality.ts).
 import {
-  AdditiveBlending, BufferAttribute, BufferGeometry, Color, DataTexture, DirectionalLight, DoubleSide, Group,
-  HemisphereLight, LinearFilter, LinearSRGBColorSpace, Mesh, MeshBasicMaterial, MeshDepthMaterial, MeshStandardMaterial,
+  AdditiveBlending, BoxGeometry, BufferAttribute, BufferGeometry, Color, DataTexture, DirectionalLight, DoubleSide, Group,
+  HemisphereLight, LinearFilter, LinearSRGBColorSpace, Matrix4, Mesh, MeshBasicMaterial, MeshDepthMaterial, MeshStandardMaterial,
   NoToneMapping, Object3D, OrthographicCamera, PCFShadowMap, RedFormat, RepeatWrapping,
   RGFormat, Scene, ShaderChunk, ShapeUtils, UnsignedByteType, Vector2, Vector3, Vector4, WebGLRenderer,
   type Material, type Texture,
@@ -43,7 +43,8 @@ import { waterMaterial, waterTime } from './water';
 // Where the page has the scene (the same numbers it places its own layers by): the board's offset on the
 // stage (tx, ty, px), its scale (z), the stage's size (w, h), the drawing's origin (ox, oy: the world's iso
 // coordinates are moved by these to start at 0), and the screen's pixels to the page's.
-export interface View3D { tx: number; ty: number; z: number; w: number; h: number; ox: number; oy: number; dpr: number }
+// `seconds`: the scene's own clock (what the water moves by), if the page keeps one.
+export interface View3D { tx: number; ty: number; z: number; w: number; h: number; ox: number; oy: number; dpr: number; seconds?: number }
 
 export interface Mover {
   // Where it is: on the ground at (x, y), facing `heading` (or `yaw`, radians, 0 facing +x and turning toward
@@ -102,6 +103,16 @@ const TILE = 128;
 const HEADING_YAW: Record<Heading, number> = { x: 0, y: Math.PI / 2, '-x': Math.PI, '-y': -Math.PI / 2 };
 // How many clouds' shadows the surfaces can show at once.
 const CLOUD_SLOTS = 6;
+// (A kerb's short straight piece round a curve: a unit box without its bottom, moved and turned into place.)
+const UNIT_BOX = (() => {
+  const g = new BoxGeometry(1, 1, 1);
+  g.clearGroups();
+  // (A box's faces in order +x, -x, +y, -y, +z, -z, six indices each: all but the bottom, -y.)
+  const index = g.getIndex()!.array;
+  g.setIndex([...index.slice(0, 18), ...index.slice(24)]);
+  return g.toNonIndexed();
+})();
+const kerbPiece = new Matrix4();
 
 interface Palette { albedo: Color[]; glow: Color[]; rough: number[]; spec: number[]; coat: number[] }
 const paletteOf = (t: Theme): Palette => ({
@@ -177,8 +188,9 @@ function bakeGround(world: World, things: Map<Tag, Box[]>, loose: Box[], n: numb
   // `soft` units beyond its edge, into `channel` (0 built, 1 grown).
   const stamp = (channel: number, ax: number, ay: number, bx: number, by: number, v: number, soft: number, round = false) => {
     const cx = (ax + bx) / 2, cy = (ay + by) / 2, rr = (bx - ax) / 2;
-    const i0 = Math.max(0, Math.floor((ax - soft - x0) / cell)), i1 = Math.min(n - 1, Math.ceil((bx + soft - x0) / cell));
-    const j0 = Math.max(0, Math.floor((ay - soft - y0) / cell)), j1 = Math.min(n - 1, Math.ceil((by + soft - y0) / cell));
+    // (Never in the texture's outermost texels: past its edge, where the ground goes on, they are what is seen.)
+    const i0 = Math.max(1, Math.floor((ax - soft - x0) / cell)), i1 = Math.min(n - 2, Math.ceil((bx + soft - x0) / cell));
+    const j0 = Math.max(1, Math.floor((ay - soft - y0) / cell)), j1 = Math.min(n - 2, Math.ceil((by + soft - y0) / cell));
     const top = v * 255;
     for (let j = j0; j <= j1; j++) {
       const py = y0 + (j + 0.5) * cell;
@@ -223,15 +235,20 @@ function bakeGround(world: World, things: Map<Tag, Box[]>, loose: Box[], n: numb
 
 // The kerbs along the roads: a low edge of pale stone just outside every edge of the asphalt, left open where
 // another road or a yard meets it. (Roads are rectangles along x or y; an edge's kerb is what is left of it
-// once every stretch with asphalt or a yard beyond it is taken out.)
-function kerbs(flats: Patch[], out: (x: number, y: number, w: number, d: number) => void) {
+// once every stretch with asphalt or a yard beyond it is taken out.) Round a curved piece of road (a bend's
+// outside, a junction's corner) the kerb follows its curve (`kerb`), and the straight kerbs stop where it begins
+// (`cut`); a curved kerb is laid in short straight pieces, `along`, from (ax, ay) to (bx, by).
+function kerbs(flats: Patch[], out: (x: number, y: number, w: number, d: number) => void, along: (ax: number, ay: number, bx: number, by: number) => void) {
   type R = [number, number, number, number];
   const bounds = (p: Patch): R => {
     const xs = p.points.map((q) => q[0]), ys = p.points.map((q) => q[1]);
     return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
   };
-  const roads = flats.filter((p) => p.kind === 'asphalt' && p.points.length === 4).map(bounds);
-  const open = [...roads, ...flats.filter((p) => p.kind === 'plaza').map(bounds)];
+  const roads = flats.filter((p) => p.kind === 'asphalt' && p.points.length === 4 && !p.cut).map(bounds);
+  const yards = flats.filter((p) => p.kind === 'plaza').map(bounds);
+  const curved = flats.filter((p) => p.kind === 'asphalt' && p.cut);
+  const cuts = curved.map((p) => p.cut!);
+  const open = [...roads, ...yards, ...cuts];
   const K = 0.7;
   roads.forEach((r, ri) => {
     // Each edge: the line it lies on, which way is out, and its run along the other axis.
@@ -246,9 +263,14 @@ function kerbs(flats: Patch[], out: (x: number, y: number, w: number, d: number)
         if (!(beyond > a0 - 0.6 && beyond < a1 + 0.6)) return;
         runs = runs.flatMap(([s, e]): [number, number][] => (b1 <= s || b0 >= e ? [[s, e]] : [...(b0 > s ? [[s, b0] as [number, number]] : []), ...(b1 < e ? [[b1, e] as [number, number]] : [])]));
       });
+      // (An end that meets a curved kerb is not carried round a corner.)
+      const meets = (v: number) => cuts.some((c) => {
+        const [a0, b0, a1, b1] = alongX ? [c[1], c[0], c[3], c[2]] : [c[0], c[1], c[2], c[3]];
+        return beyond > a0 - 0.6 && beyond < a1 + 0.6 && v >= b0 - 0.01 && v <= b1 + 0.01;
+      });
       for (const [s0, e0] of runs) {
         // (Round an outer corner, the kerb goes on to meet the other edge's.)
-        const s = s0 === lo ? s0 - K : s0, e = e0 === hi ? e0 + K : e0;
+        const s = s0 === lo && !meets(s0) ? s0 - K : s0, e = e0 === hi && !meets(e0) ? e0 + K : e0;
         if (e - s < 1.2) continue;
         const across = out1 > 0 ? at : at - K;
         // (In pieces, so that each sits in its own tile of the world.)
@@ -259,6 +281,16 @@ function kerbs(flats: Patch[], out: (x: number, y: number, w: number, d: number)
       }
     }
   });
+  // The curved kerbs, but not across a yard (where the yard meets the road, there is no kerb).
+  for (const p of curved) {
+    const line = p.kerb ?? [];
+    for (let i = 1; i < line.length; i++) {
+      const [ax, ay] = line[i - 1], [bx, by] = line[i];
+      const mx = (ax + bx) / 2, my = (ay + by) / 2;
+      if (yards.some(([x0, y0, x1, y1]) => mx > x0 && mx < x1 && my > y0 && my < y1)) continue;
+      along(ax, ay, bx, by);
+    }
+  }
 }
 
 // three.js's own neutral tone mapping (as NeutralToneMapping), done by every surface as it is drawn, so the
@@ -497,9 +529,21 @@ ${sh.fragmentShader}`
   {
     // The ground is never quite one colour: broad, faint patches, stronger on grass and fields.
     float n = texture2D( uNoise, vWorld.xz / 260.0 ).r * 0.62 + texture2D( uNoise, vWorld.xz / 70.0 ).g * 0.38 - 0.5;
-    float vary = mi == MAT_PASTURE || mi == MAT_GRASS ? 0.16 : mi == MAT_WHEAT || mi == MAT_SOIL ? 0.1 : mi == MAT_LANE ? 0.0 : 0.05;
+    float vary = mi == MAT_PASTURE || mi == MAT_GRASS ? 0.16 : mi == MAT_WHEAT || mi == MAT_SOIL ? 0.1 : mi == MAT_GROUND ? 0.09 : mi == MAT_LANE ? 0.0 : 0.05;
     diffuseColor.rgb *= 1.0 + n * vary;
-    if ( mi == MAT_PASTURE || mi == MAT_GRASS ) diffuseColor.rgb *= mix( vec3( 1.0 ), vec3( 1.04, 1.02, 0.9 ), clamp( n * 2.0 + 0.5, 0.0, 1.0 ) );
+    // (Grass, and the open ground, greener in places and drier in others.)
+    if ( mi == MAT_PASTURE || mi == MAT_GRASS || mi == MAT_GROUND ) diffuseColor.rgb *= mix( vec3( 1.0 ), vec3( 1.04, 1.02, 0.9 ), clamp( n * 2.0 + 0.5, 0.0, 1.0 ) );
+    // Paving in slabs, a fine joint between them every six units; asphalt with a fine grain. (Both fade out where
+    // they would be finer than the pixels.)
+    if ( mi == MAT_PLAZA ) {
+      vec2 c = vWorld.xz / 6.0, w = fwidth( c );
+      vec2 j = smoothstep( w * 1.5, vec2( 0.0 ), abs( fract( c + 0.5 ) - 0.5 ) ) * ( 1.0 - smoothstep( vec2( 0.08 ), vec2( 0.2 ), w ) );
+      diffuseColor.rgb *= 1.0 - 0.07 * max( j.x, j.y );
+    }
+    if ( mi == MAT_ASPHALT || mi == MAT_TARMAC2 ) {
+      float g = texture2D( uNoise, vWorld.xz / 23.0 ).g - 0.5, w = length( fwidth( vWorld.xz ) );
+      diffuseColor.rgb *= 1.0 + g * 0.09 * ( 1.0 - smoothstep( 0.25, 0.6, w ) );
+    }
     // A field's rows, a furrow every 1.5 units (fading out where they would be finer than the pixels).
     if ( vRow > 0.5 ) {
       float c = ( vRow < 1.5 ? vWorld.z : vWorld.x ) / 1.5;
@@ -628,7 +672,12 @@ ${sh.fragmentShader}`
       if (b.mat === 'beam') plain(b, glows, 0);
       else plain(b, b.nature ? t.wild : t.built);
     }
-    kerbs(world.flats, (x, y, w, d) => tileOf(x + w / 2, y + d / 2).built.box(x, y, 0, w, d, 0.32, 'kerb'));
+    kerbs(world.flats, (x, y, w, d) => tileOf(x + w / 2, y + d / 2).built.box(x, y, 0, w, d, 0.32, 'kerb'), (ax, ay, bx, by) => {
+      // (A short straight piece from a to b, a hair longer, so that pieces meet without a gap round the curve.)
+      const len = Math.hypot(bx - ax, by - ay) + 0.12;
+      kerbPiece.makeRotationY(-Math.atan2(by - ay, bx - ax)).scale(new Vector3(len, 0.32, 0.7)).setPosition((ax + bx) / 2, 0.16, (ay + by) / 2);
+      tileOf((ax + bx) / 2, (ay + by) / 2).built.add(UNIT_BOX, kerbPiece, 'kerb');
+    });
     const hf = heights(world);
     for (const t of tiles.values()) {
       for (const [shapes, mat, isWild] of [[t.built, built, false], [t.wild, wild, true]] as const) {
@@ -647,24 +696,33 @@ ${sh.fragmentShader}`
     groundShared.uAoRect.value.copy(baked.rect);
 
     // The ground, and what lies flat on it: one geometry, each corner with its material and, on a field, which
-    // way its rows run (`row`: 1 along x, 2 along y, 0 none).
+    // way its rows run (`row`: 1 along x, 2 along y, 0 none). Each flat thing lies at its own height, as the
+    // world's model has it (miniature.ts: LAYER), never in the plane of anything it overlaps.
     const pos: number[] = [], mats: number[] = [], rows: number[] = [];
-    const flat = (p: Patch, into: { pos: number[]; mats: number[]; rows?: number[] }) => {
-      const pts = p.points.map(([x, y]) => new Vector2(x, y));
-      if (ShapeUtils.isClockWise(pts)) pts.reverse();
-      const tris = ShapeUtils.triangulateShape(pts, []);
-      // (Anything lying on the ground lies a hair above it, never in the same plane, where the two would flicker.)
-      const z = p.kind === ('ground' as never) ? 0 : Math.max(p.points[0][2], 0.012);
+    const flat = (p: { kind: string; points: [number, number, number][]; holes?: [number, number, number][][] }, into: { pos: number[]; mats: number[]; rows?: number[] }) => {
+      const ring = (ps: [number, number, number][]) => {
+        const v = ps.map(([x, y]) => new Vector2(x, y));
+        // (An outline goes round one way, a hole the other; each corner keeps its own height.)
+        return ShapeUtils.isClockWise(v) ? { v: v.reverse(), z: ps.map((q) => q[2]).reverse() } : { v, z: ps.map((q) => q[2]) };
+      };
+      const outer = ring(p.points);
+      const holes = (p.holes ?? []).map((h) => { const r = ring(h); return { v: r.v.reverse(), z: r.z.reverse() }; });
+      const tris = ShapeUtils.triangulateShape(outer.v, holes.map((h) => h.v));
+      const pts = [outer, ...holes].flatMap((r) => r.v), zs = [outer, ...holes].flatMap((r) => r.z);
       let row = 0;
       if (p.kind === 'wheat' || p.kind === 'soil') {
-        const xs = pts.map((q) => q.x), ys = pts.map((q) => q.y);
+        const xs = outer.v.map((q) => q.x), ys = outer.v.map((q) => q.y);
         row = Math.max(...xs) - Math.min(...xs) >= Math.max(...ys) - Math.min(...ys) ? 1 : 2;
       }
       const mi = M[p.kind as keyof typeof M] ?? M.ground;
-      for (const [a, b, c] of tris) for (const k of [a, c, b]) { into.pos.push(pts[k].x, z, pts[k].y); into.mats.push(mi); into.rows?.push(row); }
+      for (const [a, b, c] of tris) for (const k of [a, c, b]) { into.pos.push(pts[k].x, zs[k], pts[k].y); into.mats.push(mi); into.rows?.push(row); }
     };
     const groundAt = { pos, mats, rows };
-    flat({ kind: 'ground' as never, points: world.ground.map(([x, y]) => [x, y, 0]) }, groundAt);
+    // The ground, far bigger than anything a screen shows (so its edge is never seen), a hair under everything
+    // that lies on it (by far more than the depth buffer can tell apart, even where its triangles are long and
+    // thin), and never under the water, which meets it at the shores, under their sand.
+    const level = (ps: [number, number][]) => ps.map(([x, y]): [number, number, number] => [x, y, -0.03]);
+    flat({ kind: 'ground', points: level(world.land.outline), holes: world.land.holes.map(level) }, groundAt);
     // (A pool of light is brightest at its middle and fades to nothing at its edge: drawn as a fan from its
     // middle, its brightness given by `soft`, 1 there and 0 round the rim.)
     const pools: number[] = [], poolSoft: number[] = [];
@@ -699,9 +757,28 @@ ${sh.fragmentShader}`
     const groundMesh = new Mesh(flatGeometry(groundAt), surface(1, 'ground'));
     groundMesh.receiveShadow = true;
     scene.add(groundMesh);
-    // The water: a surface of its own (water.ts).
+    // The water: a surface of its own (water.ts), told where its beaches are (where the sand meets it) and what
+    // stands in it (a hull, a pile, a buoy: whatever stands on the water's level, its footprint).
     if (water.pos.length) {
-      const waterMesh = new Mesh(flatGeometry(water), waterMaterial(surface()));
+      const inside = (poly: [number, number, number][], x: number, y: number) => {
+        let c = false;
+        for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+          const [xi, yi] = poly[i], [xj, yj] = poly[j];
+          if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c;
+        }
+        return c;
+      };
+      const wet = world.flats.filter((p) => p.kind === 'water');
+      const inWater = (x: number, y: number) => wet.some((p) => inside(p.points, x, y) && !(p.holes ?? []).some((h) => inside(h, x, y)));
+      const afloat = world.boxes.filter((b) => Math.abs(b.z) < 0.05 && b.h > 0.4 && inWater(b.x + b.w / 2, b.y + b.d / 2))
+        .map((b): [number, number, number, number] => [b.x, b.y, b.x + b.w, b.y + b.d]);
+      const waterMat = waterMaterial(surface(), { afloat });
+      // (And a hair farther from the eye than it is, so that what lies on its edge, a bank's sand, a causeway,
+      // always wins where the two meet.)
+      waterMat.polygonOffset = true;
+      waterMat.polygonOffsetFactor = 1;
+      waterMat.polygonOffsetUnits = 2;
+      const waterMesh = new Mesh(flatGeometry(water), waterMat);
       waterMesh.receiveShadow = true;
       scene.add(waterMesh);
     }
@@ -997,7 +1074,9 @@ ${sh.fragmentShader}`
     sc.updateProjectionMatrix();
 
     if (theme.cloudShade > 0) placeClouds();
-    waterTime(performance.now() / 1000);
+    // (The water moves on the scene's own clock, when the page gives it: it comes to rest, and goes on, with
+    // everything else.)
+    waterTime(view.seconds ?? performance.now() / 1000);
     governor.begin();
     post.render(scene, camera);
     governor.end();
