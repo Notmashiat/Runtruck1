@@ -7,9 +7,10 @@
 // unlike its neighbour (which shape, its turn, its lean, its size, its greens) comes from where it stands, so
 // the forest grows the same every time.
 import { BufferAttribute, BufferGeometry, Matrix4, Quaternion, Vector3 } from 'three';
-import type { Box } from '../../miniature';
 import type { Paint, Shapes } from '../geometry';
+import type { MaterialName } from '../palette';
 import type { Drawer } from './common';
+import { bouldersOf, heightAt, noise, terrainOf } from './terrain';
 
 // — shapes made of flat facets —
 
@@ -190,52 +191,80 @@ function put(out: Shapes, g: BufferGeometry, paint: Paint, x: number, y: number,
 
 // — trees —
 
-// The greens a broad-leaved crown is painted in: its upper facets, lit by the sky, in the lighter green.
+// The greens a broad-leaved crown is painted in: its upper facets, lit by the sky, in the lighter green. In
+// order from the freshest, yellowest green to the deepest, bluest one.
 const CROWNS: Paint[] = [
+  { top: 'leaf3', side: 'leaf' },
+  { top: 'leaf3', side: 'bush' },
   { top: 'leaf', side: 'bush' },
   { top: 'leaf', side: 'leaf2' },
   { top: 'bush', side: 'leaf2' },
+  { top: 'bush', side: 'leaf4' },
+  { top: 'leaf2', side: 'leaf4' },
 ];
+// Which green a tree (or a bush) at (x, y) is: neighbours lean to the same green, as a stand of one kind does,
+// and no two quite alike.
+const greenAt = (x: number, y: number, k: number, n: number) =>
+  Math.min(n - 1, Math.max(0, Math.floor((noise(x / 34, y / 34, 11 + k) * 0.7 + hash(x, y, k) * 0.45 - 0.08) * n)));
 
 // A broad-leaved tree, of one of two forms: most are round, a lumpy faceted crown with two smaller lobes
 // bulging from it in another green; some are tall and narrow, a single upright crown. Each leans a little and
-// is turned its own way.
+// is turned its own way. (A tree with no trunk, `h` 0, is a bush.)
 export const tree: Drawer = (tag, _boxes, out) => {
-  const { x, y } = tag, s = (tag.s ?? 1) * (0.92 + hash(x, y, 1) * 0.16);
+  if (tag.h === 0) { bush(tag.x, tag.y, tag.z ?? 0, tag.s ?? 1, out); return; }
+  const { x, y } = tag, z = tag.z ?? 0, s = (tag.s ?? 1) * (0.86 + hash(x, y, 1) * 0.28);
   const k = shapes();
-  const kind = Math.floor(hash(x, y) * CROWNS.length), tall = hash(x, y, 2), yaw = hash(x, y, 3) * Math.PI * 2;
+  const kind = greenAt(x, y, 0, CROWNS.length), tall = hash(x, y, 2), yaw = hash(x, y, 3) * Math.PI * 2;
   const leanBy = 0.03 + hash(x, y, 4) * 0.06, leanTo = hash(x, y, 5) * Math.PI * 2;
   const upright = tall > 0.72;
   // (Every crown keeps within the tree's ground, about 2.6 across from its trunk.)
   const r = (upright ? 1.8 : 2.45 - tall * 0.3) * s, rz = (upright ? 4.4 : 2.7 + tall * 0.8) * s;
   const cz = (upright ? 1.5 : 2.0) * s + rz * 0.72;
-  put(out, k.trunk, 'trunk', x, y, 0, 0.4 * s, 0.4 * s, cz, yaw, leanBy, leanTo);
+  put(out, k.trunk, 'trunk', x, y, z, 0.4 * s, 0.4 * s, cz, yaw, leanBy, leanTo);
   const cx = x + Math.cos(leanTo) * leanBy * cz, cy = y + Math.sin(leanTo) * leanBy * cz;
-  put(out, k.crowns[Math.floor(hash(x, y, 6) * k.crowns.length)], CROWNS[kind], cx, cy, cz, r, r, rz, yaw, leanBy, leanTo);
+  put(out, k.crowns[Math.floor(hash(x, y, 6) * k.crowns.length)], CROWNS[kind], cx, cy, z + cz, r, r, rz, yaw, leanBy, leanTo);
   if (upright) return;
-  // (One lobe high on the crown, one lower down, on different sides.)
+  // (One lobe high on the crown, one lower down, on different sides, a shade lighter or darker.)
   for (let i = 0; i < 2; i++) {
     const a = yaw + 0.8 + i * 2.4, lr = r * (0.6 - i * 0.06 + hash(x, y, 8 + i) * 0.1), off = r * (0.45 + i * 0.2);
-    put(out, k.lobes[Math.floor(hash(x, y, 10 + i) * k.lobes.length)], CROWNS[(kind + i) % CROWNS.length], cx + Math.cos(a) * off,
-      cy + Math.sin(a) * off, cz + rz * (0.42 - i * 0.4), lr, lr, lr * 0.95, -a);
+    const shade = Math.min(CROWNS.length - 1, Math.max(0, kind + (i ? 1 : -1)));
+    put(out, k.lobes[Math.floor(hash(x, y, 10 + i) * k.lobes.length)], CROWNS[shade], cx + Math.cos(a) * off,
+      cy + Math.sin(a) * off, z + cz + rz * (0.42 - i * 0.4), lr, lr, lr * 0.95, -a);
   }
 };
+
+// A bush: a low, round mound of leaves on the ground, and now and then a smaller one or two huddled at its side.
+function bush(x: number, y: number, z: number, s: number, out: Shapes) {
+  const k = shapes();
+  const n = 1 + Math.floor(hash(x, y, 7) * 2.4), turn = hash(x, y, 3) * Math.PI * 2;
+  const kind = greenAt(x, y, 1, CROWNS.length);
+  const r0 = s * (0.95 + hash(x, y, 30) * 0.3);
+  put(out, k.crowns[Math.floor(hash(x, y, 40) * k.crowns.length)], CROWNS[kind], x, y, z + r0 * 0.42, r0 * 1.15, r0 * 1.15, r0 * 0.8, turn);
+  for (let i = 1; i < n; i++) {
+    const a = turn + i * 2.3, off = r0 * (0.95 + hash(x, y, 20 + i) * 0.3), r = r0 * (0.55 + hash(x, y, 30 + i) * 0.15);
+    put(out, k.lobes[Math.floor(hash(x, y, 40 + i) * k.lobes.length)], CROWNS[Math.min(CROWNS.length - 1, kind + 1)],
+      x + Math.cos(a) * off, y + Math.sin(a) * off, z + r * 0.3, r * 1.1, r * 1.1, r * 0.75, a);
+  }
+}
+
+// The greens of a pine's boughs: mostly the pine's own, some with lighter or bluer tips.
+const BOUGHS: Paint[] = ['pine', 'pine', { top: 'leaf2', side: 'pine' }, { top: 'leaf4', side: 'pine' }, { top: 'pine', side: 'leaf4' }];
 
 // A pine: a slim trunk and three skirts of boughs, each narrower than the one below and turned its own way.
 // Pines high on a mountain carry snow on their top skirt.
 export const pine: Drawer = (tag, _boxes, out) => {
-  const { x, y } = tag, z = tag.z ?? 0, s = (tag.s ?? 1) * (0.92 + hash(x, y, 1) * 0.16);
+  const { x, y } = tag, z = tag.z ?? 0, s = (tag.s ?? 1) * (0.88 + hash(x, y, 1) * 0.24);
   const k = shapes();
-  const yaw = hash(x, y, 3) * Math.PI * 2, slim = 0.9 + hash(x, y, 2) * 0.2;
+  const yaw = hash(x, y, 3) * Math.PI * 2, slim = 0.86 + hash(x, y, 2) * 0.26;
   const leanBy = hash(x, y, 4) * 0.05, leanTo = hash(x, y, 5) * Math.PI * 2;
   const pick = (i: number, list: BufferGeometry[]) => list[Math.floor(hash(x, y, 10 + i) * list.length)];
-  const green: Paint = hash(x, y) < 0.78 ? 'pine' : { top: 'leaf2', side: 'pine' };
+  const green = BOUGHS[greenAt(x, y, 2, BOUGHS.length)];
   put(out, k.stem, 'trunk', x, y, z, 0.38 * s, 0.38 * s, 2.6 * s, yaw);
   const tiers: [number, number, number][] = [[1.5, 2.9, 3.2], [3.8, 2.2, 2.9], [5.9, 1.45, 3.4]];
   tiers.forEach(([at, r, h], i) => {
     const top = i === tiers.length - 1;
     const sway = leanBy * at * s;
-    const paint: Paint = top && z > 30 ? 'snow' : green;
+    const paint: Paint = top && z > 34 ? 'snow' : green;
     put(out, top ? pick(i, k.tips) : pick(i, k.skirts), paint, x + Math.cos(leanTo) * sway, y + Math.sin(leanTo) * sway, z + at * s,
       r * s * slim, r * s * slim, h * s, yaw + i * 1.9, leanBy, leanTo);
   });
@@ -257,145 +286,129 @@ export const orchard: Drawer = (tag, _boxes, out) => {
 
 // — mountains —
 
-// A tier of a mountain: rock faces that slope in from its foot, a rounded grassy shoulder, and a flat top (the
-// pines on it stand 4 in from its seen edges, so the top keeps its height at least that far out). The top tier
-// is a peak instead, rock below and snow above, its summit a little off its middle. All of it stays within the
-// tier's ground, so the road between the mountains stays clear.
-function terrace(b: Box, peak: boolean, out: Shapes) {
-  const { x, y, z, w, d, h } = b;
-  const cx = x + w / 2, cy = y + d / 2, half = Math.min(w, d) / 2;
-  // How each ring of the tier's sides lies: how far in from the foot (for the peak, the share of the way from
-  // the foot to the summit), how high (a share of the tier's height), and how much it wanders in and out.
-  const rings: [number, number, number][] = peak
-    ? [[0, 0, 1.4], [0.3, 0.3, 0.08], [0.56, 0.6, 0.06], [0.8, 0.85, 0.04]]
-    : [[0, 0, 2.0], [1.3, 0.42, 0.9], [2.25, 0.78, 0.55], [2.95, 0.94, 0.2], [3.5, 1, 0]];
-  const H = peak ? h * 1.7 : h;
-  const corner = Math.min(6, half * 0.6);
-  // Places round the foot, the same for every ring: along each side, and round each corner. About 5 apart on
-  // the two sides the page looks at (+x and +y), twice that on the two it never sees.
-  const marks: [number, number][] = []; // (side or corner, how far along: 0..1)
-  const sides = [w, d, w, d];
-  for (let i = 0; i < 4; i++) {
-    const n = Math.max(2, Math.round((sides[i] - 2 * corner) / (i === 1 || i === 2 ? 5 : 10)));
-    for (let k = 0; k < n; k++) marks.push([i, k / n]);
-    marks.push([4 + i, 0], [4 + i, 0.5]);
+// A mountain: one smooth surface over all its ground (terrain.ts says how high it is everywhere), shaded
+// smoothly from facet to facet, rising out of the plain a little inside the edge of its ground (so the road
+// round its foot stays clear and nothing of it lies in the plain's own height). Its slopes are meadow in two
+// greens, in broad patches; where they are steep, rock shows through, more of it the higher it is; the very top
+// is under snow. A few boulders lie about its foot and on its rock. (Its tag is the lowest tier's corner; its
+// boxes are its tiers, lowest first; the trees on it are things of their own, standing where terrain.ts says
+// the ground is.)
+const CELL = 3;
+export const massif: Drawer = (_tag, boxes, out) => {
+  const land = terrainOf([...boxes].sort((a, b) => a.z - b.z).map(({ x, y, w, d }) => ({ x, y, w, d })));
+  const foot = land.tiers[0];
+  const nx = Math.max(2, Math.round(foot.w / CELL)), ny = Math.max(2, Math.round(foot.d / CELL));
+  const cx = foot.w / nx, cy = foot.d / ny;
+  // The corners of the grid, each moved a little off its square's corner (all but those round the edge, which
+  // lie under the plain), so the facets are not all alike; the ground's height at each, and its normal from the
+  // slope of the ground there: one surface, smooth across its facets.
+  //
+  // What the ground is, as three smooth measures at every corner, each above 0 where it holds: snow (above the
+  // snow line, where it can lie), rock (where it is steep, steeper low down than high up), and the deeper of
+  // the two greens (in broad patches, more of it higher up). Where a facet's corners disagree, the facet is cut
+  // along the line where the measure is 0 between them, so that snow, rock and meadow meet on smooth lines
+  // across the facets rather than along their edges.
+  // (Worked out on the grid and one more corner all round it, for the slopes at its edge.)
+  const G = nx + 3, gp = new Float32Array(G * (ny + 3) * 3);
+  for (let j = -1; j <= ny + 1; j++) for (let i = -1; i <= nx + 1; i++) {
+    const inner = i > 0 && j > 0 && i < nx && j < ny, o = ((j + 1) * G + i + 1) * 3;
+    const x = foot.x + (i + (inner ? (hash(i, j, 1) - 0.5) * 0.6 : 0)) * cx, y = foot.y + (j + (inner ? (hash(i, j, 2) - 0.5) * 0.6 : 0)) * cy;
+    gp[o] = x; gp[o + 1] = heightAt(land, x, y); gp[o + 2] = y;
   }
-  // A point of the ring `inset` in from the foot (its corners rounded about the same centres as the foot's).
-  const point = (mark: [number, number], inset: number): [number, number] => {
-    const [s, t] = mark;
-    const c = Math.max(corner, inset + 0.4), r = c - inset;
-    const x0 = x + c, x1 = x + w - c, y0 = y + c, y1 = y + d - c;
-    if (s === 0) return [x0 + (x1 - x0) * t, y + inset];
-    if (s === 1) return [x + w - inset, y0 + (y1 - y0) * t];
-    if (s === 2) return [x1 - (x1 - x0) * t, y + d - inset];
-    if (s === 3) return [x + inset, y1 - (y1 - y0) * t];
-    // Corners: after side 0 (+x, -y), after 1 (+x, +y), after 2 (-x, +y), after 3 (-x, -y).
-    const [ox, oy, a0] = [[x1, y0, -Math.PI / 2], [x1, y1, 0], [x0, y1, Math.PI / 2], [x0, y0, Math.PI]][s - 4];
-    const a = a0 + (1 / 3 + t * (2 / 3)) * (Math.PI / 2);
-    return [ox + Math.cos(a) * r, oy + Math.sin(a) * r];
+  const V = 9; // a corner: where (3), its normal (3), its three measures
+  const corners = new Float32Array((nx + 1) * (ny + 1) * V);
+  let top = 0;
+  for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) {
+    const c = ((j + 1) * G + i + 1) * 3, l0 = c - 3, r0 = c + 3, d0 = c - G * 3, u0 = c + G * 3;
+    const gx = (gp[r0 + 1] - gp[l0 + 1]) / (gp[r0] - gp[l0]), gy = (gp[u0 + 1] - gp[d0 + 1]) / (gp[u0 + 2] - gp[d0 + 2]);
+    const l = Math.hypot(gx, 1, gy), o = (j * (nx + 1) + i) * V, z = gp[c + 1];
+    corners[o] = gp[c]; corners[o + 1] = z; corners[o + 2] = gp[c + 2];
+    corners[o + 3] = -gx / l; corners[o + 4] = 1 / l; corners[o + 5] = -gy / l;
+    if (z > top) top = z;
+  }
+  const snowy = top > 28;
+  for (let o = 0; o < corners.length; o += V) {
+    const x = corners[o], z = corners[o + 1], y = corners[o + 2], level = corners[o + 4], up = z / top;
+    const snowLine = top * 0.8 + (noise(x / 9, y / 9, 5) - 0.5) * 7;
+    const rocky = 0.42 + 0.34 * up + (noise(x / 9, y / 9, 6) - 0.5) * (0.1 + 0.2 * up) + (snowy && z > snowLine - 4 ? 0.06 : 0);
+    corners[o + 6] = snowy ? Math.min((z - snowLine) / 2, (level - 0.5) * 12) : -1;
+    corners[o + 7] = Math.max((rocky - level) * 12, snowy ? (z - snowLine) / 2 : -1);
+    corners[o + 8] = (noise(x / 30, y / 30, 7) + up * 0.35 - 0.66) * 12;
+  }
+  const lists = new Map<MaterialName, { p: number[]; n: number[] }>();
+  // A piece of a facet (a convex shape, corners in order), into its material's list as a fan of triangles.
+  // (Rock keeps something of its facets' own slopes: it breaks the smooth meadow in crisp faces.)
+  const face = new Vector3(), e1 = new Vector3(), e2 = new Vector3();
+  const emit = (paint: MaterialName, poly: Float32Array[]) => {
+    let list = lists.get(paint);
+    if (!list) { list = { p: [], n: [] }; lists.set(paint, list); }
+    const crisp = paint === 'rock' ? 0.7 : 0;
+    for (let t = 1; t < poly.length - 1; t++) {
+      const tri = [poly[0], poly[t], poly[t + 1]];
+      if (crisp) {
+        e1.set(tri[1][0] - tri[0][0], tri[1][1] - tri[0][1], tri[1][2] - tri[0][2]);
+        e2.set(tri[2][0] - tri[0][0], tri[2][1] - tri[0][1], tri[2][2] - tri[0][2]);
+        face.crossVectors(e1, e2).normalize();
+        if (!(face.y > 0)) face.set(0, 1, 0);
+      }
+      for (const c of tri) {
+        const l = Math.hypot(c[3], c[4], c[5]);
+        const fx = (c[3] / l) * (1 - crisp) + face.x * crisp, fy = (c[4] / l) * (1 - crisp) + face.y * crisp, fz = (c[5] / l) * (1 - crisp) + face.z * crisp;
+        const m = Math.hypot(fx, fy, fz);
+        list.p.push(c[0], c[1], c[2]);
+        list.n.push(fx / m, fy / m, fz / m);
+      }
+    }
   };
-  // The summit stands off the middle, along the peak's length, so no two peaks are alike.
-  const along = (hash(x, y, 5) - 0.5) * 0.3;
-  const summit = P(cx + (w > d ? along * w : 0), z + H, cy + (w > d ? 0 : along * d));
-  // (Each ring lies further in than the one below it, so the faces never overhang.)
-  const was = marks.map(() => -1), pts0: Vector3[] = [];
-  const pts: Vector3[][] = rings.map(([inset, up, wander], ri) => marks.map((mk, i) => {
-    const px = point(mk, 0), j = hash(px[0], px[1], ri);
-    const lift = ri === 0 || (ri === rings.length - 1 && !peak) ? 0 : (hash(px[0], px[1], ri + 7) - 0.5) * 0.14;
-    if (peak && ri > 0) {
-      // (A peak's rings close in on the summit, each a smaller copy of its foot.)
-      const f = inset + (j - 0.5) * 2 * wander, foot = pts0[i];
-      return P(foot.x + (summit.x - foot.x) * f, z + H * (up + lift), foot.z + (summit.z - foot.z) * f);
+  // The part of a shape where measure `m` is above 0 (or, `above` false, not), cut along the line where it is 0.
+  const part = (poly: Float32Array[], m: number, above: boolean): Float32Array[] => {
+    const res: Float32Array[] = [];
+    for (let i = 0; i < poly.length; i++) {
+      const a = poly[i], b = poly[(i + 1) % poly.length];
+      const ina = a[6 + m] > 0 === above, inb = b[6 + m] > 0 === above;
+      if (ina) res.push(a);
+      if (ina !== inb) {
+        const t = a[6 + m] / (a[6 + m] - b[6 + m]), c = new Float32Array(V);
+        for (let k = 0; k < V; k++) c[k] = a[k] + (b[k] - a[k]) * t;
+        res.push(c);
+      }
     }
-    const e = Math.max(was[i] + 0.25, ri === 0 ? inset + j * wander : inset + (j - 0.5) * 2 * wander);
-    was[i] = Math.min(e, half - 0.3);
-    const [qx, qy] = point(mk, was[i]);
-    const p = P(qx, z + H * (up + lift), qy);
-    if (ri === 0) pts0[i] = p;
-    return p;
-  }));
-  // The facets, by what they are: rock faces, grass on the shoulders and top, snow up high.
-  const rock = new Facets(), grass = new Facets(), meadow = new Facets(), snow = new Facets();
-  const inside = peak ? P(summit.x, z + H * 0.3, summit.z) : P(cx, z + H * 0.3, cy);
-  const n = marks.length;
-  const pick = (A: Vector3, B: Vector3, C: Vector3, ri: number, k: number): Facets => {
-    const cy3 = (A.y + B.y + C.y) / 3 - z;
-    if (peak) return cy3 > H * (0.3 + hash(A.x, A.z, k) * 0.2) ? snow : rock;
-    if (ri >= rings.length - 2) return grass;
-    // (Here and there grass clings to the rock, in patches, more of it low down.)
-    const cx3 = (A.x + B.x + C.x) / 3, cz3 = (A.z + B.z + C.z) / 3;
-    const patch = Math.sin(cx3 * 0.19 + Math.sin(cz3 * 0.13) * 2) * Math.sin(cz3 * 0.17 + Math.sin(cx3 * 0.11) * 2);
-    return patch + hash(A.x, A.z, k) * 0.3 > (ri === 0 ? 0.45 : 0.75) ? meadow : rock;
+    return res;
   };
-  for (let ri = 0; ri < rings.length - 1; ri++) {
-    const lo = pts[ri], hi = pts[ri + 1];
-    for (let i = 0; i < n; i++) {
-      const j = (i + 1) % n;
-      // (Facing away from the mountain's upright middle, at the facet's own height.)
-      const away = inside.clone().setY((lo[i].y + hi[j].y) / 2 + (ri === rings.length - 2 ? -50 : 0));
-      pick(lo[i], lo[j], hi[j], ri, 1).tri(lo[i], lo[j], hi[j], away);
-      pick(lo[i], hi[j], hi[i], ri, 2).tri(lo[i], hi[j], hi[i], away);
+  const PAINTS: MaterialName[] = ['snow', 'rock', 'hill'];
+  const paint = (poly: Float32Array[], m: number) => {
+    if (poly.length < 3) return;
+    if (m === 3) { emit('grass', poly); return; }
+    let pos = 0;
+    for (const c of poly) if (c[6 + m] > 0) pos++;
+    if (pos === poly.length) emit(PAINTS[m], poly);
+    else if (pos === 0) paint(poly, m + 1);
+    else { emit(PAINTS[m], part(poly, m, true)); paint(part(poly, m, false), m + 1); }
+  };
+  const views = Array.from({ length: (nx + 1) * (ny + 1) }, (_, k) => corners.subarray(k * V, (k + 1) * V));
+  const at = (i: number, j: number) => views[j * (nx + 1) + i];
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    const a = at(i, j), b = at(i + 1, j), c = at(i + 1, j + 1), d = at(i, j + 1);
+    // (Each square of the grid cut along whichever diagonal follows the ground better; facing up.)
+    const tris = Math.abs(a[1] - c[1]) <= Math.abs(b[1] - d[1]) ? [[a, c, b], [a, d, c]] : [[a, d, b], [b, d, c]];
+    for (const t of tris) {
+      // (Nothing wholly under the plain: it would never show.)
+      if (t[0][1] < 0 && t[1][1] < 0 && t[2][1] < 0) continue;
+      paint(t, 0);
     }
   }
-  // The top: flat, a band round its edge where the grass grows in patches, and a fan from the middle within it.
-  // (The peak closes in a fan to its summit.)
-  const top = pts[pts.length - 1];
-  const mid = P(cx, z + H, cy);
-  if (peak) for (let i = 0; i < n; i++) snow.tri(summit, top[i], top[(i + 1) % n], inside);
-  else {
-    const inner = marks.map((mk) => { const [qx, qy] = point(mk, Math.min(11, half - 1)); return P(qx, z + H, qy); });
-    for (let i = 0; i < n; i++) {
-      const j = (i + 1) % n;
-      const mx = (top[i].x + inner[j].x) / 2, mz = (top[i].z + inner[j].z) / 2;
-      const green = Math.sin(mx * 0.11 + Math.sin(mz * 0.05) * 2.5) * Math.sin(mz * 0.1 + Math.sin(mx * 0.07) * 2) > 0.25;
-      (green ? meadow : grass).tri(top[i], top[j], inner[j]);
-      (green ? meadow : grass).tri(top[i], inner[j], inner[i]);
-      grass.tri(mid, inner[i], inner[j]);
-    }
-  }
-  const pairs: [Facets, Paint][] = [[rock, 'rock'], [grass, 'grass'], [meadow, 'hill'], [snow, 'snow']];
-  for (const [f, paint] of pairs) {
-    if (!f.p.length) continue;
-    const g = f.geometry();
+  for (const [paint, { p, n }] of lists) {
+    const g = new BufferGeometry();
+    g.setAttribute('position', new BufferAttribute(new Float32Array(p), 3));
+    g.setAttribute('normal', new BufferAttribute(new Float32Array(n), 3));
     out.add(g, m4.identity(), paint);
     g.dispose();
   }
-}
-
-// A mountain: tiers of rock, one on another, the top one a snow peak (its tag is the lowest tier's corner; its
-// boxes are the tiers, lowest first; the pines on the tiers are things of their own).
-export const massif: Drawer = (_tag, boxes, out) => {
-  const tiers = [...boxes].sort((a, b) => a.z - b.z);
-  tiers.forEach((b, i) => terrace(b, i === tiers.length - 1 && tiers.length > 1, out));
+  // Boulders (terrain.ts says where they lie), each sunk into the slope so that no side of it stands off the
+  // ground.
   const k = shapes();
-  tiers.forEach((b, i) => {
-    const next = tiers[i + 1];
-    // Along the two sides the page looks at: the edge's line (where it is, which way it runs, how long it is)
-    // and how far in the next tier up begins.
-    const sides: [number, number, number, number, number][] = [
-      [b.x + b.w, b.y, 0, b.d, next ? b.x + b.w - (next.x + next.w) : 0],
-      [b.y + b.d, b.x, 1, b.w, next ? b.y + b.d - (next.y + next.d) : 0],
-    ];
-    for (const [edge, from, across, len, gap] of sides) {
-      const at = (along: number, inset: number): [number, number] => across ? [from + along, edge - inset] : [edge - inset, from + along];
-      // Fallen rocks at the tier's foot, half sunk in the ground.
-      for (let t = 7; t < len - 7; t += 9) {
-        const [px, py] = at(t + hash(edge, t, 1) * 4, 0);
-        if (hash(px, py, 2) > 0.45) continue;
-        const r = 1.5 + hash(px, py, 3) * 1.3;
-        const [bx, by] = at(t + hash(edge, t, 1) * 4, 0.4 + r * 0.6);
-        put(out, k.crowns[Math.floor(hash(px, py, 4) * k.crowns.length)], 'rock', bx, by, b.z + r * 0.15, r, r * 0.8, r * 0.7, hash(px, py, 5) * 6);
-      }
-      // Round bushes on the tier's top, here and there between its row of pines and the cliff of the tier above.
-      if (gap < 13) continue;
-      for (let t = 8; t < len - 8; t += 8) {
-        const [px, py] = at(t, 0);
-        if (hash(px, py, 6) > 0.4) continue;
-        const r = 1.3 + hash(px, py, 7) * 0.9;
-        const [qx, qy] = at(t + hash(px, py, 8) * 4, 8 + hash(px, py, 9) * (gap - 12));
-        put(out, k.crowns[Math.floor(hash(px, py, 10) * k.crowns.length)], CROWNS[Math.floor(hash(px, py, 11) * CROWNS.length)], qx, qy,
-          b.z + b.h + r * 0.6, r, r, r * 0.85, hash(px, py, 12) * 6);
-      }
-    }
-  });
+  for (const { x, y, z, r, steep, shape, yaw } of bouldersOf(land)) {
+    put(out, k.crowns[Math.floor(shape * k.crowns.length)], 'rock', x, y, z + r * (0.2 - steep * 0.5), r, r * 0.85, r * 0.65, yaw);
+  }
 };
+

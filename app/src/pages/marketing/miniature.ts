@@ -21,6 +21,8 @@
 // campsite and an airfield; north, a stadium, a fair and a drive-in; west,
 // a farm and a quarry. No edge of the world is ever in sight.
 
+import { bouldersOf, groveAt, heightAt, inFrom, slopeAt, terrainOf } from './world3d/models/terrain';
+
 const UNIT = 5; // screen pixels per world unit, at a zoom of 1
 export const SIZE = 1000; // the world's width and depth, in world units
 const COS = Math.cos(Math.PI / 6);
@@ -544,10 +546,14 @@ export interface World {
 
 // (What grows, and the hills, are marked as nature: behind the page's opening the world is shown without them.)
 const grown = (boxes: Box[]): Box[] => boxes.map((b) => ({ ...b, nature: true }));
-const tree = (x: number, y: number, s = 1): Box[] => tagged({ kind: 'tree', x, y, s }, grown([
-  { x: x - 0.6, y: y - 0.6, z: 0, w: 1.2, d: 1.2, h: 2.5 * s, mat: 'pallet' },
-  { x: x - 2.6 * s, y: y - 2.6 * s, z: 2.5 * s, w: 5.2 * s, d: 5.2 * s, h: 3.4 * s, mat: 'sun' },
-  { x: x - 1.6 * s, y: y - 1.6 * s, z: 5.9 * s, w: 3.2 * s, d: 3.2 * s, h: 2.6 * s, mat: 'sun' },
+const tree = (x: number, y: number, s = 1, z = 0): Box[] => tagged({ kind: 'tree', x, y, z, s }, grown([
+  { x: x - 0.6, y: y - 0.6, z, w: 1.2, d: 1.2, h: 2.5 * s, mat: 'pallet' },
+  { x: x - 2.6 * s, y: y - 2.6 * s, z: z + 2.5 * s, w: 5.2 * s, d: 5.2 * s, h: 3.4 * s, mat: 'sun' },
+  { x: x - 1.6 * s, y: y - 1.6 * s, z: z + 5.9 * s, w: 3.2 * s, d: 3.2 * s, h: 2.6 * s, mat: 'sun' },
+]));
+// A bush: a tree with no trunk (`h` 0), low and round.
+const bush = (x: number, y: number, s = 1, z = 0): Box[] => tagged({ kind: 'tree', x, y, z, s, h: 0 }, grown([
+  { x: x - 1.4 * s, y: y - 1.4 * s, z, w: 2.8 * s, d: 2.8 * s, h: 1.5 * s, mat: 'sun' },
 ]));
 // A pine: a trunk and three tiers, each narrower than the one below.
 const pine = (x: number, y: number, s = 1, z = 0): Box[] => tagged({ kind: 'pine', x, y, z, s }, grown([
@@ -644,26 +650,53 @@ export function buildWorld(): World {
   flats.push(...field(10, 900, 600, 90, ['pasture', 'wheat'], 'y', 14));
   flats.push(...field(630, 900, 360, 90, ['soil', 'wheat'], 'x', 9));
 
-  // The mountains: two massifs with snow on top, the switchbacks between.
-  // Each tier is forested along its two seen edges; the top is snow.
-  const massif = (tiers: [number, number, number, number][], z0 = 0) => {
-    let z = z0;
-    const slabs: Box[] = [], pines: Box[] = [];
-    tiers.forEach(([x, y, w, d], i) => {
-      const top = i === tiers.length - 1;
-      const h = top ? 9 : 12;
-      slabs.push(B(x, y, z, w, d, h, top ? 'white' : 'hill'));
-      z += h;
-      const next = tiers[i + 1];
-      if (top || !next) return;
-      for (let px = x + 5; px < x + w - 4; px += 9) pines.push(...pine(px, y + d - 4, 0.8, z));
-      for (let py = y + 5; py < y + d - 8; py += 9) pines.push(...pine(x + w - 4, py, 0.8, z));
-    });
-    add(...tagged({ kind: 'massif', x: tiers[0][0], y: tiers[0][1] }, standing(slabs[0], slabs.slice(1), [])), ...pines.map((b) => ({ ...b, on: { base: slabs[0], at: { x: 0, y: 0 }, order: 0 } })));
+  // The mountains: two massifs with snow on top, the switchbacks between, and a lower one by Reno.
+  // Each is one rolling surface over its ground, rising through its tiers (terrain.ts says how high it is
+  // anywhere); its lowest tier is its ground, a low slab only so that the ground about its foot is shaded as
+  // where a slope meets the plain. Trees stand on its slopes in groves where the ground is not too steep, fewer
+  // and smaller the higher up, pines mostly, a few broad-leaved trees low down, bushes about the groves' edges;
+  // each stands where the ground is, sunk into it a little.
+  const massif = (tiers: [number, number, number, number][], seed: number) => {
+    const land = terrainOf(tiers.map(([x, y, w, d]) => ({ x, y, w, d })));
+    const slabs = tiers.map(([x, y, w, d], i) => B(x, y, i ? 12 * i : 0, w, d, i ? 12 : 0.6, i === tiers.length - 1 ? 'white' : 'hill'));
+    add(...tagged({ kind: 'massif', x: tiers[0][0], y: tiers[0][1] }, standing(slabs[0], slabs.slice(1), [])));
+    const rand = seeded(seed);
+    const [x0, y0, w0, d0] = tiers[0];
+    // (Room kept for the boulders the mountain's drawer lays about it.)
+    const stood: [number, number, number][] = bouldersOf(land).map((b) => [b.x, b.y, b.r]);
+    const room = (x: number, y: number, r: number) => stood.every(([sx, sy, sr]) => (sx - x) ** 2 + (sy - y) ** 2 > (r + sr) ** 2);
+    const STEP = 5;
+    for (let gy = y0; gy < y0 + d0; gy += STEP) for (let gx = x0; gx < x0 + w0; gx += STEP) {
+      const x = gx + rand() * STEP, y = gy + rand() * STEP, r1 = rand(), r2 = rand(), r3 = rand();
+      if (inFrom(land, x, y) < 6) continue;
+      const { steep } = slopeAt(land, x, y), up = heightAt(land, x, y) / land.top;
+      if (up > 0.66 || steep > 0.85) continue;
+      // (The lowest of the ground round its foot, a little below it: the drawn ground is a mesh of facets,
+      // never more than a few tenths from the ground's own height.)
+      let z = heightAt(land, x, y);
+      for (let a = 0; a < 6; a++) z = Math.min(z, heightAt(land, x + Math.cos(a * 1.047) * 1.3, y + Math.sin(a * 1.047) * 1.3));
+      z = Math.max(0, z) - 0.3;
+      // (Groves where the grove noise is high; a lone tree now and then between them.)
+      const grove = groveAt(x, y);
+      const thick = Math.min(1, Math.max(0, (grove - 0.45) / 0.22)) * (1 - up / 0.7) * (1 - steep * 0.6);
+      if (r1 > thick + 0.05) {
+        // Bushes about a grove's edge.
+        const s = 1 + r2 * 0.5;
+        if (grove > 0.36 && grove < 0.5 && r3 < 0.3 && steep < 0.6 && room(x, y, 1.3 * s)) {
+          stood.push([x, y, 1.3 * s]);
+          add(...bush(x, y, s, z));
+        }
+        continue;
+      }
+      const s = (0.72 + r2 * 0.45) * (1 - up * 0.4);
+      if (!room(x, y, 2.3 * s)) continue;
+      stood.push([x, y, 2.3 * s]);
+      add(...(up < 0.22 && r3 < 0.3 ? tree(x, y, s, z) : pine(x, y, s, z)));
+    }
   };
-  massif([[598, 430, 92, 180], [606, 444, 68, 140], [616, 462, 44, 100], [626, 480, 24, 60], [631, 494, 13, 30]]);
-  massif([[806, 430, 120, 300], [816, 452, 92, 246], [830, 484, 62, 180], [842, 516, 38, 110], [852, 544, 18, 54]]);
-  massif([[704, 360, 76, 80], [714, 372, 52, 54], [726, 384, 26, 28]]);
+  massif([[598, 430, 92, 180], [606, 444, 68, 140], [616, 462, 44, 100], [626, 480, 24, 60], [631, 494, 13, 30]], 5101);
+  massif([[806, 430, 120, 300], [816, 452, 92, 246], [830, 484, 62, 180], [842, 516, 38, 110], [852, 544, 18, 54]], 5102);
+  massif([[704, 360, 76, 80], [714, 372, 52, 54], [726, 384, 26, 28]], 5103);
   turbines.push(P(952, 452), P(968, 520), P(950, 590), P(972, 660));
   turbines.forEach((t) => add(...tagged({ kind: 'turbine', x: t.x, y: t.y }, [B(t.x - 1, t.y - 1, 0, 2, 2, 26, 'white'), B(t.x - 1.6, t.y - 2, 26, 3.2, 4, 2.4, 'white')])));
 
@@ -887,22 +920,76 @@ export function buildWorld(): World {
   for (let x = RAIL_FROM; x < RAIL_TO; x += 4) flats.push({ kind: 'rail', points: rect(x, RAIL_Y - 3.2, 1.4, 6.4, 0.05) });
   flats.push({ kind: 'rail', points: rect(RAIL_FROM, RAIL_Y - 2.2, RAIL_TO - RAIL_FROM, 0.6, 0.12) }, { kind: 'rail', points: rect(RAIL_FROM, RAIL_Y + 1.6, RAIL_TO - RAIL_FROM, 0.6, 0.12) });
 
+  // Two more fields up north, kept clear of the woods round them.
+  const northFields: Rect[] = [[180, -150, 100, 130], [940, -30, 90, 110]];
+  flats.push(...field(180, -150, 100, 130, ['wheat', 'soil'], 'x', 10), ...field(940, -30, 90, 110, ['pasture', 'wheat'], 'y', 12));
+  keep.push(...northFields);
+
   // Forests, grown where nothing else is.
-  const clear: Rect[] = [
+  const built: Rect[] = [
     ...roadPaths.flatMap(([points, loop]) => roadRects(points, loop, HALF + 6)),
     ...boxes.map((b): Rect => [b.x - 4, b.y - 4, b.w + 8, b.d + 8]),
+  ];
+  const clear: Rect[] = [
+    ...built,
     [10, 700, 280, 160], [640, 760, 350, 100], [0, 860, 1120, 140], [420, 756, 190, 110], [300, 648, 220, 90], [190, 552, 110, 70],
     ...keep.map(([x, y, w, d]): Rect => [x - 4, y - 4, w + 8, d + 8]),
   ];
+  // (Whether a point is in any of a list of rectangles, the rectangles sorted by squares of the ground first:
+  // there are thousands of them.)
+  const index = (rects: Rect[]) => {
+    const cells = new Map<number, Rect[]>();
+    for (const r of rects) {
+      for (let i = Math.floor(r[0] / 32); i <= Math.floor((r[0] + r[2]) / 32); i++) for (let j = Math.floor(r[1] / 32); j <= Math.floor((r[1] + r[3]) / 32); j++) {
+        const list = cells.get(i * 4096 + j);
+        if (list) list.push(r); else cells.set(i * 4096 + j, [r]);
+      }
+    }
+    return (x: number, y: number) => (cells.get(Math.floor(x / 32) * 4096 + Math.floor(y / 32)) ?? []).some(([cx, cy, w, d]) => x > cx && x < cx + w && y > cy && y < cy + d);
+  };
+  const inClear = index(clear), inBuilt = index(built);
   // Nothing grows on what is built or kept clear, in the sea, or where no screen will ever show it.
-  const isClear = (x: number, y: number) => x < coastAt(y) - 8 && inView(x, y, 40) && !clear.some(([cx, cy, w, d]) => x > cx && x < cx + w && y > cy && y < cy + d);
+  const isClear = (x: number, y: number) => x < coastAt(y) - 8 && inView(x, y, 40) && !inClear(x, y);
   const rand = seeded(40218);
+  // (Where each tree and bush already stands, by squares of the ground, so no two grow into each other.)
+  const stood = new Map<number, [number, number, number][]>();
+  const cellOf = (i: number, j: number) => i * 4096 + j;
+  const room = (x: number, y: number, r: number) => {
+    const i = Math.floor(x / 12), j = Math.floor(y / 12);
+    for (let a = i - 1; a <= i + 1; a++) for (let b = j - 1; b <= j + 1; b++) {
+      for (const [sx, sy, sr] of stood.get(cellOf(a, b)) ?? []) if ((sx - x) ** 2 + (sy - y) ** 2 < (r + sr) ** 2) return false;
+    }
+    return true;
+  };
+  const stand = (x: number, y: number, r: number) => {
+    const k = cellOf(Math.floor(x / 12), Math.floor(y / 12));
+    const list = stood.get(k);
+    if (list) list.push([x, y, r]); else stood.set(k, [[x, y, r]]);
+  };
+  // Woods grow in groves: a few trees of a kind close together, the biggest in the middle, a bush or two about
+  // the grove's edge; now and then a tree on its own. (`count` is about how many trees a zone is given.)
   const grow = (zone: Rect, count: number, kind: 'pine' | 'tree' | 'mix') => {
-    for (let i = 0; i < count; i++) {
-      const x = zone[0] + rand() * zone[2], y = zone[1] + rand() * zone[3];
-      if (!isClear(x, y)) continue;
-      const s = 0.75 + rand() * 0.5;
-      add(...(kind === 'pine' || (kind === 'mix' && rand() < 0.6) ? pine(x, y, s) : tree(x, y, s)));
+    const groves = Math.round(count / 2.9);
+    for (let g = 0; g < groves; g++) {
+      const cx = zone[0] + rand() * zone[2], cy = zone[1] + rand() * zone[3];
+      const n = rand() < 0.2 ? 1 : 3 + Math.floor(rand() * 5);
+      const pines = kind === 'pine' || (kind === 'mix' && rand() < 0.6);
+      for (let i = 0; i < n; i++) {
+        const a = rand() * Math.PI * 2, d = i ? 2.5 + rand() * 6 : 0, odd = rand(), s0 = rand();
+        const x = cx + Math.cos(a) * d, y = cy + Math.sin(a) * d;
+        const s = (0.8 + s0 * 0.5) * (1 - d / 40);
+        if (!isClear(x, y) || !room(x, y, 2.1 * s)) continue;
+        stand(x, y, 2.1 * s);
+        add(...((kind === 'mix' && odd < 0.12 ? !pines : pines) ? pine(x, y, s) : tree(x, y, s)));
+      }
+      const bushes = Math.floor(rand() * 2.6);
+      for (let i = 0; i < bushes; i++) {
+        const a = rand() * Math.PI * 2, d = (n > 1 ? 8 : 4) + rand() * 3, s = 0.9 + rand() * 0.5;
+        const x = cx + Math.cos(a) * d, y = cy + Math.sin(a) * d;
+        if (!isClear(x, y) || !room(x, y, 1.2 * s)) continue;
+        stand(x, y, 1.2 * s);
+        add(...bush(x, y, s));
+      }
     }
   };
   grow([10, 10, 180, 690], 170, 'mix');
@@ -925,7 +1012,20 @@ export function buildWorld(): World {
   grow([310, -330, 700, 300], 190, 'mix');
   grow([400, -600, 640, 280], 110, 'pine');
   grow([-230, 180, 240, 470], 90, 'mix');
-  flats.push(...field(180, -150, 100, 130, ['wheat', 'soil'], 'x', 10), ...field(940, -30, 90, 110, ['pasture', 'wheat'], 'y', 12));
+  // Hedgerows along the two sides of the north fields the page looks at: bushes close together, a tree now
+  // and then.
+  for (const [fx, fy, fw, fd] of northFields) {
+    for (const [ax, ay, bx, by] of [[fx + fw + 3, fy + 2, fx + fw + 3, fy + fd + 3], [fx + 2, fy + fd + 3, fx + fw, fy + fd + 3]]) {
+      const len = Math.hypot(bx - ax, by - ay);
+      for (let t = 0; t < len; t += 2.3 + rand() * 1.1) {
+        const x = ax + ((bx - ax) * t) / len + (rand() - 0.5) * 0.8, y = ay + ((by - ay) * t) / len + (rand() - 0.5) * 0.8;
+        const big = rand() < 0.08, s = big ? 0.8 + rand() * 0.3 : 1.05 + rand() * 0.35;
+        if (x > coastAt(y) - 8 || !inView(x, y, 40) || inBuilt(x, y) || !room(x, y, (big ? 2 : 0.8) * s)) continue;
+        stand(x, y, (big ? 2 : 0.8) * s);
+        add(...(big ? tree(x, y, s) : bush(x, y, s)));
+      }
+    }
+  }
 
   // (What grows, the hills, and whatever stands on a hill are nature: the page's opening shows the world without them.)
   const wild = (b: Box): boolean => b.nature === true || b.mat === 'hill' || (b.on ? wild(b.on.base) : false);
