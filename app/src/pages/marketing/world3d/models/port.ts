@@ -336,7 +336,10 @@ const mm = new Matrix4();
 export const container: Drawer = (_tag, boxes, out) => {
   for (const b of boxes) {
     const paint = crateOf(b.mat);
+    const from = out.size;
     containerAt(out, b.x, b.y, b.z, b.w, b.d, b.h, paint);
+    // (No two quite the same paint: a little lighter or darker, by chance.)
+    out.tone(from, (Math.abs(Math.sin(b.x * 3.731 + b.y * 17.17 + b.z * 5.3) * 9631.7) % 1 - 0.5) * 0.08);
     const colours = MARKED[paint];
     const r = Math.abs(Math.sin(b.x * 12.9898 + b.y * 78.233 + b.z * 37.719) * 43758.5453) % 1;
     if (!colours || r > 0.22) continue;
@@ -592,7 +595,7 @@ export const pier: Drawer = (tag, boxes, out) => {
     bevel(out, b.x, b.y, b.z + b.h - 0.6, b.w, b.d, 0.6, { top: 'white', side: 'white' }, 0.12);
     pane(out, b.x + 0.8, b.y + b.d - 0.24, b.z + 1.2, b.w - 1.6, 0.06, 1.3, 'window');
     const stripes = 5, sw = (b.w - 0.4) / stripes;
-    for (let k = 0; k < stripes; k++) shell(out, b.x + 0.2 + k * sw, b.y + b.d - 0.2, b.z + 2.6, sw, 1.2, 0.35, k % 2 ? 'white' : 'brand');
+    for (let k = 0; k < stripes; k++) shell(out, b.x + 0.2 + k * sw, b.y + b.d - 0.2, b.z + 2.6, sw, 1.2, 0.35, k % 2 ? 'white' : 'awning');
   }
   void tag;
 };

@@ -16,6 +16,7 @@
 //   check    1: once every program is compiled (World3D.ready), change theme, fade things and nature, and
 //            report how many programs that still had to make (should be 0): window.__linked
 //   pan      n: before the picture, glide the camera for n frames (to try the quality governor: window.__quality)
+//   trainx   the train placed with its middle at this x on the rails (to see it at the level crossing, ~620)
 //
 // When the picture is drawn, window.__done is true (for a script taking screenshots).
 import {
@@ -79,7 +80,8 @@ if (room) {
   FORKLIFTS.forEach((sh, i) => { const f = shuttleAt(sh, t); mv.lifts[i].place(f.at.x, f.at.y, f.heading); mv.lifts[i].part('load', f.out); mv.lifts[i].show(true); });
   WALKERS.forEach((sh, i) => { const f = shuttleAt(sh, t); mv.people[i].place(f.at.x, f.at.y, f.heading); mv.people[i].show(true); });
   FERRIES.forEach((sh, i) => { const f = shuttleAt(sh, t); mv.boats[i].place(f.at.x, f.at.y, f.heading); mv.boats[i].show(true); });
-  const tr = trainAt(t); mv.train.place(tr.x, RAIL_Y, 'x'); mv.train.fade(tr.fade); mv.train.show(true);
+  // (trainx: the train put at that x instead, wholly seen: to look at it on the rails, at the level crossing...)
+  const tr = q.has('trainx') ? { x: num('trainx', 0), fade: 1 } : trainAt(t); mv.train.place(tr.x, RAIL_Y, 'x'); mv.train.fade(tr.fade); mv.train.show(true);
   world.turbines.forEach((tb, i) => { mv.rotors[i].place(tb.x, tb.y, Math.PI / 4); mv.rotors[i].spin(t); mv.rotors[i].show(true); });
   CLOUDS.forEach((_, i) => { const p = cloudAt(i, t); mv.clouds[i].place(p.x, p.y, 'x'); mv.clouds[i].fade(0.82); mv.clouds[i].show(q.get('clouds') !== '0'); });
   (['pickup', 'drop'] as const).forEach((at) => mv.freight[at].forEach((k, i) => { k.place(FREIGHT[at][i].x, FREIGHT[at][i].y, 'x'); k.show(true); }));

@@ -51,6 +51,7 @@ export const MATERIALS = [
   'concrete', 'steel', 'roofmetal', 'wall2', 'wall3', 'awning', 'hull', 'deck', 'grass', 'bush', 'headlamp', 'taillamp',
   'sign', 'solar', 'dockdoor', 'rubber', 'canvas', 'flower',
   'leaf3', 'leaf4',
+  'barn', 'flood',
 ] as const;
 export type MaterialName = (typeof MATERIALS)[number];
 export const M = Object.fromEntries(MATERIALS.map((m, i) => [m, i])) as Record<MaterialName, number>;
@@ -66,7 +67,7 @@ const DAY: Theme = {
   grade: { tint: '#fffaf1', lift: 0.012, saturation: 1.05 },
   sky: { zenith: '#edf2f4', horizon: '#d9dad6', below: '#999a95', disc: '#fff4dc', discStrength: 5, clouds: '#f2f1ec' },
   looks: {
-    ground: { albedo: '#dce4d4' }, white: { albedo: '#f6f4ee', coat: 0.7 }, roof: { albedo: '#d3cfc6' },
+    ground: { albedo: '#d6d9d3' }, white: { albedo: '#f6f4ee', coat: 0.7 }, roof: { albedo: '#d3cfc6' },
     wine: { albedo: '#14625d', rough: 0.55, coat: 0.9 }, sun: { albedo: '#8fcab0', coat: 0.8 }, dark: { albedo: '#2a3938' },
     glass: { albedo: '#5f7f80', rough: 0.25, spec: 1.5 }, hill: { albedo: '#aad3a2' }, pallet: { albedo: '#c9975f' },
     pine: { albedo: '#3f7a65' }, panel: { albedo: '#264a4e', rough: 0.35, spec: 1.5 }, beam: { albedo: '#000000' },
@@ -87,6 +88,7 @@ const DAY: Theme = {
     taillamp: { albedo: '#c2412e', rough: 0.3 }, sign: { albedo: '#f6f3ec', coat: 0.6 }, solar: { albedo: '#1f3a52', rough: 0.2, spec: 1.8 },
     dockdoor: { albedo: '#aeb6b3', rough: 0.6 }, rubber: { albedo: '#2a2f2f', rough: 0.95 }, canvas: { albedo: '#f2ede2' }, flower: { albedo: '#e6a0b0' },
     leaf3: { albedo: '#8fcb94' }, leaf4: { albedo: '#3e8a72' },
+    barn: { albedo: '#9d4e3e', rough: 0.9 }, flood: { albedo: '#000000' },
   },
 };
 
@@ -123,6 +125,7 @@ const NIGHT: Theme = {
     sign: { albedo: '#cfd6d6', glow: '#e8f1ee', strength: 0.35, coat: 0.6 }, solar: { albedo: '#152a3a', rough: 0.2, spec: 1.8 },
     dockdoor: { albedo: '#4d5858', rough: 0.6 }, rubber: { albedo: '#141a1a', rough: 0.95 }, canvas: { albedo: '#7c8282' }, flower: { albedo: '#8a5a66' },
     leaf3: { albedo: '#4a8560' }, leaf4: { albedo: '#245a4b' },
+    barn: { albedo: '#4c2f2a', rough: 0.9 }, flood: { albedo: '#000000', glow: '#e4efe6', strength: 0.3 },
   },
 };
 

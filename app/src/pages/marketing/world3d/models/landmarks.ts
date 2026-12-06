@@ -3,8 +3,10 @@
 // ('elevator'), the water tower ('watertower'), cows ('cow'), the quarry ('quarry') and its crusher ('crusher');
 // the fair's big top ('bigtop'), carousel ('carousel'), marquees ('marquee'), stalls ('stall') and balloon
 // ('balloon'); the stadium's stands ('stand') and floodlights ('floodlight'); screens ('screen': the drive-in's,
-// the scoreboard); the park's kiosk ('kiosk'); swans ('swan'), rowboats ('rowboat') and the campsite's fire
-// ('campfire'). Each keeps to its own footprint and stands on the ground (or floats on the water).
+// the scoreboard); the park's kiosk ('kiosk') and benches ('bench'); swans ('swan'), rowboats ('rowboat'), the
+// campsite's fire ('campfire'), jetties ('jetty'), cabins ('cabin': the campsite's shop, the island's, the
+// reservoir's boathouse) and the islands' grassy mounds ('islet'). Each keeps to its own footprint and stands on
+// the ground (or floats on the water).
 //
 // Nothing here paints a surface 'glass' or 'window' unless it really is a window that is lit by night: a tent,
 // a canopy or a screen has its own material (canvas, awning, sign), so that by night it does not light up as a
@@ -13,9 +15,9 @@ import { BufferAttribute, BufferGeometry, CylinderGeometry, ExtrudeGeometry, Mat
 import type { Box, Mat } from '../../miniature';
 import type { Paint, Shapes } from '../geometry';
 import type { MaterialName } from '../palette';
-import { GABLE, SLAB, fb, frontOf, hash, put, sideOf } from './buildings';
+import { GABLE, SLAB, fb, frontOf, hash, pitched, put, sideOf, window } from './buildings';
 import type { Drawer } from './common';
-import { Frame, pane, shell } from './port';
+import { Frame, hullBand, pane, shell } from './port';
 
 // — shapes of our own, made once —
 
@@ -32,7 +34,7 @@ function once(key: string, make: () => BufferGeometry): BufferGeometry {
 
 // A side view (pairs u, z: across and up) made solid one unit deep (0..1 along its own z): a gable, a roof's
 // profile, a ballast bed, a rail.
-function profile(pts: number[]): BufferGeometry {
+export function profile(pts: number[]): BufferGeometry {
   return once(`prof|${pts.map((n) => n.toFixed(3)).join(',')}`, () => {
     const s = new Shape();
     s.moveTo(pts[0], pts[1]);
@@ -42,7 +44,7 @@ function profile(pts: number[]): BufferGeometry {
 }
 const mx = new Matrix4();
 // The same along y from y0, its u across x about xc (u toward +x).
-function runY(out: Shapes, g: BufferGeometry, xc: number, y0: number, z: number, len: number, paint: Paint) {
+export function runY(out: Shapes, g: BufferGeometry, xc: number, y0: number, z: number, len: number, paint: Paint) {
   mx.set(1, 0, 0, xc, 0, 1, 0, z, 0, 0, len, y0, 0, 0, 0, 1);
   out.add(g, mx, paint);
 }
@@ -51,7 +53,7 @@ function runY(out: Shapes, g: BufferGeometry, xc: number, y0: number, z: number,
 // `part` 0 or 1, only every other side (from the first or the second): two calls in two paints make the
 // stripes of a tent, a balloon's gores. `phase` turns it (radians). `square` above 2 makes it a rounded square in
 // plan rather than a circle (a superellipse of that power). Smooth round, sharp at its rings.
-function revolve(rings: number[][], sides: number, part = 2, phase = 0, square = 2): BufferGeometry {
+export function revolve(rings: number[][], sides: number, part = 2, phase = 0, square = 2): BufferGeometry {
   return once(`rev|${rings.flat().join(',')}|${sides}|${part}|${phase.toFixed(3)}|${square}`, () => {
     const sq = (t: number) => (square === 2 ? 1 : 1 / (Math.abs(Math.cos(t)) ** square + Math.abs(Math.sin(t)) ** square) ** (1 / square));
     const out = (t: number): [number, number] => {
@@ -91,7 +93,7 @@ function revolve(rings: number[][], sides: number, part = 2, phase = 0, square =
   });
 }
 // A revolved shape stood at (x, y, z).
-function turned(out: Shapes, g: BufferGeometry, x: number, y: number, z: number, paint: Paint) {
+export function turned(out: Shapes, g: BufferGeometry, x: number, y: number, z: number, paint: Paint) {
   out.add(g, mx.makeTranslation(x, z, y), paint);
 }
 // Striped: the even sides in one paint, the odd in another.
@@ -136,7 +138,10 @@ export const solar: Drawer = (tag, _boxes, out) => {
   const n = 4, gap = 1.0, tl = (W - (n - 1) * gap) / n;
   for (let i = 0; i < n; i++) {
     const tx = x0 + i * (tl + gap), mid = tx + tl / 2;
+    const from = out.size;
     put(out, SLAB, mid, cy, cz, tl, T, L, { top: 'solar', side: 'metal' }, 0, TILT);
+    // (No two tables' glass quite alike.)
+    out.tone(from, (hash(mid, y0) - 0.5) * 0.07);
     // The frame's lip round the face, the line between the two rows of modules, and the modules' joints.
     for (const s of [-1, 1]) put(out, TOP, mid, fy - s * Math.cos(TILT) * (L / 2 - 0.07), fz + s * Math.sin(TILT) * (L / 2 - 0.07), tl, 1, 0.14, 'metal', 0, TILT);
     put(out, TOP, mid, fy, fz, tl - 0.2, 1, 0.09, 'metal', 0, TILT);
@@ -163,14 +168,14 @@ export const solar: Drawer = (tag, _boxes, out) => {
 
 // — the farm —
 
-// A barn: timber walls under a gambrel roof (its ridge front to back, its gable end to the camera), big double
+// A barn: timber walls, painted a weathered barn red, under a gambrel roof (its ridge front to back, its gable end to the camera), big double
 // doors with white frames and cross braces, a hay door and its hood up in the gable, windows along the side,
 // a cupola on the ridge. The larger barn in the west has a lean-to on its side, open, with hay bales.
 export const barn: Drawer = (tag, boxes, out) => {
   const b0 = boxes[0];
   const x = tag.x, y = tag.y, w = tag.w ?? b0.w, d = tag.d ?? b0.d, h = tag.h ?? b0.h;
   const west = tag.s === 1;
-  const wall: MaterialName = west ? 'pallet' : 'deck', roof: MaterialName = west ? 'steel' : 'roofmetal';
+  const wall: MaterialName = 'barn', roof: MaterialName = west ? 'steel' : 'roofmetal';
   const hw = h * 0.62, R = h * 0.62 + 1.2, half = w / 2, cx = x + w / 2, cy = y + d / 2;
   const knee = [half * 0.64, hw + R * 0.6];
   out.box(x, y, 0, w, d, hw, wall);
@@ -414,6 +419,8 @@ export const bigtop: Drawer = (tag, _boxes, out) => {
   striped(out, [[R, 0], [R, 5.6]], 32, cx, cy, 0, B, A, 0, SQ);
   striped(out, [[R + 0.7, 5.4], [R * 0.8, 9.6], [R * 0.52, 14.6], [R * 0.22, 19.2], [1.2, 21.4], [0, 21.6]], 32, cx, cy, 0, A, B, 0, SQ);
   turned(out, revolve([[R + 0.72, 5.25], [R + 0.72, 5.45]], 32, 2, 0, SQ), cx, cy, 0, 'brandlight');
+  // (Under the roof's eave, a face looking down: unseen, but it closes the roof, so that its shadow is whole.)
+  turned(out, revolve([[0, 5.4], [R + 0.7, 5.4]], 32, 2, 0, SQ), cx, cy, 0, 'canvas');
   for (const s of [-1, 1]) {
     out.cylinder(cx + s * 3.5, cy, 18.4, 0.3, 8.2, 'white', 0.2, 6);
     out.rod([cx + s * 3.5, cy, 26.3], [cx + s * 3.5 + 2.6, cy + 0.01, 25.5], 0.35, 'awning', 3);
@@ -440,6 +447,8 @@ export const carousel: Drawer = (tag, _boxes, out) => {
   striped(out, [[R + 1.0, 6.6], [R * 0.6, 8.4], [0.6, 9.8], [0, 9.9]], 16, cx, cy, 0, 'wine', 'white');
   striped(out, [[R + 1.0, 5.7], [R + 1.0, 6.65]], 16, cx, cy, 0, 'white', 'wine');
   turned(out, revolve([[R + 1.02, 5.85], [R + 1.02, 6.05]], 24), cx, cy, 0, 'brandlight');
+  // (The canopy closed underneath, so that its shadow is whole: see bigtop.)
+  turned(out, revolve([[0, 5.7], [R + 1.0, 5.7]], 16), cx, cy, 0, 'canvas');
   out.cylinder(cx, cy, 9.8, 0.25, 1.4, 'sun', 0.1, 6);
   const coats: MaterialName[] = ['white', 'pallet', 'sun', 'white', 'pallet', 'sun', 'white', 'pallet'];
   for (let k = 0; k < 8; k++) {
@@ -460,6 +469,7 @@ export const marquee: Drawer = (tag, _boxes, out) => {
   const r = (w / 2) * Math.SQRT2 + 0.3;
   striped(out, [[r, 3.4], [0, 3.4 + w * 0.42]], 8, cx, cy, 0, c, 'white', Math.PI / 4 - Math.PI / 8);
   striped(out, [[r - 0.05, 2.7], [r - 0.05, 3.45]], 8, cx, cy, 0, 'white', c, Math.PI / 4 - Math.PI / 8);
+  turned(out, revolve([[0, 2.7], [r - 0.05, 2.7]], 8, 2, Math.PI / 4 - Math.PI / 8), cx, cy, 0, 'canvas');
   const front = frontOf(x + 0.5, y + 0.5, w - 1, w - 1);
   fb(out, front, cx - w * 0.3, w * 0.6, 1.1, 1.1, -0.02, 0.06, 'window');
   fb(out, front, cx - w * 0.32, w * 0.64, 0.95, 0.2, -0.02, 0.5, 'white');
@@ -582,16 +592,19 @@ export const swan: Drawer = (tag, _boxes, out) => {
   out.blob(x + 1.55, y, 2.52, 0.24, 0.1, 0.08, 'awning', 0);
 };
 
-// A rowing boat: a wooden hull in its colour, its thwarts, a pair of oars shipped along its sides.
+// A rowing boat: a hull in its colour, pointed at the bow and square at the transom, a white strake along its
+// gunwale; its boards and two thwarts; a pair of oars shipped along its sides.
 export const rowboat: Drawer = (tag, boxes, out) => {
   const b = boxes[0];
-  const L = Math.max(b.w, b.d), B = Math.min(b.w, b.d);
+  const L = Math.max(b.w, b.d), B = Math.min(b.w, b.d), D = 0.9;
   const f = new Frame(out, tag.x, tag.y, tag.heading ?? 'x');
   const hull = OWN[tag.mat ?? 'pallet'] ?? 'pallet';
-  f.box(-L / 2 + 0.2, -B / 2 + 0.2, 0, L - 0.4, B - 0.4, 0.55, { top: 'deck', side: hull }, 0.25);
-  f.box(-L / 2 + 0.5, -B / 2 + 0.1, 0.5, L - 1.0, B - 0.2, 0.28, { top: 'deck', side: 'white' }, 0.1);
-  for (const lx of [-0.9, 0.6]) f.box(lx, -B / 2 + 0.25, 0.5, 0.4, B - 0.5, 0.4, 'deck');
-  for (const s of [-1, 1]) f.rod([-L / 2 + 0.9, s * (B / 2 - 0.05), 0.85], [L / 2 - 0.4, s * (B / 2 + 0.05), 0.78], 0.06, 'trunk', 4);
+  const band = (z0: number, z1: number, paint: Paint, deck = false) => f.add(hullBand(0.4, 0.42, 0.12, z0 / D, z1 / D, deck), 0, 0, 0, L - 0.3, B - 0.25, D, paint);
+  band(0, 0.62, hull);
+  band(0.62, D, { top: 'deck', side: 'white' }, true);
+  // The thwarts, and the oars shipped, along the gunwales.
+  for (const lx of [-0.9, 0.5]) f.box(lx, -B / 2 + 0.4, D, 0.42, B - 0.8, 0.1, 'trunk');
+  for (const s of [-1, 1]) f.rod([-L / 2 + 0.7, s * (B / 2 - 0.3), D + 0.14], [L / 2 - 0.6, s * (B / 2 - 0.25), D + 0.08], 0.06, 'trunk', 4);
 };
 
 // The campfire: a ring of stones, a few logs burning (glowing by night), and two logs to sit on.
@@ -609,6 +622,129 @@ export const campfire: Drawer = (tag, boxes, out) => {
     const alongX = b.w > b.d, r = Math.min(b.w, b.d) * 0.42;
     const cx = b.x + b.w / 2, cy = b.y + b.d / 2, half = Math.max(b.w, b.d) / 2 - 0.2;
     out.rod(alongX ? [cx - half, cy, r] : [cx, cy - half, r], alongX ? [cx + half, cy, r] : [cx, cy + half, r], r, { top: 'trunk', side: 'trunk' }, 7);
+  }
+};
+
+// A park bench, for each long box the world's model gives (along x, facing the lawn and the camera, toward +y):
+// cast-iron ends with their arms, a seat and a back of timber slats; for a small box, a litter bin.
+export const bench: Drawer = (_tag, boxes, out) => {
+  for (const b of boxes) {
+    if (b.w < 2) {
+      const cx = b.x + b.w / 2, cy = b.y + b.d / 2;
+      out.cylinder(cx, cy, 0, 0.36, b.h - 0.12, 'wine', 0.4, 10);
+      out.cylinder(cx, cy, b.h - 0.12, 0.44, 0.12, 'dark', 0.44, 10);
+      continue;
+    }
+    const x0 = b.x, w = b.w, y0 = b.y, d = b.d, H = b.h, seat = H * 0.47;
+    // The ends: a front leg, a back leg up to the top of the back, an arm between them.
+    for (const ex of [x0 + 0.1, x0 + w - 0.28]) {
+      out.box(ex, y0 + d - 0.36, 0, 0.18, 0.18, seat - 0.08, 'dark');
+      put(out, SLAB, ex + 0.09, y0 + 0.3 - Math.tan(0.12) * H * 0.5, H / 2, 0.18, H, 0.18, 'dark', 0, -0.12);
+      out.box(ex - 0.02, y0 + 0.3, seat + 0.5, 0.22, d - 0.55, 0.12, 'dark');
+    }
+    // The seat's three slats, and the back's two, leaning back as its legs do.
+    const sd = (d - 0.55) / 3;
+    for (let k = 0; k < 3; k++) out.box(x0, y0 + 0.3 + k * sd + 0.03, seat - 0.1, w, sd - 0.06, 0.1, { top: 'deck', side: 'trunk' });
+    for (const z of [seat + 0.4, seat + 0.78]) put(out, SLAB, x0 + w / 2, y0 + 0.3 - Math.tan(0.12) * z - 0.1, z, w - 0.1, 0.3, 0.09, 'deck', 0, -0.12);
+  }
+};
+
+// A timber jetty: a deck of planks laid across it on two stringers, on posts down into the water; at its end out
+// over the water (`s`: 1 the end toward +x or +y, -1 the other), two mooring posts standing up and a ladder down.
+export const jetty: Drawer = (tag, boxes, out) => {
+  const b = boxes[0];
+  const alongX = b.w > b.d, L = alongX ? b.w : b.d, W = alongX ? b.d : b.w, top = b.z + b.h;
+  // (A box in the jetty's own terms: u along it, v across.)
+  const at = (u: number, v: number, z: number, lu: number, lv: number, h: number, paint: Paint) =>
+    alongX ? out.box(b.x + u, b.y + v, z, lu, lv, h, paint) : out.box(b.x + v, b.y + u, z, lv, lu, h, paint);
+  at(0, 0, top - 0.24, L, W, 0.24, { top: 'deck', side: 'pallet' });
+  for (let u = 0.6; u < L - 0.3; u += 0.6) {
+    if (alongX) pane(out, b.x + u, b.y + 0.04, top, 0.06, W - 0.08, 0.015, 'trunk');
+    else pane(out, b.x + 0.04, b.y + u, top, W - 0.08, 0.06, 0.015, 'trunk');
+  }
+  // The stringers under the planks, the posts, and a cross beam at each pair.
+  for (const v of [0.25, W - 0.55]) at(0, v, top - 0.62, L, 0.3, 0.38, 'trunk');
+  const n = Math.max(2, Math.round(L / 3.2));
+  for (let k = 0; k <= n; k++) {
+    const u = 0.2 + (k * (L - 0.7)) / n;
+    for (const v of [0.12, W - 0.42]) at(u, v, -0.8, 0.3, 0.3, top - 0.24 + 0.8, 'trunk');
+    at(u - 0.02, 0.1, top - 0.62, 0.34, W - 0.2, 0.36, 'trunk');
+  }
+  // At its end: mooring posts proud of the deck, and a ladder down the side the camera sees.
+  const far = (tag.s ?? 1) > 0;
+  for (const v of [0.12, W - 0.42]) at(far ? L - 0.5 : 0.2, v, top, 0.3, 0.3, 0.9, { top: 'dark', side: 'trunk' });
+  const lu = far ? L - 1.8 : 1.0;
+  for (const du of [0, 0.7]) at(lu + du, W, -0.6, 0.1, 0.1, top + 0.55, 'steel');
+  for (let z = -0.3; z < top - 0.2; z += 0.4) at(lu, W, z, 0.8, 0.08, 0.06, 'steel');
+};
+
+// A timber cabin: walls of planks under a pitched roof (its colour as the world's model has the roof), a door and
+// windows (lit by night) on the two seen sides, a chimney if it has one. The campsite's shop (`s` 1) is painted
+// white, with a porch over its front on posts and a sign board; the boathouse by the reservoir (`s` 2) has a wide
+// door to the water.
+const CABIN_ROOF: Partial<Record<Mat, MaterialName>> = { wine: 'wine', dark: 'roofmetal', roof: 'roofmetal', glass: 'panel', sun: 'sun' };
+export const cabin: Drawer = (tag, boxes, out) => {
+  const b = boxes[0];
+  const roofBox = boxes.find((r) => r !== b && r.w >= b.w);
+  const chimney = boxes.find((r) => r !== b && r !== roofBox);
+  const shop = tag.s === 1, boathouse = tag.s === 2;
+  const x = b.x, y = b.y, w = b.w, d = b.d, z = b.z, H = b.h - (shop ? 0.6 : 0.4);
+  const wall: MaterialName = shop ? 'white' : 'deck';
+  const roof: MaterialName = shop ? 'wine' : CABIN_ROOF[(roofBox?.mat ?? b.top ?? 'roof') as Mat] ?? 'roofmetal';
+  const alongX = w >= d, rise = Math.min(w, d) * 0.3;
+  out.box(x, y, z, w, d, H, { top: 'white', side: wall });
+  pitched(out, x + w / 2, y + d / 2, z + H, alongX ? d : w, alongX ? w : d, rise, alongX, wall, roof);
+  const front = frontOf(x, y, w, d), side = sideOf(x, y, w, d);
+  // (The planks: a fine line along each seen wall every so often.)
+  for (let k = 0.7; k < H - 0.2; k += 0.7) {
+    fb(out, front, x + 0.05, w - 0.1, z + k, 0.05, 0, 0.03, shop ? 'wall2' : 'trunk');
+    fb(out, side, y + 0.05, d - 0.1, z + k, 0.05, 0, 0.03, shop ? 'wall2' : 'trunk');
+  }
+  // The door, and the windows.
+  if (boathouse) {
+    fb(out, side, y + d * 0.2, d * 0.6, z, H - 0.9, -0.05, 0.08, 'dockdoor');
+    fb(out, side, y + d * 0.2 - 0.25, d * 0.6 + 0.5, z + H - 0.9, 0.3, -0.05, 0.14, 'white');
+    window(out, front, x + w * 0.5 - 0.9, z + 1.8, 1.8, 1.6);
+  } else {
+    const du = x + w * (shop ? 0.3 : 0.5) - 0.9;
+    fb(out, front, du, 1.8, z, 3.3, -0.05, 0.1, shop ? 'wine' : 'door');
+    fb(out, front, du - 0.2, 2.2, z + 3.3, 0.25, -0.05, 0.16, 'white');
+    window(out, front, shop ? x + w * 0.56 : x + 0.9, z + 1.6, shop ? w * 0.3 : 1.6, 1.7);
+    if (!shop) window(out, front, x + w - 2.5, z + 1.6, 1.6, 1.7);
+    window(out, side, y + d / 2 - 0.9, z + 1.6, 1.8, 1.7);
+  }
+  if (chimney) {
+    out.box(chimney.x, chimney.y, z + H, chimney.w * 0.7, chimney.d * 0.7, rise + 1.6, { top: 'dark', side: 'concrete' });
+    out.box(chimney.x - 0.12, chimney.y - 0.12, z + H + rise + 1.6, chimney.w * 0.7 + 0.24, chimney.d * 0.7 + 0.24, 0.25, 'concrete');
+  }
+  if (shop) {
+    // The porch along the front: a lean-to roof on posts, a deck under it, a sign board along its edge.
+    const py = y + d, pd = 2.6, pz = 3.9;
+    out.box(x + 0.4, py, z, w - 0.8, pd, 0.25, { top: 'deck', side: 'trunk' });
+    const fall = 0.6, run = pd + 0.4, tilt = Math.atan2(fall, run);
+    put(out, SLAB, x + w / 2, py + run / 2 - 0.05, z + pz + fall / 2 + 0.1, w - 0.2, 0.16, Math.hypot(run, fall), { top: roof, side: 'white' }, 0, tilt);
+    for (const px of [x + 0.6, x + w - 0.85]) out.box(px, py + pd - 0.3, z + 0.25, 0.25, 0.25, pz - 0.15, 'white');
+    // (The sign on the wall over the porch's roof.)
+    fb(out, front, x + w * 0.3, w * 0.4, z + pz + fall + 0.22, 0.5, -0.02, 0.08, 'sign');
+  }
+};
+
+// An island's mound (in the lake, out at sea): a grassy rise from its beach, round in plan (a rounded square,
+// filling its ground as an island's crown does), flat on top where its trees and cabin stand, a few rocks
+// about its foot on the side the camera sees.
+export const islet: Drawer = (tag, boxes, out) => {
+  const b = boxes[0];
+  const rx = (tag.w ?? b.w) / 2, ry = (tag.d ?? b.d) / 2, H = tag.h ?? b.h;
+  // (An island's: a low rise from a wide beach. A hill's (`s` 1, the observatory's): a broad one, rising from its
+  // foot in a long curve to a smaller top.)
+  const rings = tag.s === 1
+    ? [[1.0, -0.3], [0.93, H * 0.08], [0.82, H * 0.27], [0.7, H * 0.52], [0.59, H * 0.76], [0.5, H * 0.92], [0.43, H], [0, H]]
+    : [[1.12, -0.25], [1.07, H * 0.2], [1.02, H * 0.48], [0.96, H * 0.76], [0.91, H * 0.93], [0.86, H], [0, H]];
+  const g = revolve(rings, 28, 2, 0, 2.6);
+  out.add(g, mx.makeScale(rx, 1, ry).setPosition(tag.x, 0, tag.y), 'hill');
+  for (let k = 0; k < 7; k++) {
+    const a = -0.5 + k * 0.45 + hash(k, tag.x) * 0.3, r = (tag.s === 1 ? 0.97 : 1.1) + hash(tag.y, k) * 0.06, s = (0.45 + hash(k, tag.y) * 0.45) * (tag.s === 1 ? 1.8 : 1);
+    out.blob(tag.x + Math.cos(a) * rx * r, tag.y + Math.sin(a) * ry * r, -0.1, s * 1.2, s, s * 0.8, 'rock', 0);
   }
 };
 

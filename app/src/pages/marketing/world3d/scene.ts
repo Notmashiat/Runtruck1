@@ -91,6 +91,7 @@ const RIGHT = new Vector3(1, 0, -1).normalize();
 const UPC = new Vector3(-1, 2, -1).normalize();
 const TOWARD = new Vector3(1, 1, 1).normalize();   // from the world toward the eye
 const DIST = 2400;
+const DEPTH = 1800;
 // The sun comes from the left and behind, a little under 40 degrees high: shadows fall to the right and toward
 // the viewer, as the page's drawing always had them, about one and a third times as long as what casts them is
 // tall. (World coordinates: x, y on the ground, z up.)
@@ -184,9 +185,10 @@ function bakeGround(world: World, things: Map<Tag, Box[]>, loose: Box[], n: numb
   const span = Math.max(Math.max(...xs) - x0, Math.max(...ys) - y0);
   const cell = span / n;
   const data = new Uint8Array(n * n * 2);
-  // A rectangle (a disc, if `round`) from (ax, ay) to (bx, by), its shade `v` (0..1) inside, fading to nothing
-  // `soft` units beyond its edge, into `channel` (0 built, 1 grown).
-  const stamp = (channel: number, ax: number, ay: number, bx: number, by: number, v: number, soft: number, round = false) => {
+  // A rectangle from (ax, ay) to (bx, by) (or, if `round`, a disc within it: 2 a circle, more a rounded square, a
+  // superellipse of that power), its shade `v` (0..1) inside, fading to nothing `soft` units beyond its edge,
+  // into `channel` (0 built, 1 grown).
+  const stamp = (channel: number, ax: number, ay: number, bx: number, by: number, v: number, soft: number, round = 0) => {
     const cx = (ax + bx) / 2, cy = (ay + by) / 2, rr = (bx - ax) / 2;
     // (Never in the texture's outermost texels: past its edge, where the ground goes on, they are what is seen.)
     const i0 = Math.max(1, Math.floor((ax - soft - x0) / cell)), i1 = Math.min(n - 2, Math.ceil((bx + soft - x0) / cell));
@@ -197,7 +199,10 @@ function bakeGround(world: World, things: Map<Tag, Box[]>, loose: Box[], n: numb
       for (let i = i0; i <= i1; i++) {
         const px = x0 + (i + 0.5) * cell;
         let d: number;
-        if (round) d = Math.max(0, Math.hypot(px - cx, py - cy) - rr);
+        if (round) {
+          const dx = Math.abs(px - cx), dy = Math.abs(py - cy);
+          d = Math.max(0, (round === 2 ? Math.hypot(dx, dy) : (dx ** round + dy ** round) ** (1 / round)) - rr);
+        }
         else { const dx = Math.max(ax - px, 0, px - bx), dy = Math.max(ay - py, 0, py - by); d = Math.sqrt(dx * dx + dy * dy); }
         if (d >= soft) continue;
         const t = 1 - d / soft;
@@ -223,7 +228,10 @@ function bakeGround(world: World, things: Map<Tag, Box[]>, loose: Box[], n: numb
       // (Under a tree, the shade of its crown, soft and round.)
       if ((tag.z ?? 0) > 0.3) continue;
       const r = Math.max(...boxes.map((b) => Math.max(b.w, b.d))) * 0.5;
-      stamp(1, tag.x - r * 0.45, tag.y - r * 0.45, tag.x + r * 0.45, tag.y + r * 0.45, 0.55, r * 0.75, true);
+      stamp(1, tag.x - r * 0.45, tag.y - r * 0.45, tag.x + r * 0.45, tag.y + r * 0.45, 0.55, r * 0.75, 2);
+    } else if (ROUND_FOOT[tag.kind]) {
+      // (What is round in plan, round at its foot too: the world's model has it as square boxes.)
+      for (const [cx, cy, r, v, soft, power] of ROUND_FOOT[tag.kind]!(tag, boxes)) stamp(boxes[0].nature ? 1 : 0, cx - r, cy - r, cx + r, cy + r, v, soft, power);
     } else boxes.forEach(foot);
   }
   loose.forEach(foot);
@@ -233,12 +241,28 @@ function bakeGround(world: World, things: Map<Tag, Box[]>, loose: Box[], n: numb
   return { tex, rect: new Vector4(x0, y0, 1 / span, 1 / span) };
 }
 
+// The shade at the foot of what is round (its drawer draws it round, the world's model has it as boxes): discs,
+// as (x, y, radius, shade, how soft, the shape's power: 2 a circle, more a rounded square). The balloon is up in
+// the air, and has none.
+const ROUND_FOOT: Partial<Record<Tag['kind'], (tag: Tag, boxes: Box[]) => [number, number, number, number, number, number][]>> = {
+  // (models/landmarks.ts: bigtop, a rounded square of power 3.2, R = w / 2 - 1.6; its eave a little further out.)
+  bigtop: (t) => { const w = t.w ?? 44; return [[t.x + w / 2, t.y + w / 2, w / 2 - 1.6, 0.95, 3.2, 3.2], [t.x + w / 2, t.y + w / 2, w / 2 - 0.9, 0.3, 2.4, 3.2]]; },
+  // (Its platform, R 8.2, and under the canopy's rim, a unit further out, a lighter shade.)
+  carousel: (t) => [[t.x, t.y, 8.2, 0.55, 2.2, 2], [t.x, t.y, 9.2, 0.25, 2.4, 2]],
+  // (An island's mound, a rounded square of power 2.6 about its middle: models/landmarks.ts, islet.)
+  islet: (t, b) => [[t.x, t.y, ((t.w ?? b[0].w) + (t.d ?? b[0].d)) / 4 + 0.6, 0.5, 2.2, 2.6]],
+  silo: (_t, b) => b.slice(0, 1).map((s): [number, number, number, number, number, number] => [s.x + s.w / 2, s.y + s.d / 2, s.w / 2, 1, Math.min(5, 1.4 + s.h * 0.12), 2]),
+  // (Four splayed legs on round feet, 5.4 out from the middle, and the tank's wide shade from overhead.)
+  watertower: (t) => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([sx, sy]): [number, number, number, number, number, number] => [t.x + sx * 5.4, t.y + sy * 5.4, 0.8, 0.7, 1.6, 2])
+    .concat([[t.x, t.y, 6.0, 0.22, 4.5, 2]]),
+};
+
 // The kerbs along the roads: a low edge of pale stone just outside every edge of the asphalt, left open where
 // another road or a yard meets it. (Roads are rectangles along x or y; an edge's kerb is what is left of it
 // once every stretch with asphalt or a yard beyond it is taken out.) Round a curved piece of road (a bend's
 // outside, a junction's corner) the kerb follows its curve (`kerb`), and the straight kerbs stop where it begins
 // (`cut`); a curved kerb is laid in short straight pieces, `along`, from (ax, ay) to (bx, by).
-function kerbs(flats: Patch[], out: (x: number, y: number, w: number, d: number) => void, along: (ax: number, ay: number, bx: number, by: number) => void) {
+function kerbs(flats: Patch[], rails: [number, number, number, number][], out: (x: number, y: number, w: number, d: number) => void, along: (ax: number, ay: number, bx: number, by: number) => void) {
   type R = [number, number, number, number];
   const bounds = (p: Patch): R => {
     const xs = p.points.map((q) => q[0]), ys = p.points.map((q) => q[1]);
@@ -248,7 +272,8 @@ function kerbs(flats: Patch[], out: (x: number, y: number, w: number, d: number)
   const yards = flats.filter((p) => p.kind === 'plaza').map(bounds);
   const curved = flats.filter((p) => p.kind === 'asphalt' && p.cut);
   const cuts = curved.map((p) => p.cut!);
-  const open = [...roads, ...yards, ...cuts];
+  // (Where a road crosses the railway, its kerbs stop either side of the line: the level crossing's deck is open.)
+  const open = [...roads, ...yards, ...cuts, ...rails];
   const K = 0.7;
   roads.forEach((r, ri) => {
     // Each edge: the line it lies on, which way is out, and its run along the other axis.
@@ -339,7 +364,11 @@ export function createWorld3D(canvas: HTMLCanvasElement, world: World, opts: { d
   const post = new Post(renderer);
 
   const scene = new Scene();
-  const camera = new OrthographicCamera(-1, 1, 1, -1, 10, DIST * 4);
+  // (Its depth: no deeper than the world any screen shows, so that the depth buffer tells apart what lies a hair
+  // over something else as finely as it can. A screen shows the ground from v = x + y of 0 to 2400 (water.ts:
+  // SEEN): along the line of sight, from the world's origin, where the camera looks, 0 to about 1390 toward the
+  // eye. DEPTH leaves room either way for what stands tall at the edges, and a wide margin.)
+  const camera = new OrthographicCamera(-1, 1, 1, -1, DIST - DEPTH, DIST + DEPTH);
   camera.position.copy(TOWARD).multiplyScalar(DIST);
   camera.up.set(0, 1, 0);
   camera.lookAt(0, 0, 0);
@@ -395,7 +424,7 @@ export function createWorld3D(canvas: HTMLCanvasElement, world: World, opts: { d
     uNature: { value: 1 },
   };
   // (Material numbers the shaders single out, by name, so that the palette's order can grow.)
-  const defines = (['glass', 'window', 'wheat', 'soil', 'pasture', 'grass', 'asphalt', 'tarmac2', 'lane', 'ground', 'plaza', 'sand'] as const)
+  const defines = (['glass', 'window', 'wheat', 'soil', 'pasture', 'grass', 'asphalt', 'tarmac2', 'lane', 'ground', 'plaza', 'sand', 'solar'] as const)
     .map((k) => `#define MAT_${k.toUpperCase()} ${M[k]}`).join('\n');
   // The sun's shadow, sampled on a grid (4 by 4, or 3 by 3), each sample filtered by the graphics card: a soft
   // edge with no grain, the same at every pixel. (three.js's own turns its few samples about at random from
@@ -516,7 +545,8 @@ ${sh.fragmentShader}`
         .replace('#include <shadowmap_pars_fragment>', softShadows)
         .replace('#include <color_fragment>', `#include <color_fragment>
   int mi = int( vMat + 0.5 );
-  diffuseColor.rgb *= uAlbedo[ mi ];
+  // (A thing's own little difference from its material's colour rides on the number as a fraction: geometry.ts.)
+  diffuseColor.rgb *= uAlbedo[ mi ] * ( 1.0 + ( vMat - float( mi ) ) * 0.1 );
   // (Walls are a little darker near the ground, as where light cannot reach under a wall's foot.)
   float footShade = mix( uAo.x, 1.0, smoothstep( 0.0, uAo.y, vWorld.y ) );
   diffuseColor.rgb *= mix( 1.0, footShade, 1.0 - abs( vNormalW.y ) );
@@ -531,8 +561,9 @@ ${sh.fragmentShader}`
     float n = texture2D( uNoise, vWorld.xz / 260.0 ).r * 0.62 + texture2D( uNoise, vWorld.xz / 70.0 ).g * 0.38 - 0.5;
     float vary = mi == MAT_PASTURE || mi == MAT_GRASS ? 0.16 : mi == MAT_WHEAT || mi == MAT_SOIL ? 0.1 : mi == MAT_GROUND ? 0.09 : mi == MAT_LANE ? 0.0 : 0.05;
     diffuseColor.rgb *= 1.0 + n * vary;
-    // (Grass, and the open ground, greener in places and drier in others.)
-    if ( mi == MAT_PASTURE || mi == MAT_GRASS || mi == MAT_GROUND ) diffuseColor.rgb *= mix( vec3( 1.0 ), vec3( 1.04, 1.02, 0.9 ), clamp( n * 2.0 + 0.5, 0.0, 1.0 ) );
+    // (Grass greener in places and drier in others; the open ground, a calm pale stone, barely warmer here and there.)
+    if ( mi == MAT_PASTURE || mi == MAT_GRASS ) diffuseColor.rgb *= mix( vec3( 1.0 ), vec3( 1.04, 1.02, 0.9 ), clamp( n * 2.0 + 0.5, 0.0, 1.0 ) );
+    else if ( mi == MAT_GROUND ) diffuseColor.rgb *= mix( vec3( 1.0 ), vec3( 1.012, 1.006, 0.985 ), clamp( n * 2.0 + 0.5, 0.0, 1.0 ) );
     // Paving in slabs, a fine joint between them every six units; asphalt with a fine grain. (Both fade out where
     // they would be finer than the pixels.)
     if ( mi == MAT_PLAZA ) {
@@ -586,6 +617,16 @@ ${sh.fragmentShader}`
   reflectedLight.indirectDiffuse *= groundShade;
   // (Glass and paint mirror more of the sky than a plain wall.)
   reflectedLight.indirectSpecular *= groundShade * uSpec[ mi ];
+  #if NUM_DIR_LIGHTS > 0
+  if ( mi == MAT_SOLAR ) {
+    // Solar panels glint: the sun off their glass, a broad soft sheen (their glass is never quite flat), stronger
+    // in patches that lie across the farm as a sky's bright and dull parts do in a panel's reflection.
+    vec3 hv = normalize( directionalLights[ 0 ].direction + geometryViewDir );
+    float g = pow( max( dot( geometryNormal, hv ), 0.0 ), 14.0 );
+    float patchy = 0.5 + 0.5 * sin( vWorld.x * 0.083 + vWorld.z * 0.047 ) * sin( vWorld.x * 0.029 - vWorld.z * 0.11 + 1.7 );
+    reflectedLight.directSpecular += directionalLights[ 0 ].color * ( g * ( 0.1 + 0.9 * patchy * patchy ) * 0.045 * sunLeft );
+  }
+  #endif
   #ifdef COAT
   {
     // A clear lacquer over a vehicle's paint: the sky mirrored sharply, the more so the flatter it is seen.
@@ -672,7 +713,8 @@ ${sh.fragmentShader}`
       if (b.mat === 'beam') plain(b, glows, 0);
       else plain(b, b.nature ? t.wild : t.built);
     }
-    kerbs(world.flats, (x, y, w, d) => tileOf(x + w / 2, y + d / 2).built.box(x, y, 0, w, d, 0.32, 'kerb'), (ax, ay, bx, by) => {
+    const rails = world.boxes.filter((b) => b.tag?.kind === 'railway' && b.tag.s !== 2).map((b): [number, number, number, number] => [b.x, b.y, b.x + b.w, b.y + b.d]);
+    kerbs(world.flats, rails, (x, y, w, d) => tileOf(x + w / 2, y + d / 2).built.box(x, y, 0, w, d, 0.32, 'kerb'), (ax, ay, bx, by) => {
       // (A short straight piece from a to b, a hair longer, so that pieces meet without a gap round the curve.)
       const len = Math.hypot(bx - ax, by - ay) + 0.12;
       kerbPiece.makeRotationY(-Math.atan2(by - ay, bx - ax)).scale(new Vector3(len, 0.32, 0.7)).setPosition((ax + bx) / 2, 0.16, (ay + by) / 2);
@@ -725,18 +767,19 @@ ${sh.fragmentShader}`
     flat({ kind: 'ground', points: level(world.land.outline), holes: world.land.holes.map(level) }, groundAt);
     // (A pool of light is brightest at its middle and fades to nothing at its edge: drawn as a fan from its
     // middle, its brightness given by `soft`, 1 there and 0 round the rim.)
-    const pools: number[] = [], poolSoft: number[] = [];
+    const pools: number[] = [], poolSoft: number[] = [], poolMat: number[] = [];
     const water = { pos: [] as number[], mats: [] as number[] };
     for (const p of world.flats) {
       if (p.kind === 'shadow') continue;
       if (p.kind === 'water') { flat(p, water); continue; }
-      if (p.kind !== 'glow') { flat(p, groundAt); continue; }
+      if (p.kind !== 'glow' && p.kind !== 'flood') { flat(p, groundAt); continue; }
       const n = p.points.length;
       const cx = p.points.reduce((a, q) => a + q[0], 0) / n, cy = p.points.reduce((a, q) => a + q[1], 0) / n, z = p.points[0][2];
       for (let i = 0; i < n; i++) {
         const a = p.points[i], b = p.points[(i + 1) % n];
         pools.push(cx, z, cy, b[0], z, b[1], a[0], z, a[1]);
         poolSoft.push(1, 0, 0);
+        poolMat.push(M[p.kind], M[p.kind], M[p.kind]);
       }
     }
     const flatGeometry = (into: { pos: number[]; mats: number[]; rows?: number[] }) => {
@@ -752,7 +795,7 @@ ${sh.fragmentShader}`
     };
     const lights = new BufferGeometry();
     lights.setAttribute('position', new BufferAttribute(new Float32Array(pools), 3));
-    lights.setAttribute('mat', new BufferAttribute(new Float32Array(poolSoft.length).fill(M.glow), 1));
+    lights.setAttribute('mat', new BufferAttribute(new Float32Array(poolMat), 1));
     lights.setAttribute('soft', new BufferAttribute(new Float32Array(poolSoft), 1));
     const groundMesh = new Mesh(flatGeometry(groundAt), surface(1, 'ground'));
     groundMesh.receiveShadow = true;

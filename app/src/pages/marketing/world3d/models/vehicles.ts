@@ -431,12 +431,12 @@ function forklift(out: Shapes) {
 }
 
 // A wooden pallet: three runners under a deck of boards.
-function pallet(out: Shapes, x: number, y: number, z: number, w: number, d: number) {
+export function pallet(out: Shapes, x: number, y: number, z: number, w: number, d: number) {
   for (const k of [0, 0.5, 1]) box(out, x + 0.05, y + k * (d - 0.35), z, w - 0.1, 0.35, 0.22, 'deck');
   for (let i = 0; i < 5; i++) box(out, x + (i * (w - 0.4)) / 4, y, z + 0.22, 0.4, d, 0.13, 'deck');
 }
 // Cartons on a pallet, `cols` by `cols` and `layers` high, each with a strip of tape across its top.
-function cartons(out: Shapes, x: number, y: number, z: number, w: number, cols: number, layers: number, h: number) {
+export function cartons(out: Shapes, x: number, y: number, z: number, w: number, cols: number, layers: number, h: number) {
   const c = w / cols;
   for (let k = 0; k < layers; k++) {
     for (let i = 0; i < cols; i++) {
