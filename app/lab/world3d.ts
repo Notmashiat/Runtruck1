@@ -27,9 +27,12 @@ const full = buildWorld();
 // The showroom: bare ground, the same size as the world.
 const world: World = room ? { ...full, boxes: [], flats: [], turbines: [] } : full;
 const canvas = document.getElementById('c') as HTMLCanvasElement;
+const b0 = performance.now();
 const w3 = createWorld3D(canvas, world, { dark, lean: q.get('lean') === '1' });
 if (!w3) throw new Error('no WebGL');
 const mv = makeMovers(w3, world);
+// (How long building the world took, in ms: window.__buildMs.)
+(window as unknown as { __buildMs: number }).__buildMs = Math.round(performance.now() - b0);
 const t = num('t', 20);
 
 const x = num('x', room ? 300 : 380), y = num('y', room ? 300 : 690), z = num('zoom', 1.6);

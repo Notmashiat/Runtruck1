@@ -26,6 +26,7 @@ import { Shapes } from './geometry';
 import { DRAWERS } from './models';
 import { plain } from './models/common';
 import { MATERIAL_COUNT, M, MATERIALS, THEMES, type Theme } from './palette';
+import { waterMaterial, waterTime } from './water';
 
 // Where the page has the scene (the same numbers it places its own layers by): the board's offset on the
 // stage (tx, ty, px), its scale (z), the stage's size (w, h), the drawing's origin (ox, oy: the world's iso
@@ -218,8 +219,10 @@ export function createWorld3D(canvas: HTMLCanvasElement, world: World, opts: { d
     // (A pool of light is brightest at its middle and fades to nothing at its edge: drawn as a fan from its
     // middle, its brightness given by `soft`, 1 there and 0 round the rim.)
     const pools: number[] = [], poolSoft: number[] = [];
+    const water = new Shapes();
     for (const p of world.flats) {
       if (p.kind === 'shadow') continue;
+      if (p.kind === 'water') { flat(p, water); continue; }
       if (p.kind !== 'glow') { flat(p, ground); continue; }
       const n = p.points.length;
       const cx = p.points.reduce((a, q) => a + q[0], 0) / n, cy = p.points.reduce((a, q) => a + q[1], 0) / n, z = p.points[0][2];
@@ -236,6 +239,12 @@ export function createWorld3D(canvas: HTMLCanvasElement, world: World, opts: { d
     const groundMesh = new Mesh(ground.geometry(), built);
     groundMesh.receiveShadow = true;
     scene.add(groundMesh);
+    // The water: a surface of its own (water.ts).
+    if (water.size) {
+      const waterMesh = new Mesh(water.geometry(), waterMaterial(surface()));
+      waterMesh.receiveShadow = true;
+      scene.add(waterMesh);
+    }
     // Pools of light under the lamps, and the trucks' headlamps on the road: light laid on, seen only by night.
     const beams = glows.geometry();
     beams.setAttribute('soft', new BufferAttribute(new Float32Array(glows.size).fill(0.75), 1));
@@ -400,6 +409,7 @@ export function createWorld3D(canvas: HTMLCanvasElement, world: World, opts: { d
     sun.target.updateMatrixWorld();
     sc.updateProjectionMatrix();
 
+    waterTime(performance.now() / 1000);
     if (composer && theme.bloom > 0) composer.render();
     else renderer.render(scene, camera);
   };

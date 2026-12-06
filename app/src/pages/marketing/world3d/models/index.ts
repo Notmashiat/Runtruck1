@@ -1,6 +1,12 @@
 // Which drawer draws each kind of thing (anything without one is drawn from its boxes as they are).
 import type { TagKind } from '../../miniature';
+import { building, canopy, house, lamp, tent } from './buildings';
 import type { Drawer } from './common';
-import { orchard, pine, tree } from './nature';
+import { massif, orchard, pine, tree } from './nature';
+import { container, crane, plane, sailboat, turbine } from './port';
 
-export const DRAWERS: Partial<Record<TagKind, Drawer>> = { tree, pine, orchard };
+export const DRAWERS: Partial<Record<TagKind, Drawer>> = {
+  tree, pine, orchard, massif,
+  building, house, canopy, tent, lamp,
+  crane, container, sailboat, plane, turbine,
+};

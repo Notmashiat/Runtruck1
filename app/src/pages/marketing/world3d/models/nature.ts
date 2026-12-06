@@ -1,5 +1,5 @@
 // Trees, pines and the orchard: crowns of foliage on trunks, as a model maker shapes them.
-import type { Drawer } from './common';
+import { plainAll, type Drawer } from './common';
 
 // A broad-leaved tree: a trunk, and a crown of two faceted lobes.
 export const tree: Drawer = (tag, _boxes, out) => {
@@ -22,3 +22,6 @@ export const orchard: Drawer = (tag, _boxes, out) => {
   out.cylinder(x, y, 0, 0.45, 1.8, 'trunk', 0.35, 6);
   out.blob(x, y, 3.3, 2.5, 2.5, 2.0, 'leaf2', 1);
 };
+
+// A mountain: tiers of rock and snow (its tag is the lowest tier's corner; its boxes are the tiers).
+export const massif: Drawer = plainAll;

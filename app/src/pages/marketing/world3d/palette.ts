@@ -31,6 +31,8 @@ export const MATERIALS = [
   // the 3D drawing's own
   'tyre', 'metal', 'leaf', 'leaf2', 'trunk', 'snow', 'window', 'door', 'cloud', 'smoke', 'blade', 'skin', 'hivis',
   'container1', 'container2', 'container3', 'container4', 'rock', 'kerb', 'tarmac2', 'glasscab', 'brand', 'brandlight',
+  'concrete', 'steel', 'roofmetal', 'wall2', 'wall3', 'awning', 'hull', 'deck', 'grass', 'bush', 'headlamp', 'taillamp',
+  'sign', 'solar', 'dockdoor', 'rubber', 'canvas', 'flower',
 ] as const;
 export type MaterialName = (typeof MATERIALS)[number];
 export const M = Object.fromEntries(MATERIALS.map((m, i) => [m, i])) as Record<MaterialName, number>;
@@ -57,6 +59,11 @@ const DAY: Theme = {
     container1: { albedo: '#14625d' }, container2: { albedo: '#d9774f' }, container3: { albedo: '#e8e4da' }, container4: { albedo: '#7fbca0' },
     rock: { albedo: '#b9b6ad' }, kerb: { albedo: '#d8d4cc' }, tarmac2: { albedo: '#a9a49c' }, glasscab: { albedo: '#2f4446', rough: 0.15 },
     brand: { albedo: '#f05a3c', rough: 0.5 }, brandlight: { albedo: '#f6efe2' },
+    concrete: { albedo: '#d9d5cc' }, steel: { albedo: '#7d8a8a', rough: 0.45 }, roofmetal: { albedo: '#c9c6bf', rough: 0.6 },
+    wall2: { albedo: '#e6e1d6' }, wall3: { albedo: '#cfd8d3' }, awning: { albedo: '#e98a5f' }, hull: { albedo: '#1c3f42', rough: 0.5 },
+    deck: { albedo: '#b08a64' }, grass: { albedo: '#bfdcb7' }, bush: { albedo: '#5fa883' }, headlamp: { albedo: '#f4f1e8', rough: 0.2 },
+    taillamp: { albedo: '#c2412e', rough: 0.3 }, sign: { albedo: '#f6f3ec' }, solar: { albedo: '#1f3a52', rough: 0.2 },
+    dockdoor: { albedo: '#aeb6b3', rough: 0.6 }, rubber: { albedo: '#2a2f2f', rough: 0.95 }, canvas: { albedo: '#f2ede2' }, flower: { albedo: '#e6a0b0' },
   },
 };
 
@@ -82,6 +89,12 @@ const NIGHT: Theme = {
     container1: { albedo: '#2b8a80' }, container2: { albedo: '#b5603f' }, container3: { albedo: '#7d8585' }, container4: { albedo: '#5e9a80' },
     rock: { albedo: '#3d4444' }, kerb: { albedo: '#465050' }, tarmac2: { albedo: '#262c2c' }, glasscab: { albedo: '#22302f', glow: '#9fd4ff', strength: 0.08, rough: 0.15 },
     brand: { albedo: '#e8583b', rough: 0.5 }, brandlight: { albedo: '#fff4dc', glow: '#fff1cf', strength: 1.6 },
+    concrete: { albedo: '#3d4646' }, steel: { albedo: '#4a5656', rough: 0.45 }, roofmetal: { albedo: '#3a4444', rough: 0.6 },
+    wall2: { albedo: '#5e6a6a' }, wall3: { albedo: '#4c5a56' }, awning: { albedo: '#9a5a3e' }, hull: { albedo: '#16353a', rough: 0.5 },
+    deck: { albedo: '#6a5440' }, grass: { albedo: '#2e4431' }, bush: { albedo: '#2c5a45' },
+    headlamp: { albedo: '#fff6dc', glow: '#fff1c8', strength: 2.4, rough: 0.2 }, taillamp: { albedo: '#b8402c', glow: '#ff5a3c', strength: 1.4, rough: 0.3 },
+    sign: { albedo: '#cfd6d6', glow: '#e8f1ee', strength: 0.35 }, solar: { albedo: '#152a3a', rough: 0.2 },
+    dockdoor: { albedo: '#4d5858', rough: 0.6 }, rubber: { albedo: '#141a1a', rough: 0.95 }, canvas: { albedo: '#7c8282' }, flower: { albedo: '#8a5a66' },
   },
 };
 
