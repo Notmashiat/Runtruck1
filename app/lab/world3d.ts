@@ -9,6 +9,13 @@
 //   truck    a moment of the journey, in its units (miniature.ts: journeyAt), to show your truck at
 //   room     1: an empty showroom: every kind of vehicle in a row on bare ground, nothing else
 //   lean     1: drawn as on a phone
+//   quality  ultra | high | medium | lean: the quality tier (world3d/quality.ts)
+//   nature   how much of nature is shown (0..1, as behind the page's opening)         default 1
+//   focus    the screen's row in focus (0 top .. 1 bottom)                             default 0.5
+//   smoke    1: a trail of exhaust puffs over the middle of the picture (World3D.smoke)
+//   check    1: once every program is compiled (World3D.ready), change theme, fade things and nature, and
+//            report how many programs that still had to make (should be 0): window.__linked
+//   pan      n: before the picture, glide the camera for n frames (to try the quality governor: window.__quality)
 //
 // When the picture is drawn, window.__done is true (for a script taking screenshots).
 import {
@@ -23,6 +30,12 @@ const dark = q.get('theme') === 'dark';
 const room = q.get('room') === '1';
 document.documentElement.dataset.theme = dark ? 'dark' : 'light';
 
+// (Counting the programs linked, for `check`.)
+let linked = 0;
+if (q.get('check') === '1') {
+  const link = WebGL2RenderingContext.prototype.linkProgram;
+  WebGL2RenderingContext.prototype.linkProgram = function (this: WebGL2RenderingContext, p: WebGLProgram) { linked++; link.call(this, p); };
+}
 const full = buildWorld();
 // The showroom: bare ground, the same size as the world.
 const world: World = room ? { ...full, boxes: [], flats: [], turbines: [] } : full;
@@ -78,8 +91,37 @@ if (room) {
   void RIG_MID;
 }
 
-w3.nature(1);
+w3.nature(num('nature', 1));
+w3.focus(num('focus', 0.5));
+if (q.get('smoke') === '1') {
+  // A trail of puffs rising and spreading from a point in the middle of the picture, thinning as they go.
+  for (let i = 0; i < w3.smoke.count; i++) {
+    const k = i / (w3.smoke.count - 1);
+    w3.smoke.set(i, x + 2 + k * 9, y - 1 - k * 3, 2.5 + k * 7, 1.2 + k * 3.5, 0.75 * (1 - k) ** 1.4);
+  }
+}
+(window as unknown as { __quality: string }).__quality = w3.quality;
 const draw = () => w3.render(view);
 draw();
-requestAnimationFrame(() => { draw(); requestAnimationFrame(() => { (window as unknown as { __done: boolean }).__done = true; }); });
+const finish = () => requestAnimationFrame(() => { draw(); requestAnimationFrame(() => { (window as unknown as { __done: boolean }).__done = true; }); });
+let panning = num('pan', 0);
+const tx0 = view.tx, panT0 = performance.now();
+const glide = () => {
+  if (panning-- <= 0) { console.log("pan ms/frame", Math.round((performance.now() - panT0) / num("pan", 1))); view.tx = tx0; draw(); draw(); (window as unknown as { __quality: string }).__quality = w3.quality; finish(); return; }
+  view.tx = tx0 + Math.sin(panning * 0.05) * 40;
+  draw();
+  requestAnimationFrame(glide);
+};
+if (q.get('check') === '1') {
+  void w3.ready.then(() => {
+    const before = linked;
+    w3.theme(!dark); draw();
+    mv.cars.forEach((c) => c.fade(0.5)); mv.rig.fade(0.4); w3.nature(0.5); draw();
+    w3.theme(dark); draw();
+    mv.cars.forEach((c) => c.fade(1)); mv.rig.fade(1); w3.nature(1); draw();
+    (window as unknown as { __linked: number }).__linked = linked - before;
+    console.log('programs linked after ready:', linked - before, 'in all:', linked);
+    finish();
+  });
+} else if (panning > 0) requestAnimationFrame(glide); else finish();
 (window as unknown as { __lab: unknown }).__lab = { w3, mv, world, view, draw };

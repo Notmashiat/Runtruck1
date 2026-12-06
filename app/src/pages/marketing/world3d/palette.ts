@@ -11,11 +11,17 @@ export interface Look {
   glow?: string;             // the light it gives off itself (a lamp, a lit window), if any
   strength?: number;         // and how strong that is
   rough?: number;            // 0 shiny .. 1 matt (default 0.8)
+  spec?: number;             // how much of the sky it mirrors, against a plain surface (default 1): glass, paint
+  coat?: number;             // on what moves, a clear lacquer over the paint (0..1, default 0): a vehicle's body
 }
+// The sky all round, which the world mirrors (in glass, paint and water) and is lit by: from straight up to the
+// horizon and below it, with the sun (by night the moon) a soft bright disc, and a few clouds low over the
+// horizon (sky.ts).
+export interface Sky { zenith: string; horizon: string; below: string; disc: string; discStrength: number; clouds: string }
 export interface Theme {
   looks: Record<string, Look>;
   paper: string;             // the page's colour, round the world
-  sky: string; groundLight: string; hemi: number;   // the light from the sky, and back up from the ground
+  skyLight: string; groundLight: string; hemi: number;   // the light from the sky, and back up from the ground
   sun: string; sunStrength: number;                 // the sun (by night, the moon)
   shade: number;                                    // how dark shadows are (0 none .. 1 black)
   ambient: number;                                  // the soft light from all round (the environment)
@@ -24,6 +30,14 @@ export interface Theme {
   exposure: number;
   contact: number;                                  // how dark the soft shade at the foot of things is (0..1)
   cloudShade: number;                               // how much of the sun a cloud's shadow takes (0: none)
+  // A shadow's soft edge (scene.ts: softShadows): its width (world units) right at what casts it, how far off
+  // (along the sun's rays) what casts it is looked for, and how much wider the edge grows a unit further off.
+  penumbra: [number, number, number];
+  ao: number;                                       // how deep the shade baked into corners and creases is (ao.ts)
+  bloomFrom: number;                                // how bright (0..1, as shown) something is before it glows
+  haze: number;                                     // the haze toward the top of the screen (0..1 of the page's colour)
+  grade: { tint: string; lift: number; saturation: number };   // the picture's grade (post.ts)
+  sky: Sky;
 }
 
 // The materials, in a fixed order: a surface stores its material's place in this list.
@@ -43,62 +57,68 @@ export const MATERIAL_COUNT = MATERIALS.length;
 
 const DAY: Theme = {
   paper: '#f0ede5',
-  sky: '#cfdfee', groundLight: '#e8e2d6', hemi: 1.25,
+  skyLight: '#cfdfee', groundLight: '#e8e2d6', hemi: 1.25,
   sun: '#fff5e8', sunStrength: 3.4,
-  shade: 1, ambient: 0.32, bloom: 0, bloomRadius: 0.5, exposure: 1.0,
+  shade: 1, ambient: 0.64, bloom: 0, bloomRadius: 0.5, exposure: 1.0,
   contact: 0.42, cloudShade: 0.34,
+  penumbra: [0.12, 7, 0.075], ao: 0.62, bloomFrom: 0.9, haze: 0.05,
+  grade: { tint: '#fffaf1', lift: 0.012, saturation: 1.05 },
+  sky: { zenith: '#edf2f4', horizon: '#d9dad6', below: '#999a95', disc: '#fff4dc', discStrength: 5, clouds: '#f2f1ec' },
   looks: {
-    ground: { albedo: '#edece8' }, white: { albedo: '#f6f4ee' }, roof: { albedo: '#d3cfc6' },
-    wine: { albedo: '#14625d', rough: 0.55 }, sun: { albedo: '#8fcab0' }, dark: { albedo: '#2a3938' },
-    glass: { albedo: '#5f7f80', rough: 0.25 }, hill: { albedo: '#cbd2bd' }, pallet: { albedo: '#c9975f' },
-    pine: { albedo: '#3f7a65' }, panel: { albedo: '#264a4e', rough: 0.35 }, beam: { albedo: '#000000' },
+    ground: { albedo: '#edece8' }, white: { albedo: '#f6f4ee', coat: 0.7 }, roof: { albedo: '#d3cfc6' },
+    wine: { albedo: '#14625d', rough: 0.55, coat: 0.9 }, sun: { albedo: '#8fcab0', coat: 0.8 }, dark: { albedo: '#2a3938' },
+    glass: { albedo: '#5f7f80', rough: 0.25, spec: 1.5 }, hill: { albedo: '#cbd2bd' }, pallet: { albedo: '#c9975f' },
+    pine: { albedo: '#3f7a65' }, panel: { albedo: '#264a4e', rough: 0.35, spec: 1.5 }, beam: { albedo: '#000000' },
     lamp: { albedo: '#f6f1e2' },
     asphalt: { albedo: '#b1b2b0', rough: 0.95 }, lane: { albedo: '#ffffff' }, wheat: { albedo: '#e3d6b2' },
     soil: { albedo: '#d2c3ae' }, pasture: { albedo: '#c8e4cd' }, plaza: { albedo: '#e3e2dd' }, rail: { albedo: '#3c4b4a', rough: 0.5 },
     shadow: { albedo: '#000000' }, water: { albedo: '#8fbfcc', rough: 0.15 }, foam: { albedo: '#e4f1f4' }, sand: { albedo: '#efe0c1' },
     glow: { albedo: '#000000' },
-    tyre: { albedo: '#1d2424', rough: 0.9 }, metal: { albedo: '#9aa4a4', rough: 0.4 }, leaf: { albedo: '#6fbf98' }, leaf2: { albedo: '#4f9e7e' },
-    trunk: { albedo: '#8a6a4c' }, snow: { albedo: '#fbfbfa' }, window: { albedo: '#6b8c8e', rough: 0.2 }, door: { albedo: '#7a8686' },
+    tyre: { albedo: '#1d2424', rough: 0.9 }, metal: { albedo: '#9aa4a4', rough: 0.4, spec: 1.3 }, leaf: { albedo: '#6fbf98' }, leaf2: { albedo: '#4f9e7e' },
+    trunk: { albedo: '#8a6a4c' }, snow: { albedo: '#fbfbfa' }, window: { albedo: '#6b8c8e', rough: 0.2, spec: 1.4 }, door: { albedo: '#7a8686' },
     cloud: { albedo: '#ffffff' }, smoke: { albedo: '#cfd1cf' }, blade: { albedo: '#fbfaf7' }, skin: { albedo: '#d9a27c' }, hivis: { albedo: '#e9d34a' },
-    container1: { albedo: '#14625d' }, container2: { albedo: '#d9774f' }, container3: { albedo: '#e8e4da' }, container4: { albedo: '#7fbca0' },
-    rock: { albedo: '#b9b6ad' }, kerb: { albedo: '#f1efea' }, tarmac2: { albedo: '#a5a7a5' }, glasscab: { albedo: '#2f4446', rough: 0.15 },
-    brand: { albedo: '#f05a3c', rough: 0.5 }, brandlight: { albedo: '#f6efe2' },
-    concrete: { albedo: '#d9d5cc' }, steel: { albedo: '#7d8a8a', rough: 0.45 }, roofmetal: { albedo: '#c9c6bf', rough: 0.6 },
-    wall2: { albedo: '#e6e1d6' }, wall3: { albedo: '#cfd8d3' }, awning: { albedo: '#e98a5f' }, hull: { albedo: '#1c3f42', rough: 0.5 },
+    container1: { albedo: '#14625d', coat: 0.35 }, container2: { albedo: '#d9774f', coat: 0.35 }, container3: { albedo: '#e8e4da', coat: 0.35 }, container4: { albedo: '#7fbca0', coat: 0.35 },
+    rock: { albedo: '#b9b6ad' }, kerb: { albedo: '#f1efea' }, tarmac2: { albedo: '#a5a7a5' }, glasscab: { albedo: '#2f4446', rough: 0.15, spec: 1.7 },
+    brand: { albedo: '#f05a3c', rough: 0.4, coat: 0.6 }, brandlight: { albedo: '#f6efe2' },
+    concrete: { albedo: '#d9d5cc' }, steel: { albedo: '#7d8a8a', rough: 0.45, spec: 1.2 }, roofmetal: { albedo: '#c9c6bf', rough: 0.6 },
+    wall2: { albedo: '#e6e1d6' }, wall3: { albedo: '#cfd8d3' }, awning: { albedo: '#e98a5f' }, hull: { albedo: '#1c3f42', rough: 0.5, coat: 0.5 },
     deck: { albedo: '#b08a64' }, grass: { albedo: '#bfdcb7' }, bush: { albedo: '#5fa883' }, headlamp: { albedo: '#f4f1e8', rough: 0.2 },
-    taillamp: { albedo: '#c2412e', rough: 0.3 }, sign: { albedo: '#f6f3ec' }, solar: { albedo: '#1f3a52', rough: 0.2 },
+    taillamp: { albedo: '#c2412e', rough: 0.3 }, sign: { albedo: '#f6f3ec', coat: 0.6 }, solar: { albedo: '#1f3a52', rough: 0.2, spec: 1.8 },
     dockdoor: { albedo: '#aeb6b3', rough: 0.6 }, rubber: { albedo: '#2a2f2f', rough: 0.95 }, canvas: { albedo: '#f2ede2' }, flower: { albedo: '#e6a0b0' },
   },
 };
 
 const NIGHT: Theme = {
   paper: '#070e0e',
-  sky: '#4f8199', groundLight: '#0e1a1b', hemi: 0.95,
+  skyLight: '#4f8199', groundLight: '#0e1a1b', hemi: 0.95,
   sun: '#a3cbe4', sunStrength: 1.15,
-  shade: 0.85, ambient: 0.18, bloom: 0.5, bloomRadius: 0.2, exposure: 1.05,
+  shade: 0.85, ambient: 0.9, bloom: 0.5, bloomRadius: 0.2, exposure: 1.05,
   contact: 0.55, cloudShade: 0,
+  penumbra: [0.16, 7, 0.09], ao: 0.5, bloomFrom: 0.55, haze: 0.05,
+  grade: { tint: '#f4f9ff', lift: 0.012, saturation: 1.04 },
+  sky: { zenith: '#8a9ea6', horizon: '#a2b0b2', below: '#475052', disc: '#e4f0ff', discStrength: 3, clouds: '#b4c0c2' },
   looks: {
-    ground: { albedo: '#1d2e30' }, white: { albedo: '#6e8383' }, roof: { albedo: '#3b4a4b' },
-    wine: { albedo: '#2b8a80', rough: 0.55 }, sun: { albedo: '#6fae93' }, dark: { albedo: '#121b1b' },
-    glass: { albedo: '#1b2a2c', glow: '#ffc874', strength: 1.3, rough: 0.3 }, hill: { albedo: '#2f4033' }, pallet: { albedo: '#9b7145' },
-    pine: { albedo: '#22594a' }, panel: { albedo: '#183a44', rough: 0.3 }, beam: { albedo: '#000000', glow: '#ffe8a8', strength: 0.5 },
+    ground: { albedo: '#1d2e30' }, white: { albedo: '#6e8383', coat: 0.7 }, roof: { albedo: '#3b4a4b' },
+    wine: { albedo: '#2b8a80', rough: 0.55, coat: 0.9 }, sun: { albedo: '#6fae93', coat: 0.8 }, dark: { albedo: '#121b1b' },
+    glass: { albedo: '#1b2a2c', glow: '#ffc874', strength: 1.3, rough: 0.3, spec: 1.5 }, hill: { albedo: '#2f4033' }, pallet: { albedo: '#9b7145' },
+    pine: { albedo: '#22594a' }, panel: { albedo: '#183a44', rough: 0.3, spec: 1.5 }, beam: { albedo: '#000000', glow: '#ffe8a8', strength: 0.5 },
     lamp: { albedo: '#fff0c0', glow: '#ffdf8a', strength: 3.2 },
     asphalt: { albedo: '#172022', rough: 0.95 }, lane: { albedo: '#cfc5a8' }, wheat: { albedo: '#4c4430' },
     soil: { albedo: '#3a3026' }, pasture: { albedo: '#2a3d2e' }, plaza: { albedo: '#243233' }, rail: { albedo: '#5c6d6c', rough: 0.5 },
     shadow: { albedo: '#000000' }, water: { albedo: '#0b3442', rough: 0.12 }, foam: { albedo: '#2a5561' }, sand: { albedo: '#5e5240' },
     glow: { albedo: '#000000', glow: '#ffd98a', strength: 0.55 },
-    tyre: { albedo: '#0d1212', rough: 0.9 }, metal: { albedo: '#5d6868', rough: 0.4 }, leaf: { albedo: '#3a7d60' }, leaf2: { albedo: '#2c6450' },
-    trunk: { albedo: '#4d3a2a' }, snow: { albedo: '#a9b6bd' }, window: { albedo: '#1b2a2c', glow: '#ffc874', strength: 1.3, rough: 0.2 },
+    tyre: { albedo: '#0d1212', rough: 0.9 }, metal: { albedo: '#5d6868', rough: 0.4, spec: 1.3 }, leaf: { albedo: '#3a7d60' }, leaf2: { albedo: '#2c6450' },
+    trunk: { albedo: '#4d3a2a' }, snow: { albedo: '#a9b6bd' }, window: { albedo: '#1b2a2c', glow: '#ffc874', strength: 1.3, rough: 0.2, spec: 1.4 },
     door: { albedo: '#2e3838' }, cloud: { albedo: '#5a6868' }, smoke: { albedo: '#56605f' }, blade: { albedo: '#c3cbcb' },
     skin: { albedo: '#8f6a52' }, hivis: { albedo: '#c9b53d', glow: '#e8d24a', strength: 0.15 },
-    container1: { albedo: '#2b8a80' }, container2: { albedo: '#b5603f' }, container3: { albedo: '#7d8585' }, container4: { albedo: '#5e9a80' },
-    rock: { albedo: '#3d4444' }, kerb: { albedo: '#3e4c4c' }, tarmac2: { albedo: '#262c2c' }, glasscab: { albedo: '#22302f', glow: '#9fd4ff', strength: 0.08, rough: 0.15 },
-    brand: { albedo: '#e8583b', rough: 0.5 }, brandlight: { albedo: '#fff4dc', glow: '#fff1cf', strength: 1.0 },
-    concrete: { albedo: '#3d4646' }, steel: { albedo: '#4a5656', rough: 0.45 }, roofmetal: { albedo: '#3a4444', rough: 0.6 },
-    wall2: { albedo: '#5e6a6a' }, wall3: { albedo: '#4c5a56' }, awning: { albedo: '#9a5a3e' }, hull: { albedo: '#16353a', rough: 0.5 },
+    container1: { albedo: '#2b8a80', coat: 0.35 }, container2: { albedo: '#b5603f', coat: 0.35 }, container3: { albedo: '#7d8585', coat: 0.35 }, container4: { albedo: '#5e9a80', coat: 0.35 },
+    rock: { albedo: '#3d4444' }, kerb: { albedo: '#3e4c4c' }, tarmac2: { albedo: '#262c2c' }, glasscab: { albedo: '#22302f', glow: '#9fd4ff', strength: 0.08, rough: 0.15, spec: 1.7 },
+    brand: { albedo: '#e8583b', rough: 0.4, coat: 0.6 }, brandlight: { albedo: '#fff4dc', glow: '#fff1cf', strength: 1.0 },
+    concrete: { albedo: '#3d4646' }, steel: { albedo: '#4a5656', rough: 0.45, spec: 1.2 }, roofmetal: { albedo: '#3a4444', rough: 0.6 },
+    wall2: { albedo: '#5e6a6a' }, wall3: { albedo: '#4c5a56' }, awning: { albedo: '#9a5a3e' }, hull: { albedo: '#16353a', rough: 0.5, coat: 0.5 },
     deck: { albedo: '#6a5440' }, grass: { albedo: '#2e4431' }, bush: { albedo: '#2c5a45' },
     headlamp: { albedo: '#fff6dc', glow: '#fff1c8', strength: 2.4, rough: 0.2 }, taillamp: { albedo: '#b8402c', glow: '#ff5a3c', strength: 1.4, rough: 0.3 },
-    sign: { albedo: '#cfd6d6', glow: '#e8f1ee', strength: 0.35 }, solar: { albedo: '#152a3a', rough: 0.2 },
+    sign: { albedo: '#cfd6d6', glow: '#e8f1ee', strength: 0.35, coat: 0.6 }, solar: { albedo: '#152a3a', rough: 0.2, spec: 1.8 },
     dockdoor: { albedo: '#4d5858', rough: 0.6 }, rubber: { albedo: '#141a1a', rough: 0.95 }, canvas: { albedo: '#7c8282' }, flower: { albedo: '#8a5a66' },
   },
 };

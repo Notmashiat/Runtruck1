@@ -12,30 +12,32 @@
 // graphics card looks up and the light, and nothing has to be built again.
 //
 // What it costs. Almost all of the look is made once, as the world is built: the soft shade on the ground round
-// everything that stands on it (a texture, baked from the boxes' footprints, see bakeGround), the ground's
-// gentle unevenness (a small texture of noise), the kerbs along the roads (a few hundred plain boxes). Each
-// frame the graphics card draws the world once for the sun's shadow and once for the screen; every surface
-// looks up its colours in the palette, takes a grid of shadow samples (16, or 9 on a phone), and the ground
-// two more texture samples for its shade and unevenness. A cloud is no geometry at all, only its shadow, worked
-// out where it falls (one sample of a small texture per cloud). By night, and not on a phone, the glow of
-// what is lit is a bloom pass over the picture.
+// everything that stands on it (a texture, baked from the boxes' footprints, see bakeGround), the shade in the
+// corners and creases of what stands (baked into its corners, ao.ts), the ground's gentle unevenness (a small
+// texture of noise), the kerbs along the roads (a few hundred plain boxes), the sky the world mirrors (sky.ts).
+// Each frame the graphics card draws the world once for the sun's shadow and once into the picture (post.ts),
+// which one more pass puts on the screen; every surface looks up its colours in the palette and takes a grid of
+// shadow samples (16, after a search of 10 for how far off what shades it is, so that a shadow is sharp at its
+// foot and soft further off; 9 on a phone), and the ground two more texture samples for its shade and
+// unevenness. A cloud is no geometry at all, only its shadow, worked out where it falls (one sample of a small
+// texture per cloud). How much of this a frame asks for is the quality governor's (quality.ts).
 import {
   AdditiveBlending, BufferAttribute, BufferGeometry, Color, DataTexture, DirectionalLight, DoubleSide, Group,
-  HalfFloatType, HemisphereLight, LinearFilter, Mesh, MeshBasicMaterial, MeshStandardMaterial,
-  NeutralToneMapping, Object3D, OrthographicCamera, PCFShadowMap, PMREMGenerator, RedFormat, RepeatWrapping,
+  HemisphereLight, LinearFilter, LinearSRGBColorSpace, Mesh, MeshBasicMaterial, MeshDepthMaterial, MeshStandardMaterial,
+  NoToneMapping, Object3D, OrthographicCamera, PCFShadowMap, RedFormat, RepeatWrapping,
   RGFormat, Scene, ShaderChunk, ShapeUtils, UnsignedByteType, Vector2, Vector3, Vector4, WebGLRenderer,
-  WebGLRenderTarget, type Material,
+  type Material, type Texture,
 } from 'three';
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import type { Box, Heading, Patch, Tag, World } from '../miniature';
-import { Shapes } from './geometry';
+import { bakeCorners, heights } from './ao';
+import { Shapes, THIN } from './geometry';
 import { DRAWERS } from './models';
 import { plain } from './models/common';
 import { MATERIAL_COUNT, M, MATERIALS, THEMES, type Theme } from './palette';
+import { Post } from './post';
+import { Governor, type TierName } from './quality';
+import { skyMap } from './sky';
+import { makeSmoke, type Smoke } from './smoke';
 import { waterMaterial, waterTime } from './water';
 
 // Where the page has the scene (the same numbers it places its own layers by): the board's offset on the
@@ -71,6 +73,14 @@ export interface World3D {
   mover(spec: MoverSpec): Mover;
   render(view: View3D): void;
   dispose(): void;
+  // Where the screen is in focus (0 its top, 1 its bottom; 0.5 by default): the miniature's depth of field.
+  focus(y01: number): void;
+  // Puffs of smoke (smoke.ts), placed by the page each frame.
+  smoke: Smoke;
+  // The quality tier drawn at now (quality.ts), and a promise kept once every program the world can need, by
+  // day and by night, is compiled (so nothing compiles in the middle of the animation or of a change of theme).
+  readonly quality: TierName;
+  ready: Promise<void>;
 }
 
 // The isometric drawing: screen pixels per world unit along any axis, at a zoom of 1 (miniature.ts: UNIT is 5
@@ -93,11 +103,13 @@ const HEADING_YAW: Record<Heading, number> = { x: 0, y: Math.PI / 2, '-x': Math.
 // How many clouds' shadows the surfaces can show at once.
 const CLOUD_SLOTS = 6;
 
-interface Palette { albedo: Color[]; glow: Color[]; rough: number[] }
+interface Palette { albedo: Color[]; glow: Color[]; rough: number[]; spec: number[]; coat: number[] }
 const paletteOf = (t: Theme): Palette => ({
   albedo: MATERIALS.map((m) => new Color(t.looks[m]?.albedo ?? '#ff00ff')),
   glow: MATERIALS.map((m) => { const l = t.looks[m]; return l?.glow ? new Color(l.glow).multiplyScalar(l.strength ?? 1) : new Color(0, 0, 0); }),
   rough: MATERIALS.map((m) => t.looks[m]?.rough ?? 0.8),
+  spec: MATERIALS.map((m) => t.looks[m]?.spec ?? 1),
+  coat: MATERIALS.map((m) => t.looks[m]?.coat ?? 0),
 });
 
 // A number from 0 to 1 that is always the same for the same seed and call (the world looks the same each visit).
@@ -183,8 +195,14 @@ function bakeGround(world: World, things: Map<Tag, Box[]>, loose: Box[], n: numb
     }
   };
   // What stands on the ground (not on a roof or a hill): the taller, the deeper and wider the shade at its foot.
+  // And under what is held up over the ground, low (a canopy, an awning, a parked trailer): the shade of the
+  // sky it takes, the deeper the lower it is.
   const foot = (b: Box) => {
-    if (b.z > 0.3 || b.mat === 'beam') return;
+    if (b.mat === 'beam') return;
+    if (b.z > 0.3) {
+      if (b.z < 8 && b.w * b.d > 6 && Math.min(b.w, b.d) > 1.5) stamp(b.nature ? 1 : 0, b.x + 0.4, b.y + 0.4, b.x + b.w - 0.4, b.y + b.d - 0.4, 0.34 * (1 - b.z / 8), 0.8 + b.z * 0.15);
+      return;
+    }
     const v = Math.min(1, 0.35 + b.h / 10), soft = Math.min(5, 1.4 + b.h * 0.12);
     stamp(b.nature ? 1 : 0, b.x, b.y, b.x + b.w, b.y + b.d, v, soft);
   };
@@ -243,18 +261,50 @@ function kerbs(flats: Patch[], out: (x: number, y: number, w: number, d: number)
   });
 }
 
-export function createWorld3D(canvas: HTMLCanvasElement, world: World, opts: { dark: boolean; lean: boolean }): World3D | null {
+// three.js's own neutral tone mapping (as NeutralToneMapping), done by every surface as it is drawn, so the
+// picture is stored in its final tones (post.ts) and one tone mapping serves day and night alike.
+const TONE = /* glsl */`
+vec3 kyTone( vec3 color ) {
+  const float StartCompression = 0.8 - 0.04;
+  const float Desaturation = 0.15;
+  float x = min( color.r, min( color.g, color.b ) );
+  float offset = x < 0.08 ? x - 6.25 * x * x : 0.04;
+  color -= offset;
+  float peak = max( color.r, max( color.g, color.b ) );
+  if ( peak < StartCompression ) return color;
+  float d = 1. - StartCompression;
+  float newPeak = 1. - d * d / ( peak + d - StartCompression );
+  color *= newPeak / peak;
+  float g = 1. - 1. / ( Desaturation * ( peak - newPeak ) + 1. );
+  return mix( color, vec3( newPeak ), g );
+}`;
+
+// (Decoding a thin shape's radius from its corner's second byte: geometry.ts.)
+const THIN_GLSL = /* glsl */`
+float thinRadius( float code, out bool rod ) {
+  float c = code * 255.0;
+  rod = c > 0.5 && c < 127.5;
+  if ( c < 0.5 ) return 0.0;
+  return ( c < 127.5 ? ( c - 1.0 ) / 126.0 : ( c - 128.0 ) / 127.0 ) * ${THIN.toFixed(3)};
+}`;
+
+export function createWorld3D(canvas: HTMLCanvasElement, world: World, opts: { dark: boolean; lean: boolean; quality?: string }): World3D | null {
   let renderer: WebGLRenderer;
   try {
-    renderer = new WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance', stencil: false });
+    // (No anti-aliasing of the canvas's own: the picture is drawn, anti-aliased, into a layer of its own, post.ts.)
+    renderer = new WebGLRenderer({ canvas, antialias: false, alpha: false, depth: false, powerPreference: 'high-performance', stencil: false });
   } catch {
     return null;
   }
   const lean = opts.lean;
-  renderer.toneMapping = NeutralToneMapping;
+  renderer.toneMapping = NoToneMapping;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = PCFShadowMap;
   renderer.shadowMap.autoUpdate = true;
+  let asked: string | null = opts.quality ?? null;
+  try { asked ??= new URLSearchParams(window.location.search).get('quality'); } catch { /* (no page) */ }
+  const governor = new Governor(renderer.getContext(), { lean, want: asked });
+  const post = new Post(renderer);
 
   const scene = new Scene();
   const camera = new OrthographicCamera(-1, 1, 1, -1, 10, DIST * 4);
@@ -264,19 +314,21 @@ export function createWorld3D(canvas: HTMLCanvasElement, world: World, opts: { d
   camera.updateMatrixWorld();
 
   // — the light —
-  const pmrem = new PMREMGenerator(renderer);
-  const room = new RoomEnvironment();
-  scene.environment = pmrem.fromScene(room, 0.04).texture;
-  room.dispose();
-  pmrem.dispose();
+  // The sky the world mirrors, by theme: made when first needed (sky.ts).
+  const sunDir = new Vector3(SUN.x, SUN.y, SUN.z);
+  const skies: { day: Texture | null; night: Texture | null } = { day: null, night: null };
+  const skyOf = (dark: boolean) => {
+    const k = dark ? 'night' : 'day';
+    return (skies[k] ??= skyMap(renderer, THEMES[k].sky, dark ? new Vector3(-0.5, 0.55, 0.65) : sunDir));
+  };
   const hemi = new HemisphereLight('#ffffff', '#e0d8c8', 1);
   scene.add(hemi);
   const sun = new DirectionalLight('#ffffff', 2);
   sun.castShadow = true;
-  const MAP = lean ? 1024 : 2048;
+  let MAP = governor.tier.map;
   sun.shadow.mapSize.set(MAP, MAP);
   // (The spacing of the shadow's grid of samples, in its own pixels: see softShadows.)
-  sun.shadow.radius = lean ? 1.1 : 1.0;
+  sun.shadow.radius = governor.tier.radius;
   sun.shadow.bias = -0.0004;
   scene.add(sun, sun.target);
 
@@ -287,10 +339,20 @@ export function createWorld3D(canvas: HTMLCanvasElement, world: World, opts: { d
     uAlbedo: { value: day.albedo.map((c) => c.clone()) },
     uGlow: { value: day.glow.map((c) => c.clone()) },
     uRough: { value: [...day.rough] },
+    uSpec: { value: [...day.spec] },
+    uCoat: { value: [...day.coat] },
     uAo: { value: new Vector2(0.62, 3.2) },
+    uAoK: { value: 0.6 },
     uCloud: { value: clouds },
     uCloudShade: { value: 0 },
     uCloudMap: { value: cloudShape() },
+    uExposure: { value: 1 },
+    // The shadow's quality (quality.ts): the grid's reads on a side, whether its edge widens with distance, a
+    // shadow pixel in world units, and the shadow's depth to a world unit; and the edge's widths (palette.ts).
+    uShadowQ: { value: new Vector4(4, 1, 0.2, 1 / 1599) },
+    uPenumbra: { value: new Vector3(0.12, 7, 0.075) },
+    // How wide a thin rod is drawn at the least (world units): about a pixel and a third.
+    uMinRod: { value: 0 },
   };
   // The ground's own: its shade round what stands on it, its unevenness, and how much of nature is shown.
   const groundShared = {
@@ -303,31 +365,69 @@ export function createWorld3D(canvas: HTMLCanvasElement, world: World, opts: { d
   // (Material numbers the shaders single out, by name, so that the palette's order can grow.)
   const defines = (['glass', 'window', 'wheat', 'soil', 'pasture', 'grass', 'asphalt', 'tarmac2', 'lane', 'ground', 'plaza', 'sand'] as const)
     .map((k) => `#define MAT_${k.toUpperCase()} ${M[k]}`).join('\n');
-  // The sun's shadow, sampled on a grid (4 by 4, or 3 by 3 on a phone), each sample filtered by the graphics
-  // card: a soft edge with no grain, the same at every pixel. (three.js's own turns its few samples about at
-  // random from pixel to pixel, which shows as a fine noise in a wide soft edge.)
+  // The sun's shadow, sampled on a grid (4 by 4, or 3 by 3), each sample filtered by the graphics card: a soft
+  // edge with no grain, the same at every pixel. (three.js's own turns its few samples about at random from
+  // pixel to pixel, which shows as a fine noise in a wide soft edge.) In the higher tiers the edge widens with
+  // how far off what casts it is, as a real shadow's does (sharp at a wall's foot, soft at the far end of a
+  // crane's): first a search, five reads at two depths, for whether what shades the point is near it or well
+  // above it, then the grid spread to match. Every read is at a fixed place: nothing shimmers or crawls.
   const softShadows = ShaderChunk.shadowmap_pars_fragment.replace(
     /float phi = interleavedGradientNoise\( gl_FragCoord\.xy \) \* PI2;[\s\S]*?\) \* 0\.2;/,
-    `shadow = 0.0;
-				for ( int i = 0; i < SHADOW_TAPS; i ++ ) for ( int j = 0; j < SHADOW_TAPS; j ++ ) {
-					vec2 o = ( vec2( float( i ), float( j ) ) - 0.5 * float( SHADOW_TAPS - 1 ) ) * radius;
-					shadow += texture( shadowMap, vec3( shadowCoord.xy + o, shadowCoord.z ) );
+    `int taps = int( uShadowQ.x + 0.5 );
+				float spacing = shadowRadius;
+				if ( uShadowQ.y > 0.5 ) {
+					float far = uShadowQ.w * uPenumbra.y;
+					float inShade = 0.0, beyond = 0.0;
+					for ( int i = 0; i < 5; i ++ ) {
+						vec2 o = i == 0 ? vec2( 0.0 ) : vec2( i < 3 ? -3.5 : 3.5, i == 1 || i == 3 ? -3.5 : 3.5 );
+						vec2 at = shadowCoord.xy + o * texelSize;
+						inShade += 1.0 - texture( shadowMap, vec3( at, shadowCoord.z ) );
+						beyond += 1.0 - texture( shadowMap, vec3( at, shadowCoord.z - far ) );
+					}
+					// (How far off, along the sun's rays: near if all of it is within reach, far if all is beyond.)
+					float off = uPenumbra.y * mix( 0.3, 1.7, inShade > 0.01 ? beyond / inShade : 0.0 );
+					float wide = ( uPenumbra.x + off * uPenumbra.z ) / uShadowQ.z;
+					spacing = clamp( wide / float( taps ), shadowRadius, 2.3 );
 				}
-				shadow /= float( SHADOW_TAPS * SHADOW_TAPS );`,
+				radius = spacing * texelSize;
+				shadow = 0.0;
+				for ( int i = 0; i < 4; i ++ ) {
+					if ( i >= taps ) break;
+					for ( int j = 0; j < 4; j ++ ) {
+						if ( j >= taps ) break;
+						vec2 o = ( vec2( float( i ), float( j ) ) - 0.5 * float( taps - 1 ) ) * radius;
+						shadow += texture( shadowMap, vec3( shadowCoord.xy + o, shadowCoord.z ) );
+					}
+				}
+				shadow /= float( taps * taps );`,
   );
 
   const surfaces: MeshStandardMaterial[] = [];
   const glowMats: MeshBasicMaterial[] = [];
   type Surface = MeshStandardMaterial & { userData: { fade: { value: number } } };
   // Every surface of the world: its colour, roughness and glow looked up in the palette by its material's number.
-  // `ground`: the ground and what lies on it (its shade, unevenness, a field's rows); `see`: smoke, soft at its edges.
-  const surface = (fade = 1, kind: 'solid' | 'ground' | 'see' = 'solid'): Surface => {
+  // `ground`: the ground and what lies on it (its shade, unevenness, a field's rows); `see`: smoke, soft at its
+  // edges; `static`: the standing world, with its corners' baked shade and its thin rods widened to be seen
+  // (geometry.ts, ao.ts); `mover`: what moves, its paint under a clear lacquer.
+  type Kind = 'solid' | 'ground' | 'see' | 'static' | 'mover';
+  const surface = (fade = 1, kind: Kind = 'solid'): Surface => {
     const m = new MeshStandardMaterial({ roughness: 1, metalness: 0 }) as Surface;
     m.userData.fade = { value: fade };
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, shared, { uFade: m.userData.fade }, kind === 'ground' ? groundShared : {});
-      const head = `${defines}\n#define SHADOW_TAPS ${lean ? 3 : 4}\n#define CLOUD_SLOTS ${CLOUD_SLOTS}\n${kind === 'ground' ? '#define GROUND\n' : ''}${kind === 'see' ? '#define SEE\n' : ''}`;
-      sh.vertexShader = `${head}attribute float mat;\nvarying float vMat;\nvarying vec3 vWorld;\nvarying vec3 vNormalW;\n#ifdef GROUND\nattribute float row;\nvarying float vRow;\n#endif\n${sh.vertexShader}`.replace(
+      const head = `${defines}\n#define CLOUD_SLOTS ${CLOUD_SLOTS}\n${kind === 'ground' ? '#define GROUND\n' : ''}${kind === 'see' ? '#define SEE\n' : ''}${kind === 'static' ? '#define STATIC\n' : ''}${kind === 'mover' ? '#define COAT\n' : ''}`;
+      sh.vertexShader = `${head}attribute float mat;\nvarying float vMat;\nvarying vec3 vWorld;\nvarying vec3 vNormalW;\n#ifdef GROUND\nattribute float row;\nvarying float vRow;\n#endif\n#ifdef STATIC\nattribute vec2 aothin;\nvarying float vCorner;\nuniform float uMinRod;\n${THIN_GLSL}\n#endif\n${sh.vertexShader}`.replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+  #ifdef STATIC
+  {
+    // A thin rod is drawn at least about a pixel and a third wide (it is open at its ends: geometry.ts).
+    bool rod;
+    float r = thinRadius( aothin.y, rod );
+    if ( rod ) transformed += objectNormal * max( 0.0, uMinRod - r );
+  }
+  #endif`,
+      ).replace(
         '#include <worldpos_vertex>',
         `#include <worldpos_vertex>
   vMat = mat;
@@ -335,19 +435,31 @@ export function createWorld3D(canvas: HTMLCanvasElement, world: World, opts: { d
   vNormalW = normalize( ( modelMatrix * vec4( objectNormal, 0.0 ) ).xyz );
   #ifdef GROUND
   vRow = row;
+  #endif
+  #ifdef STATIC
+  vCorner = aothin.x;
   #endif`,
       );
       sh.fragmentShader = `${head}uniform vec3 uAlbedo[${MATERIAL_COUNT}];
 uniform vec3 uGlow[${MATERIAL_COUNT}];
 uniform float uRough[${MATERIAL_COUNT}];
+uniform float uSpec[${MATERIAL_COUNT}];
+uniform float uCoat[${MATERIAL_COUNT}];
 uniform vec2 uAo;
+uniform float uAoK;
 uniform float uFade;
+uniform float uExposure;
+uniform vec4 uShadowQ;
+uniform vec3 uPenumbra;
 uniform vec4 uCloud[ CLOUD_SLOTS ];
 uniform float uCloudShade;
 uniform sampler2D uCloudMap;
 varying float vMat;
 varying vec3 vWorld;
 varying vec3 vNormalW;
+#ifdef STATIC
+varying float vCorner;
+#endif
 #ifdef GROUND
 uniform sampler2D uAoMap;
 uniform vec4 uAoRect;
@@ -356,6 +468,7 @@ uniform vec2 uContact;
 uniform float uNature;
 varying float vRow;
 #endif
+${TONE}
 // How much of the sun reaches a point for the clouds overhead (1: all of it).
 float cloudLight( vec2 p ) {
   float c = 0.0;
@@ -376,6 +489,10 @@ ${sh.fragmentShader}`
   float footShade = mix( uAo.x, 1.0, smoothstep( 0.0, uAo.y, vWorld.y ) );
   diffuseColor.rgb *= mix( 1.0, footShade, 1.0 - abs( vNormalW.y ) );
   float groundShade = 1.0;
+  #ifdef STATIC
+  // The shade baked into the corners and creases (ao.ts).
+  groundShade = 1.0 - vCorner * uAoK;
+  #endif
   #ifdef GROUND
   {
     // The ground is never quite one colour: broad, faint patches, stronger on grass and fields.
@@ -399,13 +516,16 @@ ${sh.fragmentShader}`
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = uRough[ mi ];')
         .replace('#include <emissivemap_fragment>', `vec3 glow = uGlow[ mi ];
   #ifndef GROUND
-  // Lit windows are not all alike: window by window (cells about the size of one), some brighter, some dimmer,
-  // a few dark, a few in a cooler light.
+  // Lit windows by night, floor by floor: each floor's run of windows lit alike in bays of three or four
+  // windows, a bay here and there a little warmer or dimmer, a few dark; a little brighter toward the ceiling.
   if ( ( mi == MAT_GLASS || mi == MAT_WINDOW ) && glow.r + glow.g + glow.b > 0.0 ) {
-    vec3 cell = floor( ( vWorld - vNormalW * 0.1 ) / vec3( 2.4, 2.8, 2.4 ) );
-    float h = fract( sin( dot( cell, vec3( 12.9898, 78.233, 37.719 ) ) ) * 43758.5453 );
+    vec3 p = vWorld - vNormalW * 0.1;
+    float along = abs( vNormalW.x ) > abs( vNormalW.z ) ? p.z : p.x;
+    vec2 cell = floor( vec2( along / 7.5, p.y / 3.4 ) );
+    float h = fract( sin( dot( cell, vec2( 12.9898, 78.233 ) ) + dot( floor( p.xz / 40.0 ), vec2( 3.1, 7.7 ) ) ) * 43758.5453 );
     float h2 = fract( h * 17.31 + 0.13 );
-    glow *= ( h < 0.14 ? 0.08 : 0.6 + 0.6 * h2 ) * ( h2 > 0.86 ? vec3( 0.86, 0.98, 1.16 ) : vec3( 1.0 ) );
+    float up = fract( p.y / 3.4 );
+    glow *= ( h < 0.08 ? 0.1 : 0.86 + 0.24 * h2 ) * ( 0.9 + 0.18 * smoothstep( 0.15, 0.95, up ) ) * ( h2 > 0.9 ? vec3( 0.92, 0.98, 1.08 ) : vec3( 1.0 ) );
   }
   #endif
   totalEmissiveRadiance = glow;
@@ -420,15 +540,63 @@ ${sh.fragmentShader}`
   reflectedLight.directDiffuse *= sunLeft * mix( 1.0, groundShade, 0.6 );
   reflectedLight.directSpecular *= sunLeft * groundShade;
   reflectedLight.indirectDiffuse *= groundShade;
-  reflectedLight.indirectSpecular *= groundShade;`);
+  // (Glass and paint mirror more of the sky than a plain wall.)
+  reflectedLight.indirectSpecular *= groundShade * uSpec[ mi ];
+  #ifdef COAT
+  {
+    // A clear lacquer over a vehicle's paint: the sky mirrored sharply, the more so the flatter it is seen.
+    float coat = uCoat[ mi ];
+    if ( coat > 0.0 ) {
+      float nv = clamp( dot( geometryNormal, geometryViewDir ), 0.0, 1.0 );
+      float fresnel = 0.04 + 0.96 * pow( 1.0 - nv, 5.0 );
+      reflectedLight.indirectSpecular += coat * fresnel * getIBLRadiance( geometryViewDir, geometryNormal, 0.08 );
+    }
+  }
+  #endif`)
+        .replace('#include <tonemapping_fragment>', 'gl_FragColor.rgb = kyTone( gl_FragColor.rgb * uExposure );');
     };
     m.customProgramCacheKey = () => `kyngpyn-${kind}`;
     surfaces.push(m);
     return m;
   };
 
+  // The standing world in the sun's shadow: as it is, but what is too thin to cast a clean shadow at the shadow's
+  // own size (a lamp's pole, a rope, a rail) casts none, rather than a broken smudge; and nature, as it comes in,
+  // casts its shadow thinly at first, in a fine fixed pattern the shadow's softening smooths out.
+  const shadowShared = { uShadowTexel: { value: 0.2 } };
+  const depthOf = (dither: { value: number }) => {
+    const m = new MeshDepthMaterial();
+    m.onBeforeCompile = (sh) => {
+      Object.assign(sh.uniforms, shadowShared, { uDither: dither });
+      sh.vertexShader = `attribute vec2 aothin;\nuniform float uShadowTexel;\n${THIN_GLSL}\n${sh.vertexShader}`.replace(
+        '#include <project_vertex>',
+        `#include <project_vertex>
+  {
+    bool rod;
+    float r = thinRadius( aothin.y, rod );
+    if ( r > 0.0 && r * 2.0 < uShadowTexel * 1.4 ) gl_Position = vec4( 0.0, 0.0, -2.0, 1.0 );
+  }`,
+      );
+      sh.fragmentShader = `uniform float uDither;\n${sh.fragmentShader}`.replace(
+        'void main() {',
+        `void main() {
+  if ( uDither < 0.999 ) {
+    // (An ordered pattern on the shadow's own pixels, which stay put on the world: the shadow's 4 by 4 grid of
+    // reads takes in one whole tile of it, so it softens out into an even, partial shadow.)
+    vec2 a = floor( gl_FragCoord.xy );
+    vec2 h = floor( a * 0.5 );
+    float b2 = fract( dot( h, vec2( 0.5, h.y * 0.75 ) ) ), b1 = fract( dot( a, vec2( 0.5, a.y * 0.75 ) ) );
+    if ( b2 * 0.25 + b1 + 0.03125 > uDither ) discard;
+  }`,
+      );
+    };
+    m.customProgramCacheKey = () => 'kyngpyn-depth';
+    return m;
+  };
+  const builtDepth = depthOf({ value: 1 }), wildDither = { value: 1 }, wildDepth = depthOf(wildDither);
+
   // — the world, built once —
-  const built = surface(), wild = surface();
+  const built = surface(1, 'static'), wild = surface(1, 'static');
   const statics = new Group();
   scene.add(statics);
   const natureMeshes: Mesh[] = [];
@@ -461,12 +629,15 @@ ${sh.fragmentShader}`
       else plain(b, b.nature ? t.wild : t.built);
     }
     kerbs(world.flats, (x, y, w, d) => tileOf(x + w / 2, y + d / 2).built.box(x, y, 0, w, d, 0.32, 'kerb'));
+    const hf = heights(world);
     for (const t of tiles.values()) {
       for (const [shapes, mat, isWild] of [[t.built, built, false], [t.wild, wild, true]] as const) {
         if (!shapes.size) continue;
         const mesh = new Mesh(shapes.geometry(), mat);
+        bakeCorners(mesh.geometry, hf, isWild);
         mesh.castShadow = true;
         mesh.receiveShadow = true;
+        mesh.customDepthMaterial = isWild ? wildDepth : builtDepth;
         statics.add(mesh);
         if (isWild) natureMeshes.push(mesh);
       }
@@ -585,10 +756,12 @@ ${sh.fragmentShader}`
 
   // — what moves —
   const movers: Group[] = [];
+  // (Surfaces that fade, and so are drawn see-through for a while: both ways are compiled up front, see warm.)
+  const fading: MeshStandardMaterial[] = [wild];
   const cloudMovers: { g: Group; size: number; height: number; opacity: () => number }[] = [];
   const mover = (spec: MoverSpec): Mover => {
     const g = new Group();
-    const mat = surface(1, spec.see ? 'see' : 'solid');
+    const mat = surface(1, spec.see ? 'see' : 'mover');
     const meshOf = (draw: (out: Shapes) => void) => {
       const s = new Shapes();
       draw(s);
@@ -614,7 +787,7 @@ ${sh.fragmentShader}`
       hub.add(rotor);
       g.add(hub);
     }
-    if (spec.see) { mat.transparent = true; mat.depthWrite = false; g.renderOrder = 3; }
+    if (spec.see) { mat.transparent = true; mat.depthWrite = false; g.renderOrder = 3; } else fading.push(mat);
     scene.add(g);
     movers.push(g);
     let shownOpacity = 1;
@@ -653,16 +826,26 @@ ${sh.fragmentShader}`
     for (; k < CLOUD_SLOTS; k++) clouds[k].set(0, 0, 0, 0);
   };
 
-  // — the night's glow —
-  let composer: EffectComposer | null = null, bloom: UnrealBloomPass | null = null;
-  const makeComposer = () => {
-    const target = new WebGLRenderTarget(1, 1, { type: HalfFloatType, samples: 4 });
-    composer = new EffectComposer(renderer, target);
-    composer.addPass(new RenderPass(scene, camera));
-    bloom = new UnrealBloomPass(new Vector2(256, 256), 0.6, 0.22, 1.05);
-    composer.addPass(bloom);
-    composer.addPass(new OutputPass());
+  // — puffs of smoke —
+  const puffs = makeSmoke();
+  scene.add(puffs.mesh);
+
+  // — the quality governor's choices —
+  // How the shadow, the picture and its passes are set for the tier; `full`: the picture's size and samples and
+  // the shadow map's too (which reallocate, so wait for the camera to be at rest: see render).
+  const applyTier = (full: boolean) => {
+    const t = governor.tier;
+    shared.uShadowQ.value.x = t.taps;
+    shared.uShadowQ.value.y = t.pcss ? 1 : 0;
+    sun.shadow.radius = t.radius;
+    if (full && t.map !== MAP) {
+      MAP = t.map;
+      sun.shadow.mapSize.set(MAP, MAP);
+      sun.shadow.map?.dispose();
+      sun.shadow.map = null;
+    }
   };
+  applyTier(true);
 
   // — day and night —
   let theme: Theme = THEMES.day;
@@ -672,50 +855,110 @@ ${sh.fragmentShader}`
     shared.uAlbedo.value.forEach((c, i) => c.copy(p.albedo[i]));
     shared.uGlow.value.forEach((c, i) => c.copy(p.glow[i]));
     shared.uRough.value.splice(0, p.rough.length, ...p.rough);
+    shared.uSpec.value.splice(0, p.spec.length, ...p.spec);
+    shared.uCoat.value.splice(0, p.coat.length, ...p.coat);
     shared.uCloudShade.value = theme.cloudShade;
+    shared.uExposure.value = theme.exposure;
+    shared.uAoK.value = theme.ao;
+    shared.uPenumbra.value.set(...theme.penumbra);
     groundShared.uContact.value.set(theme.contact, theme.contact * 0.85);
     for (const c of contacts) c.mat.opacity = theme.contact * c.fade;
-    hemi.color.set(theme.sky);
+    hemi.color.set(theme.skyLight);
     hemi.groundColor.set(theme.groundLight);
     hemi.intensity = theme.hemi;
     sun.color.set(theme.sun);
     sun.intensity = theme.sunStrength;
     sun.shadow.intensity = theme.shade;
+    scene.environment = skyOf(dark);
     scene.environmentIntensity = theme.ambient;
-    renderer.toneMappingExposure = theme.exposure;
     renderer.setClearColor(theme.paper);
     for (const o of scene.children) if (o.userData.glow) o.visible = dark;
-    if (dark && theme.bloom > 0 && !lean && !composer) makeComposer();
-    if (bloom) { bloom.strength = theme.bloom; bloom.radius = theme.bloomRadius; }
+    // (Smoke is lit as the world is: by night, dimly.)
+    puffs.colour.set(theme.looks.smoke?.albedo ?? '#cccccc').multiplyScalar(dark ? 0.55 : 1);
+    post.paper.set(theme.paper);
+    // (The grade works as the screen shows colour: its tint is taken as it is written.)
+    post.tint.setHex(parseInt(theme.grade.tint.slice(1), 16), LinearSRGBColorSpace);
+    post.lift = theme.grade.lift;
+    post.saturation = theme.grade.saturation;
+    post.haze = theme.haze;
+    post.bloom = theme.bloom;
+    post.bloomSpread = theme.bloomRadius;
+    post.bloomFrom = theme.bloomFrom;
   };
   setTheme(opts.dark);
 
   // — nature, behind the page's opening —
+  // Nature fades in (see-through until whole), and its shadow with it, thinly at first (see depthOf).
   let natureNow = 1;
   const setNature = (k: number) => {
     if (k === natureNow) return;
     natureNow = k;
     wild.userData.fade.value = k;
+    wildDither.value = k;
     groundShared.uNature.value = k;
     const through = k < 0.999;
     if (wild.transparent !== through) { wild.transparent = through; wild.needsUpdate = true; }
-    for (const m of natureMeshes) { m.visible = k > 0.001; m.castShadow = k > 0.5; }
+    for (const m of natureMeshes) { m.visible = k > 0.001; m.castShadow = k > 0.02; }
   };
 
+  // — every program, compiled up front —
+  // Once the page has made what moves (just after the world is built), while it is idle: each surface both solid
+  // and see-through (what fades is drawn see-through while it does), the night's glow, the sky of the other
+  // theme, every pass of the picture's. (The shadow's own programs are made by the first frames.) So nothing is
+  // compiled in the middle of the animation, nor as the theme changes. Where the graphics card compiles on
+  // threads of its own (KHR_parallel_shader_compile) none of it holds up the page.
+  let gone = false;
+  const idle = () => new Promise<void>((done) => {
+    const w = window as Window & { requestIdleCallback?: (f: () => void, o?: { timeout: number }) => number };
+    if (w.requestIdleCallback) w.requestIdleCallback(() => done(), { timeout: 300 }); else window.setTimeout(done, 30);
+  });
+  const precompile = async () => {
+    skyOf(!opts.dark);
+    renderer.setRenderTarget(post.main);
+    const was = fading.map((m) => m.transparent);
+    for (const through of [true, false]) {
+      for (const m of fading) { m.transparent = through; m.needsUpdate = true; }
+      await renderer.compileAsync(scene, camera);
+      if (gone) return;
+      renderer.setRenderTarget(post.main);
+    }
+    fading.forEach((m, i) => { m.transparent = was[i]; m.needsUpdate = true; });
+    post.compile();
+    renderer.setRenderTarget(null);
+  };
+  const ready = (async () => {
+    await idle();
+    if (gone) return;
+    try {
+      await precompile();
+    } catch {
+      // (The drawing was lost meanwhile: the page builds the world again when it is given back.)
+    }
+  })();
+
   // — framing the page's view —
-  let size = { w: 0, h: 0, dpr: 0 };
+  let size = { w: 0, h: 0, dpr: 0, samples: 0, dof: false, bloom: 0 };
+  const lastView = { tx: NaN, ty: NaN, z: NaN };
   const centre = new Vector3(), light = new Vector3();
   const render = (view: View3D) => {
     const { w, h } = view;
     if (!w || !h) return;
-    const dpr = Math.min(view.dpr, lean ? 1.5 : 2);
-    if (w !== size.w || h !== size.h || dpr !== size.dpr) {
-      size = { w, h, dpr };
+    // The governor's view of the last frames; a new tier's shading is taken at once, its size when the camera
+    // is at rest (or the page's size changes anyway).
+    if (governor.frame(performance.now())) applyTier(false);
+    const atRest = view.tx === lastView.tx && view.ty === lastView.ty && view.z === lastView.z;
+    lastView.tx = view.tx; lastView.ty = view.ty; lastView.z = view.z;
+    if (governor.pending && (atRest || w !== size.w || h !== size.h)) { governor.pending = null; applyTier(true); }
+    const tier = governor.pending ? { ...governor.tier, ...TIER_HOLD(size) } : governor.tier;
+    const dpr = Math.min(view.dpr, tier.dpr);
+    const bloomMips = theme.bloom > 0 ? governor.tier.bloomMips : 0;
+    // (Eight samples only where the picture is small enough for them to be cheap.)
+    const samples = tier.samples > 4 && w * h * dpr * dpr > 4.2e6 ? 4 : tier.samples;
+    if (w !== size.w || h !== size.h || dpr !== size.dpr || samples !== size.samples || governor.tier.dof !== size.dof || bloomMips !== size.bloom) {
+      size = { w, h, dpr, samples, dof: governor.tier.dof, bloom: bloomMips };
       renderer.setPixelRatio(dpr);
       renderer.setSize(w, h, false);
-      composer?.setPixelRatio(dpr);
-      composer?.setSize(w, h);
-      bloom?.resolution.set(w / 2, h / 2);
+      post.configure(w * dpr, h * dpr, dpr, { samples, dof: governor.tier.dof, bloomMips });
     }
     // The page's pixel (sx, sy) is at camera coordinates ((sx - ox z - tx) / k, (oy z + ty - sy) / k).
     const k = PX * view.z;
@@ -724,6 +967,8 @@ ${sh.fragmentShader}`
     camera.top = (view.oy * view.z + view.ty) / k;
     camera.bottom = (view.oy * view.z + view.ty - h) / k;
     camera.updateProjectionMatrix();
+    // (A thin rod is never narrower than about a pixel and a third of the screen's own.)
+    shared.uMinRod.value = 0.65 / (k * dpr);
 
     // The sun's shadows are worked out for what is on screen (and a margin, for what stands just off it and
     // casts onto it), on a grid of whole shadow pixels so that they do not shimmer as the camera moves.
@@ -736,9 +981,12 @@ ${sh.fragmentShader}`
     const sc = sun.shadow.camera;
     sc.left = -span / 2; sc.right = span / 2; sc.top = span / 2; sc.bottom = -span / 2;
     sc.near = 1; sc.far = 1600;
+    shared.uShadowQ.value.z = texel;
+    shared.uShadowQ.value.w = 1 / (sc.far - sc.near);
+    shadowShared.uShadowTexel.value = texel;
     // (Each point looks up its shadow from a little above itself, by about the width of the shadow's softening,
     // so that a surface never shades itself in fine stripes.)
-    sun.shadow.normalBias = texel * (lean ? 2.2 : 2.6);
+    sun.shadow.normalBias = texel * (MAP < 2048 ? 2.2 : 2.6);
     // (Snapped: the centre moved, across the sun's view, onto the shadow's own pixel grid.)
     const lx = centre.dot(SUN_X), ly = centre.dot(SUN_Y);
     light.copy(centre).addScaledVector(SUN_X, Math.round(lx / texel) * texel - lx).addScaledVector(SUN_Y, Math.round(ly / texel) * texel - ly);
@@ -750,26 +998,40 @@ ${sh.fragmentShader}`
 
     if (theme.cloudShade > 0) placeClouds();
     waterTime(performance.now() / 1000);
-    if (composer && theme.bloom > 0) composer.render();
-    else renderer.render(scene, camera);
+    governor.begin();
+    post.render(scene, camera);
+    governor.end();
   };
 
   const dispose = () => {
+    gone = true;
     scene.traverse((o) => {
       const m = o as Mesh;
       if (m.geometry) m.geometry.dispose();
     });
-    for (const m of [...surfaces, ...glowMats, ...contacts.map((c) => c.mat)] as Material[]) m.dispose();
+    for (const m of [...surfaces, ...glowMats, ...contacts.map((c) => c.mat), builtDepth, wildDepth] as Material[]) m.dispose();
     shared.uCloudMap.value.dispose();
     groundShared.uNoise.value.dispose();
     groundShared.uAoMap.value?.dispose();
-    scene.environment?.dispose();
-    composer?.dispose();
+    skies.day?.dispose();
+    skies.night?.dispose();
+    puffs.dispose();
+    post.dispose();
+    governor.dispose();
     renderer.dispose();
   };
 
-  return { theme: setTheme, nature: setNature, mover, render, dispose };
+  return {
+    theme: setTheme, nature: setNature, mover, render, dispose,
+    focus(y01: number) { post.focus = Math.min(0.85, Math.max(0.15, y01)); },
+    smoke: puffs.smoke,
+    get quality() { return governor.tier.name; },
+    ready,
+  };
 }
+
+// (While a change of tier waits for the camera to be at rest, the picture keeps its size and samples.)
+const TIER_HOLD = (size: { dpr: number; samples: number }) => ({ dpr: size.dpr || 2, samples: size.samples || 4 });
 
 // (So M is used where models refer to materials by number.)
 export { M };

@@ -19,6 +19,10 @@ export const w2t = (x: number, y: number, z: number) => new Vector3(x, z, y);
 export type Paint = MaterialName | { top: MaterialName; side: MaterialName; bottom?: MaterialName };
 
 const UP = new Vector3(0, 1, 0);
+// (What counts as thin: a radius under this, in world units.)
+export const THIN = 0.3;
+const thinRod = (r: number) => (r < THIN ? 1 + Math.round((r / THIN) * 126) : 0);
+const thinPole = (r: number, h: number) => (r < THIN && h > r * 8 ? 128 + Math.round((r / THIN) * 127) : 0);
 const v = new Vector3(), n = new Vector3();
 const nm = new Matrix3();
 
@@ -26,11 +30,13 @@ export class Shapes {
   private pos: number[] = [];
   private nor: number[] = [];
   private mat: number[] = [];
+  private thin: number[] = [];
 
   get size() { return this.pos.length / 3; }
 
-  // Adds a geometry (in the 3D drawing's own coordinates), moved by `m`, painted with `paint`.
-  add(g: BufferGeometry, m: Matrix4, paint: Paint) {
+  // Adds a geometry (in the 3D drawing's own coordinates), moved by `m`, painted with `paint`; `thin`, how thin
+  // the shape is (see above; 0 for not thin).
+  add(g: BufferGeometry, m: Matrix4, paint: Paint, thin = 0) {
     const geo = g.index ? g.toNonIndexed() : g;
     const p = geo.getAttribute('position'), q = geo.getAttribute('normal');
     nm.getNormalMatrix(m);
@@ -40,6 +46,7 @@ export class Shapes {
       n.fromBufferAttribute(q, i).applyMatrix3(nm).normalize();
       this.pos.push(v.x, v.y, v.z);
       this.nor.push(n.x, n.y, n.z);
+      this.thin.push(thin);
       if (one >= 0) this.mat.push(one);
       else {
         const pp = paint as Exclude<Paint, string>;
@@ -64,7 +71,7 @@ export class Shapes {
   // foot and `top` at its head, h tall, with `sides` sides.
   cylinder(x: number, y: number, z: number, r: number, h: number, paint: Paint, top = r, sides = 10) {
     const g = cylinderOf(top, r, sides);
-    this.add(g, new Matrix4().makeTranslation(x, z + h / 2, y).multiply(new Matrix4().makeScale(1, h, 1)), paint);
+    this.add(g, new Matrix4().makeTranslation(x, z + h / 2, y).multiply(new Matrix4().makeScale(1, h, 1)), paint, thinPole(Math.max(r, top), h));
   }
 
   // A cylinder lying along a direction: from `a` to `b` (world points), radius r.
@@ -74,7 +81,9 @@ export class Shapes {
     if (len <= 0) return;
     const q = new Quaternion().setFromUnitVectors(UP, B.clone().sub(A).normalize());
     const m = new Matrix4().compose(A.clone().add(B).multiplyScalar(0.5), q, new Vector3(r, len, r));
-    this.add(cylinderOf(1, 1, sides), m, paint);
+    // (A thin one is open at its ends, which are too small to see: so it can be widened all round.)
+    const thin = thinRod(r);
+    this.add(cylinderOf(1, 1, sides, thin > 0), m, paint, thin);
   }
 
   // A rounded blob (a tree's crown, a cloud's puff): a faceted ball at (x, y, z), radii rx, ry (across the
@@ -90,7 +99,7 @@ export class Shapes {
     other.add(g, m, 'white');
     // (Keeps each surface's own material.)
     const at = other.mat.length - this.mat.length;
-    for (let i = 0; i < this.mat.length; i++) other.mat[at + i] = this.mat[i];
+    for (let i = 0; i < this.mat.length; i++) { other.mat[at + i] = this.mat[i]; other.thin[at + i] = this.thin[i]; }
     g.dispose();
   }
 
@@ -99,6 +108,9 @@ export class Shapes {
     g.setAttribute('position', new BufferAttribute(new Float32Array(this.pos), 3));
     g.setAttribute('normal', new BufferAttribute(new Float32Array(this.nor), 3));
     g.setAttribute('mat', new BufferAttribute(new Float32Array(this.mat), 1));
+    const at = new Uint8Array(this.thin.length * 2);
+    for (let i = 0; i < this.thin.length; i++) at[i * 2 + 1] = this.thin[i];
+    g.setAttribute('aothin', new BufferAttribute(at, 2, true));
     g.computeBoundingSphere();
     g.computeBoundingBox();
     return g;
@@ -111,10 +123,10 @@ const ball0 = new IcosahedronGeometry(1, 0);
 const ball1 = new IcosahedronGeometry(1, 1);
 const smoothBall = new SphereGeometry(1, 14, 10);
 const cylinders = new Map<string, BufferGeometry>();
-function cylinderOf(top: number, bottom: number, sides: number): BufferGeometry {
-  const key = `${top}|${bottom}|${sides}`;
+function cylinderOf(top: number, bottom: number, sides: number, open = false): BufferGeometry {
+  const key = `${top}|${bottom}|${sides}|${open}`;
   let g = cylinders.get(key);
-  if (!g) { g = new CylinderGeometry(top, bottom, 1, sides); cylinders.set(key, g); }
+  if (!g) { g = new CylinderGeometry(top, bottom, 1, sides, 1, open); cylinders.set(key, g); }
   return g;
 }
 const rounded = new Map<string, BufferGeometry>();
