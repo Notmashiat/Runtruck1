@@ -186,11 +186,18 @@ interface Lamps { head: MaterialName; tail: MaterialName }
 const LIT: Lamps = { head: 'headlamp', tail: 'taillamp' };
 const OFF: Lamps = { head: 'metal', tail: 'brand' };
 
+// A rig's colours: its body, the band and plinth along it, the thin line, and the mark's two chevrons. Your truck
+// wears the page's action colour (coral), as it always has, so the eye follows it; the rigs parked about the
+// world are teal.
+interface Livery { body: MaterialName; band: MaterialName; line: MaterialName; large: MaterialName; small: MaterialName }
+const YOURS: Livery = { body: 'brand', band: 'white', line: 'wine', large: 'sign', small: 'wine' };
+const FLEET: Livery = { body: 'wine', band: 'sun', line: 'brand', large: 'sign', small: 'brand' };
+
 // — your truck —
 
 // The tractor (the logo's small chevron): a long-nosed cab with a sleeper, about its turning point (the fifth
 // wheel), facing +x. It stands within miniature.ts's TRACTOR: x -2.8 to 9.4, y ±2.9, up to 8.8.
-function tractor(out: Shapes, lamps: Lamps = LIT) {
+function tractor(out: Shapes, lamps: Lamps = LIT, c: Livery = YOURS) {
   shade(out, -2.0, 7.4, 2.0);
   // The chassis: rails, the fifth wheel, the tail with its lamps.
   box(out, -2.6, -1.3, 0.95, 11.4, 2.6, 0.6, 'dark');
@@ -207,16 +214,16 @@ function tractor(out: Shapes, lamps: Lamps = LIT) {
     box(out, 4.85, s > 0 ? 2.15 : -2.75, 1.45, 1.1, 0.6, 0.12, 'steel');
   }
   // The cab and sleeper, the roof's fairing, the bonnet and the front wings.
-  out.add(prism([1.2, 2.35, 6.5, 2.35, 6.5, 4.7, 6.0, 7.2, 5.45, 7.6, 1.2, 7.6], 5.2, 0.32), m4.identity(), 'wine');
-  out.add(prism([1.3, 7.4, 4.95, 7.4, 3.5, 8.3, 1.3, 8.3], 4.7, 0.22), m4.identity(), 'wine');
-  out.add(prism([6.3, 2.15, 9.05, 2.15, 9.05, 3.95, 8.65, 4.4, 6.3, 4.75], 4.4, 0.26), m4.identity(), 'wine');
-  out.add(prism([5.95, 1.95, 8.75, 1.95, 8.9, 2.55, 8.4, 3.05, 6.3, 3.05], 5.5, 0.14), m4.identity(), 'wine');
+  out.add(prism([1.2, 2.35, 6.5, 2.35, 6.5, 4.7, 6.0, 7.2, 5.45, 7.6, 1.2, 7.6], 5.2, 0.32), m4.identity(), c.body);
+  out.add(prism([1.3, 7.4, 4.95, 7.4, 3.5, 8.3, 1.3, 8.3], 4.7, 0.22), m4.identity(), c.body);
+  out.add(prism([6.3, 2.15, 9.05, 2.15, 9.05, 3.95, 8.65, 4.4, 6.3, 4.75], 4.4, 0.26), m4.identity(), c.body);
+  out.add(prism([5.95, 1.95, 8.75, 1.95, 8.9, 2.55, 8.4, 3.05, 6.3, 3.05], 5.5, 0.14), m4.identity(), c.body);
   // Glass: the windscreen, sloping back, and the doors' windows.
   skin(out, 6.5, 4.7, 6.0, 7.2, 4.5, 0.14, 'glasscab');
   out.add(prism([4.0, 5.0, 6.18, 5.0, 5.83, 6.85, 4.0, 6.85], 5.28, 0), m4.identity(), 'glasscab');
   // The livery: a mint band under the windows, and a coral line above it.
-  box(out, 1.55, -2.63, 2.75, 4.65, 5.26, 0.38, 'sun');
-  box(out, 1.55, -2.63, 3.22, 4.65, 5.26, 0.12, 'brand');
+  box(out, 1.55, -2.63, 2.75, 4.65, 5.26, 0.38, c.band);
+  box(out, 1.55, -2.63, 3.22, 4.65, 5.26, 0.12, c.line);
   // The grille, in a chrome surround, the bumper and the headlamps.
   box(out, 9.0, -1.5, 2.3, 0.12, 3.0, 1.75, 'metal');
   box(out, 9.08, -1.25, 2.5, 0.08, 2.5, 1.35, 'dark');
@@ -230,14 +237,14 @@ function tractor(out: Shapes, lamps: Lamps = LIT) {
   }
   // The doors' seams, a sun visor over the windscreen, and the marker lamps along its top.
   box(out, 3.75, -2.63, 2.6, 0.06, 5.26, 4.4, 'dark');
-  put(out, UNIT, 6.12, 0, 7.12, 'wine', 0.5, 4.6, 0.12, -0.25);
+  put(out, UNIT, 6.12, 0, 7.12, c.body, 0.5, 4.6, 0.12, -0.25);
   for (const y of [-1.4, -0.47, 0.47, 1.4]) box(out, 5.25, y - 0.15, 7.6, 0.24, 0.3, 0.1, lamps.head);
 }
 
 // The trailer (the logo's large chevron): a refrigerated box van about its own middle, its kingpin HITCH behind
 // the tractor's turning point. It stands within miniature.ts's TRAILER: x -9.65 to 8.1, y ±2.9, up to 8.7.
 // `back` is where its tail is (shorter for the parked rigs, which stand in less room).
-function trailer(out: Shapes, lamps: Lamps = LIT, back = -9.65) {
+function trailer(out: Shapes, lamps: Lamps = LIT, back = -9.65, c: Livery = YOURS) {
   const x0 = back + 0.25, len = 7.6 - x0, mid = (x0 + 7.6) / 2;
   shade(out, back + 1.6, 6.6, 2.0);
   // The frame, the sliding bogie and the landing legs.
@@ -252,10 +259,10 @@ function trailer(out: Shapes, lamps: Lamps = LIT, back = -9.65) {
   for (const x of [back + 2.4, back + 4.6]) pair(out, x, 0.95, 2.0, 2.88);
   for (const s of [-1, 1]) box(out, back + 1.05, s > 0 ? 2.0 : -2.85, 0.35, 0.1, 0.85, 1.55, 'rubber');
   // The box: a mint plinth along its foot, the body, a coral line, and the brand's mark on each side.
-  bevelled(out, x0, 0, 2.15, len, 5.24, 0.55, 'sun', 0.12);
-  bevelled(out, x0, 0, 2.6, len, 5.2, 6.1, 'wine', 0.3);
-  box(out, x0 + 0.35, -2.63, 3.05, len - 0.7, 5.26, 0.16, 'brand');
-  mark(out, mid - 0.4, 5.75, 4.6, 5.28, 'sign', 'brand');
+  bevelled(out, x0, 0, 2.15, len, 5.24, 0.55, c.band, 0.12);
+  bevelled(out, x0, 0, 2.6, len, 5.2, 6.1, c.body, 0.3);
+  box(out, x0 + 0.35, -2.63, 3.05, len - 0.7, 5.26, 0.16, c.line);
+  mark(out, mid - 0.4, 5.75, 4.6, 5.28, c.large, c.small);
   // Marker lamps along its foot, lit by night.
   if (lamps === LIT) for (const k of [0.12, 0.5, 0.88]) box(out, x0 + k * len - 0.15, -2.65, 2.3, 0.3, 5.3, 0.2, 'lamp');
   // The rear: two doors with their lock bars, a bumper bar, the tail lamps.
@@ -272,10 +279,10 @@ function trailer(out: Shapes, lamps: Lamps = LIT, back = -9.65) {
 
 // Your truck as one: the trailer moved back by RIG_MID - HITCH, the tractor forward by RIG_MID (miniature.ts:
 // COUPLED).
-function coupled(out: Shapes, lamps: Lamps = LIT, back = -9.65) {
+function coupled(out: Shapes, lamps: Lamps = LIT, back = -9.65, c: Livery = YOURS) {
   const a = new Shapes(), b = new Shapes();
-  trailer(a, lamps, back);
-  tractor(b, lamps);
+  trailer(a, lamps, back, c);
+  tractor(b, lamps, c);
   a.into(out, new Matrix4().makeTranslation(RIG_MID - HITCH, 0, 0));
   b.into(out, new Matrix4().makeTranslation(RIG_MID, 0, 0));
 }
@@ -558,7 +565,7 @@ const bodyOf = (boxes: Box[]) => paintOf([...boxes].sort((a, b) => b.w * b.d * b
 export const rig: Drawer = (tag, boxes, out) =>
   parkedModel('rig', (s) => {
     const t = new Shapes();
-    coupled(t, OFF, -6.1);
+    coupled(t, OFF, -6.1, FLEET);
     t.into(s, new Matrix4().makeTranslation(-RIG_MID + 0.1, 0, 0));
   }).into(out, standing(tag, boxes, 0));
 export const parkedCar: Drawer = (tag, boxes, out) => {

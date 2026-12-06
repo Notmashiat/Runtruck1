@@ -93,7 +93,7 @@ const NIGHT: Theme = {
     skin: { albedo: '#8f6a52' }, hivis: { albedo: '#c9b53d', glow: '#e8d24a', strength: 0.15 },
     container1: { albedo: '#2b8a80' }, container2: { albedo: '#b5603f' }, container3: { albedo: '#7d8585' }, container4: { albedo: '#5e9a80' },
     rock: { albedo: '#3d4444' }, kerb: { albedo: '#3e4c4c' }, tarmac2: { albedo: '#262c2c' }, glasscab: { albedo: '#22302f', glow: '#9fd4ff', strength: 0.08, rough: 0.15 },
-    brand: { albedo: '#e8583b', rough: 0.5 }, brandlight: { albedo: '#fff4dc', glow: '#fff1cf', strength: 1.6 },
+    brand: { albedo: '#e8583b', rough: 0.5 }, brandlight: { albedo: '#fff4dc', glow: '#fff1cf', strength: 1.0 },
     concrete: { albedo: '#3d4646' }, steel: { albedo: '#4a5656', rough: 0.45 }, roofmetal: { albedo: '#3a4444', rough: 0.6 },
     wall2: { albedo: '#5e6a6a' }, wall3: { albedo: '#4c5a56' }, awning: { albedo: '#9a5a3e' }, hull: { albedo: '#16353a', rough: 0.5 },
     deck: { albedo: '#6a5440' }, grass: { albedo: '#2e4431' }, bush: { albedo: '#2c5a45' },

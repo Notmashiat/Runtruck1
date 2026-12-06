@@ -992,6 +992,17 @@ export const RELEASES: Release[] = [
       },
     ],
   },
+  {
+    id: '1.68',
+    date: '2026-12-06',
+    title: 'The world in How it works is drawn in 3D',
+    changes: [
+      {
+        id: 'world-in-3d', kind: 'Updated', section: 'Website', title: 'How it works is a real 3D miniature world, lit by the sun by day and by its lamps by night (live for every company)',
+        details: 'The world behind How it works was flat shapes. It is now drawn in 3D on the graphics card, seen from the same angle as before, so the places’ names, the truck’s tag and the light on the roads stand where they did. The sun casts soft shadows and everything standing on the ground is shaded at its foot. Your truck is a coral rig with a cab, a reefer trailer and the brand’s mark on its side; the traffic, forklifts, people, ferries and the container train are modelled too. Warehouses have ribbed walls, dock doors and roof lights; offices have floors of glass; the port has ship-to-shore cranes at work, ribbed containers, a container ship and a lighthouse; the water moves and laps at the shore. Trees are faceted in two greens and the mountains are terraced, with snow on top. By night windows light up one by one, lamps glow, and the lights by the water are mirrored in it. The 3D drawing loads in a file of its own once the page has opened, and the page still opens plain with the logo first. On phones it is drawn without the glow, to keep it smooth.',
+      },
+    ],
+  },
 ];
 
 export const releaseIndex = (id: string) => RELEASES.findIndex((r) => r.id === id);

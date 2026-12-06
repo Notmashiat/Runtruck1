@@ -216,7 +216,7 @@ function warehouse(out: Shapes, x: number, y: number, w: number, d: number, h: n
     for (let i = 0; i < n; i++) {
       const px = x0 + i * (piece + 1.6);
       out.box(px, ry - 1.2, h, piece, 2.4, 0.35, 'white');
-      put(out, GABLE, px + piece / 2, ry, h + 0.35, 2.0, 0.85, piece - 0.3, 'glass', Math.PI / 2);
+      put(out, GABLE, px + piece / 2, ry, h + 0.35, 2.0, 0.85, piece - 0.3, 'sign', Math.PI / 2);
     }
   }
   airUnit(out, x + w - 7, y + 2.5, h);
