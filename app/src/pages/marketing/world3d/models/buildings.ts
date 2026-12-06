@@ -11,12 +11,13 @@ import type { Box } from '../../miniature';
 import type { Paint, Shapes } from '../geometry';
 import type { MaterialName } from '../palette';
 import type { Drawer } from './common';
+import { brandMark } from './vehicles';
 
 // — shapes made once, for every building —
 
 // A solid made of triangles (each nine numbers), every face turned to face outward from the middle of the
 // solid, with flat normals: the faceted look of a model.
-function solid(tris: number[][]): BufferGeometry {
+export function solid(tris: number[][]): BufferGeometry {
   const all = tris.flat();
   let cx = 0, cy = 0, cz = 0;
   for (let i = 0; i < all.length; i += 3) { cx += all[i]; cy += all[i + 1]; cz += all[i + 2]; }
@@ -37,11 +38,11 @@ function solid(tris: number[][]): BufferGeometry {
   return g;
 }
 // (Two triangles of a four-cornered face.)
-const quad = (a: number[], b: number[], c: number[], d: number[]) => [[...a, ...b, ...c], [...a, ...c, ...d]];
+export const quad = (a: number[], b: number[], c: number[], d: number[]) => [[...a, ...b, ...c], [...a, ...c, ...d]];
 
 // A rib of profiled steel cladding: a ridge with a flat face and two slanted sides, standing on a wall. Its
 // own coordinates: across it -0.5..0.5 (x), up 0..1 (y), out from the wall 0..1 (z).
-const RIB = (() => {
+export const RIB = (() => {
   const p = (x: number, y: number, z: number) => [x, y, z];
   const A = -0.5, B = -0.2, C = 0.2, D = 0.5;
   return solid([
@@ -53,7 +54,7 @@ const RIB = (() => {
 })();
 // A gable: a triangle 1 across (x, -0.5..0.5) and 1 high (y), its ridge running 1 long (z, -0.5..0.5). The
 // end of a pitched roof, a ridge tent, a roof light.
-const GABLE = (() => {
+export const GABLE = (() => {
   const p = (x: number, y: number, z: number) => [x, y, z];
   return solid([
     ...quad(p(-0.5, 0, -0.5), p(0, 1, -0.5), p(0, 1, 0.5), p(-0.5, 0, 0.5)),
@@ -63,7 +64,7 @@ const GABLE = (() => {
   ]);
 })();
 // A plain box about its own middle, for things that lean (a roof's slopes, solar panels).
-const SLAB = new BoxGeometry(1, 1, 1).toNonIndexed();
+export const SLAB = new BoxGeometry(1, 1, 1).toNonIndexed();
 
 // (Working values, reused: nothing is made anew for each thing drawn.)
 const m4 = new Matrix4(), pos = new Vector3(), scl = new Vector3(), rot = new Quaternion(), eul = new Euler();
@@ -71,7 +72,7 @@ const m4 = new Matrix4(), pos = new Vector3(), scl = new Vector3(), rot = new Qu
 // One of the shapes above put down in the world: its origin (the middle of a rib's or a gable's foot, the
 // middle of a slab) at the world's (x, y, z), turned `yaw` about the upright (0: its z toward the world's +y;
 // π/2: toward +x), tipped `tilt` about its x or `roll` about its z, and sized (sx across, sy up, sz along).
-function put(out: Shapes, g: BufferGeometry, x: number, y: number, z: number, sx: number, sy: number, sz: number, paint: Paint, yaw = 0, tilt = 0, roll = 0) {
+export function put(out: Shapes, g: BufferGeometry, x: number, y: number, z: number, sx: number, sy: number, sz: number, paint: Paint, yaw = 0, tilt = 0, roll = 0) {
   eul.set(tilt, yaw, roll, 'YXZ');
   m4.compose(pos.set(x, z, y), rot.setFromEuler(eul), scl.set(sx, sy, sz));
   out.add(g, m4, paint);
@@ -80,37 +81,37 @@ function put(out: Shapes, g: BufferGeometry, x: number, y: number, z: number, sx
 // A face of a building the camera sees: the front (toward +y, running along x) or the side (toward +x,
 // running along y). `plane` is where the face's outside is; a facade's parts are placed by how far along it
 // they are (u) and how far in front of (+) or behind (-) that plane.
-interface Face { along: 'x' | 'y'; u0: number; len: number; plane: number }
-const frontOf = (x: number, y: number, w: number, d: number): Face => ({ along: 'x', u0: x, len: w, plane: y + d });
-const sideOf = (x: number, y: number, w: number, d: number): Face => ({ along: 'y', u0: y, len: d, plane: x + w });
+export interface Face { along: 'x' | 'y'; u0: number; len: number; plane: number }
+export const frontOf = (x: number, y: number, w: number, d: number): Face => ({ along: 'x', u0: x, len: w, plane: y + d });
+export const sideOf = (x: number, y: number, w: number, d: number): Face => ({ along: 'y', u0: y, len: d, plane: x + w });
 
 // A box on a face: `u`..`u + len` along it, `z`..`z + h` up, `back`..`front` across its plane.
-function fb(out: Shapes, f: Face, u: number, len: number, z: number, h: number, back: number, front: number, paint: Paint, round = 0) {
+export function fb(out: Shapes, f: Face, u: number, len: number, z: number, h: number, back: number, front: number, paint: Paint, round = 0) {
   if (f.along === 'x') out.box(u, f.plane + back, z, len, front - back, h, paint, round);
   else out.box(f.plane + back, u, z, front - back, len, h, paint, round);
 }
 // A rib on a face, centred `u` along it, from `z` up `h`, standing `depth` proud of the plane's `back`.
-function rib(out: Shapes, f: Face, u: number, z: number, h: number, width: number, back: number, depth: number, paint: Paint) {
+export function rib(out: Shapes, f: Face, u: number, z: number, h: number, width: number, back: number, depth: number, paint: Paint) {
   if (f.along === 'x') put(out, RIB, u, f.plane + back, z, width, h, depth, paint, 0);
   else put(out, RIB, f.plane + back, u, z, width, h, depth, paint, Math.PI / 2);
 }
 
 // A steady random number for a place (the same every time the world is built).
-function hash(a: number, b: number) {
+export function hash(a: number, b: number) {
   let h = Math.imul(Math.round(a * 7) | 0, 73856093) ^ Math.imul(Math.round(b * 7) | 0, 19349663);
   h = Math.imul(h ^ (h >>> 13), 0x5bd1e995);
   return ((h ^ (h >>> 15)) >>> 0) / 4294967296;
 }
 
 // A rooftop air handler: a casing with a fan on top.
-function airUnit(out: Shapes, x: number, y: number, z: number, w = 3.6, d = 2.6) {
+export function airUnit(out: Shapes, x: number, y: number, z: number, w = 3.6, d = 2.6) {
   out.box(x, y, z, w, d, 1.4, { top: 'metal', side: 'white' });
   out.cylinder(x + w * 0.3, y + d / 2, z + 1.4, d * 0.3, 0.18, { top: 'dark', side: 'steel' }, d * 0.3, 6);
   out.cylinder(x + w * 0.72, y + d / 2, z + 1.4, d * 0.3, 0.18, { top: 'dark', side: 'steel' }, d * 0.3, 6);
 }
 // A low coping round the edge of a flat roof, standing `h` above the roof at `z`. (It reaches a little way
 // down over the roof's edge, so that the rounded edge under it never shows as a seam.)
-function coping(out: Shapes, x: number, y: number, w: number, d: number, z: number, paint: Paint = 'white', t = 0.5, h = 0.45) {
+export function coping(out: Shapes, x: number, y: number, w: number, d: number, z: number, paint: Paint = 'white', t = 0.5, h = 0.45) {
   const z0 = z - 0.3, ht = h + 0.3;
   out.box(x, y, z0, w, t, ht, paint);
   out.box(x, y + d - t, z0, w, t, ht, paint);
@@ -139,22 +140,46 @@ const DOCKS: Record<string, Docks> = {
 // inside by night) and air handlers.
 function warehouse(out: Shapes, x: number, y: number, w: number, d: number, h: number) {
   const dock = DOCKS[`${x},${y}`];
+  const drives = dock && dock.w >= 12 ? dock.at : [];
   const clad: MaterialName = dock?.clad ?? 'wall2';
-  const IN = 0.35, FASCIA = h >= 14 ? 2.6 : 2.1, PLINTH = 1.1, PITCH = 1.7;
+  const IN = 0.35, FASCIA = h >= 14 ? 2.6 : 2.1, PLINTH = 1.1, PITCH = 1.7, REC = 1.2, HALL = 4.5;
   const front = frontOf(x, y, w, d), side = sideOf(x, y, w, d);
   const wallTop = h - FASCIA;
   // (Where the dock side's band of teal starts: just over the docks' canopy, if there is room for it.)
   const bandZ = dock && wallTop - (dock.h + 2) >= 1 ? dock.h + 2 : wallTop;
 
-  // The walls behind the cladding, and the roof slab with its fascia, over everything.
-  out.box(x, y, 0, w - IN, d - IN, wallTop, clad);
+  // The walls behind the cladding, and the roof slab with its fascia, over everything. On the dock side the wall
+  // is built round the dock bays: the doors are set back into it, and behind a door that is open the hall
+  // goes on in (see docks, below).
+  const deep = dock ? REC + HALL : 0;
+  out.box(x, y, 0, w - IN, d - IN - deep, wallTop, clad);
+  if (dock) {
+    const yb = y + d - IN - deep;
+    let u = x;
+    for (const a of [...dock.at].sort((p, q) => p - q)) {
+      if (a > u) out.box(u, yb, 0, a - u, deep, wallTop, clad);
+      out.box(a, yb, dock.h, dock.w, deep, wallTop - dock.h, clad);
+      u = a + dock.w;
+    }
+    if (x + w - IN > u) out.box(u, yb, 0, x + w - IN - u, deep, wallTop, clad);
+  }
   // (The fascia stands a hair inside the coping, so that the two never fight over one surface.)
   out.box(x, y, wallTop, w - 0.06, d - 0.06, FASCIA, { top: ROOF, side: 'wine' });
   if (bandZ < wallTop) fb(out, front, x, w - 0.06, bandZ, wallTop - bandZ + 0.3, -IN - 0.05, -0.06, 'wine');
   fb(out, front, x, w, bandZ + 0.3, 0.26, -0.1, 0.02, 'sun');
   fb(out, side, y, d, wallTop + 0.3, 0.26, -0.1, 0.02, 'sun');
   coping(out, x, y, w, d, h, 'white', 0.5, 0.4);
-  fb(out, front, x, w, 0, PLINTH, -IN, 0, 'concrete');
+  // The brand's mark on the teal: on the deep band over the docks, and on the side's fascia.
+  if (dock && !drives.length) {
+    const mh = Math.min(4.2, (h - bandZ) * 0.7);
+    brandMark(out, new Matrix4().makeTranslation(x + mh * 1.1, (bandZ + h) / 2 - 0.1, y + d - 0.06 + 0.07), mh, 'white', 'sun', 0.1);
+    const sh = FASCIA * 0.6;
+    brandMark(out, new Matrix4().makeRotationY(Math.PI / 2).setPosition(x + w - 0.06 + 0.07, wallTop + FASCIA / 2 + 0.15, y + d - 14), sh, 'white', 'sun', 0.1);
+  }
+  // (The plinth runs along the front, but not across a drive-in door.)
+  let pu = x;
+  for (const a of drives) { if (a - 0.6 > pu) fb(out, front, pu, a - 0.6 - pu, 0, PLINTH, -IN, 0, 'concrete'); pu = a + dock!.w + 0.6; }
+  fb(out, front, pu, x + w - pu, 0, PLINTH, -IN, 0, 'concrete');
   fb(out, side, y, d, 0, PLINTH, -IN, 0, 'concrete');
 
   // The office corner: on the side, the front end of it; on the front, what the doors leave free at its end.
@@ -186,19 +211,49 @@ function warehouse(out: Shapes, x: number, y: number, w: number, d: number, h: n
     }
   }
 
-  // Roller doors: a dark seal round each opening, the door rolled up part way on some, with the lines of its
-  // slats and yellow buffers at its foot.
+  // The dock bays: each door set back into the wall, a black shelter round its opening, a leveller plate at its
+  // sill over the dock face with its bumpers, and guide rails on the apron to back a trailer in. Some doors are
+  // rolled up, part way or all but, and show the hall inside: a rack of pallets, a pallet waiting, the back
+  // wall dark by day and lit warm by night. (A shop's door is a drive-in one, down to the ground.)
   if (dock) {
+    const yf = y + d - IN, yd = yf - REC, yb = yf - REC - HALL, drive = dock.w >= 12;
+    const sill = drive ? 0 : PLINTH + 0.1;
     dock.at.forEach((a, i) => {
-      fb(out, front, a - 0.55, dock.w + 1.1, 0, dock.h + 0.55, -0.05, 0.44, 'rubber');
-      const open = i % 3 === 1 ? dock.h * 0.55 : i % 3 === 2 ? 1.2 : 0.15;
-      const ph = dock.h - open;
-      fb(out, front, a, dock.w, open, ph, 0.3, 0.52, 'dockdoor');
-      // (Under a door rolled up, the hall inside: dark by day, lit warm by night.)
-      if (open > 0.5) fb(out, front, a + 0.1, dock.w - 0.2, 0, open, 0.3, 0.46, 'glow');
-      for (let k = 1; k <= 2; k++) fb(out, front, a, dock.w, open + (ph * k) / 3 - 0.06, 0.12, 0.52, 0.58, 'steel');
-      fb(out, front, a + 0.25, 0.7, 0.35, 0.8, 0.4, 0.7, 'hivis');
-      fb(out, front, a + dock.w - 0.95, 0.7, 0.35, 0.8, 0.4, 0.7, 'hivis');
+      const dw = dock.w, dh = dock.h;
+      const open = i % 3 === 1 ? (dh - sill) * 0.62 : i % 3 === 2 ? 1.1 : 0;
+      // The bay's floor, and the hall behind the door.
+      if (sill > 0) out.box(a, yd, 0, dw, REC, sill, { top: 'concrete', side: 'concrete' });
+      out.box(a, yb, 0, dw, HALL, sill + (drive ? 0.06 : 0.01), { top: 'concrete', side: 'concrete' });
+      out.box(a, yb, sill, dw, 0.3, dh - sill, 'glow');
+      if (open > 2) {
+        // A rack along the back wall, two levels of pallets on it, and a pallet of cartons by the door.
+        for (const ux of [a + 0.4, a + dw - 0.6]) out.box(ux, yb + 0.35, sill, 0.2, 0.9, dh - sill - 0.3, 'panel');
+        for (const lz of [sill + 1.6, sill + 3.4]) {
+          out.box(a + 0.4, yb + 1.15, lz, dw - 0.8, 0.12, 0.22, 'awning');
+          out.box(a + 0.8, yb + 0.35, lz + 0.22, dw * 0.38, 0.9, 1.2, { top: 'sand', side: 'pallet' });
+          out.box(a + dw * 0.52, yb + 0.35, lz + 0.22, dw * 0.38, 0.9, 1.0, { top: 'pallet', side: 'sand' });
+        }
+        out.box(a + 0.6, yb + 2.2, sill, 1.8, 1.8, 0.2, 'deck');
+        out.box(a + 0.7, yb + 2.3, sill + 0.2, 1.6, 1.6, 1.3, { top: 'sand', side: 'pallet' });
+      }
+      // The roller door, rolled up by `open`, the lines of its slats, a window band.
+      const ph = dh - sill - open;
+      if (ph > 0.05) {
+        out.box(a, yd - 0.12, sill + open, dw, 0.12, ph, 'dockdoor');
+        for (let k = 1; k <= 3; k++) out.box(a, yd, sill + open + (ph * k) / 4 - 0.05, dw, 0.05, 0.1, 'steel');
+      }
+      out.box(a, yd - 0.4, dh - 0.55, dw, 0.4, 0.55, 'steel');
+      // The shelter round the opening.
+      for (const ux of [a - 0.5, a + dw]) out.box(ux, yf, sill, 0.5, 0.5, dh - sill + 0.6, 'rubber');
+      out.box(a, yf, dh, dw, 0.5, 0.6, 'rubber');
+      if (!drive) {
+        // The leveller, the bumpers on the dock face, and the guide rails.
+        out.box(a + 0.35, yd, sill, dw - 0.7, REC + IN + 0.25, 0.06, 'steel');
+        for (const ux of [a + 0.3, a + dw - 0.9]) {
+          out.box(ux, y + d, 0.25, 0.6, 0.3, 0.75, 'rubber');
+          out.box(ux + 0.05, y + d + 0.3, 0, 0.5, 3.2, 0.45, { top: 'dark', side: 'hivis' });
+        }
+      }
     });
     if (!dock.canopy) {
       // A canopy over the doors, on two ties back to the wall.
@@ -389,7 +444,8 @@ const WALLS: MaterialName[] = ['white', 'wall2', 'wall3'];
 // front door with a step, windows that light up by night, and a chimney.
 export const house: Drawer = (tag, _boxes, out) => {
   const { x, y } = tag, W = 12, D = 10, HW = 5.4, RISE = 3.4;
-  const roof = (tag.mat ?? 'roof') as MaterialName;
+  // (A roof painted 'glass' by the world's model is a slate-blue one, so that by night it does not light up.)
+  const roof: MaterialName = tag.mat === 'glass' ? 'panel' : ((tag.mat ?? 'roof') as MaterialName);
   const r = hash(x, y);
   const wall = WALLS[Math.floor(r * 3) % 3];
   const alongX = r < 0.7;
@@ -434,7 +490,8 @@ export const canopy: Drawer = (_tag, boxes, out) => {
 
 // Ridge tents and domes in the tag's colour, each with a dark door at its front.
 export const tent: Drawer = (tag, _boxes, out) => {
-  const { x, y } = tag, c = (tag.mat ?? 'wine') as MaterialName;
+  // (A tent the world's model paints 'glass' is a coral one: canvas, never a lit window.)
+  const { x, y } = tag, c: MaterialName = tag.mat === 'glass' ? 'awning' : ((tag.mat ?? 'wine') as MaterialName);
   const cx = x + 3, cy = y + 3;
   if (hash(x, y) < 0.5) {
     put(out, GABLE, cx, cy, 0, 5.4, 3.4, 6, c, 0);
