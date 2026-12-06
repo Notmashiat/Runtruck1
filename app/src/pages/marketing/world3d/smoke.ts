@@ -8,7 +8,7 @@ import {
 } from 'three';
 
 // (Enough for a plume of overlapping puffs at any speed the truck lets one out: rig.ts, Exhaust.)
-export const SMOKE = 320;
+export const SMOKE = 512;
 
 export interface Smoke {
   count: number;

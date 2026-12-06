@@ -142,10 +142,10 @@ const SPURS: Pt[][] = [
   [P(620, 740), P(620, 1300)], // south, through the farmland
   [P(300, 640), P(-30, 640)], // west
   [P(400, 330), P(400, 170)], // downtown
-  [P(300, 244), P(530, 244)],
+  [P(300, 244), P(530, 244), P(530, 330)], // the street behind downtown, round the warehouse to the loop
   [P(1050, 330), P(1050, 584), P(1100, 584)], // the coast road, to the beach and the pier
   [P(566, 1040), P(700, 1040)], // the lake, and the airfield
-  [P(300, -40), P(790, -40)], // past the stadium and the fair to the drive-in
+  [P(300, -40), P(792, -40)], // past the stadium and the fair to the drive-in (to its lot's edge)
 ];
 // Every road, by its centre line (for what runs along them all: the lights behind the page's opening).
 export const ROADS: { points: Pt[]; loop: boolean }[] = [{ points: LOOP, loop: true }, ...SPURS.map((points) => ({ points, loop: false }))];
@@ -197,11 +197,16 @@ export const ROUTE_LENGTH = OUR_LANE.length;
 // turns at most BEND_RATE radians a second, so the cab swings round a corner, and the trailer after it, over a
 // third of a second or so instead of in a few frames. How fast it goes, as a share of its speed on the straight,
 // is worked out once for every unit along its lane: slowest from a little before the bend (the cab looks
-// BEND_EARLY ahead along its own wheelbase) until its trailer is round (BEND_LATE behind), easing in and out over
-// BEND_EASE either side. A drive then takes longer, in the journey's units (the page's scroll), where it bends:
-// RIG_TIME is the units it takes to reach each unit of the lane, and journeyAt reads the drive through it.
+// BEND_EARLY ahead along its own wheelbase) until its trailer is round (BEND_LATE behind). It brakes into each bend
+// and pulls away out of it as a driver does, its speed never changing by more than BEND_PULL units a second, a
+// second (at CRUISE): a pass forward along the lane caps how fast it can have got up to speed, one backward how
+// fast it can still stop for what is ahead; so braking takes about the same half second before every bend, and a
+// short straight between two bends is driven at the speed it can reach, without a surge and a brake between them.
+// (Then evened out over a few units, so that the braking sets in and lets go gently.) A drive then takes longer,
+// in the journey's units (the page's scroll), where it bends: RIG_TIME is the units it takes to reach each unit of
+// the lane, and journeyAt reads the drive through it.
 export const CRUISE = 230;
-const BEND_RATE = 7, BEND_EARLY = 6, BEND_LATE = 9, BEND_EASE = 20;
+const BEND_RATE = 7, BEND_EARLY = 6, BEND_LATE = 9, BEND_PULL = 350, BEND_SOFT = 12;
 const RIG_PACE = (() => {
   // (At the lane's own points, a quarter of a unit apart, so the speed changes smoothly from one to the next.)
   const n = OUR_LANE.n, step = OUR_LANE.step, wrap = (i: number) => ((i % (n - 1)) + (n - 1)) % (n - 1);
@@ -210,14 +215,25 @@ const RIG_PACE = (() => {
     const k = Math.abs(OUR_LANE.yaws[Math.min(n - 1, i + 1)] - OUR_LANE.yaws[Math.min(n - 1, i + 1) - 1]) / step;
     raw[i] = k > 0 ? Math.min(1, BEND_RATE / (k * CRUISE)) : 1;
   }
-  const early = Math.round(BEND_EARLY / step), late = Math.round(BEND_LATE / step), ease = Math.round(BEND_EASE / step);
+  const early = Math.round(BEND_EARLY / step), late = Math.round(BEND_LATE / step), soft = Math.round(BEND_SOFT / step);
   const held = new Float64Array(n);
   for (let i = 0; i < n; i++) { let b = 1; for (let k = -late; k <= early; k++) b = Math.min(b, raw[wrap(i + k)]); held[i] = b; }
+  // (Speeds squared, as shares of CRUISE's: a steady pull adds the same to them over each step of road.)
+  const sq = held.map((b) => b * b);
+  const gain = (2 * BEND_PULL * step) / (CRUISE * CRUISE);
+  // (Twice round each way, so that the passes carry over where the loop closes.)
+  for (let r = 0; r < 2; r++) {
+    for (let i = 1; i < n; i++) sq[i] = Math.min(sq[i], sq[i - 1] + gain);
+    sq[0] = Math.min(sq[0], sq[n - 1]);
+    for (let i = n - 2; i >= 0; i--) sq[i] = Math.min(sq[i], sq[i + 1] + gain);
+    sq[n - 1] = Math.min(sq[n - 1], sq[0]);
+  }
+  const limited = sq.map(Math.sqrt);
   const pace = new Float64Array(n);
   for (let i = 0; i < n; i++) {
-    let slow = 0;
-    for (let k = -ease; k <= ease; k++) slow = Math.max(slow, (1 - held[wrap(i + k)]) * smooth(1 - Math.abs(k) / (ease + 1)));
-    pace[i] = 1 - slow;
+    let sum = 0;
+    for (let k = -soft; k <= soft; k++) sum += limited[wrap(i + k)];
+    pace[i] = Math.min(held[i], sum / (2 * soft + 1));
   }
   return pace;
 })();
@@ -305,6 +321,9 @@ export const UNITS = STOP_AT[STOPS - 1];
 const phaseAt = (u: number) => { for (let i = PHASES.length - 1; i > 0; i--) if (u >= PHASES[i].start) return PHASES[i]; return PHASES[0]; };
 const first = (kind: Kind) => PHASES.find((ph) => ph.kind === kind)!;
 const BACKING = first('back'), COUPLING = first('couple'), LOADING = first('load'), UNLOADING = first('unload');
+// Where your tractor backs under its trailer and couples (units, from and to): a slow, careful move however fast
+// the page is scrolled (JourneyWorld.tsx), never a lurch back and forth.
+export const COUPLE_AT: [number, number] = [BACKING.start, COUPLING.start + COUPLING.units];
 // The leg of the journey a moment is in (0: the opening to Booked … 5: Invoiced to Paid).
 export const legAt = (u: number) => { let k = 0; while (k < STOPS - 2 && u >= STOP_AT[k + 1]) k++; return k; };
 // The step on screen at a moment. Each takes over as the truck sets off for it, so its words and its
@@ -325,6 +344,12 @@ export const JOB_STANDS: Record<'pickup' | 'drop', [number, number]> = {
   pickup: [LOADING.start, LOADING.start + LOADING.units],
   drop: [UNLOADING.start, UNLOADING.start + UNLOADING.units],
 };
+// Where your rig arrives at the dock and where it leaves it again (units): at the pickup it pulls out as the loading
+// ends; at the drop it stands a while after the unloading, and sets off for town at the end of the next step's rest.
+export const JOB_LEAVES: Record<'pickup' | 'drop', [number, number]> = {
+  pickup: [LOADING.start, LOADING.start + LOADING.units],
+  drop: [UNLOADING.start, STOP_AT[4] + REST],
+};
 export const stopAt = (u: number) => { let k = 0; while (k < STOPS - 1 && u >= TAKES_OVER[k + 1]) k++; return k; };
 
 export type State = 'alone' | 'coupling' | 'empty' | 'loading' | 'loaded' | 'unloading' | 'delivered' | 'home';
@@ -339,19 +364,47 @@ export interface Moment {
   lift: { at: 'pickup' | 'drop'; k: number } | null;
   miles: number;           // of the load's miles, how many are behind it
 }
-export function journeyAt(units: number): Moment {
+// (Up to speed over RAMP units: how far into the drive's time it has got, r units into it.)
+const ramp = (r: number) => { const t = r / RAMP; return RAMP * (t * t * t - (t * t * t * t) / 2); };
+// How far round its lane the tractor is at a moment (no allocation).
+function tractorAt(units: number): number {
   const u = Math.min(UNITS, Math.max(0, units));
   const ph = phaseAt(u);
   const x = u - ph.start, k = clamp01(x / ph.units);
-  let tractor = ph.from;
   if (ph.kind === 'drive') {
     // Up to speed over RAMP units, a unit of road a unit from there (slower round the bends: RIG_TIME), and
     // down to a stop over RAMP: its speed rises and falls in an S, so it neither jerks away nor stops dead.
     const t0 = rigTime(ph.from), t1 = rigTime(ph.to), len = Math.abs(t1 - t0);
-    const ramp = (r: number) => { const t = r / RAMP; return RAMP * (t * t * t - (t * t * t * t) / 2); };
     const gone = x < RAMP ? ramp(x) : x > ph.units - RAMP ? len - ramp(ph.units - x) : x - RAMP / 2;
-    tractor = x >= ph.units ? ph.to : rigDistance(t0 + Math.sign(t1 - t0) * Math.min(len, Math.max(0, gone)));
-  } else if (ph.kind === 'back') tractor = lerp(ph.from, ph.to, k * k * (3 - 2 * k));
+    return x >= ph.units ? ph.to : rigDistance(t0 + Math.sign(t1 - t0) * Math.min(len, Math.max(0, gone)));
+  }
+  if (ph.kind === 'back') return lerp(ph.from, ph.to, k * k * (3 - 2 * k));
+  return ph.from;
+}
+// What the camera follows at a moment: the middle of your rig, along its lane, evened out over the journey's
+// moments either side of it (CAMERA_EVEN units, weighted toward the middle). The rig slows round a bend and the
+// camera goes on almost as it was, the rig a few units off the middle of the picture there and back on it
+// after; at a stop, where it stands a while either way, it is on it or within a unit or two. Worked out from the
+// moment alone, never from what came before it: scrolled back, the picture is the same. (No allocation.)
+const CAMERA_EVEN = 90, CAMERA_TAPS = 8;
+const midAt = (u: number) => {
+  const t = tractorAt(u);
+  return u >= COUPLING.start ? t - HITCH / 2 : (t + HOME - GAP - HITCH) / 2;
+};
+export function cameraAt(units: number): number {
+  let sum = 0, weight = 0;
+  for (let i = -CAMERA_TAPS; i <= CAMERA_TAPS; i++) {
+    const w = CAMERA_TAPS + 1 - Math.abs(i);
+    sum += w * midAt(units + (i * CAMERA_EVEN) / CAMERA_TAPS);
+    weight += w;
+  }
+  return sum / weight;
+}
+export function journeyAt(units: number): Moment {
+  const u = Math.min(UNITS, Math.max(0, units));
+  const ph = phaseAt(u);
+  const k = clamp01((u - ph.start) / ph.units);
+  const tractor = tractorAt(u);
   const coupled = u >= COUPLING.start;
   const loaded = clamp01((u - LOADING.start) / LOADING.units), unloaded = clamp01((u - UNLOADING.start) / UNLOADING.units);
   const state: State = !coupled ? (u >= BACKING.start ? 'coupling' : 'alone')
@@ -370,10 +423,9 @@ export function journeyAt(units: number): Moment {
 // The pallets aboard at a moment, and what the truck's label says. (The label is given the count it is
 // showing, which the scene counts up and down a pallet at a time, however the page is scrolled.)
 export const aboardAt = (m: Moment) => Math.round(PALLETS * m.loaded * (1 - m.unloaded));
-export function tagOf(m: Moment, aboard = aboardAt(m)): string {
+export function tagOf(m: Moment, aboard = aboardAt(m), counting = aboard !== aboardAt(m)): string {
   if (m.state === 'alone') return 'Your truck';
   if (m.state === 'coupling') return 'Coupling up';
-  const counting = aboard !== aboardAt(m);
   if (m.state === 'unloading' || (counting && m.unloaded > 0)) return `Unloading · ${aboard} to go`;
   if (m.state === 'loading' || counting) return `Loading ${aboard} of ${PALLETS} pallets`;
   if (m.state === 'loaded') return `Loaded · ${m.miles} of ${MILES} mi`;
@@ -725,14 +777,15 @@ const COAST: Pt[] = [
   { x: 1040, y: -700 }, { x: 1040, y: -120 }, { x: 1100, y: -60 }, { x: 1100, y: 200 }, { x: 1090, y: 230 }, { x: 1090, y: 430 }, { x: 1120, y: 470 },
   { x: 1120, y: 700 }, { x: 1070, y: 760 }, { x: 1070, y: 840 }, { x: 1110, y: 900 }, { x: 1110, y: 1010 }, { x: 1060, y: 1200 }, { x: 900, y: 1400 },
 ];
-// The coast as it is drawn: the line above with its corners rounded (each by its own radius: small where the
-// beach, the lighthouse's point and the causeway stand on its legs, wide out on the open coast; none at the
-// quay's two corners, which stay exact), and out on the open coast a gentle wander in and out, so that no
-// stretch of it is ruled straight. (Trees and what stands by the sea keep to the line above, a margin inside
+// The coast as it is drawn: the line above with its corners rounded (each by its own radius: wide, so that no
+// corner reads as a kink, a little less at the lighthouse's point; none at the quay's two corners, which stay
+// exact), and a gentle wander in and out, so that no stretch of it is ruled straight: out on the open coast, and
+// a little along the beach and the bay too (never along the quay, round the lighthouse's point or where the
+// railway's causeway leaves the land). (Trees and what stands by the sea keep to the line above, a margin inside
 // this one, so that they stand where they always have.)
 function shoreline(line: Pt[], radii: number[]): Pt[] {
   const out: Pt[] = [];
-  const open = (y: number) => (y < -900 || y > 1700 ? 0 : Math.min(1, Math.max(0, (175 - y) / 40, (y - 930) / 40)));
+  const open = (y: number) => (y < -900 || y > 1700 ? 0 : Math.min(1, Math.max(0, (175 - y) / 40, (y - 930) / 40, y > 485 && y < 760 ? 0.3 * Math.min(1, (y - 485) / 30, (760 - y) / 30) : 0)));
   const wander = (p: Pt): Pt => {
     const k = open(p.y);
     return k > 0 ? { x: p.x + k * (Math.sin((p.y / 83) * Math.PI * 2 + 1.3) * 3.2 + Math.sin((p.y / 29) * Math.PI * 2 + 0.4) * 1.1), y: p.y } : p;
@@ -796,8 +849,8 @@ function outset(outline: Corner[], by: number): Corner[] {
   });
 }
 // A band along an open line (a coast), from `from` to `to` units off it, measured along the line's normal
-// (dy, -dx): for a coast run north to south, toward the sea.
-function band(line: Pt[], from: number, to: number): Corner[] {
+// (dy, -dx): for a coast run north to south, toward the sea. (`from` may be given point by point, to taper it.)
+function band(line: Pt[], from: number | ((i: number) => number), to: number): Corner[] {
   const side = (i: number, by: number): Corner => {
     const p = line[i];
     // (Mitred at a bend: the band keeps its width along both legs.)
@@ -806,7 +859,7 @@ function band(line: Pt[], from: number, to: number): Corner[] {
     const cos = n1 && n2 ? Math.max(0.5, (nx / nl) * n1.x + (ny / nl) * n1.y) : 1;
     return [p.x + (nx / nl) * (by / cos), p.y + (ny / nl) * (by / cos), 0];
   };
-  return [...line.map((_, i) => side(i, from)), ...line.map((_, i) => side(i, to)).reverse()];
+  return [...line.map((_, i) => side(i, typeof from === 'number' ? from : from(i))), ...line.map((_, i) => side(i, to)).reverse()];
 }
 const norm = (a: Pt, b: Pt): Pt => { const dx = b.x - a.x, dy = b.y - a.y, l = Math.hypot(dx, dy) || 1; return { x: dy / l, y: -dx / l }; };
 // The bank round a pond or a lake: a ring of sand from just over the water's edge to `wide` beyond it.
@@ -982,6 +1035,8 @@ function roadSurface(paths: [Pt[], boolean, boolean?][]): Patch[] {
     if (within(r, p) > 0 && within(q, p) > 0) for (const d of [r.u, q.u]) { arm(p, d); arm(p, { x: -d.x, y: -d.y }); }
   }
   const bend = (p: Pt) => { const n = nodes.get(key(p)); return !!n && n.arms.length === 2 && n.arms[0].x * n.arms[1].x + n.arms[0].y * n.arms[1].y === 0; };
+  // (A road's end that goes nowhere else: it ends on its lot's edge, square, its lines painted right to it.)
+  const deadEnd = (p: Pt) => { const n = nodes.get(key(p)); return !!n && n.arms.length === 1; };
   const at = (c: Pt, d1: Pt, s1: number, d2: Pt, s2: number): Corner => [c.x + d1.x * s1 + d2.x * s2, c.y + d1.y * s1 + d2.y * s2, 0];
   // A quarter of a circle about c, radius r, from the way -d2 round to the way -d1.
   const arc = (c: Pt, r: number, d1: Pt, d2: Pt, n: number, t0 = 0, t1 = Math.PI / 2): Corner[] => Array.from({ length: n + 1 }, (_, i) => {
@@ -999,9 +1054,10 @@ function roadSurface(paths: [Pt[], boolean, boolean?][]): Patch[] {
     paint([at(p, u, s0, r, t0), at(p, u, s1, r, t0), at(p, u, s1, r, t1), at(p, u, s0, r, t1)]);
   };
 
-  // The asphalt, stretch by stretch: past its ends by HALF (to fill the junction), or short of a bend by HALF.
+  // The asphalt, stretch by stretch: past its ends by HALF (to fill the junction), or short of a bend by HALF, or
+  // to a dead end exactly.
   for (const r of runs) {
-    const ea = bend(r.a) ? -HALF : HALF, eb = bend(r.b) ? -HALF : HALF;
+    const ea = bend(r.a) ? -HALF : deadEnd(r.a) ? 0 : HALF, eb = bend(r.b) ? -HALF : deadEnd(r.b) ? 0 : HALF;
     const x0 = r.a.x - r.u.x * ea, y0 = r.a.y - r.u.y * ea, x1 = r.b.x + r.u.x * eb, y1 = r.b.y + r.u.y * eb;
     const [ax, bx] = r.u.x ? [Math.min(x0, x1), Math.max(x0, x1)] : [x0 - HALF, x0 + HALF];
     const [ay, by] = r.u.y ? [Math.min(y0, y1), Math.max(y0, y1)] : [y0 - HALF, y0 + HALF];
@@ -1081,7 +1137,7 @@ function roadSurface(paths: [Pt[], boolean, boolean?][]): Patch[] {
     // outside of a bend, where the curved line takes over).
     for (const side of [-1, 1]) {
       const outside = (p: Pt, way: Pt) => { const n = nodes.get(key(p)); return bend(p) && !!n && n.arms.some((d) => (d.x * right.x + d.y * right.y) === -side && !(d.x === way.x && d.y === way.y)); };
-      const s0 = outside(r.a, r.u) ? HALF : HALF + 2, s1 = r.len - (outside(r.b, P(-r.u.x, -r.u.y)) ? HALF : HALF + 2);
+      const s0 = deadEnd(r.a) ? 0 : outside(r.a, r.u) ? HALF : HALF + 2, s1 = r.len - (deadEnd(r.b) ? 0 : outside(r.b, P(-r.u.x, -r.u.y)) ? HALF : HALF + 2);
       let cuts: [number, number][] = [[s0, s1]];
       for (const [g0, g1] of open[side]) cuts = cuts.flatMap(([p, q]): [number, number][] => (g1 <= p || g0 >= q ? [[p, q]] : [...(g0 > p ? [[p, g0] as [number, number]] : []), ...(g1 < q ? [[g1, q] as [number, number]] : [])]));
       const off = side * (HALF - 0.9);
@@ -1108,6 +1164,8 @@ export function buildWorld(): World {
   // (Cars parked along the plaza.)
   ([[210, 'wine'], [220, 'sun'], [230, 'white'], [250, 'white']] as [number, Mat][]).forEach(([x, c]) => add(...tagged({ kind: 'car', x: x + 3, y: 607.7, heading: 'x' }, [B(x, 606, 0, 6, 3.4, 2.6, c)])));
   flats.push({ kind: 'plaza', points: rect(200, 600, 80, 16) });
+  // (And its drive down to the road west: paving that meets the road's edge, where the kerb opens for it.)
+  flats.push({ kind: 'plaza', points: rect(232, 616, 12, 18) });
   add(...tree(192, 560), ...tree(196, 600, 0.8), ...tree(284, 566), ...tree(286, 600, 0.9));
 
   // The yard: the fleet, the fuel island and the shop. Home.
@@ -1220,11 +1278,13 @@ export function buildWorld(): World {
   const keep: Rect[] = []; // ground kept clear of trees
   keep.push([358, 380, 84, 62], [326, 444, 250, 8], [468, 352, 8, 196]);
   // The city park, between downtown and the yard: a pond, a bandstand, paths and trees.
-  // (The pond is cut out of the lawn, and a bank of sand runs round it, over the water's very edge.)
+  // (The pond is cut out of the lawn, and a bank of sand runs round it, over the water's very edge. The lawn's
+  // hole is the bank's own outline: the two meet edge to edge and never lie one over the other, where their thin
+  // triangles would fight over which shows.)
   const parkPond = pond(400, 410, 38, 26, [1, 0.9, 1.08, 0.94, 1, 1.06, 0.9, 1.03]);
   inland.push(parkPond);
   const parkBank = shore(parkPond);
-  flats.push({ kind: 'pasture', points: rect(326, 352, 250, 196), holes: [outset(parkPond, 1)] }, { kind: 'water', points: parkPond }, parkBank);
+  flats.push({ kind: 'pasture', points: rect(326, 352, 250, 196), holes: [parkBank.points] }, { kind: 'water', points: parkPond }, parkBank);
   // The paths: along the park, past the pond with a strip of lawn between them, and across it by the bandstand.
   flats.push({ kind: 'plaza', points: rect(326, 446, 250, 4) }, { kind: 'plaza', points: rect(470, 352, 4, 196) });
   // (The bandstand goes with the park's trees: behind the page's opening it is not shown.)
@@ -1241,7 +1301,7 @@ export function buildWorld(): World {
   const island = pond(1265, 560, 30, 27, [1, 0.9, 1.05, 0.95, 1, 1.1, 0.92, 1, 0.96, 1.06]);
   const quaySteps = Array.from({ length: (QUAY.y1 - QUAY.y0) / 4 + 1 }, (_, i) => QUAY.y0 + i * 4);
   // (Each corner's rounding, by the line's points in order: see shoreline.)
-  const coastFar: Pt[] = shoreline([P(COAST[0].x, -2600), ...COAST, P(820, 1560), P(760, 3400)], [0, 0, 30, 30, 6, 0, 0, 8, 10, 10, 10, 10, 35, 40, 40, 40, 0]);
+  const coastFar: Pt[] = shoreline([P(COAST[0].x, -2600), ...COAST, P(820, 1560), P(760, 3400)], [0, 0, 30, 30, 6, 0, 0, 30, 50, 50, 10, 10, 35, 40, 40, 40, 0]);
   // (The sea and the land meet along the coast, and each goes on to the ground's far edge, never one over the
   // other: the sea is the part of the ground's outline east of the coast.)
   const edge = corners(BEYOND), cut = across(coastFar, edge);
@@ -1299,14 +1359,18 @@ export function buildWorld(): World {
 
   // The beach: sand, huts, umbrellas; the pier with the big wheel at its end.
   // (The beach's sand along the coast as it is drawn, round its rounded corners: none of it out in the sea.)
+  // (Tapering to nothing over its last BEACH_TAPER units at either end, never cut off square.)
   const beach = coastFar.filter((c) => c.y >= 470 && c.y <= 760);
-  flats.push({ kind: 'sand', points: band(beach, -20, 0.35) });
+  const along = beach.map((_, i) => beach.slice(1, i + 1).reduce((d, c, k) => d + Math.hypot(c.x - beach[k].x, c.y - beach[k].y), 0));
+  const beachLong = along[along.length - 1], BEACH_TAPER = 26;
+  flats.push({ kind: 'sand', points: band(beach, (i) => -20 * smooth(Math.min(along[i], beachLong - along[i]) / BEACH_TAPER), 0.35) });
   keep.push([1084, 466, 40, 300]);
   const BRIGHT: Mat[] = ['wine', 'glass', 'sun', 'pallet'];
   for (let y = 474, i = 0; y < 566; y += 13, i++) add(...tagged({ kind: 'hut', x: 1086, y }, [B(1086, y, 0, 7, 8, 5, BRIGHT[i % 4]), B(1085.5, y - 0.5, 5, 8, 9, 1.4, 'white')]));
   for (let y = 482; y < 694; y += 15) {
     if (y > 570 && y < 600) continue;
-    const x = 1106 + rand2() * 9, yy = y + rand2() * 6;
+    // (Clear of the waterline where it comes in round the beach's south corner.)
+    const x = Math.min(1106 + rand2() * 9, y > 660 ? 1110 : 1115), yy = y + rand2() * 6;
     add(...tagged({ kind: 'parasol', x, y: yy }, [B(x, yy, 0, 0.5, 0.5, 3, 'white'), B(x - 2, yy - 2, 3, 4.5, 4.5, 0.8, pick(BRIGHT))]));
   }
   const pier: Tag = { kind: 'pier', x: 1100, y: 580, w: 80, d: 8 }, wheel: Tag = { kind: 'wheel', x: 1166, y: 584, z: 17.2 };
@@ -1362,6 +1426,8 @@ export function buildWorld(): World {
 
   // North: the stadium, lit for a match, with its car park.
   ground2('plaza', 330, -148, 40, 58);
+  // (Its drive in off the highway: paving that meets the road's edge, where the kerb opens for it.)
+  ground2('plaza', 306, -126, 24, 12);
   for (let x = 336; x <= 362; x += 9) for (let y = -142; y <= -100; y += 8) if (rand2() < 0.8) add(...placed(car(pick(['white', 'wine', 'sun', 'glass', 'panel'] as Mat[])), x, y, 'y', 'car'));
   ground2('pasture', 402, -124, 56, 56);
   [[402, -124, 56, 0.7], [402, -68.7, 56, 0.7], [402, -124, 0.7, 56], [457.3, -124, 0.7, 56], [429.6, -124, 0.7, 56]].forEach(([x, y, w, d]) => flats.push({ kind: 'lane', points: rect(x, y, w, d, 0.06) }));
@@ -1369,10 +1435,10 @@ export function buildWorld(): World {
   add(...tagged({ kind: 'stand', x: 398, y: -66, heading: '-y' }, [B(398, -66, 0, 64, 7, 4, 'white', 'roof')]), ...tagged({ kind: 'stand', x: 460, y: -124, heading: '-x' }, [B(460, -124, 0, 7, 56, 4, 'white', 'roof')]), ...tagged({ kind: 'screen', x: 420, y: -146, w: 20, h: 7 }, [B(420, -146, 11, 20, 1.4, 7, 'dark'), B(422, -144.4, 12, 16, 0.3, 5, 'glass')]));
   [[386, -146], [468, -146], [386, -58], [468, -58]].forEach(([x, y]) => add(...tagged({ kind: 'floodlight', x: x + 0.5, y: y + 0.5 }, [B(x, y, 0, 1, 1, 22, 'white'), B(x - 1.5, y - 1.5, 22, 4, 4, 2, 'glass')])));
   // (By night the floodlights light the pitch: a wide pool over it, brighter where each mast's beam lands, and
-  // the light spilling over onto the car park by the nearest mast.)
+  // the light spilling over onto the car park's corner by the nearest mast, on its paving only.)
   flats.push({ kind: 'flood', points: ring(430, -96, 40, 32) });
   [[386, -146], [468, -146], [386, -58], [468, -58]].forEach(([x, y]) => flats.push({ kind: 'flood', points: ring(x + (430 - x) * 0.42, y + (-96 - y) * 0.42, 14, 20) }));
-  flats.push({ kind: 'flood', points: ring(370, -136, 18, 20) });
+  flats.push({ kind: 'flood', points: ring(360, -136, 10, 20) });
 
   // The fair: the big top, a carousel, stalls, food trucks, and a balloon going up.
   ground2('pasture', 552, -176, 160, 124);
@@ -1415,6 +1481,9 @@ export function buildWorld(): World {
   // from the plain's level. Its box is only its ground, kept clear.)
   add(...tagged({ kind: 'quarry', x: -110, y: 262, w: 96, d: 124 }, [B(-110, 262, 0, 96, 124, 0.1, 'roof')]));
   pits.push(rect(-109.5, 262.5, 95, 123));
+  // (A track of bare earth from the top of its haul road, along the pit's south side clear of the shed, and up to
+  // the crusher: the dumper's road leads somewhere.)
+  flats.push({ kind: 'soil', points: rect(-70.2, 386, 62, 5.5, 0.02) }, { kind: 'soil', points: rect(-8.2, 306, 6, 85.5, 0.02) });
   add(...tagged({ kind: 'crusher', x: -2, y: 300 }, [B(-2, 300, 0, 10, 8, 10, 'panel', 'roof'), B(8, 303, 6, 24, 2, 1, 'dark')]), ...tagged({ kind: 'shed', x: -40, y: 392 }, [B(-40, 392, 0, 6, 4, 3, 'white'), B(-36, 393.4, 3, 9, 1.2, 1.2, 'roof')]), ...placed(boxTruck, -16, 396, 'x', 'boxtruck'));
 
   // The roads: their asphalt, corners rounded, and what is painted on them (see roadSurface); and street lamps
@@ -1781,6 +1850,15 @@ function berthInto(s: Shuttle, b: Berths, seconds: number, o: Shuttling): Shuttl
   o.out = out;
   o.walked = 0;
   return o;
+}
+// How much of a yard forklift's load is on its forks, `seconds` into its shuttle (0 to 1): taken up at the doors as
+// it stands there, at the start of its way out, and set down at the trailer, at the start of its way back; each
+// over LOAD_FADE seconds while it stands still, never in a single frame. (Its waits at the ends are longer.)
+const LOAD_FADE = 0.6;
+export function forkLoadAt(s: Shuttle, seconds: number): number {
+  const P = s.period, tp = ((((seconds + s.offset) % P) + P) % P), F = LOAD_FADE;
+  const on = (d: number) => smooth((d + F / 2) / F);
+  return on(tp) * (1 - on(tp - P / 2)) + on(tp - P);
 }
 export function shuttleAt(s: Shuttle, seconds: number): { at: Pt; heading: Heading; yaw: number; out: boolean } {
   const o = shuttleInto(s, seconds, { x: 0, y: 0, yaw: 0, face: 0, out: true, speed: 0, walked: 0 });

@@ -379,17 +379,18 @@ const DEEP = 14;
 export const quarry: Drawer = (tag, boxes, out) => {
   const b = boxes[0];
   const x0 = tag.x, y0 = tag.y, W = tag.w ?? b.w, D = tag.d ?? b.d;
-  const IX = 9, IY = 11, STEP = DEEP / 4, BOTTOM = -DEEP - 0.3;
+  const IX = 9, IY = 11, STEP = DEEP / 4, BOTTOM = -DEEP - 0.3, BANK = 3;
   const face: Paint = { top: 'soil', side: 'rock' };
   // (The haul road comes in from the south, through the near benches.)
   const roadX = x0 + W * 0.42, roadW = 7;
-  // Each bench one solid, round the pit and cut for the road: no faces between pieces of it, which would meet
-  // its top along its seams and show there as dotted lines.
+  // Each bench one solid, round the pit and cut for the road (cut back on the slant where the cut's banks are:
+  // below): no faces between pieces of it, which would meet its top along its seams and show there as dotted
+  // lines.
   for (let k = 0; k < 4; k++) {
     const ax = x0 + k * IX, ay = y0 + k * IY, aw = W - 2 * k * IX, ad = D - 2 * k * IY;
     const top = -k * STEP, h = top - BOTTOM;
-    const ring = [ax, ay, ax + aw, ay, ax + aw, ay + ad, roadX + roadW, ay + ad, roadX + roadW, ay + ad - IY, ax + aw - IX, ay + ad - IY,
-      ax + aw - IX, ay + IY, ax + IX, ay + IY, ax + IX, ay + ad - IY, roadX, ay + ad - IY, roadX, ay + ad, ax, ay + ad];
+    const ring = [ax, ay, ax + aw, ay, ax + aw, ay + ad, roadX + roadW, ay + ad, roadX + roadW + BANK, ay + ad - IY, ax + aw - IX, ay + ad - IY,
+      ax + aw - IX, ay + IY, ax + IX, ay + IY, ax + IX, ay + ad - IY, roadX - BANK, ay + ad - IY, roadX, ay + ad, ax, ay + ad];
     const s = new Shape();
     s.moveTo(ring[0], -ring[1]);
     for (let i = 2; i < ring.length; i += 2) s.lineTo(ring[i], -ring[i + 1]);
@@ -397,6 +398,35 @@ export const quarry: Drawer = (tag, boxes, out) => {
     // (The shape's x, y on the ground as the world's x, -y; its depth up.)
     out.add(g, mx.set(1, 0, 0, 0, 0, 0, 1, BOTTOM, 0, -1, 0, 0, 0, 0, 0, 1), face);
     g.dispose();
+  }
+  // The cut's sides: banks of rock battered back from the ramp's edges at one slope all the way down, BANK out
+  // from the road at each bench's top (the benches are cut back to them: see the ring above). Each bench's piece
+  // of a bank is a wedge whose top lies in the one plane, so the cut's side reads as one face, sunlit, its top
+  // edge stepping with the benches; never a row of upright triangles, one a bench, as a plain cut's wall would.
+  const wedge = (pts: number[][]) => {
+    // (A prism from its sloping top down to the pit's bottom, its faces turned outward.)
+    const [p1, p2, p3] = pts, low = pts.map(([x, , z]) => [x, BOTTOM, z]);
+    const c = [0, 1, 2].map((i) => (pts.reduce((sum, q) => sum + q[i], 0) + low.reduce((sum, q) => sum + q[i], 0)) / 6);
+    const faces = [[p1, p2, p3], [low[0], low[2], low[1]], [p1, low[0], low[1], p2], [p2, low[1], low[2], p3], [p3, low[2], low[0], p1]];
+    const tris: number[] = [];
+    for (const f of faces) for (let i = 1; i + 1 < f.length; i++) {
+      let [a, b, d] = [f[0], f[i], f[i + 1]];
+      const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [d[0] - a[0], d[1] - a[1], d[2] - a[2]];
+      const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+      if (n[0] * (a[0] - c[0]) + n[1] * (a[1] - c[1]) + n[2] * (a[2] - c[2]) < 0) [b, d] = [d, b];
+      tris.push(...a, ...b, ...d);
+    }
+    const g = new BufferGeometry();
+    g.setAttribute('position', new BufferAttribute(new Float32Array(tris), 3));
+    g.computeVertexNormals();
+    out.add(g, mx.identity(), face);
+    g.dispose();
+  };
+  for (let k = 0; k < 4; k++) {
+    // (In the drawing's own axes: x, up, the world's y. The ramp falls one bench's height through each.)
+    const yS = y0 + D - k * IY, yN = yS - IY, zS = -k * STEP, zN = -(k + 1) * STEP;
+    wedge([[roadX, zS, yS], [roadX - BANK, zS, yN], [roadX, zN, yN]]);
+    wedge([[roadX + roadW, zS, yS], [roadX + roadW + BANK, zS, yN], [roadX + roadW, zN, yN]]);
   }
   const fx = x0 + 4 * IX, fy = y0 + 4 * IY, fw = W - 8 * IX, fd = D - 8 * IY;
   out.box(fx, fy, BOTTOM, fw, fd, -DEEP - BOTTOM, 'sand');

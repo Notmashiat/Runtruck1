@@ -35,7 +35,7 @@ import { DRAWERS } from './models';
 import { plain } from './models/common';
 import { MATERIAL_COUNT, M, MATERIALS, THEMES, type Theme } from './palette';
 import { Post } from './post';
-import { Governor, pixelRatio, samplesAt, type TierName } from './quality';
+import { Governor, pixelRatio, samplesAt, type Tier, type TierName } from './quality';
 import { skyMap } from './sky';
 import { makeSmoke, type Smoke } from './smoke';
 import { waterMaterial, waterTime } from './water';
@@ -409,7 +409,10 @@ export function createWorld3D(canvas: HTMLCanvasElement, world: World, opts: { d
   sun.shadow.mapSize.set(MAP, MAP);
   // (The spacing of the shadow's grid of samples, in its own pixels: see softShadows.)
   sun.shadow.radius = governor.tier.radius;
-  sun.shadow.bias = -0.0004;
+  // (Each point is tested a fiftieth of a unit nearer the sun than it is, over the shadow camera's depth (near 1 to
+  // far 1600: see render): no more, or the ground just beside what stands on it would test as in front of its
+  // foot and show a lit ring between the two. What keeps a surface from shading itself is the normal bias.)
+  sun.shadow.bias = -0.02 / 1599;
   scene.add(sun, sun.target);
 
   // — the palette, shared by every surface —
@@ -570,15 +573,22 @@ ${sh.fragmentShader}`
   int mi = int( vMat + 0.5 );
   // (A thing's own little difference from its material's colour rides on the number as a fraction: geometry.ts.)
   diffuseColor.rgb *= uAlbedo[ mi ] * ( 1.0 + ( vMat - float( mi ) ) * 0.1 );
+  // (How far a mountain's foot has faded into the plain: there it is lit as the plain is, see below.)
+  float plainK = 0.0;
+  #ifdef STATIC
+  if ( mi == MAT_GRASS ) plainK = vMeadow.y;
+  #endif
   // (Walls are a little darker near the ground, as where light cannot reach under a wall's foot.)
   float footShade = mix( uAo.x, 1.0, smoothstep( 0.0, uAo.y, vWorld.y ) );
-  diffuseColor.rgb *= mix( 1.0, footShade, 1.0 - abs( vNormalW.y ) );
+  diffuseColor.rgb *= mix( 1.0, footShade, ( 1.0 - abs( vNormalW.y ) ) * ( 1.0 - plainK ) );
   float groundShade = 1.0;
   #ifdef STATIC
   // The shade baked into the corners and creases (ao.ts).
-  groundShade = 1.0 - vCorner * uAoK;
+  groundShade = mix( 1.0 - vCorner * uAoK, 1.0, plainK );
   // A mountain's meadow: its greens blended, not cut, the deeper one in broad soft patches; and at its foot it
-  // fades into the plain's own colour, as the ground has it (the same faint patches), so no rim shows.
+  // fades into the plain's own colour, as the ground has it (the same faint patches), so no rim shows. (And into
+  // the plain's light: its surface faces up there, as the plain's does, and keeps none of the slope's shade, so the
+  // faded foot is never the plain's colour in shadow, a grey skirt round the mountain.)
   if ( mi == MAT_GRASS && vMeadow.x + vMeadow.y > 0.002 ) {
     vec3 meadow = mix( uAlbedo[ MAT_GRASS ], uAlbedo[ MAT_HILL ], vMeadow.x );
     float n = texture2D( uNoise, vWorld.xz / 260.0 ).r * 0.62 + texture2D( uNoise, vWorld.xz / 70.0 ).g * 0.38 - 0.5;
@@ -620,6 +630,10 @@ ${sh.fragmentShader}`
   #endif
   diffuseColor.a *= uFade;`)
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = uRough[ mi ];')
+        .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+  #ifdef STATIC
+  if ( plainK > 0.0 ) normal = normalize( mix( normal, normalize( ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz ), plainK ) );
+  #endif`)
         .replace('#include <emissivemap_fragment>', `vec3 glow = uGlow[ mi ];
   #ifndef GROUND
   // Lit windows by night, floor by floor: each floor's run of windows lit alike in bays of three or four
@@ -1078,16 +1092,17 @@ ${sh.fragmentShader}`
     f.to = { pcss: t.pcss ? 1 : 0, radius: t.radius };
     f.k = 0;
   };
+  // (The tier the picture shows: the governor's own once it has been applied, at a moment it is not seen.)
+  let shown: Tier = governor.tier;
   const applyTier = (full: boolean) => {
     const t = governor.tier;
     if (!full) return;
+    // (Its shadow's softness, depth of field and glow fade in from here, with the rest of it: never on a still
+    // picture.)
+    if (t !== shown) { shown = t; retarget(); }
     shared.uShadowQ.value.x = t.taps;
-    if (t.map !== MAP) {
-      MAP = t.map;
-      sun.shadow.mapSize.set(MAP, MAP);
-      sun.shadow.map?.dispose();
-      sun.shadow.map = null;
-    }
+    // (The map itself is shaped and made again for the new size where the frame is next worked out: fitShadow.)
+    MAP = t.map;
   };
   applyTier(true);
   fadeShadow(-1);
@@ -1195,11 +1210,12 @@ ${sh.fragmentShader}`
 
   // — framing the page's view —
   // The drawing's pixels: its ratio to a CSS pixel and its samples (quality.ts), chosen once a frame (ratio) before
-  // the page places the camera on whole pixels of it. A new tier's depth of field and glow fade (post.ts), and its
-  // shadow's softness (fadeShadow); the rest of it (the picture's ratio and samples, the shadow's map and grid of
-  // reads) waits for a moment it will not be seen: the picture covered, the page's size changing anyway, or the
-  // camera travelling (a change of sharpness is lost in the motion; every move to the next stop is one). At rest it
-  // waits: a still picture never changes its pixels under the reader.
+  // the page places the camera on whole pixels of it. A new tier waits, all of it, for a moment it will not be
+  // seen: the picture covered, the page's size changing anyway, or the camera travelling (a change of sharpness is
+  // lost in the motion; every drive to the next stop is one: the page says when, JourneyWorld). Then the picture's
+  // ratio and samples and the shadow's map and grid of reads change, and its depth of field and glow (post.ts) and
+  // its shadow's softness (fadeShadow) fade from the old tier's. At rest it waits: a still picture never changes
+  // its pixels under the reader.
   let size = { w: 0, h: 0, dpr: 0, samples: 0, dof: false, bloom: 0 };
   const next = { ratio: 0, samples: 0, decided: false };
   let fadedAt = 0;
@@ -1215,6 +1231,39 @@ ${sh.fragmentShader}`
     next.decided = true;
     return next.ratio;
   };
+  // The shadow's frame for a camera half hw wide and hh high (see render): its extent across the sun's view about
+  // the ground under the screen's centre, the map's pixels on each side and their size on the ground.
+  const shadowFrame = { hw: 0, hh: 0, map: 0, mw: 0, mh: 0, texel: 1, u0: -1, u1: 1, v0: -1, v1: 1 };
+  const corner = new Vector3();
+  const fitShadow = (hw: number, hh: number) => {
+    const f = shadowFrame;
+    f.hw = hw; f.hh = hh; f.map = MAP;
+    let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
+    for (const sx of [-hw, hw]) for (const sy of [-hh, hh]) for (const z of [SHADOW_LOW, SHADOW_HIGH]) {
+      // (A corner of the screen, relative to its centre's line of sight, down to height z.)
+      corner.copy(RIGHT).multiplyScalar(sx).addScaledVector(UPC, sy);
+      corner.addScaledVector(TOWARD, (z - corner.y) / TOWARD.y);
+      const u = corner.dot(SUN_X), v = corner.dot(SUN_Y);
+      u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v);
+    }
+    // (A margin for the shadow's softening at the edge, and for the half pixel the snap moves the frame by.)
+    const W = u1 - u0 + 2 * SHADOW_EDGE, H = v1 - v0 + 2 * SHADOW_EDGE;
+    // As many pixels as the tier's square map, shaped like the frame (in steps of 64, within what the drawing
+    // takes), and square on the ground.
+    const most = renderer.capabilities.maxTextureSize, a = Math.sqrt(W / H);
+    const mw = Math.min(most, Math.round((MAP * a) / 64) * 64), mh = Math.min(most, Math.round(MAP / a / 64) * 64);
+    const texel = Math.max(W / mw, H / mh);
+    const um = (u0 + u1) / 2, vm = (v0 + v1) / 2;
+    f.u0 = um - (texel * mw) / 2; f.u1 = um + (texel * mw) / 2;
+    f.v0 = vm - (texel * mh) / 2; f.v1 = vm + (texel * mh) / 2;
+    f.texel = texel;
+    if (mw !== f.mw || mh !== f.mh) {
+      f.mw = mw; f.mh = mh;
+      sun.shadow.mapSize.set(mw, mh);
+      sun.shadow.map?.dispose();
+      sun.shadow.map = null;
+    }
+  };
   // (Where the camera's picture sits on the grid of its blurred copies: see render.)
   const lock = { x: 0, y: 0, fx: NaN, fy: NaN, key: '' };
   const centre = new Vector3(), light = new Vector3();
@@ -1222,24 +1271,24 @@ ${sh.fragmentShader}`
     const { w, h } = view;
     if (!w || !h) return;
     const now = performance.now();
-    if (governor.frame(now)) retarget();
+    governor.frame(now);
     fadeShadow(fadedAt ? Math.min(0.1, (now - fadedAt) / 1000) / SHADOW_FADE : 1);
     fadedAt = now;
     if (!next.decided) decide(view);
     next.decided = false;
     const dpr = next.ratio, samples = next.samples;
-    const bloomMips = governor.tier.bloomMips;
+    const bloomMips = shown.bloomMips;
     // The canvas, in its own pixels; and the picture drawn round it, a margin wider and on a grid of LOCK pixels
     // that stays put on the world (post.ts: the depth of field's and the glow's smaller copies keep each of their
     // pixels on the same piece of the world as the camera glides by whole pixels, so their blur never changes
     // shape from one frame to the next).
     const cw = canvasPixels(w, dpr), ch = canvasPixels(h, dpr);
     const pw = Math.ceil((cw + 2 * LOCK_MARGIN + LOCK - 1) / LOCK) * LOCK, ph = Math.ceil((ch + 2 * LOCK_MARGIN + LOCK - 1) / LOCK) * LOCK;
-    if (w !== size.w || h !== size.h || dpr !== size.dpr || samples !== size.samples || governor.tier.dof !== size.dof || bloomMips !== size.bloom) {
-      size = { w, h, dpr, samples, dof: governor.tier.dof, bloom: bloomMips };
+    if (w !== size.w || h !== size.h || dpr !== size.dpr || samples !== size.samples || shown.dof !== size.dof || bloomMips !== size.bloom) {
+      size = { w, h, dpr, samples, dof: shown.dof, bloom: bloomMips };
       renderer.setPixelRatio(1);
       renderer.setSize(cw, ch, false);
-      post.configure(cw, ch, pw, ph, dpr, { samples, dof: governor.tier.dof, bloomMips });
+      post.configure(cw, ch, pw, ph, dpr, { samples, dof: shown.dof, bloomMips });
     }
     // Where the world's drawing is in the canvas, in its pixels: whole pixels apart from one frame to the next
     // (the page moves the camera by whole pixels of the drawing's own), plus a part of one that stays the same.
@@ -1263,16 +1312,22 @@ ${sh.fragmentShader}`
     // (A thin rod is never narrower than about a pixel and a third of the screen's own.)
     shared.uMinRod.value = 0.65 / (k * dpr);
 
-    // The sun's shadows are worked out for what is on screen (and a margin, for what stands just off it and
-    // casts onto it), on a grid of whole shadow pixels so that they do not shimmer as the camera moves.
+    // The sun's shadows are worked out for what is on screen, on a grid of whole shadow pixels so that they do not
+    // shimmer as the camera moves. The shadow's frame holds what the screen shows of every surface that can take a
+    // shadow, from the floor of the quarry's pit to the mountains' tops: each corner of the screen, followed down the
+    // line of sight to those two heights, seen from the sun. (What casts onto it needs no margin across the sun's
+    // view: it lies on the same line from the sun as its shadow; near and far take it in.) On a tall screen that is
+    // a long, narrow frame, so the map is too, as many of its pixels as the tier's square one, and its pixels stay
+    // square on the ground. The frame's size depends only on the camera's (its centre is snapped to whole pixels).
     const cx = (camera.left + camera.right) / 2, cy = (camera.top + camera.bottom) / 2;
     centre.copy(RIGHT).multiplyScalar(cx).addScaledVector(UPC, cy);
     // (Down the line of sight to the ground.)
     centre.addScaledVector(TOWARD, -centre.y / TOWARD.y);
-    const span = Math.max(camera.right - camera.left, camera.top - camera.bottom) * 1.25 + 60;
-    const texel = span / MAP;
+    const hw = (camera.right - camera.left) / 2, hh = (camera.top - camera.bottom) / 2;
+    if (hw !== shadowFrame.hw || hh !== shadowFrame.hh || MAP !== shadowFrame.map) fitShadow(hw, hh);
+    const texel = shadowFrame.texel;
     const sc = sun.shadow.camera;
-    sc.left = -span / 2; sc.right = span / 2; sc.top = span / 2; sc.bottom = -span / 2;
+    sc.left = shadowFrame.u0; sc.right = shadowFrame.u1; sc.bottom = shadowFrame.v0; sc.top = shadowFrame.v1;
     sc.near = 1; sc.far = 1600;
     shared.uShadowQ.value.z = texel;
     shared.uShadowQ.value.w = 1 / (sc.far - sc.near);
@@ -1328,6 +1383,9 @@ ${sh.fragmentShader}`
 // (The grid the picture's corner is kept on, in its pixels: its smallest blurred copy's pixel, a sixteenth of its
 // size (post.ts); and the margin drawn round the canvas, so that the blurs see past its edges.)
 const LOCK = 16, LOCK_MARGIN = 16;
+// (The lowest and highest surfaces a shadow falls on: the quarry's floor; the mountains' tops. And the margin round
+// the shadow's frame, world units.)
+const SHADOW_LOW = -16, SHADOW_HIGH = 72, SHADOW_EDGE = 5;
 // (How long the shadow's softness takes to change with the tier, seconds.)
 const SHADOW_FADE = 0.45;
 

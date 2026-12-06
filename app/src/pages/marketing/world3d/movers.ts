@@ -18,6 +18,8 @@ export interface Movers {
   loaders: { pickup: Mover; drop: Mover };
   freight: { pickup: Mover[]; drop: Mover[] };
   cars: Mover[]; lifts: Mover[]; people: Mover[]; boats: Mover[];
+  // (The yard forklifts' loads, each on its own: taken up and set down over a moment, never in a frame.)
+  liftLoads: Mover[];
   train: Mover;
   rotors: Mover[];
   clouds: Mover[];
@@ -36,6 +38,7 @@ export function makeMovers(w3: World3D, world: World): Movers {
     },
     cars: TRAFFIC.map((v) => vehicle(`traffic${v.model}`, TRAFFIC_MODELS[v.model])),
     lifts: FORKLIFTS.map(forklift),
+    liftLoads: FORKLIFTS.map(() => w3.mover({ draw: VEHICLES.forkload ?? boxes(LOAD_ON_FORKS), })),
     people: WALKERS.map(() => w3.mover({ draw: VEHICLES.person ?? boxes(PERSON) })),
     boats: FERRIES.map(() => vehicle('ferry', FERRY)),
     train: vehicle('train', TRAIN),

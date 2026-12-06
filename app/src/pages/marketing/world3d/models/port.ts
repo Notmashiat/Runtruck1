@@ -731,14 +731,16 @@ export const liner: Drawer = (tag, boxes, out) => {
 
 // — the duck —
 
-// A very large rubber duck, bobbing off the beach: round body, round head, an amber beak, a tail, two eyes.
+// A very large rubber duck, bobbing off the beach: round body, round head, an amber beak, a tail, two eyes. (In
+// the plant's yellow, which is the vests' by day but by night is only lit by the moon: the vests' reflective paint
+// would make it glow.)
 export const duck: Drawer = (_tag, boxes, out) => {
   const [body, head, beak, tail] = boxes;
   const bx = body.x + body.w / 2, by = body.y + body.d / 2;
-  out.blob(bx, by, 2.6, body.w / 2 + 0.2, body.d / 2, 3.6, 'hivis', 2);
-  out.blob(tail.x + 1.2, tail.y + tail.d / 2, 4.6, 1.8, 1.8, 1.6, 'hivis', 1);
+  out.blob(bx, by, 2.6, body.w / 2 + 0.2, body.d / 2, 3.6, 'plant', 2);
+  out.blob(tail.x + 1.2, tail.y + tail.d / 2, 4.6, 1.8, 1.8, 1.6, 'plant', 1);
   const hx = head.x + head.w / 2, hy = head.y + head.d / 2, hz = head.z + head.h / 2;
-  out.blob(hx, hy, hz, 3.2, 3.2, 3.0, 'hivis', 2);
+  out.blob(hx, hy, hz, 3.2, 3.2, 3.0, 'plant', 2);
   out.blob(beak.x + beak.w / 2, beak.y + beak.d / 2, beak.z + beak.h / 2, 1.9, 1.5, 0.6, 'awning', 1);
   for (const s of [-1, 1]) out.blob(hx + 2.2, hy + s * 1.55, hz + 0.9, 0.42, 0.42, 0.5, 'dark', 1);
   out.blob(hx + 2.5, hy + 1.65, hz + 1.1, 0.13, 0.13, 0.13, 'white', 0);

@@ -29,7 +29,7 @@
 // with its exhaust, and draws it (a script calls it frame by frame).
 // When the picture is drawn, window.__done is true (for a script taking screenshots).
 import {
-  buildWorld, iso, journeyAt, trafficInto, shuttleInto, trainAt, cloudAt, TRAFFIC, FORKLIFTS, WALKERS, FERRIES, CLOUDS,
+  buildWorld, iso, journeyAt, trafficInto, shuttleInto, forkLoadAt, trainAt, cloudAt, TRAFFIC, FORKLIFTS, WALKERS, FERRIES, CLOUDS,
   RAIL_Y, FREIGHT, OUR_LANE, TRAFFIC_AXLES, deckPose, loaderInto, type World, type Driving, type Shuttling,
 } from '../src/pages/marketing/miniature';
 import { Exhaust, poseRig, rigPose } from '../src/pages/marketing/world3d/rig';
@@ -101,7 +101,10 @@ const lifeAt = (t: number) => {
     deckPose(drive.x, drive.y, drive.yaw, ax[0], ax[1], tilt);
     mv.cars[i].place(drive.x, drive.y, drive.yaw, tilt.lift, tilt.pitch); mv.cars[i].fade(1); mv.cars[i].show(drive.shown > 0);
   });
-  FORKLIFTS.forEach((sh, i) => { shuttleInto(sh, t, walk); mv.lifts[i].place(walk.x, walk.y, walk.face); mv.lifts[i].part('load', walk.out); mv.lifts[i].show(true); });
+  FORKLIFTS.forEach((sh, i) => {
+    shuttleInto(sh, t, walk); mv.lifts[i].place(walk.x, walk.y, walk.face); mv.lifts[i].part('load', false); mv.lifts[i].show(true);
+    const load = forkLoadAt(sh, t); mv.liftLoads[i].place(walk.x, walk.y, walk.face); mv.liftLoads[i].fade(load); mv.liftLoads[i].show(load > 0.001);
+  });
   WALKERS.forEach((sh, i) => { shuttleInto(sh, t, walk); mv.people[i].place(walk.x, walk.y, walk.yaw, 0.07 * Math.min(1, walk.speed / 1.4) * (0.5 - 0.5 * Math.cos((walk.walked / 0.75) * Math.PI * 2))); mv.people[i].show(true); });
   FERRIES.forEach((sh, i) => { shuttleInto(sh, t, walk); mv.boats[i].place(walk.x, walk.y, walk.yaw, -0.1, 0.016 * Math.sin(t * 0.9 + i * 2.1), 0.035 * Math.sin(t * 1.3 + i)); mv.boats[i].show(true); });
   // (trainx: the train put at that x instead, wholly seen: to look at it on the rails, at the level crossing...)
@@ -223,7 +226,7 @@ const driveTo = (u: number, dt: number, follow = true) => {
   clock += dt;
   lifeAt(clock);
   truckAt(u, follow);
-  exhaust.step(pose.tractor, dt, dark, true);
+  exhaust.step(pose.tractor, dt, dark, true, pose.trailer);
   draw();
 };
 (window as unknown as { __lab: unknown }).__lab = { w3, mv, world, view, draw, at, drive: driveTo, pose, exhaust, jobs: (jt: number) => { jobsAt(jt); draw(); } };

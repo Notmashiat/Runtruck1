@@ -9,9 +9,9 @@ import { ASIDES, JOURNEY } from '../../data/site';
 import { inkIsUp, inkPrelude } from '../../lib/inkTransition';
 import { prefersReducedMotion, progressOf } from '../../lib/scrollFx';
 import {
-  ASIDE_AT, CLOUDS, CRUISE, FERRIES, FORKLIFTS, FREIGHT, HITCH, JOB_STANDS, LEG_SECONDS, LOAD_JOBS, OUR_LANE, PALLETS, PLACES,
+  ASIDE_AT, CLOUDS, COUPLE_AT, CRUISE, FERRIES, FORKLIFTS, FREIGHT, HITCH, JOB_LEAVES, JOB_STANDS, LEG_SECONDS, LOAD_JOBS, OUR_LANE, PALLETS, PLACES,
   RAIL_Y, ROUTE_LENGTH, STOPS, STOP_AT, TAKES_OVER, TRAFFIC, TRAFFIC_AXLES, WALKERS, alongInto, buildWorld, cloudAt,
-  deckPose, iso, journeyAt, legAt, loaderInto, momentOf, shareOf, shuttleInto, standsAt, stopAt, tagOf, tripsAt, trainAt,
+  aboardAt, cameraAt, deckPose, forkLoadAt, iso, journeyAt, legAt, loaderInto, momentOf, rigPaceAt, shareOf, shuttleInto, standsAt, stopAt, tagOf, tripsAt, trainAt,
   type JobAt, type LoaderPose, type Moment, type Place, type Pt, type Shuttling,
 } from './miniature';
 import { makeRoadLights } from './roadLights';
@@ -129,7 +129,7 @@ const scaleFor = (w: number) => (w < 760 ? 0.46 : Math.min(0.82, Math.max(0.6, (
 // counted frame by frame with long frames cut short, so a stall, such as the page changing theme, pauses the
 // journey instead of making it leap.
 const FOLLOW = 5;
-const HURRY = 1.3;
+const HURRY = 1.4;
 // Left further behind than this (in the journey's units: a hard fling, the End key, a drag of the scroll bar),
 // or sent by a button to a step that is not the next one, the truck is not raced there: the scene dips to the
 // page's colour, is there, and comes back (seconds, each way).
@@ -144,13 +144,21 @@ const PULL = 900;
 // Afterwards it picks up again, over this long.
 const TO_REST = 160;
 const FROM_REST = 800;
+// The camera counts as travelling, for the drawing to change its quality unseen (World3D.ratio), gliding faster
+// than this (CSS px a second) with the scene at more than this (units a second), not slowing, for this long (s).
+const MOVING_PX = 360, MOVING_V = 60, MOVING_FOR = 0.15;
 // The truck's label counts pallets on and off one at a time, at least this many a second.
 const COUNT = 9;
 
-// At the dock: the least time the scene takes over the loading or the unloading however fast the page is scrolled,
-// the longest it waits there for the forklift to be done (s), and the most quickly the forklift works to be done
-// in time (times its own pace).
-const STAND_MIN = 1.4, GATE = 1.2, RUSH = 8;
+// At the dock: the least time the scene takes over the loading or the unloading however fast the page is scrolled
+// (s), and the most quickly the forklift works to be done in time (times its own pace; more when the scene is
+// behind the page).
+const STAND_MIN = 1.4, RUSH = 8;
+// (And the least time it takes to back under its trailer and couple up, s.)
+const COUPLE_MIN = 1.3;
+// (Should it somehow still be at work after this long, s, your rig goes and the freight is put where it belongs.
+// And how long the label shows the last pallet counted before it goes, s.)
+const HOLD_MAX = 3.5, BEAT = 0.3;
 const JOB_AT = ['pickup', 'drop'] as const;
 
 // The camera looks at the middle of the stretch of road the truck is on (this far either side of it, in the
@@ -243,6 +251,12 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
     tagX: NaN, tagY: NaN,    // and the truck's label
     lift: 0,                 // how far below its place the world is, rising out of the page (px)
     gated: 0,                // how long the scene has waited at the dock for the forklift (s)
+    held: false,             // (waiting there this frame)
+    counted: 0,              // how long the label has shown the last of the freight counted, waiting there (s)
+    lag: 0,                  // how far behind the page the scene is (0 to 1: see the follow)
+    travel: 0,               // how long the camera has been travelling, at a good pace and not slowing (s)
+    vWas: 0, paceWas: 0,     // (the scene's speed and the camera's, last frame)
+    forced: null as JobAt | null, // (the dock your rig has just left without waiting any longer)
     dip: 0,
     beat: 1000 / 60,         // the screen's frame time, evened out (ms)
     was: journeyAt(0).tractor, // where the tractor was last frame
@@ -382,7 +396,20 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
     let gapWas = -1;
     // (The label's words are changed in place: putting a new text node in makes the browser look again at rules
     // that ask what the whole page contains.)
-    const label = tag.current?.querySelector('b')?.firstChild ?? null;
+    const label = tag.current?.querySelector('.jw-say > span')?.firstChild ?? null;
+    // (Room kept in the label for the widest of what it is counting through, a phase at a time: as a count gains a
+    // digit, the label neither widens nor moves. Its words stand on the left of that room.)
+    const room = tag.current?.querySelector<HTMLElement>('.jw-say-room') ?? null;
+    let roomFor = '';
+    // (The label is centred over the truck on whole pixels of the screen, measured as its size changes: never
+    // half a pixel off, which would draw its words soft.)
+    const pin = tag.current?.firstElementChild as HTMLElement | null;
+    const centred = new ResizeObserver(() => {
+      if (!pin) return;
+      const k = window.devicePixelRatio || 1;
+      pin.style.left = `${-Math.round((pin.offsetWidth * k) / 2) / k}px`;
+    });
+    if (pin) centred.observe(pin);
     const lights = lightsEl.current ? makeRoadLights(lightsEl.current, world.boxes) : null;
     // When a change between day and night is over, everything picks up again.
     let wasChanging = false;
@@ -666,7 +693,10 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
       // bursts; a single leap of the page counts for little.)
       const flow = dt > 0 ? Math.min(RACE * 6, Math.max(-RACE * 6, (e.want - e.wantWas) / dt)) : 0;
       e.rush += (flow - e.rush) * Math.min(1, dt / 0.25);
+      // (A leap of the page in one go: the End key, a click on the scroll bar, a link down the page.)
+      const leapt = Math.abs(e.want - e.wantWas) > FAR / 2;
       e.wantWas = e.want;
+      e.held = false;
       if (!e.lively) {
         e.u = STOP_AT[stopAt(e.want)];
         e.v = 0;
@@ -679,27 +709,42 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
           e.v = 0;
         } else {
           const gap = e.want - e.u;
-          if (!c && !e.paced && Math.abs(gap) > FAR) e.cut = { k: 0, phase: 'in' };
+          // (How far the scene has fallen behind the page, 0 to 1: the further, the shorter it stands at the docks.)
+          e.lag = Math.min(1, Math.max(0, (Math.abs(gap) - 200) / 300));
+          // The page leapt, or is raced through: the scene is not driven after it but cut to it. Read at a steady
+          // pace, however brisk, the truck chases it instead (a cut only if it is left very far behind).
+          if (!c && !e.paced && Math.abs(gap) > FAR && (leapt || Math.abs(e.rush) > 2 * CRUISE || Math.abs(gap) > 2 * FAR)) e.cut = { k: 0, phase: 'in' };
+          const was = e.v;
           e.v += Math.min(PULL, Math.max(-PULL, FOLLOW * FOLLOW * gap - 2 * FOLLOW * e.v)) * dt;
           const leg = legAt(gap >= 0 ? e.u + 1e-6 : e.u - 1e-6);
+          // (It hurries only on the straight: round a bend it is never quicker than CRUISE, which the bend's pace is
+          // set for, so the cab never whips round. The hurry lets go before the bend, as the rig brakes for it.)
+          const straight = Math.min(1, Math.max(0, (rigPaceAt(e.was) - 0.9) / 0.1));
           let top = e.paced
             ? (STOP_AT[leg + 1] - STOP_AT[leg]) / LEG_SECONDS[leg]
-            : CRUISE * (1 + (HURRY - 1) * Math.min(1, Math.max(0, (Math.abs(gap) - 150) / 300)));
+            : CRUISE * (1 + (HURRY - 1) * Math.min(1, Math.max(0, (Math.abs(gap) - 150) / 300)) * straight * straight * (3 - 2 * straight));
+          // (Backing under the trailer and coupling: as long as a careful driver takes, however fast it is scrolled.)
+          if (e.u >= COUPLE_AT[0] - 0.5 && e.u <= COUPLE_AT[1] + 0.5) top = Math.min(top, (COUPLE_AT[1] - COUPLE_AT[0]) / COUPLE_MIN);
           // At the dock, loading or unloading, the scene takes at least STAND_MIN to pass, however fast the page is
-          // scrolled (it catches the page up after); and your rig does not leave (or, scrolled back, back away)
-          // before the forklift has done, for GATE at the most: no stack is left on the apron as it goes.
-          let next = NaN, held = false;
+          // scrolled (it catches the page up after; less when it is well behind); and your rig does not leave (or,
+          // scrolled back, back away) before the forklift has moved all of its freight and the label has counted it,
+          // so no stack is left on the apron as it goes (the forklift works as fast as it must meanwhile).
+          let next = NaN, held = false, nextAt: JobAt | null = null;
           for (const at of JOB_AT) {
             const [s0, s1] = JOB_STANDS[at];
-            if (e.u >= s0 - 0.5 && e.u <= s1 + 0.5) top = Math.min(top, (s1 - s0) / STAND_MIN);
-            const job = jobs[at];
-            if (e.v > 0 && e.u <= s1 && e.u + e.v * dt > s1 && job.t < LOAD_JOBS[at].length - 1e-3) next = s1;
-            else if (e.v < 0 && e.u >= s0 && e.u + e.v * dt < s0 && job.t > 1e-3) next = s0;
+            if (e.u >= s0 - 0.5 && e.u <= s1 + 0.5) top = Math.min(top, (s1 - s0) / (STAND_MIN * (1 - 0.6 * e.lag)));
+            const [l0, l1] = JOB_LEAVES[at], js = jobs[at], carry = LOAD_JOBS[at].carry;
+            const full = at === 'pickup' ? PALLETS : 0, empty = PALLETS - full;
+            if (e.v > 0 && e.u <= l1 && e.u + e.v * dt > l1 && (js.t < carry[carry.length - 1][1] - 1e-3 || e.aboard !== full || e.counted < BEAT)) { next = l1; nextAt = at; }
+            else if (e.v < 0 && e.u >= l0 && e.u + e.v * dt < l0 && (js.t > carry[0][0] + 1e-3 || e.aboard !== empty || e.counted < BEAT)) { next = l0; nextAt = at; }
           }
-          e.v = Math.min(top, Math.max(-top, e.v));
-          if (!Number.isNaN(next) && e.gated < GATE) { e.u = next; e.v = 0; e.gated += dt; held = true; }
-          else e.u += e.v * dt;
+          // (Down to a lower top speed at the most quickly it may change, not from one frame to the next.)
+          const fast = Math.abs(e.v);
+          if (fast > top) e.v = Math.sign(e.v) * (Math.abs(was) <= top ? top : Math.max(top, Math.min(fast, Math.abs(was) - PULL * dt)));
+          if (!Number.isNaN(next) && e.gated < HOLD_MAX) { e.u = next; e.v = 0; e.gated += dt; held = true; }
+          else { if (nextAt) e.forced = nextAt; e.u += e.v * dt; }
           if (!held && Math.abs(e.v) > 0) e.gated = 0;
+          e.held = held;
           // (Settled once what is left is far less than a pixel: nothing jumps as it comes to rest.)
           if (Math.abs(gap) < 0.002 && Math.abs(e.v) < 0.02) { e.u = e.want; e.v = 0; e.paced = false; }
         }
@@ -724,8 +769,9 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
       const m = journeyAt(e.u);
       const moving = Math.abs(m.tractor - e.was) > 0.004;
       e.was = m.tractor;
-      // (The middle of the tractor and its trailer, so both are in the open, coupled or not.)
-      roadAt((m.tractor + m.trailer) / 2, roadPt);
+      // (The middle of the tractor and its trailer, so both are in the open, coupled or not; evened out over the
+      // moments either side, so the camera does not brake and surge with the rig round every bend: cameraAt.)
+      roadAt(cameraAt(e.u), roadPt);
 
       // Where on the screen that point is held, gliding there (a spring that neither jolts as it sets off nor
       // stops dead) when the words beside it change size as a step takes over.
@@ -748,7 +794,15 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
       // pixels as drawn, as sharp gliding as at rest, and fine lines never crawl. (A step of one of them is too
       // small to see, even as the camera settles.) Asked first: travelling, or all but hidden, is a moment for the
       // drawing to change its quality unseen.
-      const travelling = Math.abs(tx - e.camX) + Math.abs(ty - e.camY) > 0.01;
+      // (Travelling: a real drive, the camera gliding at a good pace, for a moment and not slowing toward a stop.
+      // Never the creep of the camera coming to rest, a nudge of the scroll, or the words beside the truck changing:
+      // a picture all but still would show the change.)
+      const pace = real > 0 && e.camX === e.camX ? Math.hypot(tx - e.camX, ty - e.camY) / real : 0;
+      const driving = pace > MOVING_PX && pace >= e.paceWas * 0.98 && Math.abs(e.v) > MOVING_V && Math.abs(e.v) >= e.vWas - 1e-6;
+      e.vWas = Math.abs(e.v);
+      e.paceWas = pace;
+      e.travel = driving ? e.travel + real : 0;
+      const travelling = e.travel > MOVING_FOR;
       e.camX = tx; e.camY = ty;
       glView.w = lay.glW || w + 2; glView.h = lay.glH + 2; glView.z = z; glView.dpr = dpr;
       glView.covered = dip > 0.9 || (layered && behind > 0.6) || !shownNow.current;
@@ -819,23 +873,34 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
       if (w3) { const ts = iso(cab.x, cab.y, 4); w3.focus(((ts.y + oy) * z + sy) / Math.max(1, lay.glH)); }
       // Your freight, and the forklift that loads and unloads it (miniature.ts: LOAD_JOBS): it works on the scene's
       // own clock while your truck stands there, as many trips as the scroll has it on (and back, scrolled back),
-      // at a forklift's pace, or quicker (up to RUSH times) when the scroll would have your truck gone before it is
-      // done; your truck waits for it (see the follow above). Should it go all the same, the forklift finishes at
-      // once, so no stack is ever left behind. Out of sight (or the scene still, or cut to), it is simply where the
-      // scroll has it.
+      // at a forklift's pace, or quicker (up to RUSH times, more when the scene is behind the page) when the scroll
+      // would have your truck gone before it is done; your truck waits for it (see the follow above), and while it
+      // waits the forklift works as fast as it may. With its freight moved, it drives back to its place at an easy
+      // pace, your truck gone or not. Out of sight (or the scene still, or cut to), it is simply where the scroll
+      // has it.
+      const rush = RUSH * (1 + 1.5 * e.lag);
       for (const at of JOB_AT) {
         const job = LOAD_JOBS[at], js = jobs[at];
         const goal = job.trips[tripsAt(m, at)];
         const area = FREIGHT[at][1];
+        const first = job.carry[0][0], last = job.carry[job.carry.length - 1][1];
         if (!e.lively || dip > 0.9 || js.snap || offScreen(area.x, area.y)) { js.t = goal; js.snap = false; }
         else if (goal !== js.t) {
-          let rate = RUSH;
-          if (standsAt(m, at)) {
-            // (As quick as it must be to be done by the time the scene has passed the dock at its pace now.)
-            const [s0, s1] = JOB_STANDS[at], left = e.v > 0 ? s1 - e.u : e.v < 0 ? e.u - s0 : Infinity;
-            rate = Math.min(RUSH, Math.max(1, Math.abs(goal - js.t) / Math.max(0.15, left / Math.max(1, Math.abs(e.v)))));
+          // (Freight still to move: forward, up to the last stack's; back, down to the first's.)
+          const work = goal > js.t ? Math.max(0, last - js.t) : Math.max(0, js.t - first);
+          let rate = work > 0 ? rush : 1.5;
+          if (work > 0 && standsAt(m, at) && !e.held) {
+            // (As quick as it must be to be done by the time the scene reaches where your rig leaves, at its pace
+            // now; at its own pace while the page is still.)
+            const [l0, l1] = JOB_LEAVES[at], left = e.v > 0 ? l1 - e.u : e.v < 0 ? e.u - l0 : Infinity;
+            rate = Math.min(rush, Math.max(1, work / Math.max(0.15, left / Math.max(1, Math.abs(e.v)))));
           }
           js.t = goal > js.t ? Math.min(goal, js.t + dt * rate) : Math.max(goal, js.t - dt * rate);
+        }
+        // (Your rig left without waiting any longer, HOLD_MAX: the freight is where it belongs, at once.)
+        if (e.forced === at) {
+          js.t = e.v >= 0 ? Math.min(goal, Math.max(js.t, last)) : Math.max(goal, Math.min(js.t, first));
+          e.forced = null;
         }
         loaderInto(at, js.t, lifter, stackAt);
         traffic.obstacle(at === 'pickup' ? 0 : 1, true, lifter.x, lifter.y, lifter.yaw, -1.7, 4.9, 1.75);
@@ -850,19 +915,30 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
       }
       // What the label says: the pallets the forklift has put aboard (or taken off) so far, counted on and off one at
       // a time.
+      // (Your rig does not leave until the count is done and has been read for a moment, BEAT: until then it says
+      // what it is counting, the last pallet too.)
       const pallets = aboardOf(m);
       if (!e.lively || dip > 0.9 || !dt) e.aboard = pallets;
       else if (e.aboard !== pallets) {
-        const step = Math.max(COUNT, Math.abs(pallets - e.aboard) * 3) * dt;
+        const step = Math.max(e.held ? COUNT * 2 : COUNT, Math.abs(pallets - e.aboard) * 3) * dt;
         e.aboard = Math.abs(pallets - e.aboard) <= step ? pallets : e.aboard + Math.sign(pallets - e.aboard) * step;
       }
-      const says = tagOf(m, pallets > e.aboard ? Math.floor(e.aboard) : Math.ceil(e.aboard));
-      if (label && says !== e.tag) { e.tag = says; label.nodeValue = says; }
+      e.counted = e.aboard === pallets ? e.counted + dt : 0;
+      const shown = pallets > e.aboard ? Math.floor(e.aboard) : Math.ceil(e.aboard);
+      const says = tagOf(m, shown, e.held || shown !== aboardAt(m));
+      if (label && says !== e.tag) {
+        e.tag = says;
+        label.nodeValue = says;
+        // (Every number in it as wide as the largest it reaches in this phase: tabular figures are all one width.)
+        const most = Math.max(String(PALLETS).length, ...(says.match(/\d+/g) ?? ['']).map((d) => d.length));
+        const widest = /\d/.test(says) ? says.replace(/\d+/g, () => '0'.repeat(most)) : '';
+        if (room && widest !== roomFor) { roomFor = widest; room.textContent = widest; }
+      }
 
       // Exhaust from the stacks (rig.ts), on the scene's own time.
       let smoking = false;
       if (exhaust) {
-        if (e.lively && dip < 0.9) smoking = exhaust.step(cab, dt, lightsDark, true);
+        if (e.lively && dip < 0.9) smoking = exhaust.step(cab, dt, lightsDark, true, m.coupled ? box : undefined);
         else exhaust.clear();
       }
 
@@ -900,7 +976,12 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
           shuttleInto(sh, c, walk);
           // Facing the trailer on the way out, reversing back for the next.
           m3.lifts[i].place(walk.x, walk.y, walk.face);
-          m3.lifts[i].part('load', walk.out);
+          m3.lifts[i].part('load', false);
+          // (Its load taken up and set down over a moment as it stands at either end: forkLoadAt.)
+          const load = e.lively ? forkLoadAt(sh, c) : walk.out ? 1 : 0;
+          m3.liftLoads[i].place(walk.x, walk.y, walk.face);
+          m3.liftLoads[i].fade(load);
+          m3.liftLoads[i].show(load > 0.001);
         });
         WALKERS.forEach((sh, i) => {
           shuttleInto(sh, c, walk);
@@ -967,7 +1048,7 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
     });
     seen.observe(st);
     start();
-    return () => { seen.disconnect(); stopLoop(); lightsOn.current = null; inkPrelude(null); window.clearTimeout(restGuard); lights?.dispose(); aside.disconnect(); inkWatch?.disconnect(); window.removeEventListener('click', onPress, true); window.removeEventListener('scroll', onScroll); sized.disconnect(); gone = true; themeWatch.disconnect(); glCanvas?.removeEventListener('webglcontextlost', onLost); glCanvas?.removeEventListener('webglcontextrestored', build); w3?.dispose(); };
+    return () => { seen.disconnect(); stopLoop(); lightsOn.current = null; inkPrelude(null); window.clearTimeout(restGuard); lights?.dispose(); aside.disconnect(); inkWatch?.disconnect(); window.removeEventListener('click', onPress, true); window.removeEventListener('scroll', onScroll); sized.disconnect(); centred.disconnect(); gone = true; themeWatch.disconnect(); glCanvas?.removeEventListener('webglcontextlost', onLost); glCanvas?.removeEventListener('webglcontextrestored', build); w3?.dispose(); };
   }, [world]);
 
   const onKeys = (ev: KeyboardEvent) => {
@@ -997,7 +1078,7 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
             <span className="jw-place jw-ours" ref={tag}>
               <span className="jw-pin">
                 <svg className="jw-rig" viewBox="0 0 184 151" aria-hidden="true"><path d={BIG_ARROW} /><path className="jw-rig-cab" d={SMALL_ARROW} /></svg>
-                <b>Your truck</b>
+                <b className="jw-say"><span>Your truck</span><span className="jw-say-room" aria-hidden="true" /></b>
               </span>
             </span>
             {PLACES.map((pl) => (

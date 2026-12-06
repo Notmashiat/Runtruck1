@@ -331,7 +331,11 @@ html:has(.hm) { scroll-padding-top: 96px; scrollbar-color: var(--hm-doc-muted) v
 .jw-ours .jw-pin { background: var(--hm-color-field); border-color: var(--hm-color-field); }
 .jw-ours .jw-pin b { color: var(--hm-color-on-field); font-variant-numeric: tabular-nums; }
 /* The logo in the truck's label: its small arrow (the truck) stands off from the large one (the trailer) until they couple. */
-.jw-ours .jw-pin { display: flex; align-items: center; gap: 0.5em; }
+.jw-ours .jw-pin { display: flex; align-items: center; gap: 0.5em; transform: none; }
+/* (Its words, and room kept behind them for the widest its count reaches: the label never widens as it counts.) */
+.jw-say { display: grid; }
+.jw-say > span { grid-area: 1 / 1; }
+.jw-say-room { visibility: hidden; }
 .jw-rig { height: 1em; width: auto; flex: none; overflow: visible; fill: none; stroke: var(--hm-color-on-field); stroke-width: 21; stroke-linecap: round; stroke-linejoin: round; }
 
 /* The layer of words and screens over the town. */
