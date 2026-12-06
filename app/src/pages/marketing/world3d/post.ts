@@ -132,8 +132,8 @@ export class Post {
   // The depth of field's focus (0 the top of the screen, 1 the bottom) and how blurred the top and the bottom are,
   // in CSS pixels; the bloom's strength (0: none) and spread (0..1); the look.
   focus = 0.5;
-  blurTop = 3.2;
-  blurBottom = 2.0;
+  blurTop = 2.6;
+  blurBottom = 1.6;
   bloom = 0;
   bloomSpread = 0.5;
   bloomFrom = 0.7;

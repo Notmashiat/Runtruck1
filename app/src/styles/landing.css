@@ -289,9 +289,9 @@ html:has(.hm) { scroll-padding-top: 96px; scrollbar-color: var(--hm-doc-muted) v
 /* A haze at the top and bottom of the scene, the paper's own colour, so the
    world fades into the page the way a model does into its table. (A blur
    would have to be redrawn every frame anything moves under it.) */
-.jw-tilt { position: absolute; inset-inline: 0; height: 18%; pointer-events: none; opacity: 0.5; }
+.jw-tilt { position: absolute; inset-inline: 0; height: 18%; pointer-events: none; opacity: 0.35; }
 /* (The world has haze and a depth of field of its own on a computer: half as much here. A phone's has neither.) */
-@media (max-width: 759.98px) { .jw-tilt { opacity: 1; } }
+@media (max-width: 759.98px) { .jw-tilt { opacity: 0.8; } }
 .jw-tilt-top { top: 0; background: linear-gradient(to bottom, var(--hm-haze), transparent); }
 .jw-tilt-bottom { bottom: 0; background: linear-gradient(to top, var(--hm-haze), transparent); }
 /* The scene's ends, as it comes up the page and as it leaves: the page's own colour, thinning to nothing, so the

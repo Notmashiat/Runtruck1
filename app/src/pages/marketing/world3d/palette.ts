@@ -62,12 +62,12 @@ export const MATERIAL_COUNT = MATERIALS.length;
 
 const DAY: Theme = {
   paper: '#f0ede5',
-  skyLight: '#cfdfee', groundLight: '#e8e2d6', hemi: 1.25,
-  sun: '#fff5e8', sunStrength: 3.4,
-  shade: 1, ambient: 0.64, bloom: 0, bloomRadius: 0.5, exposure: 1.0,
-  contact: 0.42, cloudShade: 0.34,
-  penumbra: [0.12, 7, 0.075], ao: 0.62, bloomFrom: 0.9, haze: 0.05,
-  grade: { tint: '#fffaf1', lift: 0.012, saturation: 1.05 },
+  skyLight: '#b4cdea', groundLight: '#e2ddd2', hemi: 0.72,
+  sun: '#fff3e2', sunStrength: 3.7,
+  shade: 1, ambient: 0.26, bloom: 0, bloomRadius: 0.5, exposure: 1.12,
+  contact: 0.75, cloudShade: 0.34,
+  penumbra: [0.12, 7, 0.075], ao: 0.72, bloomFrom: 0.9, haze: 0.05,
+  grade: { tint: '#fdfdfb', lift: 0.0, saturation: 1.2 },
   sky: { zenith: '#edf2f4', horizon: '#d9dad6', below: '#999a95', disc: '#fff4dc', discStrength: 5, clouds: '#f2f1ec' },
   looks: {
     ground: { albedo: '#d6d9d3' }, white: { albedo: '#f6f4ee', coat: 0.7 }, roof: { albedo: '#d3cfc6' },
@@ -100,10 +100,10 @@ const NIGHT: Theme = {
   paper: '#070e0e',
   skyLight: '#4f8199', groundLight: '#0e1a1b', hemi: 0.95,
   sun: '#a3cbe4', sunStrength: 1.15,
-  shade: 0.85, ambient: 0.9, bloom: 0.5, bloomRadius: 0.2, exposure: 1.05,
-  contact: 0.55, cloudShade: 0,
-  penumbra: [0.16, 7, 0.09], ao: 0.5, bloomFrom: 0.55, haze: 0.05,
-  grade: { tint: '#f4f9ff', lift: 0.012, saturation: 1.04 },
+  shade: 0.85, ambient: 0.7, bloom: 0.6, bloomRadius: 0.2, exposure: 1.05,
+  contact: 0.7, cloudShade: 0,
+  penumbra: [0.16, 7, 0.09], ao: 0.7, bloomFrom: 0.55, haze: 0.05,
+  grade: { tint: '#f4f9ff', lift: 0.004, saturation: 1.12 },
   sky: { zenith: '#8a9ea6', horizon: '#a2b0b2', below: '#475052', disc: '#e4f0ff', discStrength: 3, clouds: '#b4c0c2' },
   looks: {
     ground: { albedo: '#1d2e30' }, white: { albedo: '#6e8383', coat: 0.7 }, roof: { albedo: '#3b4a4b' },
