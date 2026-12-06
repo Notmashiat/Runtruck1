@@ -459,7 +459,12 @@ export const FREIGHT: Record<JobAt, Pt[]> = {
 };
 // (A carried stack's middle, ahead of the forklift's own; how high it is lifted; how far it slides into the trailer.)
 export const FORK_REACH = 3.05;
-const FORK_LIFT = 0.15, STOW = 3.6;
+// (How high a stack is carried: just clear of the ground on the way, FORK_CARRY, and raised to the trailer's floor,
+// FORK_DECK, over the last FORK_RAISE units to the trailer's side, as a forklift raises its load coming up to a deck.)
+const FORK_CARRY = 0.42, FORK_DECK = 2.2, FORK_RAISE = 6.5, STOW = 3.6;
+// How high each job's forklift has its forks, as last worked out (loaderInto): what draws the forklift raises its
+// carriage by this (world3d/life.ts), with a stack on it or empty.
+export const LOADER_FORKS: Record<JobAt, number> = { pickup: 0, drop: 0 };
 // (How fast the forklift drives, units a second on average over a move; how long a quarter turn on the spot
 // takes, and lifting, setting down or sliding a stack.)
 const LIFT_SPEED = 9, QUARTER = 0.45, HANDLE = 0.45;
@@ -546,6 +551,10 @@ export function loaderInto(at: JobAt, time: number, o: LoaderPose, stacks: Float
   o.y = st.ay + (st.by - st.ay) * e;
   o.yaw = st.yaw0 + (st.yaw1 - st.yaw0) * e;
   const c = Math.cos(o.yaw), sn = Math.sin(o.yaw);
+  // (How near the trailer's side it is: the forks come up to the trailer's floor over the last of the way there,
+  // and down again backing off, laden or not.)
+  const near = smooth(1 - Math.abs(L.trailer - o.y) / FORK_RAISE);
+  let forks = FORK_DECK * near;
   for (let i = 0; i < job.carry.length; i++) {
     const [from, to] = job.carry[i], b = i * 5;
     if (job.unload ? t >= to : t < from) {
@@ -554,14 +563,16 @@ export function loaderInto(at: JobAt, time: number, o: LoaderPose, stacks: Float
     }
     if (job.unload ? t < from : t >= to) { stacks[b + 4] = 0; continue; }
     // Carried: on the forks, lifted; being lifted (or set down), or sliding into the trailer (or out of it).
-    let reach = FORK_REACH, lift = FORK_LIFT;
+    let reach = FORK_REACH, lift = FORK_CARRY + (FORK_DECK - FORK_CARRY) * near;
     const h = st.stack === i ? k : -1;
-    if (h >= 0 && st.what === 'lift') lift = FORK_LIFT * h;
-    if (h >= 0 && st.what === 'set') lift = FORK_LIFT * (1 - h);
+    if (h >= 0 && st.what === 'lift') lift = FORK_CARRY * smooth(h);
+    if (h >= 0 && st.what === 'set') lift = FORK_CARRY * (1 - smooth(h));
+    forks = lift;
     if (h >= 0 && st.what === 'stow') reach += STOW * h * h;
     if (h >= 0 && st.what === 'unstow') reach += STOW * (1 - h) * (1 - h);
     stacks[b] = o.x + c * reach; stacks[b + 1] = o.y + sn * reach; stacks[b + 2] = o.yaw; stacks[b + 3] = lift; stacks[b + 4] = 1;
   }
+  LOADER_FORKS[at] = forks;
   return o;
 }
 export function freightAt(m: Moment): { pickup: number; drop: number } {

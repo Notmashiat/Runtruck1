@@ -31,6 +31,7 @@ import {
 import { DECK, RAIL_Y, type Box, type Heading, type Patch, type Tag, type World } from '../miniature';
 import { bakeCorners, heights } from './ao';
 import { Shapes, THIN } from './geometry';
+import { createLife, type Life } from './life';
 import { DRAWERS } from './models';
 import { plain } from './models/common';
 import { MATERIAL_COUNT, M, MATERIALS, THEMES, type Theme } from './palette';
@@ -81,6 +82,8 @@ export interface World3D {
   theme(dark: boolean): void;
   nature(k: number): void;            // how much of nature is there (0: none, behind the page's opening)
   mover(spec: MoverSpec): Mover;
+  // The world's own life (life.ts): its forklifts for the page to place, and what it moves by itself.
+  life: Life;
   render(view: View3D): void;
   dispose(): void;
   // Where the screen is in focus (0 its top, 1 its bottom; 0.5 by default): the miniature's depth of field.
@@ -725,6 +728,15 @@ ${sh.fragmentShader}`
   };
   const builtDepth = depthOf({ value: 1 }), wildDither = { value: 1 }, wildDepth = depthOf(wildDither);
 
+  // — the world's life (life.ts): made here, so that the wind is in the standing world's surfaces from the first —
+  const contacts: { mat: MeshBasicMaterial; fade: number }[] = [];
+  const life = createLife({
+    scene, world, lean,
+    surface: () => surface(1, 'mover'),
+    shade: (mat) => { contacts.push({ mat, fade: 1 }); },
+  });
+  for (const m of [builtDepth, wildDepth]) life.wind(m);
+
   // — the world, built once —
   const built = surface(1, 'static'), wild = surface(1, 'static');
   // While nature fades in it is drawn see-through, after everything solid; and just before it, its depth alone
@@ -735,6 +747,7 @@ ${sh.fragmentShader}`
   wildDepthFirst.userData.fade = wild.userData.fade;
   wildDepthFirst.colorWrite = false;
   wildDepthFirst.transparent = true;
+  for (const m of [built, wild, wildDepthFirst]) life.wind(m);
   const natureFirst: Mesh[] = [];
   const statics = new Group();
   scene.add(statics);
@@ -759,9 +772,12 @@ ${sh.fragmentShader}`
       const t = tileOf(tag.x, tag.y);
       const out = boxes[0].nature ? t.wild : t.built;
       const draw = DRAWERS[tag.kind];
+      const from = out.size;
       if (draw) draw(tag, boxes, out);
       else boxes.forEach((b) => (b.mat === 'beam' ? plain(b, glows, 0) : plain(b, out)));
+      life.grown(tag, out, from);
     }
+    life.plant((x, y) => tileOf(x, y).built);
     for (const b of loose) {
       const t = tileOf(b.x + b.w / 2, b.y + b.d / 2);
       if (b.mat === 'beam') plain(b, glows, 0);
@@ -819,6 +835,7 @@ ${sh.fragmentShader}`
       for (const [shapes, mat, isWild] of [[t.built, built, false], [t.wild, wild, true]] as const) {
         if (!shapes.size) continue;
         const mesh = new Mesh(shapes.geometry(), mat);
+        life.sway(shapes, mesh.geometry);
         bakeCorners(mesh.geometry, hf, isWild);
         mesh.castShadow = true;
         mesh.receiveShadow = true;
@@ -965,7 +982,6 @@ ${sh.fragmentShader}`
 
   // The soft shade right under something that moves (a vehicle, a person, a stack of pallets): a dark rectangle
   // the size of its footprint, fading out round its edge, that goes where it goes.
-  const contacts: { mat: MeshBasicMaterial; fade: number }[] = [];
   const contactOf = (g: BufferGeometry): { mesh: Mesh; mat: MeshBasicMaterial } | null => {
     g.computeBoundingBox();
     const b = g.boundingBox;
@@ -1348,6 +1364,7 @@ ${sh.fragmentShader}`
     // (The water moves on the scene's own clock, when the page gives it: it comes to rest, and goes on, with
     // everything else.)
     waterTime(view.seconds ?? performance.now() / 1000);
+    life.update(view.seconds ?? performance.now() / 1000);
     governor.begin();
     post.render(scene, camera);
     governor.end();
@@ -1360,6 +1377,7 @@ ${sh.fragmentShader}`
       if (m.geometry) m.geometry.dispose();
     });
     for (const m of [...surfaces, ...glowMats, ...contacts.map((c) => c.mat), builtDepth, wildDepth] as Material[]) m.dispose();
+    life.dispose();
     shared.uCloudMap.value.dispose();
     groundShared.uNoise.value.dispose();
     groundShared.uAoMap.value?.dispose();
@@ -1372,7 +1390,7 @@ ${sh.fragmentShader}`
   };
 
   return {
-    theme: setTheme, nature: setNature, mover, render, dispose, ratio: decide,
+    theme: setTheme, nature: setNature, mover, life, render, dispose, ratio: decide,
     focus(y01: number) { post.focus = Math.min(0.85, Math.max(0.15, y01)); },
     smoke: puffs.smoke,
     get quality() { return governor.tier.name; },
