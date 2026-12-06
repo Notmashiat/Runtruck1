@@ -150,15 +150,17 @@ function seaMap(g: BufferGeometry, mirrored: WaterLight[], afloat: [number, numb
       }
     }
   }
-  // How far the nearest thing standing in the water is (from its footprint's edge).
+  // How far the nearest thing standing in the water is (from its footprint's edge, its corners well rounded:
+  // a hull's bow, a buoy, a boat are round in plan, never square).
   for (const [ax, ay, bx, by] of afloat) {
     const [i0, i1, j0, j1] = box(ax, ay, bx, by, NEAR);
+    const r = 0.45 * Math.min(bx - ax, by - ay), cx = (ax + bx) / 2, cy = (ay + by) / 2, hx = (bx - ax) / 2 - r, hy = (by - ay) / 2 - r;
     for (let j = j0; j <= j1; j++) {
-      const y = y0 + j * CELL, ey = Math.max(ay - y, 0, y - by);
+      const y = y0 + j * CELL, ey = Math.max(0, Math.abs(y - cy) - hy);
       for (let i = i0; i <= i1; i++) {
-        const x = x0 + i * CELL, ex = Math.max(ax - x, 0, x - bx);
+        const x = x0 + i * CELL, ex = Math.max(0, Math.abs(x - cx) - hx);
         const at = j * W + i;
-        hull[at] = Math.min(hull[at], Math.sqrt(ex * ex + ey * ey));
+        hull[at] = Math.min(hull[at], Math.max(0, Math.sqrt(ex * ex + ey * ey) - r));
       }
     }
   }

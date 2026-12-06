@@ -41,7 +41,8 @@ const inView = (x: number, y: number, pad = 0) => x - y > VIEW.u0 - pad && x - y
 // (`beam`: the light a headlamp throws on the road, seen only by night; `lamp`: a light that is lit.)
 export type Mat =
   | 'ground' | 'white' | 'roof' | 'wine' | 'sun' | 'dark' | 'glass' | 'hill' | 'pallet' | 'pine' | 'panel' | 'beam' | 'lamp';
-export type Flat = 'asphalt' | 'lane' | 'wheat' | 'soil' | 'pasture' | 'plaza' | 'rail' | 'shadow' | 'water' | 'foam' | 'sand' | 'glow';
+// (`glow`: a lamp's warm light on the ground, seen only by night; `flood`: a floodlight's, whiter.)
+export type Flat = 'asphalt' | 'lane' | 'wheat' | 'soil' | 'pasture' | 'plaza' | 'rail' | 'shadow' | 'water' | 'foam' | 'sand' | 'glow' | 'flood';
 export type Side = 't' | 'l' | 'r';
 
 export interface Pt { x: number; y: number }
@@ -58,7 +59,8 @@ export type TagKind = 'tree' | 'pine' | 'orchard' | 'building' | 'house' | 'rig'
   | 'sailboat' | 'tent' | 'crane' | 'container' | 'lamp' | 'turbine' | 'massif' | 'canopy' | 'dock'
   | 'ship' | 'tug' | 'lighthouse' | 'pier' | 'wheel' | 'buoy' | 'liner' | 'duck' | 'hut' | 'parasol'
   | 'solar' | 'railway' | 'barn' | 'silo' | 'elevator' | 'watertower' | 'cow' | 'quarry' | 'crusher' | 'bigtop' | 'carousel'
-  | 'marquee' | 'stall' | 'balloon' | 'stand' | 'screen' | 'floodlight' | 'kiosk' | 'swan' | 'rowboat' | 'campfire' | 'shed' | 'pump';
+  | 'marquee' | 'stall' | 'balloon' | 'stand' | 'screen' | 'floodlight' | 'kiosk' | 'swan' | 'rowboat' | 'campfire' | 'shed' | 'pump'
+  | 'bench' | 'jetty' | 'cabin' | 'islet' | 'roofsign' | 'porch' | 'crates' | 'plant' | 'observatory' | 'tower' | 'hangar' | 'mast';
 export interface Tag { kind: TagKind; x: number; y: number; z?: number; s?: number; w?: number; d?: number; h?: number; heading?: Heading; mat?: Mat; every?: number; crown?: Mat }
 // (`on`: a box that stands on another, wider one: what stands on a hill is nature with the hill, see wild.)
 export interface Box { x: number; y: number; z: number; w: number; d: number; h: number; mat: Mat; top?: Mat; on?: { base: Box; at: Pt; order: number }; nature?: boolean; tag?: Tag }
@@ -71,6 +73,8 @@ export const iso = (x: number, y: number, z = 0): Pt => ({ x: (x - y) * COS * UN
 const pts = (corners: Corner[]): Corner[] => corners;
 // A round patch on the ground (a pool of light under a lamp).
 const disc = (x: number, y: number, r: number, z = 0.05) => pts(Array.from({ length: 12 }, (_, i): Corner => [x + r * Math.cos((i * Math.PI) / 6), y + r * Math.sin((i * Math.PI) / 6), z]));
+// (And a rounder one, of `n` corners: a wide pool of light.)
+const ring = (x: number, y: number, r: number, n: number, z = 0.05) => pts(Array.from({ length: n }, (_, i): Corner => [x + r * Math.cos((i * Math.PI * 2) / n), y + r * Math.sin((i * Math.PI * 2) / n), z]));
 const rect = (x: number, y: number, w: number, d: number, z = 0) => pts([[x, y, z], [x + w, y, z], [x + w, y + d, z], [x, y + d, z]]);
 
 // Things standing on a wide base: the tiers of a mountain, the trees on them, what is on a roof. (Whatever
@@ -593,7 +597,7 @@ function across(line: Pt[], outline: [number, number][]) {
 // fields over the ground; sand over the fields and over the water's edge; paving over that; roads over paving;
 // paint on the roads; light over everything. (The railway keeps its own heights, its sleepers between the roads
 // and the paint, its rails over all.)
-const LAYER: Partial<Record<Flat, number>> = { water: 0.008, wheat: 0.016, soil: 0.016, pasture: 0.016, sand: 0.024, plaza: 0.032, asphalt: 0.041, lane: 0.06, glow: 0.1 };
+const LAYER: Partial<Record<Flat, number>> = { water: 0.008, wheat: 0.016, soil: 0.016, pasture: 0.016, sand: 0.024, plaza: 0.032, asphalt: 0.041, lane: 0.06, glow: 0.1, flood: 0.1 };
 // The quay at the port: its wall along the sea from QUAY.y0 to QUAY.y1 at x = QUAY.x, the water at its foot
 // `drop` lower than the land, coming back up to the sea's level `out` units from it (the water is a single level
 // everywhere else; the slope is never seen, only the wall).
@@ -854,9 +858,10 @@ export function buildWorld(): World {
 
   // Your office, by the corner of the loop.
   add(...building(205, 566, 40, 28, 18, 6));
-  add(B(212, 576, 18, 22, 3, 5, 'wine'), B(212, 579, 18, 22, 0.4, 1, 'sun'), B(220, 594.4, 0, 10, 3, 5.5, 'sun'));
+  add(...tagged({ kind: 'roofsign', x: 212, y: 576 }, [B(212, 576, 18, 22, 3, 5, 'wine'), B(212, 579, 18, 22, 0.4, 1, 'sun')]), ...tagged({ kind: 'porch', x: 220, y: 594.4 }, [B(220, 594.4, 0, 10, 3, 5.5, 'sun')]));
   add(...building(252, 578, 22, 18, 9, 9));
-  add(B(210, 606, 0, 6, 3.4, 2.6, 'wine'), B(220, 606, 0, 6, 3.4, 2.6, 'sun'), B(230, 606, 0, 6, 3.4, 2.6, 'white'), B(250, 606, 0, 6, 3.4, 2.6, 'white'));
+  // (Cars parked along the plaza.)
+  ([[210, 'wine'], [220, 'sun'], [230, 'white'], [250, 'white']] as [number, Mat][]).forEach(([x, c]) => add(...tagged({ kind: 'car', x: x + 3, y: 607.7, heading: 'x' }, [B(x, 606, 0, 6, 3.4, 2.6, c)])));
   flats.push({ kind: 'plaza', points: rect(200, 600, 80, 16) });
   add(...tree(192, 560), ...tree(196, 600, 0.8), ...tree(284, 566), ...tree(286, 600, 0.9));
 
@@ -881,7 +886,7 @@ export function buildWorld(): World {
     add(...tagged({ kind: 'dock', x, y: 702 }, [B(x, 702, 0, 6, 0.4, 7, 'dark')]), B(x + 2.4, 702.4, 7.6, 1.2, 0.5, 0.5, 'lamp'));
     flats.push({ kind: 'glow', points: rect(x - 1, 702.6, 8, 8, 0.05) });
   });
-  add(B(646, 662, 14, 8, 6, 3, 'roof'), B(664, 662, 14, 8, 6, 3, 'roof'));
+  add(...tagged({ kind: 'plant', x: 646, y: 662 }, [B(646, 662, 14, 8, 6, 3, 'roof'), B(664, 662, 14, 8, 6, 3, 'roof')]));
   // (Its loading apron, paved, a bay painted at each door.)
   flats.push({ kind: 'plaza', points: rect(630, 702.4, 64, 31.6) }, ...[640, 650, 660, 670, 680].map((x): Patch => ({ kind: 'lane', points: rect(x - 0.2, 703, 0.4, 16) })));
   add(...placed(RIG, 655, 715, 'y', 'rig'));
@@ -951,7 +956,7 @@ export function buildWorld(): World {
   add(B(552, 300.4, 8.5, 86, 4, 0.8, 'sun'));
   flats.push({ kind: 'plaza', points: rect(548, 300.4, 92, 23.6) }, ...[553, 566, 579, 592, 605, 618, 631].map((x): Patch => ({ kind: 'lane', points: rect(x - 0.2, 301, 0.4, 15) })));
   add(...placed(RIG, 572, 313, 'y', 'rig'), ...placed(RIG, 598, 313, 'y', 'rig'));
-  add(B(604, 302, 0, 4, 4, 2.4, 'pallet'), B(604, 302, 2.4, 4, 4, 2.4, 'pallet'), B(610, 302, 0, 4, 4, 2.4, 'pallet'));
+  add(...tagged({ kind: 'crates', x: 604, y: 302 }, [B(604, 302, 0, 4, 4, 2.4, 'pallet'), B(604, 302, 2.4, 4, 4, 2.4, 'pallet'), B(610, 302, 0, 4, 4, 2.4, 'pallet')]));
   for (let y = 206; y < 300; y += 12) add(...tagged({ kind: 'solar', x: 662, y, w: 104, d: 6 }, [B(662, y, 1, 104, 6, 1.2, 'panel')]));
 
   // Downtown: the customer's tower with its burgundy crown, and its neighbours.
@@ -981,7 +986,7 @@ export function buildWorld(): World {
   flats.push({ kind: 'plaza', points: rect(326, 446, gapA - 326, 4) }, { kind: 'plaza', points: rect(gapB, 446, 576 - gapB, 4) }, { kind: 'plaza', points: rect(470, 352, 4, 196) });
   // (The bandstand goes with the park's trees: behind the page's opening it is not shown.)
   add(...grown([B(458, 432, 0, 12, 12, 1, 'white'), B(459, 433, 1, 1, 1, 5, 'white'), B(468, 433, 1, 1, 1, 5, 'white'), B(459, 442, 1, 1, 1, 5, 'white'), B(468, 442, 1, 1, 1, 5, 'white'), B(457, 431, 6, 14, 14, 1.6, 'wine'), B(461, 435, 7.6, 6, 6, 1.4, 'white')]));
-  add(...tagged({ kind: 'swan', x: 397, y: 415 }, [B(396, 414, 0, 2.2, 2.2, 1.2, 'white'), B(397.6, 414.8, 1.2, 0.6, 0.6, 1.5, 'white')]), B(350, 480, 0, 10, 3, 2.4, 'pallet'), ...tagged({ kind: 'kiosk', x: 352, y: 500 }, [B(352, 500, 0, 3, 3, 5, 'glass'), B(349.5, 497.5, 5, 8, 8, 0.8, 'wine')]));
+  add(...tagged({ kind: 'swan', x: 397, y: 415 }, [B(396, 414, 0, 2.2, 2.2, 1.2, 'white'), B(397.6, 414.8, 1.2, 0.6, 0.6, 1.5, 'white')]), ...tagged({ kind: 'bench', x: 350, y: 480 }, [B(350.4, 480.9, 0, 3.4, 1.3, 1.5, 'pallet'), B(354.6, 481.1, 0, 0.8, 0.8, 1.1, 'dark'), B(356.2, 480.9, 0, 3.4, 1.3, 1.5, 'pallet')]), ...tagged({ kind: 'kiosk', x: 352, y: 500 }, [B(352, 500, 0, 3, 3, 5, 'glass'), B(349.5, 497.5, 5, 8, 8, 0.8, 'wine')]));
 
   // — beyond the square: what the camera sees as it follows the truck out to the edges —
   const rand2 = seeded(7741);
@@ -1037,7 +1042,7 @@ export function buildWorld(): World {
     B(1066, y, 0, 2, 2, 24, 'wine'), B(1084, y, 0, 2, 2, 24, 'wine'), B(1066, y + 10, 0, 2, 2, 24, 'wine'), B(1084, y + 10, 0, 2, 2, 24, 'wine'),
     B(1058, y + 2, 24, 58, 8, 2.4, 'wine', 'sun'), B(1098, y + 4, 19.6, 5, 4, 4.4, 'white'), B(1072, y + 3, 26.4, 6, 6, 4, 'white', 'roof'),
   ])));
-  add(...building(1014, 296, 28, 22, 10, 20), B(1056, 300, 0, 8, 6, 5, 'white', 'roof'));
+  add(...building(1014, 296, 28, 22, 10, 20), ...tagged({ kind: 'shed', x: 1056, y: 300 }, [B(1056, 300, 0, 8, 6, 5, 'white', 'roof')]));
   add(...tagged({ kind: 'ship', x: 1096, y: 250, w: 20, d: 112 }, [B(1096, 250, 0, 20, 112, 5, 'dark'), B(1096, 250, 5, 20, 112, 0.8, 'wine'), B(1098, 338, 5.8, 16, 18, 12, 'white'), B(1099, 339, 17.8, 14, 4, 3, 'glass'), B(1103, 348, 17.8, 6, 6, 6, 'wine')]));
   for (let y = 256; y <= 320; y += 13) [1098, 1107].forEach((x) => {
     const high = 1 + Math.floor(rand2() * 3);
@@ -1071,7 +1076,7 @@ export function buildWorld(): World {
 
   // Out at sea: an island with a cabin, boats under sail, a liner, turbines, and a very large duck.
   flats.push({ kind: 'sand', points: island });
-  add(...standing(B(1250, 546, 0, 30, 28, 3, 'hill'), [], [B(1258, 553, 3, 10, 8, 5, 'pallet', 'wine'), ...pine(1255, 551, 0.9, 3), ...pine(1274, 566, 1.1, 3), ...pine(1272, 551, 0.8, 3)]), B(1232, 558, 0.2, 8, 3, 0.6, 'pallet'));
+  add(...standing(tagged({ kind: 'islet', x: 1265, y: 560, w: 30, d: 28, h: 3 }, [B(1250, 546, 0, 30, 28, 3, 'hill')])[0], [], [...tagged({ kind: 'cabin', x: 1258, y: 553 }, [B(1258, 553, 3, 10, 8, 5, 'pallet', 'wine')]), ...pine(1255, 551, 0.9, 2.9), ...pine(1274, 566, 1.1, 2.9), ...pine(1272, 551, 0.8, 2.9)]), ...tagged({ kind: 'jetty', x: 1232, y: 558, s: -1 }, [B(1232, 558, 0.2, 8, 3, 0.6, 'pallet')]));
   add(...sailboat(1180, 640, 'sun'), ...sailboat(1215, 716, 'glass'), ...sailboat(1300, 430, 'sun'), ...sailboat(1168, 150, 'glass'), ...sailboat(1190, 830, 'pallet'), ...sailboat(1150, -10, 'sun'));
   add(...tagged({ kind: 'liner', x: 1290, y: 236, w: 18, d: 92 }, [B(1290, 236, 0, 18, 92, 4, 'white'), B(1292, 248, 4, 14, 66, 3, 'white'), B(1293.5, 256, 7, 11, 48, 3, 'white'), B(1306, 250, 5, 0.3, 62, 1.2, 'glass'), B(1304.5, 258, 8, 0.3, 44, 1.2, 'glass'), B(1296, 288, 10, 6, 8, 5, 'wine'), B(1296, 272, 10, 6, 8, 5, 'wine')]));
   add(...tagged({ kind: 'duck', x: 1170, y: 500 }, [B(1170, 500, 0, 11, 11, 6, 'glass'), B(1176, 502.5, 6, 6.5, 6.5, 5.5, 'glass'), B(1182.5, 504.4, 7.6, 2.6, 2.6, 1.4, 'pallet'), B(1168, 503, 3, 2, 5, 3, 'glass')]));
@@ -1084,22 +1089,24 @@ export function buildWorld(): World {
   // South: a lake with a pier, an island, boats and a swan; a campsite on its north shore.
   const lake = pond(480, 1130, 96, 62, [1, 0.94, 1.06, 0.9, 1, 1.08, 0.95, 1.02, 0.9, 1.05, 0.97, 1.03]);
   inland.push(lake);
-  flats.push({ kind: 'water', points: lake }, shore(lake, 2.4));
+  // (Its island, like the one at sea: cut out of the water, a beach of its own round a grassy mound.)
+  const islet = pond(478, 1127, 10.5, 9, [1, 0.92, 1.06, 0.96, 1.04, 0.9, 1.02, 0.97]);
+  flats.push({ kind: 'water', points: lake, holes: [outset(islet, -0.35)] }, shore(lake, 2.4), { kind: 'sand', points: islet });
   keep.push([378, 1062, 204, 136], [396, 1014, 180, 50]);
-  add(B(470, 1120, 0, 16, 14, 1.5, 'hill'), ...tree(478, 1127, 0.8), B(450, 1062, 0.2, 4, 26, 0.7, 'pallet'), ...tagged({ kind: 'rowboat', x: 460.5, y: 1093.2, heading: 'x', mat: 'pallet' }, [B(458, 1092, 0, 5, 2.4, 1, 'pallet')]), ...tagged({ kind: 'rowboat', x: 507.2, y: 1148.5, heading: 'y', mat: 'wine' }, [B(506, 1146, 0, 2.4, 5, 1, 'wine')]));
+  add(...standing(tagged({ kind: 'islet', x: 478, y: 1127, w: 14, d: 12, h: 1.6 }, [B(471, 1121, 0, 14, 12, 1.6, 'hill')])[0], [], [...tree(479, 1127.5, 0.8, 1.5)]), ...tagged({ kind: 'jetty', x: 450, y: 1062 }, [B(450, 1062, 0.2, 4, 26, 0.7, 'pallet')]), ...tagged({ kind: 'rowboat', x: 460.5, y: 1093.2, heading: 'x', mat: 'pallet' }, [B(458, 1092, 0, 5, 2.4, 1, 'pallet')]), ...tagged({ kind: 'rowboat', x: 507.2, y: 1148.5, heading: 'y', mat: 'wine' }, [B(506, 1146, 0, 2.4, 5, 1, 'wine')]));
   add(...tagged({ kind: 'swan', x: 527, y: 1113 }, [B(526, 1112, 0, 2.2, 2.2, 1.2, 'white'), B(527.6, 1112.8, 1.2, 0.6, 0.6, 1.5, 'white')]), ...tagged({ kind: 'swan', x: 441, y: 1151 }, [B(440, 1150, 0, 2.2, 2.2, 1.2, 'white'), B(441.6, 1150.8, 1.2, 0.6, 0.6, 1.5, 'white')]));
   const tent = (x: number, y: number, c: Mat) => add(...tagged({ kind: 'tent', x, y, mat: c }, [B(x, y, 0, 6, 6, 1.6, c), B(x + 1, y + 1, 1.6, 4, 4, 1.4, c), B(x + 2.2, y + 2.2, 3, 1.6, 1.6, 1.2, c)]));
   tent(408, 1030, 'glass'); tent(424, 1042, 'wine'); tent(442, 1026, 'sun'); tent(498, 1036, 'pallet');
   add(...tagged({ kind: 'campfire', x: 433.8, y: 1054.8 }, [B(433, 1054, 0, 1.6, 1.6, 1, 'glass'), B(431, 1056.4, 0, 5, 1, 0.8, 'pallet'), B(435.6, 1051, 0, 1, 5, 0.8, 'pallet')]), ...placed(van('white'), 520, 1048, 'x', 'van'));
-  add(B(540, 1020, 0, 14, 12, 6, 'pallet'), B(539, 1019, 6, 16, 14, 2.4, 'dark'), B(550, 1022, 8.4, 2, 2, 3, 'roof'));
+  add(...tagged({ kind: 'cabin', x: 540, y: 1020, s: 1 }, [B(540, 1020, 0, 14, 12, 6, 'pallet'), B(539, 1019, 6, 16, 14, 2.4, 'dark'), B(550, 1022, 8.4, 2, 2, 3, 'roof')]));
 
   // The airfield: a runway, a terminal and its tower, hangars, and aircraft out on the apron.
   flats.push({ kind: 'asphalt', points: rect(690, 1090, 330, 24, 0.04) }, { kind: 'asphalt', points: rect(770, 1058, 12, 34, 0.04) }, { kind: 'plaza', points: rect(700, 1012, 200, 46) });
   keep.push([684, 1006, 340, 114]);
   for (let x = 704; x < 1010; x += 16) flats.push({ kind: 'lane', points: rect(x, 1101.6, 8, 0.8, 0.08) });
   [1093, 1097, 1105, 1109].forEach((y) => flats.push({ kind: 'lane', points: rect(694, y, 6, 1.6, 0.08) }, { kind: 'lane', points: rect(1010, y, 6, 1.6, 0.08) }));
-  add(...building(706, 1014, 64, 14, 9, 20), B(790, 1016, 0, 7, 7, 24, 'white'), B(788, 1014, 24, 11, 11, 4, 'glass'), B(787.5, 1013.5, 28, 12, 12, 1, 'roof'));
-  add(B(820, 1014, 0, 34, 22, 12, 'roof', 'white'), B(824, 1036, 0, 26, 0.4, 9, 'dark'), B(862, 1014, 0, 30, 22, 11, 'panel', 'white'), B(866, 1036, 0, 22, 0.4, 8, 'dark'));
+  add(...building(706, 1014, 64, 14, 9, 20), ...tagged({ kind: 'tower', x: 793.5, y: 1019.5 }, [B(790, 1016, 0, 7, 7, 24, 'white'), B(788, 1014, 24, 11, 11, 4, 'glass'), B(787.5, 1013.5, 28, 12, 12, 1, 'roof')]));
+  add(...tagged({ kind: 'hangar', x: 820, y: 1014 }, [B(820, 1014, 0, 34, 22, 12, 'roof', 'white'), B(824, 1036, 0, 26, 0.4, 9, 'dark')]), ...tagged({ kind: 'hangar', x: 862, y: 1014 }, [B(862, 1014, 0, 30, 22, 11, 'panel', 'white'), B(866, 1036, 0, 22, 0.4, 8, 'dark')]));
   add(...placed(plane('wine'), 730, 1046, 'x', 'plane'), ...placed(plane('glass'), 838, 1048, '-y', 'plane'), ...placed(plane('sun'), 906, 1102, 'x', 'plane'), ...placed(plane('pallet'), 874, 1050, 'y', 'plane'));
   add(B(690, 1082, 0, 0.5, 0.5, 7, 'white'), B(690.5, 1082, 6, 4, 1, 1, 'pallet'));
   flats.push(...field(640, 1132, 330, 96, ['wheat', 'pasture', 'soil'], 'y', 13));
@@ -1113,6 +1120,11 @@ export function buildWorld(): World {
   add(...tagged({ kind: 'stand', x: 396, y: -138, heading: 'y' }, [B(396, -138, 0, 68, 12, 11, 'white', 'roof'), B(398, -130, 0, 64, 5, 5, 'roof')]), ...tagged({ kind: 'stand', x: 384, y: -126, heading: 'x' }, [B(384, -126, 0, 12, 60, 11, 'white', 'roof'), B(394, -124, 0, 5, 56, 5, 'roof')]));
   add(...tagged({ kind: 'stand', x: 398, y: -66, heading: '-y' }, [B(398, -66, 0, 64, 7, 4, 'white', 'roof')]), ...tagged({ kind: 'stand', x: 460, y: -124, heading: '-x' }, [B(460, -124, 0, 7, 56, 4, 'white', 'roof')]), ...tagged({ kind: 'screen', x: 420, y: -146, w: 20, h: 7 }, [B(420, -146, 11, 20, 1.4, 7, 'dark'), B(422, -144.4, 12, 16, 0.3, 5, 'glass')]));
   [[386, -146], [468, -146], [386, -58], [468, -58]].forEach(([x, y]) => add(...tagged({ kind: 'floodlight', x: x + 0.5, y: y + 0.5 }, [B(x, y, 0, 1, 1, 22, 'white'), B(x - 1.5, y - 1.5, 22, 4, 4, 2, 'glass')])));
+  // (By night the floodlights light the pitch: a wide pool over it, brighter where each mast's beam lands, and
+  // the light spilling over onto the car park by the nearest mast.)
+  flats.push({ kind: 'flood', points: ring(430, -96, 40, 32) });
+  [[386, -146], [468, -146], [386, -58], [468, -58]].forEach(([x, y]) => flats.push({ kind: 'flood', points: ring(x + (430 - x) * 0.42, y + (-96 - y) * 0.42, 14, 20) }));
+  flats.push({ kind: 'flood', points: ring(370, -136, 18, 20) });
 
   // The fair: the big top, a carousel, stalls, food trucks, and a balloon going up.
   ground2('pasture', 552, -176, 160, 124);
@@ -1126,7 +1138,7 @@ export function buildWorld(): World {
 
   // The drive-in: tonight's film on the screen, a field of cars watching.
   ground2('plaza', 792, -156, 104, 106);
-  add(...tagged({ kind: 'screen', x: 796, y: -153, w: 92, h: 24 }, [B(800, -152, 0, 2, 2, 6, 'dark'), B(884, -152, 0, 2, 2, 6, 'dark'), B(796, -153, 6, 92, 2.4, 24, 'white'), B(802, -150.6, 9, 80, 0.3, 18, 'glass')]), B(838, -62, 0, 9, 7, 5, 'wine', 'roof'));
+  add(...tagged({ kind: 'screen', x: 796, y: -153, w: 92, h: 24 }, [B(800, -152, 0, 2, 2, 6, 'dark'), B(884, -152, 0, 2, 2, 6, 'dark'), B(796, -153, 6, 92, 2.4, 24, 'white'), B(802, -150.6, 9, 80, 0.3, 18, 'glass')]), ...tagged({ kind: 'stall', x: 838, y: -62, w: 9, d: 7, mat: 'wine' }, [B(838, -62, 0, 9, 7, 5, 'wine', 'roof')]));
   for (let y = -116; y <= -70; y += 15) for (let x = 802; x <= 886; x += 10) if (rand2() < 0.78) add(...placed(car(pick(['white', 'wine', 'sun', 'panel', 'roof'] as Mat[])), x, y, '-y', 'car'));
 
   // Further north: a reservoir, an observatory on its hill, a radio mast.
@@ -1134,10 +1146,12 @@ export function buildWorld(): World {
   inland.push(reservoir);
   flats.push({ kind: 'water', points: reservoir }, shore(reservoir, 2.4));
   keep.push([644, -394, 252, 128]);
-  add(B(884, -322, 0, 10, 14, 5, 'pallet', 'dark'), B(880, -306, 0.2, 4, 18, 0.7, 'pallet'), ...sailboat(760, -330, 'glass'));
-  add(...standing(B(500, -330, 0, 72, 66, 10, 'hill'), [B(510, -320, 10, 50, 46, 10, 'hill'), B(523, -309, 20, 24, 24, 7, 'white'), B(527, -305, 27, 16, 16, 4, 'white'), B(531, -301, 31, 8, 8, 2.4, 'white')], [B(534, -285.2, 21, 2, 0.4, 9, 'dark')]));
-  for (let z = 0, i = 0; z < 48; z += 6, i++) add(B(918, -244, z, 2, 2, 6, i % 2 ? 'white' : 'wine'));
-  add(B(917, -245, 48, 4, 4, 1, 'lamp'));
+  add(...tagged({ kind: 'cabin', x: 884, y: -322, s: 2 }, [B(884, -322, 0, 10, 14, 5, 'pallet', 'dark')]), ...tagged({ kind: 'jetty', x: 862, y: -318, s: -1 }, [B(862, -318, 0.2, 20, 4, 0.7, 'pallet')]), ...sailboat(760, -330, 'glass'));
+  // (The hill: one rounded rise, its top 20 up; the observatory stands on it.)
+  add(...standing(tagged({ kind: 'islet', x: 536, y: -297, w: 72, d: 66, h: 20, s: 1 }, [B(500, -330, 0, 72, 66, 20, 'hill')])[0], [], tagged({ kind: 'observatory', x: 537, y: -295 }, [B(523, -309, 20, 24, 24, 7, 'white'), B(527, -305, 27, 16, 16, 4, 'white')])));
+  const mast: Tag = { kind: 'mast', x: 919, y: -243 };
+  for (let z = 0, i = 0; z < 48; z += 6, i++) add(...tagged(mast, [B(918, -244, z, 2, 2, 6, i % 2 ? 'white' : 'wine')]));
+  add(...tagged(mast, [B(917, -245, 48, 4, 4, 1, 'lamp')]));
 
   // West: a farm, with its elevator, barn, water tower and cows; a quarry further up.
   ground2('pasture', -150, 410, 140, 110);

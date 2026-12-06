@@ -19,6 +19,7 @@
 //   follow   1: centre the picture on your truck (with `truck`)
 //   shift    px the camera is moved by (x, and half as much in y), to try sub-pixel steps
 //   grid     1: drawn as the page draws it, on whole pixels and slid by the rest (see draw)
+//   trainx   the train placed with its middle at this x on the rails (to see it at the level crossing, ~620)
 //
 // For frames in a row (a script's bursts), window.__lab.at(truck, t, follow?) sets everything out again for
 // another moment and draws it; window.__lab.drive(truck, dt) puts your truck at another moment `dt` seconds on,
@@ -91,7 +92,8 @@ const lifeAt = (t: number) => {
   FORKLIFTS.forEach((sh, i) => { shuttleInto(sh, t, walk); mv.lifts[i].place(walk.x, walk.y, walk.face); mv.lifts[i].part('load', walk.out); mv.lifts[i].show(true); });
   WALKERS.forEach((sh, i) => { shuttleInto(sh, t, walk); mv.people[i].place(walk.x, walk.y, walk.yaw, 0.07 * Math.min(1, walk.speed / 1.4) * (0.5 - 0.5 * Math.cos((walk.walked / 0.75) * Math.PI * 2))); mv.people[i].show(true); });
   FERRIES.forEach((sh, i) => { shuttleInto(sh, t, walk); mv.boats[i].place(walk.x, walk.y, walk.yaw); mv.boats[i].show(true); });
-  const tr = trainAt(t); mv.train.place(tr.x, RAIL_Y, 0); mv.train.fade(1); mv.train.show(tr.fade > 0);
+  // (trainx: the train put at that x instead, wholly seen: to look at it on the rails, at the level crossing...)
+  const tr = q.has('trainx') ? { x: num('trainx', 0), fade: 1 } : trainAt(t); mv.train.place(tr.x, RAIL_Y, 0); mv.train.fade(1); mv.train.show(tr.fade > 0);
   world.turbines.forEach((tb, i) => { mv.rotors[i].place(tb.x, tb.y, Math.PI / 4); mv.rotors[i].spin(t); mv.rotors[i].show(true); });
   CLOUDS.forEach((_, i) => { const p = cloudAt(i, t); mv.clouds[i].place(p.x, p.y, 0); mv.clouds[i].fade(0.82); mv.clouds[i].show(q.get('clouds') !== '0'); });
 };

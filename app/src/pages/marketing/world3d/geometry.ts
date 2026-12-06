@@ -56,6 +56,14 @@ export class Shapes {
     if (geo !== g) geo.dispose();
   }
 
+  // A little lighter or darker, everything added since vertex `from` (as `size` was then): by `k`, a share of its
+  // colour from -0.045 to 0.045 (one container among many not quite the same paint as the next). It rides on the
+  // material's number as a fraction, which the surface's shader reads back (scene.ts).
+  tone(from: number, k: number) {
+    const f = Math.max(-0.45, Math.min(0.45, k * 10));
+    for (let i = from; i < this.mat.length; i++) this.mat[i] = Math.round(this.mat[i]) + f;
+  }
+
   // A box in the world's coordinates: from (x, y, z), w along x, d along y, h up. `round`: how round its edges
   // are (world units; 0 for sharp).
   box(x: number, y: number, z: number, w: number, d: number, h: number, paint: Paint, round = 0) {

@@ -243,14 +243,15 @@ function warehouse(out: Shapes, x: number, y: number, w: number, d: number, h: n
         for (let k = 1; k <= 3; k++) out.box(a, yd, sill + open + (ph * k) / 4 - 0.05, dw, 0.05, 0.1, 'steel');
       }
       out.box(a, yd - 0.4, dh - 0.55, dw, 0.4, 0.55, 'steel');
-      // The shelter round the opening.
+      // The shelter round the opening: its sides stand out 0.5 from the wall, either side of a trailer backed in;
+      // its head stops short of the wall's face, where a trailer's tail comes to rest (so the two never meet).
       for (const ux of [a - 0.5, a + dw]) out.box(ux, yf, sill, 0.5, 0.5, dh - sill + 0.6, 'rubber');
-      out.box(a, yf, dh, dw, 0.5, 0.6, 'rubber');
+      out.box(a, yf, dh, dw, IN - 0.04, 0.6, 'rubber');
       if (!drive) {
         // The leveller, the bumpers on the dock face, and the guide rails.
-        out.box(a + 0.35, yd, sill, dw - 0.7, REC + IN + 0.25, 0.06, 'steel');
+        out.box(a + 0.35, yd, sill, dw - 0.7, REC + IN + 0.08, 0.06, 'steel');
         for (const ux of [a + 0.3, a + dw - 0.9]) {
-          out.box(ux, y + d, 0.25, 0.6, 0.3, 0.75, 'rubber');
+          out.box(ux, y + d, 0.25, 0.6, 0.3, 0.7, 'rubber');
           out.box(ux + 0.05, y + d + 0.3, 0, 0.5, 3.2, 0.45, { top: 'dark', side: 'hivis' });
         }
       }
@@ -336,11 +337,12 @@ function officeBlock(out: Shapes, x: number, y: number, w: number, d: number, h:
     // Corner piers.
     fb(out, f, u0, 1.0, z0, h - CORNICE, -IN, 0, 'white');
     fb(out, f, u1 - 1.0, 1.0, z0, h - CORNICE, -IN, 0, 'white');
-    // Rooms with the lights off: a few bays dark, here and there.
+    // Rooms with the lights off: a bay or two dark, on a floor here and there (the night's glow varies the rest
+    // by floor and bay: scene.ts), so a lit tower reads as clean ribbons of floors, not a patchwork.
     for (let k = 0; k < n; k++) {
       const r = hash(u0 + k * 3.1, f.plane + k + z0);
-      if (r > 0.55) continue;
-      const bays = 1 + Math.floor(hash(k, u0) * 4), at = Math.floor(r * 10) % Math.max(1, m - bays);
+      if (r > 0.18) continue;
+      const bays = 1 + Math.floor(hash(k, u0) * 2), at = Math.floor(r * 55) % Math.max(1, m - bays);
       const z = sill(k);
       fb(out, f, u0 + 1 + at * step + 0.15, bays * step - 0.3, z, base + (k + 1) * s - z, -0.33, -0.3, 'glasscab');
     }
@@ -416,7 +418,7 @@ export const building: Drawer = (tag, boxes, out) => {
 
 // A pitched roof over walls `span` across and `len` long, the walls' tops at `z`: the gables in the walls'
 // colour, two slopes of roofing with a white edge, overhanging all round.
-function pitched(out: Shapes, cx: number, cy: number, z: number, span: number, len: number, rise: number, alongX: boolean, wall: MaterialName, roof: MaterialName) {
+export function pitched(out: Shapes, cx: number, cy: number, z: number, span: number, len: number, rise: number, alongX: boolean, wall: MaterialName, roof: MaterialName) {
   const OV = 0.6, T = 0.32, a = span / 2;
   const yaw = alongX ? Math.PI / 2 : 0;
   // (The gables stand a hair inside the slopes, so that the two never fight over one surface.)
@@ -433,7 +435,7 @@ function pitched(out: Shapes, cx: number, cy: number, z: number, span: number, l
 }
 
 // A window on a face, with a white sill under it.
-function window(out: Shapes, f: Face, u: number, z: number, w = 1.8, h = 2) {
+export function window(out: Shapes, f: Face, u: number, z: number, w = 1.8, h = 2) {
   fb(out, f, u, w, z, h, -0.05, 0.1, 'window');
   fb(out, f, u - 0.2, w + 0.4, z - 0.3, 0.3, -0.05, 0.3, 'white');
 }
