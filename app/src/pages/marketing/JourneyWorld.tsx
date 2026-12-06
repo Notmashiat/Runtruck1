@@ -9,11 +9,13 @@ import { ASIDES, JOURNEY } from '../../data/site';
 import { inkIsUp, inkPrelude } from '../../lib/inkTransition';
 import { prefersReducedMotion, progressOf } from '../../lib/scrollFx';
 import {
-  ASIDE_AT, CLOUDS, CLOUD_HEIGHT, COUPLED, CRUISE, FERRIES, FERRY, FORKLIFT, FORKLIFTS, FREIGHT, HITCH, LEG_SECONDS, LOADERS, LOAD_ON_FORKS, PERSON, PLACES, RAIL_Y, RIG_MID,
-  ROUTE_LENGTH, STACK, STOPS, STOP_AT, TAKES_OVER, TRACTOR, TRAFFIC, TRAFFIC_MODELS, TRAILER, TRAIN, TRUCK_AT, WALKERS, aboardAt, bandOf, buildWorld, cloudAt, easeInOut,
-  freightAt, iso, journeyAt, legAt, momentOf, onRoute, shareOf, shuttleAt, stopAt, tagOf, trafficAt, trainAt, type Face, type Heading, type Pt,
+  ASIDE_AT, CLOUDS, CRUISE, FERRIES, FORKLIFTS, FREIGHT, HITCH, LEG_SECONDS, LOADERS, PLACES, RAIL_Y, RIG_MID,
+  ROUTE_LENGTH, STOPS, STOP_AT, TAKES_OVER, TRAFFIC, TRUCK_AT, WALKERS, aboardAt, buildWorld, cloudAt, easeInOut,
+  freightAt, iso, journeyAt, legAt, momentOf, onRoute, shareOf, shuttleAt, stopAt, tagOf, trafficAt, trainAt, type Heading, type Pt,
 } from './miniature';
 import { makeRoadLights } from './roadLights';
+import type { Movers } from './world3d/movers';
+import type { World3D } from './world3d/scene';
 import booked from '../../assets/screens/booked.webp';
 import dispatched from '../../assets/screens/dispatched.webp';
 import transit from '../../assets/screens/transit.webp';
@@ -107,36 +109,12 @@ const ICONS: IconDefinition[] = [faClipboardList, faTruckFast, faRoute, faFileSi
 const NEXT = ['Book the load', 'Move to Dispatched', 'Move to En route', 'Move to Delivered', 'Create invoice', 'Record payment', 'Run it again'];
 const backLabel = (stop: number) => (stop <= 1 ? 'Back to the start' : `Back to ${JOURNEY[stop - 2].status}`);
 
-const SVG = 'http://www.w3.org/2000/svg';
-const HEADINGS: Heading[] = ['x', '-y', 'y', '-x'];
-const faceList = (faces: Face[]) => faces.map((f, i) => <polygon key={i} className={`mt-${f.mat} mt-${f.side}`} points={f.points} />);
+// Which way a thing faces when it backs up.
+const BACKWARDS = { x: '-x', '-x': 'x', y: '-y', '-y': 'y' } as const;
+// A phone, or a device with little to spare: the 3D world is drawn with fewer pixels, smaller shadows and no glow.
+const leanDevice = () => window.innerWidth < 760 || (navigator.hardwareConcurrency ?? 8) <= 4 || ((navigator as { deviceMemory?: number }).deviceMemory ?? 8) <= 4;
 const turnPt = (x: number, y: number, h: Heading): Pt => (h === 'x' ? { x, y } : h === '-x' ? { x: -x, y: -y } : h === 'y' ? { x: -y, y: x } : { x: y, y: -x });
 
-// A thing that moves, made outside React: one group per heading, the one
-// showing picked by data-heading (and the forklift's pallet by data-carrying).
-function makeMover(models: Record<Heading, Face[]>[], className: string): SVGGElement {
-  const g = document.createElementNS(SVG, 'g');
-  g.setAttribute('class', `jw-mover ${className}`);
-  g.dataset.heading = 'x';
-  HEADINGS.forEach((h) => {
-    const side = document.createElementNS(SVG, 'g');
-    side.dataset.face = h;
-    models.forEach((m, mi) => {
-      const part = mi === 0 ? side : side.appendChild(document.createElementNS(SVG, 'g'));
-      if (mi > 0) part.setAttribute('class', 'jw-pallet');
-      m[h].forEach((f) => {
-        const poly = document.createElementNS(SVG, 'polygon');
-        poly.setAttribute('class', `mt-${f.mat} mt-${f.side}`);
-        poly.setAttribute('points', f.points);
-        part.appendChild(poly);
-      });
-    });
-    g.appendChild(side);
-  });
-  return g;
-}
-
-const PUFFS = 10;
 
 // How big the world is drawn: fixed for a screen, never animated.
 // Wide enough to see the world around each place, the way a model is seen.
@@ -166,8 +144,6 @@ const TO_REST = 160;
 const FROM_REST = 800;
 // The truck's label counts pallets on and off one at a time, at least this many a second.
 const COUNT = 9;
-// Things that move are only redrawn while they are on screen, or this close to it (px).
-const NEAR = 160;
 
 // The camera looks at the middle of the stretch of road the truck is on (this far either side of it, in the
 // world's units), so it rounds the road's corners instead of snapping round them, and never falls behind.
@@ -202,12 +178,8 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
   const stage = useRef<HTMLDivElement>(null);
   const board = useRef<HTMLDivElement>(null);
   const tag = useRef<HTMLSpanElement>(null);
-  // What comes in as the scene arrives: see the animation loop.
-  const up = useRef<SVGSVGElement>(null);
-  // The town without nature, which is what shows behind the opening; and nature's part of what is drawn over the things that move.
-  const town = useRef<SVGSVGElement>(null);
-  const wilds = useRef<SVGGElement[]>([]);
-  const life = useRef<SVGSVGElement>(null);
+  // The world, drawn in 3D (world3d/).
+  const gl = useRef<HTMLCanvasElement>(null);
   const places = useRef<HTMLDivElement>(null);
   const ui = useRef<HTMLDivElement>(null);
   const leadBox = useRef<HTMLDivElement>(null);
@@ -216,20 +188,12 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
   const veilBottom = useRef<HTMLDivElement>(null);
   const cards = useRef<HTMLDivElement>(null);
   const screens = useRef<HTMLDivElement>(null);
-  const slots = useRef<(SVGGElement | null)[]>([]);
-  const train = useRef<SVGGElement>(null);
-  const blades = useRef<(SVGGElement | null)[]>([]);
-  const clouds = useRef<(SVGSVGElement | null)[]>([]);
-  const shades = useRef<(SVGSVGElement | null)[]>([]);
-  const sky = useRef<HTMLDivElement>(null);
-  const ground = useRef<HTMLDivElement>(null);
   const cutEl = useRef<HTMLDivElement>(null);
   // Light on the roads, over the dimmed world behind the page's opening (roadLights.ts).
   const lightsEl = useRef<HTMLCanvasElement>(null);
   // With ?fps in the address, a small readout of how smoothly this screen is drawing the scene (for testing on a real machine).
   const meter = useRef<HTMLDivElement>(null);
   const metered = useMemo(() => typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('fps'), []);
-  const puffs = useRef<(SVGCircleElement | null)[]>([]);
 
   const reduced = useMemo(() => prefersReducedMotion(), []);
   const [scale, setScale] = useState(() => (typeof window === 'undefined' ? 1 : scaleFor(window.innerWidth)));
@@ -238,6 +202,8 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
   const stop = panel < 0 ? 0 : PANELS[panel].stop;
   const lively = !reduced; // the world's own motion
   const [said, setSaid] = useState('');
+  // The 3D world is built (or cannot be, on this device): the page may show it.
+  const [ready, setReady] = useState(false);
 
   // The animation's own state, kept out of React.
   const engine = useRef({
@@ -266,14 +232,14 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
     visible: true,
     arrived: -1,
     leaving: -1,
-    smoke: Array.from({ length: PUFFS }, () => ({ x: 0, y: 0, z: 0, age: 9, out: true })),
+    smoke: Array.from({ length: 10 }, () => ({ x: 0, y: 0, z: 0, age: 9, out: true })),
     nextPuff: 0,
   });
   useEffect(() => { engine.current.scale = scale; }, [scale]);
   // The light on the roads is switched on when the world is shown (the animation loop says how).
   const lightsOn = useRef<(() => void) | null>(null);
-  const shownNow = useRef(shown);
-  useEffect(() => { shownNow.current = shown; if (shown) lightsOn.current?.(); }, [shown]);
+  const shownNow = useRef(false);
+  useEffect(() => { shownNow.current = shown && ready; if (shown && ready) lightsOn.current?.(); }, [shown, ready]);
   // Every screen, in both themes, is fetched once the page is quiet, so stepping on (or switching day and
   // night) never waits for a picture.
   useEffect(() => {
@@ -334,110 +300,46 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
     if (!st || !bd) return;
     const e = engine.current;
 
-    // What moves, made here and slotted into the bands as it goes. Your truck is three drawings in one group:
-    // the trailer and the tractor apart, and the two coupled, one of which shows.
-    const trailer = makeMover([TRAILER], 'jw-truck jw-trailer');
-    const truck = makeMover([TRACTOR], 'jw-truck jw-tractor');
-    const rig = makeMover([COUPLED], 'jw-truck jw-coupled');
-    const ours = document.createElementNS(SVG, 'g');
-    // (Only the drawing that shows is in the page: moving the group to another band then costs little.)
+    // The world in 3D (world3d/), fetched and built once the page has opened: it is a large part of what the page
+    // downloads, and none of the world is shown before the opening's logo is whole. Then drawn here, each frame.
+    // (Where the browser cannot draw in 3D, the page goes on without the world: the steps and screens are all there.)
+    let w3: World3D | null = null, mv: Movers | null = null, gone = false;
+    const ox = -world.minX, oy = -world.minY;
+    // Where the drawing sits on the screen this frame.
+    const view = { tx: 0, ty: 0, w: 0, h: 0, z: 1 };
+    const isDark = () => document.documentElement.dataset.theme === 'dark';
+    const draw = () => { if (w3 && view.w) w3.render({ ...view, ox, oy, dpr: window.devicePixelRatio || 1 }); };
+    const glCanvas = gl.current;
+    if (glCanvas) {
+      import('./world3d').then(({ createWorld3D, makeMovers }) => {
+        if (gone) return;
+        w3 = createWorld3D(glCanvas, world, { dark: isDark(), lean: leanDevice() });
+        if (w3) { mv = makeMovers(w3, world); w3.nature(e.wild < 0 ? 1 : e.wild); }
+        setReady(true);
+        if (frame) draw(); else start();
+      }, () => { if (!gone) setReady(true); });
+    } else setReady(true);
+    // Day and night: the world is drawn in the new colours at once, in the same moment the page changes (so the
+    // ink's picture of the page as it was, and the page under it, are each in their own theme throughout).
+    const themeWatch = new MutationObserver(() => { if (w3) { w3.theme(isDark()); draw(); } });
+    themeWatch.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+    // Which way your truck's showing: coupled, one drawing; apart, two.
     let showing = '';
-    // The band the group is in. It is moved to another only when that changes what it is in front of: when
-    // something that can hide it stands near, in a band between the two. (Most of the road has nothing by
-    // it, and moving a drawing between bands makes the browser lay it out and paint it afresh.)
-    let bandNow = -1;
-    const REACH = 44;
-    const hidesNear = (a: number, b: number, p: Pt) => {
-      for (let i = Math.min(a, b) + 1; i <= Math.max(a, b); i++) {
-        const lots = world.occluderLots[i];
-        if (lots) for (const [x0, y0, x1, y1] of lots) if (p.x > x0 - REACH && p.x < x1 + REACH && p.y > y0 - REACH && p.y < y1 + REACH) return true;
-      }
-      return false;
-    };
-    const loader = makeMover([FORKLIFT, LOAD_ON_FORKS], 'jw-lift');
-    // Your freight, on the ground at the pickup and at the drop: each stack is put where it stands once, then only shown or not.
-    const freight = (['pickup', 'drop'] as const).map((at) => ({ at, stacks: FREIGHT[at].map((spot) => ({ spot, el: makeMover([STACK], 'jw-stack'), put: false, shown: -1 })) }));
     // How far apart the tractor and its trailer start, to say how nearly coupled they are.
     const apart = journeyAt(0).tractor - journeyAt(0).trailer - HITCH;
     const mark = tag.current?.querySelector<SVGPathElement>('.jw-rig-cab') ?? null;
     let gapWas = -1;
-    const cars = TRAFFIC.map((v) => makeMover([TRAFFIC_MODELS[v.model]], 'jw-car'));
-    const carBand = TRAFFIC.map(() => -1);
-    const lifts = FORKLIFTS.map(() => makeMover([FORKLIFT, LOAD_ON_FORKS], 'jw-lift'));
-    const people = WALKERS.map(() => makeMover([PERSON], 'jw-person'));
-    const boats = FERRIES.map(() => makeMover([FERRY], 'jw-boat'));
-    const all = [ours, loader, ...freight.flatMap((f) => f.stacks.map((k) => k.el)), ...cars, ...lifts, ...people, ...boats];
-    const ox = -world.minX, oy = -world.minY;
-    // Where the drawing sits on the screen this frame, to tell what is in sight.
-    const view = { tx: 0, ty: 0, w: 0, h: 0, z: 1 };
-    const inSight = (bx: number, by: number, pad = NEAR) => {
-      const sx = bx * view.z + view.tx, sy = by * view.z + view.ty;
-      return sx > -pad && sx < view.w + pad && sy > -pad && sy < view.h + pad;
-    };
-    // Puts a thing that moves where it is. Out of sight, it is left alone.
-    const move = (el: SVGGElement, p: Pt, heading: Heading, lift = 0): boolean => {
-      const s = iso(p.x, p.y, lift);
-      if (!inSight(s.x + ox, s.y + oy)) return false;
-      el.setAttribute('transform', `translate(${(s.x + ox).toFixed(1)} ${(s.y + oy).toFixed(1)})`);
-      if (el.dataset.heading !== heading) el.dataset.heading = heading;
-      return true;
-    };
-    // And into the band of depth it is in, so it passes in front of and behind what stands there.
-    const slotAt = (p: Pt, ahead: number) => slots.current[bandOf(p.x + ahead, p.y + ahead)] ?? null;
-    const place = (el: SVGGElement, p: Pt, heading: Heading, lift = 0, ahead = 0): boolean => {
-      if (!move(el, p, heading, lift)) return false;
-      const slot = slotAt(p, ahead);
-      if (slot && el.parentNode !== slot) slot.appendChild(el);
-      return true;
-    };
-    // Your truck's footprint this frame, and whether something else that moves is beside it: then the band is
-    // too coarse to say which is in front, and the two are ordered exactly. Two things that stand apart along
-    // one axis of the ground: the one further along it is nearer the viewer. (0: not beside it; 1: in front
-    // of your truck; -1: behind it.)
-    const lot = { x: 0, y: 0, hx: 0, hy: 0 };
-    const beside = (p: Pt, heading: Heading, long: number, wide: number): number => {
-      const hx = heading === 'x' || heading === '-x' ? long : wide, hy = heading === 'x' || heading === '-x' ? wide : long;
-      const dx = p.x - lot.x, dy = p.y - lot.y;
-      const gapX = Math.abs(dx) - lot.hx - hx, gapY = Math.abs(dy) - lot.hy - hy;
-      if (gapX > 14 || gapY > 14) return 0;
-      if (gapY >= 0) return dy > 0 ? 1 : -1;
-      if (gapX >= 0) return dx > 0 ? 1 : -1;
-      return dx + dy > 0 ? 1 : -1;
-    };
-    // Puts a thing in your truck's band, just in front of it or just behind.
-    const order = (el: SVGGElement, side: number) => {
-      const band = ours.parentNode;
-      if (!band) return;
-      const at = el.parentNode === band ? ours.compareDocumentPosition(el) : 0;
-      if (side > 0 ? !(at & Node.DOCUMENT_POSITION_FOLLOWING) : !(at & Node.DOCUMENT_POSITION_PRECEDING)) band.insertBefore(el, side > 0 ? ours.nextSibling : ours);
-    };
-    const fade = (el: SVGGElement, to: number) => {
-      const v = to.toFixed(2);
-      if (el.getAttribute('opacity') !== v) el.setAttribute('opacity', v);
-    };
     // (The label's words are changed in place: putting a new text node in makes the browser look again at rules
     // that ask what the whole page contains.)
     const label = tag.current?.querySelector('b')?.firstChild ?? null;
     const lights = lightsEl.current ? makeRoadLights(lightsEl.current) : null;
-    // While the page changes between day and night, nature is set aside if it is out of sight (behind the
-    // opening it is, and it is two thirds of the world's shapes): the browser then has a third as much to
-    // colour again before the ink can move, which is the moment everything on the page stands still. It is
-    // brought back when the browser next has nothing to do, or as soon as it is scrolled into sight.
-    let wasChanging = false, bringBack = 0;
-    const idle = (run: () => void) => (typeof window.requestIdleCallback === 'function' ? window.requestIdleCallback(run, { timeout: 1500 }) : window.setTimeout(run, 400));
-    const unidle = (id: number) => (typeof window.cancelIdleCallback === 'function' ? window.cancelIdleCallback(id) : window.clearTimeout(id));
+    // When a change between day and night is over, everything picks up again.
+    let wasChanging = false;
     const aside = new MutationObserver(() => {
       const cl = document.documentElement.classList, changing = cl.contains('ink-prep') || cl.contains('ink-run');
       if (changing === wasChanging) return;
       wasChanging = changing;
-      // (The change is over: everything picks up again.)
       if (!changing) wake();
-      const nature = up.current;
-      if (!nature) return;
-      if (changing) {
-        if (bringBack) { unidle(bringBack); bringBack = 0; }
-        if (leadBox.current && e.wild === 0) nature.style.contentVisibility = 'hidden';
-      } else if (nature.style.contentVisibility) bringBack = idle(() => { bringBack = 0; nature.style.contentVisibility = ''; });
     });
     aside.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
     lightsOn.current = lights ? () => lights.switchOn(!e.lively) : null;
@@ -482,7 +384,6 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
     if (meterEl) window.addEventListener('click', onPress, true);
     inkWatch?.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
 
-    const drifted: string[] = [];
     // The light on the roads is told where the scene is and how lit it is; it runs by itself (roadLights.ts).
     // (Its colours are the theme's, but through a change of theme they stay the old theme's until the ink's
     // picture of the old page is up: the light is drawn on a thread of its own and shown at once, while the
@@ -561,23 +462,13 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
             // world, in fact, over the town alone), which fades in as the opening scrolls away; and nature's
             // part of what is drawn over the things that move fades in with it.
             const risen = Math.round(ease(0.1, 0.8) * 40) / 40;
-            if (risen !== e.wild) {
-              e.wild = risen;
-              if (up.current) up.current.style.opacity = risen.toFixed(3);
-              // (Once the whole world is there, the town alone is under it, unseen: it is set aside, so the
-              // browser neither draws it nor works its styles out again when the page changes theme.)
-              if (town.current) town.current.style.contentVisibility = risen >= 1 ? 'hidden' : '';
-              // (And nature, set aside for a change of theme while it was out of sight, is wanted again.)
-              if (risen > 0 && up.current && up.current.style.contentVisibility) up.current.style.contentVisibility = '';
-              for (const el of wilds.current) el.style.opacity = risen.toFixed(3);
-            }
+            if (risen !== e.wild) { e.wild = risen; w3?.nature(risen); }
           } else {
             const risen = ease(0.2, 0.92);
             const lift = e.lively ? `translate3d(0, ${((1 - risen) * 34).toFixed(1)}px, 0)` : '';
-            for (const el of [up.current, life.current, sky.current, ground.current]) {
-              if (!el) continue;
-              el.style.opacity = risen.toFixed(3);
-              el.style.transform = lift;
+            if (gl.current) {
+              gl.current.style.opacity = risen.toFixed(3);
+              gl.current.style.transform = lift;
             }
             // The veil keeps the scene's top edge the page's own colour all the way up, and draws in as it gets there.
             if (veilTop.current) veilTop.current.style.transform = `scaleY(${(1 - ease(0.45, 1)).toFixed(4)})`;
@@ -688,23 +579,20 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
       let cab = mid;
       if (m.coupled) { const ahead = turnPt(RIG_MID, 0, mid.heading); cab = { at: { x: mid.at.x + ahead.x, y: mid.at.y + ahead.y }, heading: mid.heading }; }
       else cab = onRoute(m.tractor);
-      if (showing !== (m.coupled ? 'one' : 'two')) {
-        showing = m.coupled ? 'one' : 'two';
-        if (m.coupled) ours.replaceChildren(rig); else ours.replaceChildren(trailer, truck);
+      if (mv) {
+        if (showing !== (m.coupled ? 'one' : 'two')) {
+          showing = m.coupled ? 'one' : 'two';
+          mv.rig.show(m.coupled);
+          mv.tractor.show(!m.coupled);
+          mv.trailer.show(!m.coupled);
+        }
+        if (m.coupled) mv.rig.place(mid.at.x, mid.at.y, mid.heading, bob);
+        else {
+          const behind = onRoute(m.trailer);
+          mv.trailer.place(behind.at.x, behind.at.y, behind.heading);
+          mv.tractor.place(cab.at.x, cab.at.y, cab.heading, bob);
+        }
       }
-      if (m.coupled) move(rig, mid.at, mid.heading, bob);
-      else {
-        const behind = onRoute(m.trailer);
-        move(trailer, behind.at, behind.heading);
-        move(truck, cab.at, cab.heading, bob);
-      }
-      const bandWanted = bandOf(mid.at.x + 4, mid.at.y + 4);
-      if (slots.current[bandWanted] && bandWanted !== bandNow && (bandNow < 0 || hidesNear(bandNow, bandWanted, mid.at))) {
-        bandNow = bandWanted;
-        slots.current[bandWanted]?.appendChild(ours);
-      }
-      const along = mid.heading === 'x' || mid.heading === '-x', long = (m.tractor - m.trailer) / 2 + 10;
-      Object.assign(lot, { x: mid.at.x, y: mid.at.y, hx: along ? long : 2.7, hy: along ? 2.7 : long });
       // The logo in the label: its small arrow is your truck and its large one the trailer, as far apart as those are.
       const gap = Math.round(Math.min(1, Math.max(0, (m.tractor - m.trailer - HITCH) / apart)) * 100) / 100;
       if (mark && gap !== gapWas) { gapWas = gap; mark.style.transform = `translateX(${(gap * 56).toFixed(1)}px)`; mark.style.opacity = (1 - gap * 0.45).toFixed(2); }
@@ -726,11 +614,10 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
       if (label && says !== e.tag) { e.tag = says; label.nodeValue = says; }
       // Your freight: waiting at the pickup until the forklift takes it, standing at the drop once it is off.
       const standingNow = freightAt(m);
-      for (const f of freight) {
-        f.stacks.forEach((k, i) => {
-          if (!k.put) k.put = place(k.el, k.spot, 'x');
-          const on = i < standingNow[f.at] ? 1 : 0;
-          if (k.put && on !== k.shown) { k.shown = on; fade(k.el, on); }
+      if (mv) for (const at of ['pickup', 'drop'] as const) {
+        mv.freight[at].forEach((k, i) => {
+          k.place(FREIGHT[at][i].x, FREIGHT[at][i].y, 'x');
+          k.show(i < standingNow[at]);
         });
       }
       // The forklift that loads and unloads it: there while the job lasts, and as far through its trips as the scroll is.
@@ -742,11 +629,12 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
         const facing: Heading = Math.abs(job.to.x - job.from.x) > Math.abs(job.to.y - job.from.y)
           ? (job.to.x > job.from.x ? 'x' : '-x') : (job.to.y > job.from.y ? 'y' : '-y');
         const where = { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k };
-        const side = beside(where, facing, 2.6, 1.2);
-        if (side) { if (move(loader, where, facing)) order(loader, side); } else place(loader, where, facing);
-        loader.dataset.carrying = (m.lift.at === 'pickup') === out ? 'yes' : 'no';
-        fade(loader, 1);
-      } else fade(loader, 0);
+        if (mv) {
+          mv.loader.place(where.x, where.y, facing);
+          mv.loader.part('load', (m.lift.at === 'pickup') === out);
+          mv.loader.show(true);
+        }
+      } else mv?.loader.show(false);
 
       // Exhaust while the truck drives.
       if (moving && now > e.nextPuff) {
@@ -759,70 +647,55 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
         if (p.out) return;
         p.age += dt;
         p.z += dt * 6;
-        const el = puffs.current[i];
-        if (!el) return;
+        const puff = mv?.puffs[i];
+        if (!puff) return;
         const life = 1.1;
-        if (p.age > life) { el.setAttribute('opacity', '0'); p.out = true; return; }
-        const s = iso(p.x, p.y, p.z);
-        el.setAttribute('transform', `translate(${(s.x + ox).toFixed(1)} ${(s.y + oy).toFixed(1)}) scale(${((0.9 + p.age * 2.4) * 5).toFixed(2)})`);
-        el.setAttribute('opacity', (0.55 * (1 - p.age / life)).toFixed(2));
+        if (p.age > life) { puff.show(false); p.out = true; return; }
+        puff.place(p.x, p.y, 'x', p.z);
+        puff.scale(0.9 + p.age * 2.4);
+        puff.fade(0.55 * (1 - p.age / life));
+        puff.show(true);
       });
 
       // The world's own life (only what is in sight is touched).
       const c = e.clock;
-      TRAFFIC.forEach((v, i) => {
-        const mv = trafficAt(v, c);
-        const side = beside(mv.at, mv.heading, 4.6, 1.5);
-        if (!move(cars[i], mv.at, mv.heading)) return;
-        if (side) { order(cars[i], side); carBand[i] = bandNow; }
-        else {
-          // (Like your truck, a car changes band only when that changes what it is in front of.)
-          const wanted = bandOf(mv.at.x + 2, mv.at.y + 2);
-          if (slots.current[wanted] && wanted !== carBand[i] && (carBand[i] < 0 || cars[i].parentNode !== slots.current[carBand[i]] || hidesNear(carBand[i], wanted, mv.at))) {
-            carBand[i] = wanted;
-            slots.current[wanted]?.appendChild(cars[i]);
-          }
-        }
-        fade(cars[i], mv.fade);
-      });
-      FORKLIFTS.forEach((sh, i) => {
-        const f = shuttleAt(sh, c);
-        // Facing the trailer on the way out, reversing back for the next.
-        if (place(lifts[i], f.at, f.out ? f.heading : ({ x: '-x', '-x': 'x', y: '-y', '-y': 'y' } as const)[f.heading])) lifts[i].dataset.carrying = f.out ? 'yes' : 'no';
-      });
-      WALKERS.forEach((sh, i) => {
-        const f = shuttleAt(sh, c);
-        place(people[i], f.at, f.heading, e.lively ? Math.abs(Math.sin(c * 7 + i)) * 0.25 : 0);
-      });
-      FERRIES.forEach((sh, i) => {
-        const f = shuttleAt(sh, c);
-        place(boats[i], f.at, f.heading, e.lively ? Math.sin(c * 1.7 + i) * 0.12 : 0);
-      });
-      const tr = trainAt(c);
-      if (train.current) {
-        const head = iso(tr.x, RAIL_Y, 0), tail = iso(tr.x - 110, RAIL_Y, 0);
-        if (inSight(head.x + ox, head.y + oy, 60) || inSight(tail.x + ox, tail.y + oy, 60)) {
-          train.current.setAttribute('transform', `translate(${(head.x + ox).toFixed(1)} ${(head.y + oy).toFixed(1)})`);
-          fade(train.current, tr.fade);
-        }
+      if (mv) {
+        const m3 = mv;
+        TRAFFIC.forEach((v, i) => {
+          const t = trafficAt(v, c);
+          m3.cars[i].place(t.at.x, t.at.y, t.heading);
+          m3.cars[i].fade(t.fade);
+        });
+        FORKLIFTS.forEach((sh, i) => {
+          const f = shuttleAt(sh, c);
+          // Facing the trailer on the way out, reversing back for the next.
+          m3.lifts[i].place(f.at.x, f.at.y, f.out ? f.heading : BACKWARDS[f.heading]);
+          m3.lifts[i].part('load', f.out);
+        });
+        WALKERS.forEach((sh, i) => {
+          const f = shuttleAt(sh, c);
+          m3.people[i].place(f.at.x, f.at.y, f.heading, e.lively ? Math.abs(Math.sin(c * 7 + i)) * 0.25 : 0);
+        });
+        FERRIES.forEach((sh, i) => {
+          const f = shuttleAt(sh, c);
+          m3.boats[i].place(f.at.x, f.at.y, f.heading, e.lively ? Math.sin(c * 1.7 + i) * 0.12 : 0);
+        });
+        const tr = trainAt(c);
+        m3.train.place(tr.x, RAIL_Y, 'x');
+        m3.train.fade(tr.fade);
+        // (The rotors face the viewer's way, across the line of sight.)
+        m3.rotors.forEach((r, i) => {
+          const t = world.turbines[i];
+          r.place(t.x, t.y, Math.PI / 4);
+          r.spin(((c * 70 + i * 40) * Math.PI) / 180);
+        });
+        CLOUDS.forEach((_, i) => {
+          const p = cloudAt(i, c);
+          m3.clouds[i].place(p.x, p.y, 'x');
+          m3.clouds[i].fade(0.82);
+        });
+        draw();
       }
-      blades.current.forEach((bl, i) => {
-        if (!bl) return;
-        const t = world.turbines[i];
-        const s = iso(t.x, t.y, 27.2);
-        if (!inSight(s.x + ox, s.y + oy, 80)) return;
-        bl.setAttribute('transform', `translate(${(s.x + ox).toFixed(1)} ${(s.y + oy).toFixed(1)}) rotate(${((c * 70 + i * 40) % 360).toFixed(1)})`);
-      });
-      // Clouds and their shadows are pictures of their own, slid by the graphics card: nothing is redrawn for them.
-      CLOUDS.forEach((cl, i) => {
-        const p = cloudAt(i, c);
-        const above = iso(p.x, p.y, CLOUD_HEIGHT), down = iso(p.x, p.y, 0);
-        const cloud = clouds.current[i], shade = shades.current[i];
-        const high = `translate3d(${((above.x + ox - 90 * cl.size) * z).toFixed(1)}px, ${((above.y + oy - 40 * cl.size) * z).toFixed(1)}px, 0)`;
-        const low = `translate3d(${((down.x + ox - 80 * cl.size) * z).toFixed(1)}px, ${((down.y + oy - 38 * cl.size) * z).toFixed(1)}px, 0)`;
-        if (cloud && drifted[2 * i] !== high) { drifted[2 * i] = high; cloud.style.transform = high; }
-        if (shade && drifted[2 * i + 1] !== low) { drifted[2 * i + 1] = low; shade.style.transform = low; }
-      });
 
       if (meterEl) run.work += performance.now() - began;
       if (e.visible) frame = window.requestAnimationFrame(tick);
@@ -838,7 +711,7 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
     });
     seen.observe(st);
     start();
-    return () => { seen.disconnect(); stopLoop(); lightsOn.current = null; inkPrelude(null); window.clearTimeout(restGuard); lights?.dispose(); aside.disconnect(); if (bringBack) unidle(bringBack); inkWatch?.disconnect(); window.removeEventListener('click', onPress, true); all.forEach((el) => el.remove()); };
+    return () => { seen.disconnect(); stopLoop(); lightsOn.current = null; inkPrelude(null); window.clearTimeout(restGuard); lights?.dispose(); aside.disconnect(); inkWatch?.disconnect(); window.removeEventListener('click', onPress, true); gone = true; themeWatch.disconnect(); w3?.dispose(); };
   }, [world]);
 
   const onKeys = (ev: KeyboardEvent) => {
@@ -847,58 +720,6 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
     ev.preventDefault();
     goTo(stop === STOPS - 1 && ev.key === 'ArrowRight' ? 1 : keys[ev.key]);
   };
-
-  // The drawing, made once, in three layers. The world itself never changes,
-  // so it is painted once and only slides: the ground and what lies flat on
-  // it; then what stands (its own layer, so the town can rise out of the
-  // ground as the scene arrives). Over them, a light layer for everything that moves:
-  // cloud shadows, then band by band what stands just in front of a road
-  // (drawn again here) with a slot after each band for whatever is moving
-  // through it; the train, the turbines' blades, exhaust and clouds on top.
-  const floor = useMemo(() => (
-    <g transform={`translate(${-world.minX} ${-world.minY})`}>
-      <g>{faceList(world.ground)}</g>
-      <g>{world.flats.map((f, i) => <polygon key={i} className={`mt-${f.kind}`} points={f.points} />)}</g>
-    </g>
-  ), [world]);
-  const standing = useMemo(() => (
-    <g transform={`translate(${-world.minX} ${-world.minY})`}>
-      <g>{world.wildShadows.map((f, i) => <polygon key={i} className="mt-shadow" points={f.points} />)}</g>
-      {world.bands.map((band, i) => <g key={i}>{faceList(band)}</g>)}
-    </g>
-  ), [world]);
-  const builtOnly = useMemo(() => (
-    <g transform={`translate(${-world.minX} ${-world.minY})`}>
-      {world.built.map((band, i) => band.length > 0 && <g key={i}>{faceList(band)}</g>)}
-    </g>
-  ), [world]);
-  const moving = useMemo(() => {
-    const offset = `translate(${-world.minX} ${-world.minY})`;
-    return (
-      <>
-        {world.occluders.map((band, i) => (
-          <g key={i}>
-            {band.map((run, k) => (
-              <g key={k} transform={offset} className={run.wild ? 'jw-wild-part' : undefined} ref={run.wild ? (el) => { if (el && !wilds.current.includes(el)) wilds.current.push(el); } : undefined}>{faceList(run.faces)}</g>
-            ))}
-            <g ref={(el) => { slots.current[i] = el; }} />
-          </g>
-        ))}
-        <g ref={train} className="jw-train">{faceList(TRAIN)}</g>
-        <g className="jw-blades">
-          {world.turbines.map((_, i) => (
-            <g key={i} ref={(el) => { blades.current[i] = el; }}>
-              {[0, 120, 240].map((a) => <rect key={a} x={-1.5} y={-62} width={3} height={62} rx={1.5} transform={`rotate(${a})`} />)}
-              <circle r={4} />
-            </g>
-          ))}
-        </g>
-        <g className="jw-smoke">
-          {Array.from({ length: PUFFS }, (_, i) => <circle key={i} r={1} opacity={0} ref={(el) => { puffs.current[i] = el; }} />)}
-        </g>
-      </>
-    );
-  }, [world]);
 
   const step = stop - 1; // -1 on the opening
   const at = (x: number, y: number, z: number) => {
@@ -911,40 +732,11 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
       {/* "How it works" lands at the start of the section. */}
       <span id="journey" className="jw-mark" aria-hidden="true" />
       <div className={`jw-stage${lively ? '' : ' is-still'}`} ref={stage} data-stop={stop} data-ink-pin="">
+        <canvas
+          className="jw-gl" ref={gl} role="img"
+          aria-label="A miniature of the load’s round trip: your office and yard, the orchards and the cold store in Fresno where it is picked up, the switchbacks over the snowy Sierra, the warehouse district in Reno where it is delivered, downtown with the customer’s tower, and home again; with traffic, a goods train, forklifts, wind turbines and people at work."
+        />
         <div className="jw-board" ref={board} style={{ width: Math.round(world.width * scale), height: Math.round(world.height * scale) }}>
-          <svg
-            className="jw-map" width={Math.round(world.width * scale)} height={Math.round(world.height * scale)} viewBox={`0 0 ${world.width} ${world.height}`}
-            role="img" aria-label="A miniature of the load’s round trip: your office and yard, the orchards and the cold store in Fresno where it is picked up, the switchbacks over the snowy Sierra, the warehouse district in Reno where it is delivered, downtown with the customer’s tower, and home again; with traffic, a goods train, forklifts, wind turbines and people at work."
-          >
-            {floor}
-          </svg>
-          {lead && (
-            <svg className="jw-map jw-over jw-town" ref={town} width={Math.round(world.width * scale)} height={Math.round(world.height * scale)} viewBox={`0 0 ${world.width} ${world.height}`} aria-hidden="true">
-              {builtOnly}
-            </svg>
-          )}
-          <svg className="jw-map jw-over jw-wild" ref={up} width={Math.round(world.width * scale)} height={Math.round(world.height * scale)} viewBox={`0 0 ${world.width} ${world.height}`} aria-hidden="true">
-            {standing}
-          </svg>
-          <div className="jw-drifts" ref={ground} aria-hidden="true">
-            {CLOUDS.map((cl, i) => (
-              <svg key={i} className="jw-drift" ref={(el) => { shades.current[i] = el; }} width={Math.ceil(160 * cl.size * scale)} height={Math.ceil(76 * cl.size * scale)} viewBox={`${-80 * cl.size} ${-38 * cl.size} ${160 * cl.size} ${76 * cl.size}`}>
-                <ellipse rx={80 * cl.size} ry={38 * cl.size} className="mt-cloudshade" />
-              </svg>
-            ))}
-          </div>
-          <svg ref={life} className="jw-map jw-over" width={Math.round(world.width * scale)} height={Math.round(world.height * scale)} viewBox={`0 0 ${world.width} ${world.height}`} aria-hidden="true">
-            {moving}
-          </svg>
-          <div className="jw-drifts" ref={sky} aria-hidden="true">
-            {CLOUDS.map((cl, i) => (
-              <svg key={i} className="jw-drift jw-cloud" ref={(el) => { clouds.current[i] = el; }} width={Math.ceil(180 * cl.size * scale)} height={Math.ceil(72 * cl.size * scale)} viewBox={`${-90 * cl.size} ${-40 * cl.size} ${180 * cl.size} ${72 * cl.size}`}>
-                <ellipse cx={-34 * cl.size} cy={6 * cl.size} rx={50 * cl.size} ry={22 * cl.size} />
-                <ellipse cx={26 * cl.size} cy={4 * cl.size} rx={56 * cl.size} ry={24 * cl.size} />
-                <ellipse cx={-4 * cl.size} cy={-12 * cl.size} rx={42 * cl.size} ry={24 * cl.size} />
-              </svg>
-            ))}
-          </div>
           <div className="jw-places" ref={places} aria-hidden="true">
             <span className="jw-place jw-ours" ref={tag}>
               <span className="jw-pin">
@@ -959,14 +751,13 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
             ))}
           </div>
         </div>
-        <div className="jw-shield" aria-hidden="true" />
         <div className="jw-tilt jw-tilt-top" aria-hidden="true" />
         <div className="jw-tilt jw-tilt-bottom" aria-hidden="true" />
         <div className="jw-cut" ref={cutEl} aria-hidden="true" />
         {metered && <div className="jw-meter" ref={meter} aria-hidden="true" />}
         <div className="jw-dim" ref={dim} aria-hidden="true" />
         {lead && <canvas className="jw-lights" ref={lightsEl} aria-hidden="true" />}
-        {lead && <div className={`jw-cover${shown ? ' is-gone' : ''}`} aria-hidden="true" />}
+        {lead && <div className={`jw-cover${shown && ready ? ' is-gone' : ''}`} aria-hidden="true" />}
         <div className="jw-veil jw-veil-top" ref={veilTop} aria-hidden="true" />
         <div className="jw-veil jw-veil-bottom" ref={veilBottom} aria-hidden="true" />
         <div className="jw-ui" ref={ui}>

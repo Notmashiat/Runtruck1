@@ -319,6 +319,8 @@ html:has(.hm) { scroll-padding-top: 96px; scrollbar-color: var(--hm-doc-muted) v
 .jw-mark { position: absolute; left: 0; top: 96px; width: 1px; height: 1px; }
 .jw-stage { position: sticky; top: 0; height: 100dvh; overflow: clip; background: var(--hm-color-paper); }
 .jw-board { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
+/* The world, drawn in 3D (world3d/): the size of the stage, under the place names and everything over the scene. */
+.jw-gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .jw-map { overflow: hidden; will-change: transform; } /* each layer painted on its own, so what moves never repaints the world */
 .jw-over { position: absolute; left: 0; top: 0; pointer-events: none; }
 .jw-places { position: absolute; left: 0; top: 0; width: 0; height: 0; }

@@ -1,0 +1,82 @@
+// A bench for the landing page's 3D world: one still picture of any part of it, close up, by day or night,
+// with the things that move set out where they would be at a given moment. For working on how the world looks
+// without loading the page. (Served by the dev server only: npx vite, then /lab/world3d.html?...)
+//
+//   x, y     the world point in the middle of the picture (miniature.ts coordinates)   default: your yard
+//   zoom     the page's scale (the page uses 0.46 on a phone, 0.6 to 0.82 on a computer)  default 1.6
+//   theme    light | dark                                                               default light
+//   t        the world's clock, in seconds (where the traffic, train... are)            default 20
+//   truck    a moment of the journey, in its units (miniature.ts: journeyAt), to show your truck at
+//   room     1: an empty showroom: every kind of vehicle in a row on bare ground, nothing else
+//   lean     1: drawn as on a phone
+//
+// When the picture is drawn, window.__done is true (for a script taking screenshots).
+import {
+  buildWorld, iso, journeyAt, onRoute, trafficAt, shuttleAt, trainAt, cloudAt, TRAFFIC, FORKLIFTS, WALKERS, FERRIES, CLOUDS,
+  RAIL_Y, RIG_MID, FREIGHT, type World, type Heading,
+} from '../src/pages/marketing/miniature';
+import { createWorld3D, makeMovers } from '../src/pages/marketing/world3d';
+
+const q = new URLSearchParams(location.search);
+const num = (k: string, d: number) => (q.has(k) ? Number(q.get(k)) : d);
+const dark = q.get('theme') === 'dark';
+const room = q.get('room') === '1';
+document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+
+const full = buildWorld();
+// The showroom: bare ground, the same size as the world.
+const world: World = room ? { ...full, boxes: [], flats: [], turbines: [] } : full;
+const canvas = document.getElementById('c') as HTMLCanvasElement;
+const w3 = createWorld3D(canvas, world, { dark, lean: q.get('lean') === '1' });
+if (!w3) throw new Error('no WebGL');
+const mv = makeMovers(w3, world);
+const t = num('t', 20);
+
+const x = num('x', room ? 300 : 380), y = num('y', room ? 300 : 690), z = num('zoom', 1.6);
+const W = innerWidth, H = innerHeight;
+const ox = -world.minX, oy = -world.minY;
+const s = iso(x, y, 0);
+const view = { tx: W / 2 - (s.x + ox) * z, ty: H / 2 - (s.y + oy) * z, z, w: W, h: H, ox, oy, dpr: devicePixelRatio || 1 };
+
+const all = [mv.trailer, mv.tractor, mv.rig, mv.loader, ...mv.freight.pickup, ...mv.freight.drop, ...mv.cars, ...mv.lifts, ...mv.people, ...mv.boats, mv.train, ...mv.rotors, ...mv.clouds, ...mv.puffs];
+all.forEach((m) => m.show(false));
+
+if (room) {
+  // Every kind in a row along x, facing +x, 14 units apart; your rig, then the tractor and the trailer apart.
+  const row: [typeof mv.rig, number][] = [[mv.rig, 0], [mv.tractor, 0], [mv.trailer, 0], [mv.loader, 0], [mv.freight.pickup[0], 0], [mv.people[0], 0], [mv.boats[0], 0]];
+  const firstOfModel = new Map<number, number>();
+  TRAFFIC.forEach((v, i) => { if (!firstOfModel.has(v.model)) firstOfModel.set(v.model, i); });
+  [...firstOfModel.values()].forEach((i) => row.push([mv.cars[i], 0]));
+  row.forEach(([m], i) => { m.show(true); m.fade(1); m.place(x - 60 + i * 16, y, 'x'); });
+  mv.loader.part('load', true);
+  mv.train.show(true); mv.train.fade(1); mv.train.place(x + 60, y + 24, 'x');
+  mv.rotors[0]?.show(true);
+} else {
+  // The world at moment t, and your truck where the journey has it.
+  TRAFFIC.forEach((v, i) => { const a = trafficAt(v, t); mv.cars[i].place(a.at.x, a.at.y, a.heading); mv.cars[i].fade(a.fade); mv.cars[i].show(true); });
+  FORKLIFTS.forEach((sh, i) => { const f = shuttleAt(sh, t); mv.lifts[i].place(f.at.x, f.at.y, f.heading); mv.lifts[i].part('load', f.out); mv.lifts[i].show(true); });
+  WALKERS.forEach((sh, i) => { const f = shuttleAt(sh, t); mv.people[i].place(f.at.x, f.at.y, f.heading); mv.people[i].show(true); });
+  FERRIES.forEach((sh, i) => { const f = shuttleAt(sh, t); mv.boats[i].place(f.at.x, f.at.y, f.heading); mv.boats[i].show(true); });
+  const tr = trainAt(t); mv.train.place(tr.x, RAIL_Y, 'x'); mv.train.fade(tr.fade); mv.train.show(true);
+  world.turbines.forEach((tb, i) => { mv.rotors[i].place(tb.x, tb.y, Math.PI / 4); mv.rotors[i].spin(t); mv.rotors[i].show(true); });
+  CLOUDS.forEach((_, i) => { const p = cloudAt(i, t); mv.clouds[i].place(p.x, p.y, 'x'); mv.clouds[i].fade(0.82); mv.clouds[i].show(q.get('clouds') !== '0'); });
+  (['pickup', 'drop'] as const).forEach((at) => mv.freight[at].forEach((k, i) => { k.place(FREIGHT[at][i].x, FREIGHT[at][i].y, 'x'); k.show(true); }));
+  const m = journeyAt(num('truck', 0));
+  const mid = onRoute((m.tractor + m.trailer) / 2);
+  if (m.coupled) {
+    mv.rig.show(true);
+    mv.rig.place(mid.at.x, mid.at.y, mid.heading);
+  } else {
+    const cab = onRoute(m.tractor), behind = onRoute(m.trailer);
+    mv.tractor.show(true); mv.trailer.show(true);
+    mv.tractor.place(cab.at.x, cab.at.y, cab.heading as Heading);
+    mv.trailer.place(behind.at.x, behind.at.y, behind.heading as Heading);
+  }
+  void RIG_MID;
+}
+
+w3.nature(1);
+const draw = () => w3.render(view);
+draw();
+requestAnimationFrame(() => { draw(); requestAnimationFrame(() => { (window as unknown as { __done: boolean }).__done = true; }); });
+(window as unknown as { __lab: unknown }).__lab = { w3, mv, world, view, draw };

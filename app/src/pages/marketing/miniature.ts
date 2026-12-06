@@ -2,10 +2,11 @@
 // as a small isometric country the camera flies across.
 //
 // Everything here is plain geometry, worked out once: boxes in world units
-// (x runs right-down on screen, y left-down, z up), projected to the screen
-// and drawn as SVG polygons by JourneyWorld.tsx. A box shows three faces
-// (its top, its +y side on the left and its +x side on the right); the
-// stylesheet colours each face by its material, so no colour is written here.
+// (x runs right-down on screen, y left-down, z up), and the flat shapes that
+// lie on the ground. The scene is drawn in 3D from it (world3d/), with real
+// light and shade; each thing is tagged with what it is (a tree, a building,
+// a truck...) so that it can be drawn as that thing, and its colours are
+// named by material (world3d/palette.ts gives them, by day and by night).
 //
 // The heart of the world is a square 1,000 units a side. A loop road leaves
 // your yard, runs east past the orchards to the cold store in Fresno, climbs
@@ -36,40 +37,30 @@ export type Flat = 'asphalt' | 'lane' | 'wheat' | 'soil' | 'pasture' | 'plaza' |
 export type Side = 't' | 'l' | 'r';
 
 export interface Pt { x: number; y: number }
-export interface Face { mat: Mat; side: Side; points: string }
-export interface Patch { kind: Flat; points: string }
-// (`on`: a box that stands on another, wider one is drawn with it, after it: see standing.)
-export interface Box { x: number; y: number; z: number; w: number; d: number; h: number; mat: Mat; top?: Mat; on?: { base: Box; at: Pt; order: number }; nature?: boolean }
+// A point in the world (x, y on the ground, z up).
+export type Corner = [number, number, number];
+// A flat shape lying on the ground (a field, a road, a lane mark), a little above it by its own z.
+export interface Patch { kind: Flat; points: Corner[] }
+// What a group of boxes is, so it can be drawn as that thing: every box of one thing shares one tag. `x`, `y`
+// (and `z`) are where it stands; the rest says how it is made (see the function that makes it).
+export type TagKind = 'tree' | 'pine' | 'orchard' | 'building' | 'house' | 'rig' | 'car' | 'van' | 'boxtruck' | 'plane'
+  | 'sailboat' | 'tent' | 'crane' | 'container' | 'lamp' | 'turbine' | 'massif' | 'canopy' | 'dock';
+export interface Tag { kind: TagKind; x: number; y: number; z?: number; s?: number; w?: number; d?: number; h?: number; heading?: Heading; mat?: Mat; every?: number; crown?: Mat }
+// (`on`: a box that stands on another, wider one: what stands on a hill is nature with the hill, see wild.)
+export interface Box { x: number; y: number; z: number; w: number; d: number; h: number; mat: Mat; top?: Mat; on?: { base: Box; at: Pt; order: number }; nature?: boolean; tag?: Tag }
+// The things in a list of boxes marked as one: each gets the same tag.
+const tagged = (tag: Tag, boxes: Box[]): Box[] => boxes.map((b) => ({ ...b, tag }));
 
 // World to screen, before the world's own offset.
 export const iso = (x: number, y: number, z = 0): Pt => ({ x: (x - y) * COS * UNIT, y: ((x + y) / 2 - z) * UNIT });
 
-const r1 = (n: number) => Math.round(n * 10) / 10;
-const pts = (corners: [number, number, number][]) => corners.map(([x, y, z]) => {
-  const p = iso(x, y, z);
-  return `${r1(p.x)},${r1(p.y)}`;
-}).join(' ');
+const pts = (corners: Corner[]): Corner[] => corners;
 // A round patch on the ground (a pool of light under a lamp).
-const disc = (x: number, y: number, r: number, z = 0.05) => pts(Array.from({ length: 12 }, (_, i): [number, number, number] => [x + r * Math.cos((i * Math.PI) / 6), y + r * Math.sin((i * Math.PI) / 6), z]));
+const disc = (x: number, y: number, r: number, z = 0.05) => pts(Array.from({ length: 12 }, (_, i): Corner => [x + r * Math.cos((i * Math.PI) / 6), y + r * Math.sin((i * Math.PI) / 6), z]));
 const rect = (x: number, y: number, w: number, d: number, z = 0) => pts([[x, y, z], [x + w, y, z], [x + w, y + d, z], [x, y + d, z]]);
 
-function faces(b: Box): Face[] {
-  const { x, y, z, w, d, h } = b;
-  const x1 = x + w, y1 = y + d, z1 = z + h;
-  const out: Face[] = [];
-  if (h > 0) {
-    out.push({ mat: b.mat, side: 'l', points: pts([[x, y1, z], [x1, y1, z], [x1, y1, z1], [x, y1, z1]]) });
-    out.push({ mat: b.mat, side: 'r', points: pts([[x1, y, z], [x1, y1, z], [x1, y1, z1], [x1, y, z1]]) });
-  }
-  out.push({ mat: b.top ?? b.mat, side: 't', points: pts([[x, y, z1], [x1, y, z1], [x1, y1, z1], [x, y1, z1]]) });
-  return out;
-}
-
-// Painter's order: further boxes (smaller x + y) first, higher ones later.
-const depth = (b: Box) => (b.on ? b.on.at.x + b.on.at.y + b.on.order : b.x + b.w / 2 + b.y + b.d / 2 + b.z * 0.01);
-// Things standing on a wide base (the tiers of a mountain, the trees on them) are nearer the viewer than the
-// base's middle says, so the base would be painted over them: they are drawn with the base instead, tiers
-// first from the bottom up, then what stands on them from the back to the front.
+// Things standing on a wide base: the tiers of a mountain, the trees on them, what is on a roof. (Whatever
+// stands on a hill is nature with the hill: see wild.)
 function standing(base: Box, tiers: Box[], things: Box[] = []): Box[] {
   const at = { x: base.x + base.w / 2, y: base.y + base.d / 2 };
   return [
@@ -78,14 +69,6 @@ function standing(base: Box, tiers: Box[], things: Box[] = []): Box[] {
     ...things.map((b) => ({ ...b, on: { base, at, order: 1 + 0.0001 * (b.x + b.y) + 0.000001 * b.z } })),
   ];
 }
-const drawOrder = (boxes: Box[]) => [...boxes].sort((a, b) => depth(a) - depth(b)).flatMap(faces);
-
-// What stands in the world is drawn in bands of depth, back to front. A
-// thing that moves is put into the band it is in, so it passes in front of
-// what is behind it and behind what is in front.
-const BAND = 10;
-export const bandOf = (x: number, y: number) => Math.max(0, Math.floor((x + y) / BAND));
-
 const clamp01 = (n: number) => (n > 1 ? 1 : n > 0 ? n : 0);
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
@@ -376,41 +359,11 @@ function turned(boxes: Box[], heading: Heading): Box[] {
     }
   });
 }
-const headings: Heading[] = ['x', '-y', 'y', '-x'];
-// A model's boxes in an exact order to paint them in. Two boxes that stand apart along an axis have a
-// certain order: the one further back along the ground, or lower, is painted first (where they stand apart
-// along two axes that disagree, neither is ever in front of the other on screen, so either order will do).
-// Each box is painted once everything that must come before it has been; among those ready, the furthest
-// back first. (Sorting by a box's middle, which the world's drawing does, gets a long box and a short one on
-// top of it wrong from two of the four sides.)
-export function exactOrder(boxes: Box[]): Box[] {
-  const n = boxes.length, EPS = 1e-6;
-  const after: number[][] = boxes.map(() => []);
-  const waiting = boxes.map(() => 0);
-  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
-    const a = boxes[i], b = boxes[j];
-    // -1: a is behind b along that axis; 1: in front of it; 0: they overlap along it.
-    const apart = (a0: number, a1: number, b0: number, b1: number) => (a1 <= b0 + EPS ? -1 : b1 <= a0 + EPS ? 1 : 0);
-    const ways = [apart(a.x, a.x + a.w, b.x, b.x + b.w), apart(a.y, a.y + a.d, b.y, b.y + b.d), apart(a.z, a.z + a.h, b.z, b.z + b.h)].filter((w) => w !== 0);
-    if (ways.length > 1 && ways.some((w) => w !== ways[0])) continue;
-    const aFirst = ways.length ? ways[0] < 0 : depth(a) <= depth(b);
-    after[aFirst ? i : j].push(aFirst ? j : i);
-    waiting[aFirst ? j : i]++;
-  }
-  const out: Box[] = [], done = boxes.map(() => false);
-  while (out.length < n) {
-    let next = -1;
-    for (let i = 0; i < n; i++) if (!done[i] && waiting[i] === 0 && (next < 0 || depth(boxes[i]) < depth(boxes[next]))) next = i;
-    // (A ring of boxes each behind the next cannot be drawn rightly in any order: take the furthest back.)
-    if (next < 0) for (let i = 0; i < n; i++) if (!done[i] && (next < 0 || depth(boxes[i]) < depth(boxes[next]))) next = i;
-    done[next] = true;
-    out.push(boxes[next]);
-    after[next].forEach((j) => { waiting[j]--; });
-  }
-  return out;
-}
-const model = (boxes: Box[]) => Object.fromEntries(headings.map((h) => [h, exactOrder(turned(boxes, h)).flatMap(faces)])) as Record<Heading, Face[]>;
-const placed = (boxes: Box[], x: number, y: number, heading: Heading): Box[] => turned(boxes, heading).map((b) => ({ ...b, x: b.x + x, y: b.y + y }));
+// A model is a list of boxes about its own centre, facing +x (world3d/ turns it to face the way it goes).
+const placed = (boxes: Box[], x: number, y: number, heading: Heading, kind?: TagKind): Box[] => {
+  const out = turned(boxes, heading).map((b) => ({ ...b, x: b.x + x, y: b.y + y }));
+  return kind ? tagged({ kind, x, y, heading }, out) : out;
+};
 
 // A tractor-trailer.
 const RIG: Box[] = [
@@ -462,12 +415,12 @@ const TRAILER_BOXES: Box[] = [
   { x: -9.65, y: -2.4, z: 2.2, w: 0.2, d: 0.7, h: 0.6, mat: 'pallet' },
   ...wheels([-8.2, -6]),
 ];
-export const TRACTOR = model(TRACTOR_BOXES);
-export const TRAILER = model(TRAILER_BOXES);
+export const TRACTOR: Box[] = TRACTOR_BOXES;
+export const TRAILER: Box[] = TRAILER_BOXES;
 // (How far ahead of the coupled rig's middle the tractor's turning point is.)
 export const RIG_MID = HITCH / 2;
 const moved = (boxes: Box[], dx: number) => boxes.map((b) => ({ ...b, x: b.x + dx }));
-export const COUPLED = model([...moved(TRAILER_BOXES, RIG_MID - HITCH), ...moved(TRACTOR_BOXES, RIG_MID)]);
+export const COUPLED: Box[] = [...moved(TRAILER_BOXES, RIG_MID - HITCH), ...moved(TRACTOR_BOXES, RIG_MID)];
 
 const car = (body: Mat): Box[] => [
   { x: -2.8, y: -1.3, z: 0.1, w: 5.6, d: 2.6, h: 0.4, mat: 'dark' },
@@ -485,21 +438,23 @@ const boxTruck: Box[] = [
   { x: -5, y: -2, z: 0.9, w: 7, d: 4, h: 4.6, mat: 'white' },
   { x: 2.2, y: -2, z: 0.9, w: 2.8, d: 4, h: 3.4, mat: 'wine' },
 ];
-export const TRAFFIC_MODELS = [model(car('white')), model(van('sun')), model(car('wine')), model(boxTruck), model(car('sun')), model(van('white'))];
+export const TRAFFIC_MODELS: Box[][] = [car('white'), van('sun'), car('wine'), boxTruck, car('sun'), van('white')];
+// (What each of those is.)
+export const TRAFFIC_KINDS: TagKind[] = ['car', 'van', 'car', 'boxtruck', 'car', 'van'];
 
 // A forklift, and the pallet on its forks.
-export const FORKLIFT = model([
+export const FORKLIFT: Box[] = ([
   { x: -1.6, y: -1, z: 0.3, w: 2.6, d: 2, h: 1.7, mat: 'sun' },
   { x: -1.3, y: -0.8, z: 2, w: 1.4, d: 1.6, h: 1.5, mat: 'dark' },
   { x: 1, y: -0.9, z: 0.3, w: 0.3, d: 1.8, h: 3.8, mat: 'dark' },
   { x: 1.3, y: -0.7, z: 0.3, w: 1.7, d: 1.4, h: 0.2, mat: 'dark' },
 ]);
 // A stack of freight on a pallet, standing on the ground.
-export const STACK = model([{ x: -1.7, y: -1.7, z: 0, w: 3.4, d: 3.4, h: 0.4, mat: 'dark' }, { x: -1.5, y: -1.5, z: 0.4, w: 3, d: 3, h: 2, mat: 'pallet' }, { x: -1.5, y: -1.5, z: 2.4, w: 3, d: 3, h: 1.6, mat: 'pallet' }]);
-export const LOAD_ON_FORKS = model([{ x: 1.4, y: -1, z: 0.5, w: 2, d: 2, h: 1.8, mat: 'pallet' }]);
+export const STACK: Box[] = ([{ x: -1.7, y: -1.7, z: 0, w: 3.4, d: 3.4, h: 0.4, mat: 'dark' }, { x: -1.5, y: -1.5, z: 0.4, w: 3, d: 3, h: 2, mat: 'pallet' }, { x: -1.5, y: -1.5, z: 2.4, w: 3, d: 3, h: 1.6, mat: 'pallet' }]);
+export const LOAD_ON_FORKS: Box[] = ([{ x: 1.4, y: -1, z: 0.5, w: 2, d: 2, h: 1.8, mat: 'pallet' }]);
 
 // A person in a hi-vis vest.
-export const PERSON = model([
+export const PERSON: Box[] = ([
   { x: -0.35, y: -0.35, z: 0, w: 0.7, d: 0.7, h: 1.6, mat: 'dark' },
   { x: -0.4, y: -0.45, z: 1.6, w: 0.8, d: 0.9, h: 1.2, mat: 'sun' },
   { x: -0.3, y: -0.3, z: 2.8, w: 0.6, d: 0.6, h: 0.6, mat: 'roof' },
@@ -508,7 +463,7 @@ export const PERSON = model([
 // A goods train: a locomotive and six wagons, facing +x, its front at 0.
 const WAGONS: Mat[] = ['sun', 'white', 'wine', 'white', 'sun', 'wine'];
 const TRAIN_LENGTH = 16 + WAGONS.length * 15;
-export const TRAIN = drawOrder([
+export const TRAIN: Box[] = ([
   { x: -16, y: -2.4, z: 0.4, w: 16, d: 4.8, h: 0.8, mat: 'dark' },
   { x: -16, y: -2.4, z: 1.2, w: 16, d: 4.8, h: 5, mat: 'wine' },
   { x: -4, y: -2.4, z: 6.2, w: 3, d: 4.8, h: 1, mat: 'dark' },
@@ -541,10 +496,10 @@ const plane = (tail: Mat): Box[] => [
   { x: -1, y: -0.5, z: 0, w: 1, d: 1, h: 1.2, mat: 'dark' },
 ];
 // Boats: one under sail, and the little ferry that plies between the pier and the island.
-const sailboat = (x: number, y: number, sail: Mat): Box[] => [
+const sailboat = (x: number, y: number, sail: Mat): Box[] => tagged({ kind: 'sailboat', x, y, mat: sail }, [
   B(x - 4, y - 1.5, 0, 8, 3, 1.4, 'white'), B(x - 0.3, y - 0.3, 1.4, 0.6, 0.6, 9.5, 'dark'), B(x + 0.4, y - 0.2, 2.8, 3.8, 0.4, 7, sail),
-];
-export const FERRY = model([
+]);
+export const FERRY: Box[] = ([
   { x: -6, y: -2.2, z: 0, w: 12, d: 4.4, h: 1.6, mat: 'white' },
   { x: -3.5, y: -1.7, z: 1.6, w: 6, d: 3.4, h: 2.2, mat: 'wine' },
   { x: 2.5, y: -1.5, z: 2.2, w: 0.2, d: 3, h: 1.2, mat: 'glass' },
@@ -564,8 +519,8 @@ function coastAt(y: number): number {
   return COAST[COAST.length - 1].x;
 }
 // A pond or a lake: a rounded shape about a centre, never quite a circle.
-function pond(cx: number, cy: number, rx: number, ry: number, wobble: number[]): string {
-  return pts(wobble.map((k, i): [number, number, number] => {
+function pond(cx: number, cy: number, rx: number, ry: number, wobble: number[]): Corner[] {
+  return pts(wobble.map((k, i): Corner => {
     const a = (i / wobble.length) * Math.PI * 2;
     return [cx + Math.cos(a) * rx * k, cy + Math.sin(a) * ry * k, 0.02];
   }));
@@ -573,41 +528,37 @@ function pond(cx: number, cy: number, rx: number, ry: number, wobble: number[]):
 
 // — the world —
 
-interface World {
-  ground: Face[];
+export interface World {
+  // Everything that stands, each box marked `nature` if it is nature (what grows, the hills, and whatever stands
+  // on a hill): behind the page's opening the world is shown without it.
+  boxes: Box[];
+  // What lies flat on the ground.
   flats: Patch[];
-  bands: Face[][]; // what stands, in bands of depth, each back to front
-  // What stands near enough in front of a road to hide what drives on it, band by band, to be drawn again over
-  // the things that move: in runs, in the order they are painted, each all nature or all built.
-  occluders: { wild: boolean; faces: Face[] }[][];
-  // The same standing world without what grows and the hills: what is behind the page's opening.
-  built: Face[][];
-  // The shadows nature casts (the ground's other shadows are among `flats`).
-  wildShadows: Patch[];
-  // Where on the ground each band's occluders stand ([x0, y0, x1, y1]), to tell whether one is near a thing that moves.
-  occluderLots: [number, number, number, number][][];
   turbines: Pt[];
+  // The rectangle of the world a screen can show, on the screen at a zoom of 1 (px, from iso).
   minX: number; minY: number; width: number; height: number;
+  // The same on the ground: the corners of the world, as [x, y] (the ground fills them).
+  ground: [number, number][];
 }
 
 // (What grows, and the hills, are marked as nature: behind the page's opening the world is shown without them.)
 const grown = (boxes: Box[]): Box[] => boxes.map((b) => ({ ...b, nature: true }));
-const tree = (x: number, y: number, s = 1): Box[] => grown([
+const tree = (x: number, y: number, s = 1): Box[] => tagged({ kind: 'tree', x, y, s }, grown([
   { x: x - 0.6, y: y - 0.6, z: 0, w: 1.2, d: 1.2, h: 2.5 * s, mat: 'pallet' },
   { x: x - 2.6 * s, y: y - 2.6 * s, z: 2.5 * s, w: 5.2 * s, d: 5.2 * s, h: 3.4 * s, mat: 'sun' },
   { x: x - 1.6 * s, y: y - 1.6 * s, z: 5.9 * s, w: 3.2 * s, d: 3.2 * s, h: 2.6 * s, mat: 'sun' },
-]);
+]));
 // A pine: a trunk and three tiers, each narrower than the one below.
-const pine = (x: number, y: number, s = 1, z = 0): Box[] => grown([
+const pine = (x: number, y: number, s = 1, z = 0): Box[] => tagged({ kind: 'pine', x, y, z, s }, grown([
   { x: x - 0.4 * s, y: y - 0.4 * s, z, w: 0.8 * s, d: 0.8 * s, h: 1.6 * s, mat: 'pallet' },
   { x: x - 2.6 * s, y: y - 2.6 * s, z: z + 1.6 * s, w: 5.2 * s, d: 5.2 * s, h: 2.6 * s, mat: 'pine' },
   { x: x - 1.8 * s, y: y - 1.8 * s, z: z + 4.2 * s, w: 3.6 * s, d: 3.6 * s, h: 2.6 * s, mat: 'pine' },
   { x: x - 1 * s, y: y - 1 * s, z: z + 6.8 * s, w: 2 * s, d: 2 * s, h: 2.4 * s, mat: 'pine' },
-]);
-const orchardTree = (x: number, y: number): Box[] => grown([
+]));
+const orchardTree = (x: number, y: number): Box[] => tagged({ kind: 'orchard', x, y }, grown([
   { x: x - 0.5, y: y - 0.5, z: 0, w: 1, d: 1, h: 1.6, mat: 'pallet' },
   { x: x - 2.2, y: y - 2.2, z: 1.6, w: 4.4, d: 4.4, h: 3.4, mat: 'sun' },
-]);
+]));
 const B = (x: number, y: number, z: number, w: number, d: number, h: number, mat: Mat, top?: Mat): Box => ({ x, y, z, w, d, h, mat, top });
 // A building with bands of windows on its two seen sides. On the roof, as roofs have: a plant unit and a
 // vent, and on a warehouse rows of skylights, lit from inside at night. (What is on the roof is drawn with the
@@ -623,9 +574,9 @@ function building(x: number, y: number, w: number, d: number, h: number, every =
   if (every >= 20 && w >= 40 && d >= 30) {
     for (const ry of [y + d * 0.42, y + d * 0.74]) for (let sx = x + 6; sx <= x + w - 10; sx += 9) roof.push(B(sx, ry, top, 5, 2.6, 0.3, 'glass'));
   }
-  return [...out, ...standing(base, [], roof).slice(1)];
+  return tagged({ kind: 'building', x, y, w, d, h, every, crown }, [...out, ...standing(base, [], roof).slice(1)]);
 }
-const house = (x: number, y: number, roof: Mat): Box[] => [B(x, y, 0, 12, 10, 6, 'white'), B(x - 0.6, y - 0.6, 6, 13.2, 11.2, 2.6, roof)];
+const house = (x: number, y: number, roof: Mat): Box[] => tagged({ kind: 'house', x, y, mat: roof }, [B(x, y, 0, 12, 10, 6, 'white'), B(x - 0.6, y - 0.6, 6, 13.2, 11.2, 2.6, roof)]);
 
 // Fields: stripes of crops, running along x or y.
 function field(x: number, y: number, w: number, d: number, kinds: Flat[], along: 'x' | 'y', every = 8): Patch[] {
@@ -666,14 +617,14 @@ export function buildWorld(): World {
   // The yard: the fleet, the fuel island and the shop. Home.
   flats.push({ kind: 'plaza', points: rect(310, 652, 200, 80) });
   add(B(310, 653, 0, 120, 0.8, 2, 'white'), B(450, 653, 0, 60, 0.8, 2, 'white'));
-  [330, 346, 362, 378].forEach((x) => add(...placed(RIG, x, 690, '-y')));
+  [330, 346, 362, 378].forEach((x) => add(...placed(RIG, x, 690, '-y', 'rig')));
   // (Painted bays for the fleet, and light under the fuel island's canopy and at the shop's door.)
   [322, 338, 354, 370, 386].forEach((x) => flats.push({ kind: 'lane', points: rect(x - 0.2, 672, 0.4, 34, 0.04) }));
   flats.push({ kind: 'glow', points: rect(403, 663, 30, 24, 0.05) }, { kind: 'glow', points: rect(409, 668, 18, 14, 0.05) }, { kind: 'glow', points: rect(460, 698.6, 20, 9, 0.05) });
   add(B(469, 698.4, 8.6, 2, 0.5, 0.5, 'lamp'));
   [[404, 664], [432, 664], [404, 686], [432, 686]].forEach(([x, y]) => add(B(x, y, 0, 1.2, 1.2, 9, 'white')));
   add(B(410, 670, 0, 2, 3, 4, 'white'), B(426, 670, 0, 2, 3, 4, 'white'), B(410, 680, 0, 2, 3, 4, 'white'), B(426, 680, 0, 2, 3, 4, 'white'));
-  add(B(401, 661, 9, 34, 28, 2, 'wine', 'sun'));
+  add(...tagged({ kind: 'canopy', x: 401, y: 661, w: 34, d: 28, z: 9 }, [B(401, 661, 9, 34, 28, 2, 'wine', 'sun')]));
   add(...building(452, 664, 46, 34, 12, 20), B(462, 698, 0, 16, 0.4, 8, 'dark'));
   add(...tree(322, 720, 0.8), ...tree(490, 724), ...tree(516, 668, 0.9));
 
@@ -684,7 +635,7 @@ export function buildWorld(): World {
     flats.push({ kind: 'glow', points: rect(x - 1, 702.6, 8, 8, 0.05) });
   });
   add(B(646, 662, 14, 8, 6, 3, 'roof'), B(664, 662, 14, 8, 6, 3, 'roof'));
-  add(...placed(RIG, 655, 715, 'y'));
+  add(...placed(RIG, 655, 715, 'y', 'rig'));
   add(B(540, 700, 0, 18, 14, 8, 'wine', 'roof'), B(562, 702, 0, 6, 6, 16, 'white', 'roof'));
   for (let x = 430; x <= 596; x += 12) for (let y = 766; y <= 852; y += 12) add(...orchardTree(x, y));
   flats.push(...field(10, 700, 280, 160, ['wheat', 'soil'], 'x', 10));
@@ -707,13 +658,13 @@ export function buildWorld(): World {
       for (let px = x + 5; px < x + w - 4; px += 9) pines.push(...pine(px, y + d - 4, 0.8, z));
       for (let py = y + 5; py < y + d - 8; py += 9) pines.push(...pine(x + w - 4, py, 0.8, z));
     });
-    add(...standing(slabs[0], slabs.slice(1), pines));
+    add(...tagged({ kind: 'massif', x: tiers[0][0], y: tiers[0][1] }, standing(slabs[0], slabs.slice(1), [])), ...pines.map((b) => ({ ...b, on: { base: slabs[0], at: { x: 0, y: 0 }, order: 0 } })));
   };
   massif([[598, 430, 92, 180], [606, 444, 68, 140], [616, 462, 44, 100], [626, 480, 24, 60], [631, 494, 13, 30]]);
   massif([[806, 430, 120, 300], [816, 452, 92, 246], [830, 484, 62, 180], [842, 516, 38, 110], [852, 544, 18, 54]]);
   massif([[704, 360, 76, 80], [714, 372, 52, 54], [726, 384, 26, 28]]);
   turbines.push(P(952, 452), P(968, 520), P(950, 590), P(972, 660));
-  turbines.forEach((t) => add(B(t.x - 1, t.y - 1, 0, 2, 2, 26, 'white'), B(t.x - 1.6, t.y - 2, 26, 3.2, 4, 2.4, 'white')));
+  turbines.forEach((t) => add(...tagged({ kind: 'turbine', x: t.x, y: t.y }, [B(t.x - 1, t.y - 1, 0, 2, 2, 26, 'white'), B(t.x - 1.6, t.y - 2, 26, 3.2, 4, 2.4, 'white')])));
 
   // Reno: the distribution centre, two rigs at its docks, the solar farm.
   add(...building(550, 236, 90, 64, 15, 30));
@@ -722,7 +673,7 @@ export function buildWorld(): World {
     flats.push({ kind: 'glow', points: rect(x - 1, 300.6, 9, 9, 0.05) });
   }
   add(B(552, 300.4, 8.5, 86, 4, 0.8, 'sun'));
-  add(...placed(RIG, 572, 313, 'y'), ...placed(RIG, 598, 313, 'y'));
+  add(...placed(RIG, 572, 313, 'y', 'rig'), ...placed(RIG, 598, 313, 'y', 'rig'));
   add(B(604, 302, 0, 4, 4, 2.4, 'pallet'), B(604, 302, 2.4, 4, 4, 2.4, 'pallet'), B(610, 302, 0, 4, 4, 2.4, 'pallet'));
   for (let y = 206; y < 300; y += 12) add(B(662, y, 1, 104, 6, 1.2, 'panel'));
 
@@ -765,17 +716,17 @@ export function buildWorld(): World {
   const CRATES: Mat[] = ['wine', 'sun', 'pallet', 'panel', 'white', 'glass'];
   [246, 254, 262, 270, 278, 364, 372, 380, 388, 396, 404].forEach((y) => [1014, 1028, 1042].forEach((x) => {
     const high = Math.floor(rand2() * 4);
-    for (let i = 0; i < high; i++) add(B(x, y, i * 4.2, 12, 5, 4.2, pick(CRATES)));
+    for (let i = 0; i < high; i++) add(...tagged({ kind: 'container', x, y, z: i * 4.2, w: 12, d: 5, h: 4.2 }, [B(x, y, i * 4.2, 12, 5, 4.2, pick(CRATES))]));
   }));
-  [244, 288, 384].forEach((y) => add(
+  [244, 288, 384].forEach((y) => add(...tagged({ kind: 'crane', x: 1058, y }, [
     B(1066, y, 0, 2, 2, 24, 'wine'), B(1084, y, 0, 2, 2, 24, 'wine'), B(1066, y + 10, 0, 2, 2, 24, 'wine'), B(1084, y + 10, 0, 2, 2, 24, 'wine'),
     B(1058, y + 2, 24, 58, 8, 2.4, 'wine', 'sun'), B(1098, y + 4, 19.6, 5, 4, 4.4, 'white'), B(1072, y + 3, 26.4, 6, 6, 4, 'white', 'roof'),
-  ));
+  ])));
   add(...building(1014, 296, 28, 22, 10, 20), B(1056, 300, 0, 8, 6, 5, 'white', 'roof'));
   add(B(1096, 250, 0, 20, 112, 5, 'dark'), B(1096, 250, 5, 20, 112, 0.8, 'wine'), B(1098, 338, 5.8, 16, 18, 12, 'white'), B(1099, 339, 17.8, 14, 4, 3, 'glass'), B(1103, 348, 17.8, 6, 6, 6, 'wine'));
   for (let y = 256; y <= 320; y += 13) [1098, 1107].forEach((x) => {
     const high = 1 + Math.floor(rand2() * 3);
-    for (let i = 0; i < high; i++) add(B(x, y, 5.8 + i * 4, 8, 12, 4, pick(CRATES)));
+    for (let i = 0; i < high; i++) add(...tagged({ kind: 'container', x, y, z: 5.8 + i * 4, w: 8, d: 12, h: 4 }, [B(x, y, 5.8 + i * 4, 8, 12, 4, pick(CRATES))]));
   });
   add(B(1124, 384, 0, 10, 5, 2, 'wine'), B(1126, 385, 2, 4, 3, 2.4, 'white')); // a tug
   // The lighthouse on the point.
@@ -808,7 +759,7 @@ export function buildWorld(): World {
   add(...sailboat(1180, 640, 'sun'), ...sailboat(1215, 716, 'glass'), ...sailboat(1300, 430, 'sun'), ...sailboat(1168, 150, 'glass'), ...sailboat(1190, 830, 'pallet'), ...sailboat(1150, -10, 'sun'));
   add(B(1290, 236, 0, 18, 92, 4, 'white'), B(1292, 248, 4, 14, 66, 3, 'white'), B(1293.5, 256, 7, 11, 48, 3, 'white'), B(1306, 250, 5, 0.3, 62, 1.2, 'glass'), B(1304.5, 258, 8, 0.3, 44, 1.2, 'glass'), B(1296, 288, 10, 6, 8, 5, 'wine'), B(1296, 272, 10, 6, 8, 5, 'wine'));
   add(B(1170, 500, 0, 11, 11, 6, 'glass'), B(1176, 502.5, 6, 6.5, 6.5, 5.5, 'glass'), B(1182.5, 504.4, 7.6, 2.6, 2.6, 1.4, 'pallet'), B(1168, 503, 3, 2, 5, 3, 'glass'));
-  [P(1200, 120), P(1252, 60), P(1312, 150)].forEach((t) => { turbines.push(t); add(B(t.x - 1, t.y - 1, 0, 2, 2, 26, 'white'), B(t.x - 1.6, t.y - 2, 26, 3.2, 4, 2.4, 'white'), B(t.x - 3, t.y - 3, 0, 6, 6, 1.2, 'glass')); });
+  [P(1200, 120), P(1252, 60), P(1312, 150)].forEach((t) => { turbines.push(t); add(...tagged({ kind: 'turbine', x: t.x, y: t.y, z: 0, s: 1 }, [B(t.x - 1, t.y - 1, 0, 2, 2, 26, 'white'), B(t.x - 1.6, t.y - 2, 26, 3.2, 4, 2.4, 'white'), B(t.x - 3, t.y - 3, 0, 6, 6, 1.2, 'glass')])); });
   [P(1150, 470), P(1210, 590), P(1140, 760), P(1160, 300)].forEach((b) => add(B(b.x, b.y, 0, 1.2, 1.2, 1.8, 'pallet')));
   // The railway leaves the land on a causeway.
   flats.push({ kind: 'plaza', points: rect(1090, 874, 250, 12, 0.03) });
@@ -819,9 +770,9 @@ export function buildWorld(): World {
   keep.push([378, 1062, 204, 136], [396, 1014, 180, 50]);
   add(B(470, 1120, 0, 16, 14, 1.5, 'hill'), ...tree(478, 1127, 0.8), B(450, 1062, 0.2, 4, 26, 0.7, 'pallet'), B(458, 1092, 0, 5, 2.4, 1, 'pallet'), B(506, 1146, 0, 2.4, 5, 1, 'wine'));
   add(B(526, 1112, 0, 2.2, 2.2, 1.2, 'white'), B(527.6, 1112.8, 1.2, 0.6, 0.6, 1.5, 'white'), B(440, 1150, 0, 2.2, 2.2, 1.2, 'white'), B(441.6, 1150.8, 1.2, 0.6, 0.6, 1.5, 'white'));
-  const tent = (x: number, y: number, c: Mat) => add(B(x, y, 0, 6, 6, 1.6, c), B(x + 1, y + 1, 1.6, 4, 4, 1.4, c), B(x + 2.2, y + 2.2, 3, 1.6, 1.6, 1.2, c));
+  const tent = (x: number, y: number, c: Mat) => add(...tagged({ kind: 'tent', x, y, mat: c }, [B(x, y, 0, 6, 6, 1.6, c), B(x + 1, y + 1, 1.6, 4, 4, 1.4, c), B(x + 2.2, y + 2.2, 3, 1.6, 1.6, 1.2, c)]));
   tent(408, 1030, 'glass'); tent(424, 1042, 'wine'); tent(442, 1026, 'sun'); tent(498, 1036, 'pallet');
-  add(B(433, 1054, 0, 1.6, 1.6, 1, 'glass'), B(431, 1056.4, 0, 5, 1, 0.8, 'pallet'), B(435.6, 1051, 0, 1, 5, 0.8, 'pallet'), ...placed(van('white'), 520, 1048, 'x'));
+  add(B(433, 1054, 0, 1.6, 1.6, 1, 'glass'), B(431, 1056.4, 0, 5, 1, 0.8, 'pallet'), B(435.6, 1051, 0, 1, 5, 0.8, 'pallet'), ...placed(van('white'), 520, 1048, 'x', 'van'));
   add(B(540, 1020, 0, 14, 12, 6, 'pallet'), B(539, 1019, 6, 16, 14, 2.4, 'dark'), B(550, 1022, 8.4, 2, 2, 3, 'roof'));
 
   // The airfield: a runway, a terminal and its tower, hangars, and aircraft out on the apron.
@@ -831,14 +782,14 @@ export function buildWorld(): World {
   [1093, 1097, 1105, 1109].forEach((y) => flats.push({ kind: 'lane', points: rect(694, y, 6, 1.6, 0.08) }, { kind: 'lane', points: rect(1010, y, 6, 1.6, 0.08) }));
   add(...building(706, 1014, 64, 14, 9, 20), B(790, 1016, 0, 7, 7, 24, 'white'), B(788, 1014, 24, 11, 11, 4, 'glass'), B(787.5, 1013.5, 28, 12, 12, 1, 'roof'));
   add(B(820, 1014, 0, 34, 22, 12, 'roof', 'white'), B(824, 1036, 0, 26, 0.4, 9, 'dark'), B(862, 1014, 0, 30, 22, 11, 'panel', 'white'), B(866, 1036, 0, 22, 0.4, 8, 'dark'));
-  add(...placed(plane('wine'), 730, 1046, 'x'), ...placed(plane('glass'), 838, 1048, '-y'), ...placed(plane('sun'), 906, 1102, 'x'), ...placed(plane('pallet'), 874, 1050, 'y'));
+  add(...placed(plane('wine'), 730, 1046, 'x', 'plane'), ...placed(plane('glass'), 838, 1048, '-y', 'plane'), ...placed(plane('sun'), 906, 1102, 'x', 'plane'), ...placed(plane('pallet'), 874, 1050, 'y', 'plane'));
   add(B(690, 1082, 0, 0.5, 0.5, 7, 'white'), B(690.5, 1082, 6, 4, 1, 1, 'pallet'));
   flats.push(...field(640, 1132, 330, 96, ['wheat', 'pasture', 'soil'], 'y', 13));
   keep.push([640, 1132, 330, 96]);
 
   // North: the stadium, lit for a match, with its car park.
   ground2('plaza', 330, -148, 40, 58);
-  for (let x = 336; x <= 362; x += 9) for (let y = -142; y <= -100; y += 8) if (rand2() < 0.8) add(...placed(car(pick(['white', 'wine', 'sun', 'glass', 'panel'] as Mat[])), x, y, 'y'));
+  for (let x = 336; x <= 362; x += 9) for (let y = -142; y <= -100; y += 8) if (rand2() < 0.8) add(...placed(car(pick(['white', 'wine', 'sun', 'glass', 'panel'] as Mat[])), x, y, 'y', 'car'));
   ground2('pasture', 402, -124, 56, 56);
   [[402, -124, 56, 0.7], [402, -68.7, 56, 0.7], [402, -124, 0.7, 56], [457.3, -124, 0.7, 56], [429.6, -124, 0.7, 56]].forEach(([x, y, w, d]) => flats.push({ kind: 'lane', points: rect(x, y, w, d, 0.06) }));
   add(B(396, -138, 0, 68, 12, 11, 'white', 'roof'), B(398, -130, 0, 64, 5, 5, 'roof'), B(384, -126, 0, 12, 60, 11, 'white', 'roof'), B(394, -124, 0, 5, 56, 5, 'roof'));
@@ -851,13 +802,13 @@ export function buildWorld(): World {
   add(B(566, -96, 0, 16, 16, 1, 'white'), B(573.5, -88.5, 1, 1, 1, 5, 'dark'), B(565, -97, 6, 18, 18, 1.6, 'glass'), B(570, -92, 7.6, 8, 8, 1.4, 'wine'));
   [[568, -94, 'white'], [578, -94, 'pallet'], [568, -84, 'pallet'], [578, -84, 'white']].forEach(([x, y, c]) => add(B(x as number, y as number, 1, 1.6, 2.6, 1.6, c as Mat)));
   add(B(660, -150, 0, 14, 14, 4, 'glass'), B(662, -148, 4, 10, 10, 3, 'white'), B(665, -145, 7, 4, 4, 2, 'glass'), B(684, -124, 0, 12, 12, 4, 'sun'), B(686, -122, 4, 8, 8, 3, 'white'), B(688.5, -119.5, 7, 3, 3, 2, 'sun'));
-  add(...placed(van('glass'), 652, -70, 'x'), ...placed(van('wine'), 672, -66, 'x'), B(630, -76, 0, 8, 5, 3, 'pallet', 'white'), B(612, -74, 0, 6, 5, 3, 'wine', 'white'));
+  add(...placed(van('glass'), 652, -70, 'x', 'van'), ...placed(van('wine'), 672, -66, 'x', 'van'), B(630, -76, 0, 8, 5, 3, 'pallet', 'white'), B(612, -74, 0, 6, 5, 3, 'wine', 'white'));
   add(B(700.5, -160.5, 18, 3, 3, 2, 'pallet'), B(697, -164, 24, 10, 10, 6, 'wine'), B(695.5, -165.5, 30, 13, 13, 7, 'glass'), B(697, -164, 37, 10, 10, 4, 'wine'), B(699, -162, 41, 6, 6, 2, 'glass'));
 
   // The drive-in: tonight's film on the screen, a field of cars watching.
   ground2('plaza', 792, -156, 104, 106);
   add(B(800, -152, 0, 2, 2, 6, 'dark'), B(884, -152, 0, 2, 2, 6, 'dark'), B(796, -153, 6, 92, 2.4, 24, 'white'), B(802, -150.6, 9, 80, 0.3, 18, 'glass'), B(838, -62, 0, 9, 7, 5, 'wine', 'roof'));
-  for (let y = -116; y <= -70; y += 15) for (let x = 802; x <= 886; x += 10) if (rand2() < 0.78) add(...placed(car(pick(['white', 'wine', 'sun', 'panel', 'roof'] as Mat[])), x, y, '-y'));
+  for (let y = -116; y <= -70; y += 15) for (let x = 802; x <= 886; x += 10) if (rand2() < 0.78) add(...placed(car(pick(['white', 'wine', 'sun', 'panel', 'roof'] as Mat[])), x, y, '-y', 'car'));
 
   // Further north: a reservoir, an observatory on its hill, a radio mast.
   flats.push({ kind: 'water', points: pond(770, -330, 120, 58, [1, 0.92, 1.05, 0.96, 1.08, 0.9, 1, 1.04, 0.94, 1.02]) });
@@ -877,7 +828,7 @@ export function buildWorld(): World {
     add(B(x, y, 0.6, along ? 3 : 1.4, along ? 1.4 : 3, 1.3, c), B(x + (along ? 2.8 : 0.3), y + (along ? 0.3 : 2.8), 1, 0.9, 0.9, 1.1, c));
   }
   add(...standing(B(-110, 262, 0, 96, 124, 5, 'roof'), [B(-100, 274, 5, 66, 96, 5, 'roof'), B(-90, 288, 10, 40, 64, 5, 'roof'), B(-78, 304, 15, 18, 30, 4, 'white')]));
-  add(B(-2, 300, 0, 10, 8, 10, 'panel', 'roof'), B(8, 303, 6, 24, 2, 1, 'dark'), B(-40, 392, 0, 6, 4, 3, 'glass'), B(-36, 393.4, 3, 9, 1.2, 1.2, 'glass'), ...placed(boxTruck, -16, 396, 'x'));
+  add(B(-2, 300, 0, 10, 8, 10, 'panel', 'roof'), B(8, 303, 6, 24, 2, 1, 'dark'), B(-40, 392, 0, 6, 4, 3, 'glass'), B(-36, 393.4, 3, 9, 1.2, 1.2, 'glass'), ...placed(boxTruck, -16, 396, 'x', 'boxtruck'));
 
   // The roads.
   const roadPaths: [Pt[], boolean][] = [[LOOP, true], ...SPURS.map((s): [Pt[], boolean] => [s, false])];
@@ -926,7 +877,7 @@ export function buildWorld(): World {
       // The arm reaches in over the road.
       const ax = sy ? -side * 2.4 : 0, ay = sx ? -side * 2.4 : 0;
       flats.push({ kind: 'glow', points: disc(x + ax, y + ay, 9) }, { kind: 'glow', points: disc(x + ax, y + ay, 4.5) });
-      add(B(x - 0.3, y - 0.3, 0, 0.6, 0.6, 9, 'roof'), B(Math.min(x, x + ax) - 0.3, Math.min(y, y + ay) - 0.3, 9, Math.abs(ax) + 0.6, Math.abs(ay) + 0.6, 0.4, 'roof'), B(x + ax - 0.7, y + ay - 0.7, 8.5, 1.4, 1.4, 0.5, 'lamp'));
+      add(...tagged({ kind: 'lamp', x, y, heading: sx ? (side > 0 ? 'y' : '-y') : (side > 0 ? '-x' : 'x') }, [B(x - 0.3, y - 0.3, 0, 0.6, 0.6, 9, 'roof'), B(Math.min(x, x + ax) - 0.3, Math.min(y, y + ay) - 0.3, 9, Math.abs(ax) + 0.6, Math.abs(ay) + 0.6, 0.4, 'roof'), B(x + ax - 0.7, y + ay - 0.7, 8.5, 1.4, 1.4, 0.5, 'lamp')]));
     }
   });
 
@@ -974,58 +925,16 @@ export function buildWorld(): World {
   grow([-230, 180, 240, 470], 90, 'mix');
   flats.push(...field(180, -150, 100, 130, ['wheat', 'soil'], 'x', 10), ...field(940, -30, 90, 110, ['pasture', 'wheat'], 'y', 12));
 
-  // Shadows, cast toward the right by everything standing on the ground.
-  const shadowOf = (b: Box) => {
-    const s = Math.min(b.h, 30) * 0.6;
-    return pts([[b.x, b.y + b.d, 0.03], [b.x + b.w, b.y + b.d, 0.03], [b.x + b.w + s, b.y + b.d - s * 0.2, 0.03], [b.x + b.w + s, b.y - s * 0.2, 0.03], [b.x + b.w, b.y, 0.03]]);
-  };
   // (What grows, the hills, and whatever stands on a hill are nature: the page's opening shows the world without them.)
   const wild = (b: Box): boolean => b.nature === true || b.mat === 'hill' || (b.on ? wild(b.on.base) : false);
-  const wildShadows: Patch[] = [];
-  boxes.filter((b) => b.z === 0 && b.h >= 2.4 && b.mat !== 'hill').forEach((b) => (wild(b) ? wildShadows : flats).push({ kind: 'shadow', points: shadowOf(b) }));
-
-  // What stands, by band of depth.
-  const sorted = [...boxes].sort((a, b) => depth(a) - depth(b));
   // (Only what a screen can show: the rest is never drawn.)
-  const seen = sorted.filter((b) => inView(b.x + b.w / 2, b.y + b.d / 2, 70));
-  const bands: Face[][] = Array.from({ length: bandOf(VIEW.v1 / 2, VIEW.v1 / 2) + 2 }, () => []);
-  const bandFor = (b: Box) => Math.min(bands.length - 1, b.on ? bandOf(b.on.at.x, b.on.at.y) : bandOf(b.x + b.w / 2, b.y + b.d / 2));
-  seen.forEach((b) => bands[bandFor(b)].push(...faces(b)));
-  const built: Face[][] = bands.map(() => []);
-  seen.filter((b) => !wild(b)).forEach((b) => built[bandFor(b)].push(...faces(b)));
-  const occluders: World['occluders'] = bands.map(() => []);
-  // (What stands on a base goes with it: drawn over the movers if the base is, or it would be painted out.)
-  const occluderLots: World['occluderLots'] = bands.map(() => []);
-  seen.filter((b) => inFrontOfAMover(b.on?.base ?? b)).forEach((b) => {
-    const runs = occluders[bandFor(b)], last = runs[runs.length - 1];
-    if (last && last.wild === wild(b)) last.faces.push(...faces(b));
-    else runs.push({ wild: wild(b), faces: faces(b) });
-    occluderLots[bandFor(b)].push([b.x, b.y, b.x + b.w, b.y + b.d]);
-  });
+  const seen = boxes.filter((b) => inView(b.x + b.w / 2, b.y + b.d / 2, 70)).map((b) => (wild(b) && !b.nature ? { ...b, nature: true } : b));
 
   // The drawing is the rectangle of the world a screen can show, and the ground fills it: there is no edge to see.
   const minX = VIEW.u0 * COS * UNIT, maxX = VIEW.u1 * COS * UNIT, minY = (VIEW.v0 / 2) * UNIT, maxY = (VIEW.v1 / 2) * UNIT;
-  const ground: Face[] = [{ mat: 'ground', side: 't', points: `${minX},${minY} ${maxX},${minY} ${maxX},${maxY} ${minX},${maxY}` }];
-  return { ground, flats, bands, built, wildShadows, occluders, occluderLots, turbines, minX, minY, width: Math.ceil(maxX - minX), height: Math.ceil(maxY - minY) };
-}
-
-// Whether a box stands close in front of somewhere a thing moves, near
-// enough to hide part of it: within reach of a lane or a path, and nearer
-// the viewer (a larger x + y) than that stretch of it.
-function inFrontOfAMover(b: Box): boolean {
-  if (b.h < 1.5) return false;
-  const cx = b.x + b.w / 2, cy = b.y + b.d / 2;
-  const reach = Math.max(b.w, b.d) / 2 + Math.min(b.h, 30) + 10;
-  const segments: [Pt, Pt][] = [
-    ...[OUR_LANE, ONCOMING, ...SPUR_LANES].flatMap((l) => l.points.slice(1).map((q, i): [Pt, Pt] => [l.points[i], q])),
-    ...[...FORKLIFTS, ...WALKERS].map((s): [Pt, Pt] => [s.from, s.to]),
-  ];
-  return segments.some(([a, q]) => {
-    const len2 = (q.x - a.x) ** 2 + (q.y - a.y) ** 2;
-    const t = len2 ? clamp01(((cx - a.x) * (q.x - a.x) + (cy - a.y) * (q.y - a.y)) / len2) : 0;
-    const px = lerp(a.x, q.x, t), py = lerp(a.y, q.y, t);
-    return Math.hypot(cx - px, cy - py) < reach && cx + cy > px + py;
-  });
+  // (Its corners on the ground: u = x - y across the screen, v = x + y down it.)
+  const ground = ([[VIEW.u0, VIEW.v0], [VIEW.u1, VIEW.v0], [VIEW.u1, VIEW.v1], [VIEW.u0, VIEW.v1]] as const).map(([u, v]): [number, number] => [(u + v) / 2, (v - u) / 2]);
+  return { boxes: seen, flats, turbines, ground, minX, minY, width: Math.ceil(maxX - minX), height: Math.ceil(maxY - minY) };
 }
 
 // — the life of the world —

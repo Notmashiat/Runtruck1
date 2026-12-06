@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { ASIDES, JOURNEY } from '../../data/site';
 import {
   ASIDE_AT, CRUISE, FORKLIFTS, HITCH, LEG_SECONDS, LOOP, MILES, ONCOMING, OUR_LANE, PALLETS, ROADS, ROUTE_LENGTH, STOPS, STOP_AT, TAKES_OVER, TRAFFIC, TRUCK_AT, UNITS,
-  aboardAt, along, bandOf, buildWorld, distanceTo, exactOrder, freightAt, journeyAt, legAt, momentOf, onRoute, shareOf, shuttleAt, stopAt, tagOf, trafficAt, trainAt,
+  aboardAt, along, buildWorld, distanceTo, freightAt, journeyAt, legAt, momentOf, onRoute, shareOf, shuttleAt, stopAt, tagOf, trafficAt, trainAt,
 } from './miniature';
 import { beside, kerbs } from './roadLights';
 
@@ -204,27 +204,6 @@ describe('the light on the roads', () => {
   });
 });
 
-describe('painting a model', () => {
-  const box = (x: number, y: number, z: number, w: number, d: number, h: number) => ({ x, y, z, w, d, h, mat: 'dark' as const });
-  it('paints what is underneath first, whichever way a long thing lies under a short one', () => {
-    // A long low frame and a box standing on it, the box's middle to one side of the frame's or the other.
-    for (const [fx, bx] of [[-10, -9], [-10, -11], [-6, 0], [0, -6]]) {
-      const frame = box(fx, -2, 1, 16, 4, 1), body = box(bx, -2.5, 2, 17, 5, 6);
-      expect(exactOrder([body, frame])).toEqual([frame, body]);
-      expect(exactOrder([frame, body])).toEqual([frame, body]);
-    }
-  });
-
-  it('paints what is further back first, and a wheel on the near side after the body beside it', () => {
-    const body = box(-8, -2.5, 2, 16, 5, 6), far = box(-6, -3, 0, 2, 0.5, 2), near = box(-6, 2.5, 0, 2, 0.5, 2), ahead = box(9, -2, 1, 4, 4, 4);
-    const order = exactOrder([ahead, near, body, far]);
-    expect(order.indexOf(far)).toBeLessThan(order.indexOf(body));
-    expect(order.indexOf(body)).toBeLessThan(order.indexOf(ahead));
-    expect(order.indexOf(far)).toBeLessThan(order.indexOf(near));
-    expect(order).toHaveLength(4);
-  });
-});
-
 describe('the truck', () => {
   it('drives on the right, beside the road’s centre line', () => {
     const lane = OUR_LANE.points.slice(0, LOOP.length);
@@ -279,13 +258,22 @@ describe('the world’s life', () => {
 
 describe('the world', () => {
   const world = buildWorld();
-  it('is drawn once, a whole country of it', () => {
-    const standing = world.bands.reduce((n, b) => n + b.length, 0);
-    expect(standing).toBeGreaterThan(2000);
+  it('is built once, a whole country of it', () => {
+    expect(world.boxes.length).toBeGreaterThan(2000);
     expect(world.flats.length).toBeGreaterThan(500);
   });
 
-  it('has a band of depth for everything that moves in it', () => {
-    expect(world.bands.length).toBeGreaterThan(bandOf(1000, 1000));
+  it('says what each thing is, every box of one thing sharing its tag', () => {
+    const tags = new Set(world.boxes.map((b) => b.tag).filter(Boolean));
+    expect(tags.size).toBeGreaterThan(1000);
+    const kinds = new Set([...tags].map((t) => t!.kind));
+    for (const kind of ['tree', 'pine', 'building', 'rig', 'crane', 'container', 'lamp', 'turbine'] as const) expect(kinds.has(kind)).toBe(true);
+  });
+
+  it('marks nature, and whatever stands on a hill as nature with it', () => {
+    const wild = world.boxes.filter((b) => b.nature);
+    expect(wild.length).toBeGreaterThan(1000);
+    expect(world.boxes.filter((b) => b.mat === 'hill').every((b) => b.nature)).toBe(true);
+    expect(world.boxes.filter((b) => b.tag?.kind === 'building').some((b) => b.nature)).toBe(false);
   });
 });

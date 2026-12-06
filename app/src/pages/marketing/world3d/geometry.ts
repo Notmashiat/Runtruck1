@@ -1,0 +1,126 @@
+// Putting shapes together into one mesh: the world is thousands of small things, and the graphics card draws
+// a few big meshes far faster than thousands of small ones. A Shapes collects boxes, rounded boxes, cylinders
+// and the like, each with its material (palette.ts), and makes one geometry of them all.
+//
+// Coordinates. The world's model (miniature.ts) has x and y on the ground and z up. The 3D drawing has y up,
+// as three.js does: a point (x, y, z) of the world is (x, z, y) here. Shapes takes the world's coordinates
+// (`box`, `at`...) and turns them, so a model is written as the world is.
+import {
+  BoxGeometry, BufferAttribute, BufferGeometry, CylinderGeometry, IcosahedronGeometry, Matrix3, Matrix4, Quaternion,
+  SphereGeometry, Vector3,
+} from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { M, type MaterialName } from './palette';
+
+// The world's point as the 3D drawing has it.
+export const w2t = (x: number, y: number, z: number) => new Vector3(x, z, y);
+
+// How a shape's surfaces get their material: one for all, or one for its top (what faces up) and one for the rest.
+export type Paint = MaterialName | { top: MaterialName; side: MaterialName; bottom?: MaterialName };
+
+const UP = new Vector3(0, 1, 0);
+const v = new Vector3(), n = new Vector3();
+const nm = new Matrix3();
+
+export class Shapes {
+  private pos: number[] = [];
+  private nor: number[] = [];
+  private mat: number[] = [];
+
+  get size() { return this.pos.length / 3; }
+
+  // Adds a geometry (in the 3D drawing's own coordinates), moved by `m`, painted with `paint`.
+  add(g: BufferGeometry, m: Matrix4, paint: Paint) {
+    const geo = g.index ? g.toNonIndexed() : g;
+    const p = geo.getAttribute('position'), q = geo.getAttribute('normal');
+    nm.getNormalMatrix(m);
+    const one = typeof paint === 'string' ? M[paint] : -1;
+    for (let i = 0; i < p.count; i++) {
+      v.fromBufferAttribute(p, i).applyMatrix4(m);
+      n.fromBufferAttribute(q, i).applyMatrix3(nm).normalize();
+      this.pos.push(v.x, v.y, v.z);
+      this.nor.push(n.x, n.y, n.z);
+      if (one >= 0) this.mat.push(one);
+      else {
+        const pp = paint as Exclude<Paint, string>;
+        this.mat.push(M[n.y > 0.5 ? pp.top : n.y < -0.5 && pp.bottom ? pp.bottom : pp.side]);
+      }
+    }
+    if (geo !== g) geo.dispose();
+  }
+
+  // A box in the world's coordinates: from (x, y, z), w along x, d along y, h up. `round`: how round its edges
+  // are (world units; 0 for sharp).
+  box(x: number, y: number, z: number, w: number, d: number, h: number, paint: Paint, round = 0) {
+    if (w <= 0 || d <= 0 || h <= 0) return;
+    const r = Math.min(round, w / 2, d / 2, h / 2);
+    const g = r > 0.02 ? roundedBox(w, h, d, r) : unitBox;
+    const m = new Matrix4().makeTranslation(x + w / 2, z + h / 2, y + d / 2);
+    if (g === unitBox) m.multiply(new Matrix4().makeScale(w, h, d));
+    this.add(g, m, paint);
+  }
+
+  // An upright cylinder (or a cone, with a different top) standing at (x, y, z) on the ground: radius r at its
+  // foot and `top` at its head, h tall, with `sides` sides.
+  cylinder(x: number, y: number, z: number, r: number, h: number, paint: Paint, top = r, sides = 10) {
+    const g = cylinderOf(top, r, sides);
+    this.add(g, new Matrix4().makeTranslation(x, z + h / 2, y).multiply(new Matrix4().makeScale(1, h, 1)), paint);
+  }
+
+  // A cylinder lying along a direction: from `a` to `b` (world points), radius r.
+  rod(a: [number, number, number], b: [number, number, number], r: number, paint: Paint, sides = 8) {
+    const A = w2t(...a), B = w2t(...b);
+    const len = A.distanceTo(B);
+    if (len <= 0) return;
+    const q = new Quaternion().setFromUnitVectors(UP, B.clone().sub(A).normalize());
+    const m = new Matrix4().compose(A.clone().add(B).multiplyScalar(0.5), q, new Vector3(r, len, r));
+    this.add(cylinderOf(1, 1, sides), m, paint);
+  }
+
+  // A rounded blob (a tree's crown, a cloud's puff): a faceted ball at (x, y, z), radii rx, ry (across the
+  // ground) and rz (up). `detail` 0 is twenty facets, 1 eighty.
+  blob(x: number, y: number, z: number, rx: number, ry: number, rz: number, paint: Paint, detail = 0) {
+    const m = new Matrix4().makeTranslation(x, z, y).multiply(new Matrix4().makeScale(rx, rz, ry));
+    this.add(detail >= 2 ? smoothBall : detail === 1 ? ball1 : ball0, m, paint);
+  }
+
+  // Everything added, moved by `m` (in the 3D drawing's coordinates), into another Shapes.
+  into(other: Shapes, m: Matrix4) {
+    const g = this.geometry();
+    other.add(g, m, 'white');
+    // (Keeps each surface's own material.)
+    const at = other.mat.length - this.mat.length;
+    for (let i = 0; i < this.mat.length; i++) other.mat[at + i] = this.mat[i];
+    g.dispose();
+  }
+
+  geometry(): BufferGeometry {
+    const g = new BufferGeometry();
+    g.setAttribute('position', new BufferAttribute(new Float32Array(this.pos), 3));
+    g.setAttribute('normal', new BufferAttribute(new Float32Array(this.nor), 3));
+    g.setAttribute('mat', new BufferAttribute(new Float32Array(this.mat), 1));
+    g.computeBoundingSphere();
+    g.computeBoundingBox();
+    return g;
+  }
+}
+
+// (Shared shapes, made once.)
+const unitBox = new BoxGeometry(1, 1, 1);
+const ball0 = new IcosahedronGeometry(1, 0);
+const ball1 = new IcosahedronGeometry(1, 1);
+const smoothBall = new SphereGeometry(1, 14, 10);
+const cylinders = new Map<string, BufferGeometry>();
+function cylinderOf(top: number, bottom: number, sides: number): BufferGeometry {
+  const key = `${top}|${bottom}|${sides}`;
+  let g = cylinders.get(key);
+  if (!g) { g = new CylinderGeometry(top, bottom, 1, sides); cylinders.set(key, g); }
+  return g;
+}
+const rounded = new Map<string, BufferGeometry>();
+function roundedBox(w: number, h: number, d: number, r: number): BufferGeometry {
+  const key = `${w.toFixed(2)}|${h.toFixed(2)}|${d.toFixed(2)}|${r.toFixed(2)}`;
+  let g = rounded.get(key);
+  if (!g) { g = new RoundedBoxGeometry(w, h, d, 1, r); rounded.set(key, g); }
+  return g;
+}

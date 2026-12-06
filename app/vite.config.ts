@@ -45,7 +45,9 @@ export default defineConfig({
         // React and the router go in their own file. It only changes when
         // they are upgraded, so browsers keep it cached across RunTruck
         // releases and re-download just the app's own code.
-        codeSplitting: { groups: [{ name: 'vendor', test: /node_modules/ }] },
+        // (three.js is the landing page's 3D world alone, fetched once that page has opened: it has a file of its
+        // own, so nothing else waits for it.)
+        codeSplitting: { groups: [{ name: 'three', test: /node_modules[\\/]three[\\/]/, priority: 2 }, { name: 'vendor', test: /node_modules/ }] },
       },
     },
   },
