@@ -23,6 +23,11 @@ import {
   RAIL_Y, RIG_MID, FREIGHT, type World, type Heading,
 } from '../src/pages/marketing/miniature';
 import { createWorld3D, makeMovers } from '../src/pages/marketing/world3d';
+import { Shapes } from '../src/pages/marketing/world3d/geometry';
+import { DRAWERS } from '../src/pages/marketing/world3d/models';
+import { plain } from '../src/pages/marketing/world3d/models/common';
+import { VEHICLES } from '../src/pages/marketing/world3d/models/vehicles';
+import type { Box, Tag } from '../src/pages/marketing/miniature';
 
 const q = new URLSearchParams(location.search);
 const num = (k: string, d: number) => (q.has(k) ? Number(q.get(k)) : d);
@@ -51,7 +56,8 @@ const t = num('t', 20);
 const x = num('x', room ? 300 : 380), y = num('y', room ? 300 : 690), z = num('zoom', 1.6);
 const W = innerWidth, H = innerHeight;
 const ox = -world.minX, oy = -world.minY;
-const s = iso(x, y, 0);
+// (vx, vy: where the picture is centred, when not at x, y: in the showroom, to look at one of the row.)
+const s = iso(num('vx', x), num('vy', y), 0);
 const view = { tx: W / 2 - (s.x + ox) * z, ty: H / 2 - (s.y + oy) * z, z, w: W, h: H, ox, oy, dpr: devicePixelRatio || 1, seconds: t };
 
 const all = [mv.trailer, mv.tractor, mv.rig, mv.loader, ...mv.freight.pickup, ...mv.freight.drop, ...mv.cars, ...mv.lifts, ...mv.people, ...mv.boats, mv.train, ...mv.rotors, ...mv.clouds, ...mv.puffs];
@@ -124,4 +130,25 @@ if (q.get('check') === '1') {
     finish();
   });
 } else if (panning > 0) requestAnimationFrame(glide); else finish();
+// count=1: the static world's vertices by kind of thing, and each moving model's (window.__count).
+if (q.get('count') === '1') {
+  const byKind: Record<string, number> = {};
+  const things = new Map<Tag, Box[]>();
+  let loose = 0;
+  for (const b of full.boxes) {
+    if (b.tag) { const l = things.get(b.tag); if (l) l.push(b); else things.set(b.tag, [b]); }
+    else { const s = new Shapes(); plain(b, s); loose += s.size; }
+  }
+  for (const [tag, boxes] of things) {
+    const s = new Shapes();
+    const d = DRAWERS[tag.kind];
+    if (d) d(tag, boxes, s); else boxes.forEach((b) => plain(b, s));
+    byKind[tag.kind] = (byKind[tag.kind] ?? 0) + s.size;
+  }
+  byKind.loose = loose;
+  const movers: Record<string, number> = {};
+  for (const [k, draw] of Object.entries(VEHICLES)) { const s = new Shapes(); draw(s); movers[k] = s.size; }
+  const total = Object.values(byKind).reduce((a, b) => a + b, 0);
+  (window as unknown as { __count: unknown }).__count = { total, byKind, movers };
+}
 (window as unknown as { __lab: unknown }).__lab = { w3, mv, world, view, draw };

@@ -12,6 +12,7 @@ import type { Heading, Mat } from '../../miniature';
 import type { Paint, Shapes } from '../geometry';
 import type { MaterialName } from '../palette';
 import { lightOnWater } from '../water';
+import { brandMark } from './vehicles';
 import type { Drawer } from './common';
 
 type P3 = readonly [number, number, number];
@@ -20,7 +21,7 @@ type P3 = readonly [number, number, number];
 
 // Triangles given in the world's coordinates (x, y on the ground, z up), each turned to face away from a point
 // inside the solid it bounds (so a part is never drawn inside out), with flat normals, or with the normals given.
-class Facets {
+export class Facets {
   private pos: number[] = [];
   private nor: number[] = [];
   private readonly a = new Vector3();
@@ -115,18 +116,18 @@ const faceOf = (faces: string) => once(`faces|${faces}`, () => { const f = new F
 const PANE = { x: faceOf('x'), y: faceOf('y'), z: faceOf('z') };
 const m4 = new Matrix4();
 // A pane: the face a box from (x, y, z), w by d by h, shows on its thinnest side (+x, +y or the top).
-function pane(out: Shapes, x: number, y: number, z: number, w: number, d: number, h: number, paint: Paint) {
+export function pane(out: Shapes, x: number, y: number, z: number, w: number, d: number, h: number, paint: Paint) {
   const axis = w <= d && w <= h ? 'x' : d <= h ? 'y' : 'z';
   out.add(PANE[axis], m4.makeScale(Math.max(w, 1e-3), Math.max(h, 1e-3), Math.max(d, 1e-3)).setPosition(x, z, y), paint);
 }
 // A box with chamfered edges (see Facets.chamfered), r the size of the cut.
-function bevel(out: Shapes, x: number, y: number, z: number, w: number, d: number, h: number, paint: Paint, r = 0.2) {
+export function bevel(out: Shapes, x: number, y: number, z: number, w: number, d: number, h: number, paint: Paint, r = 0.2) {
   const k = Math.min(r, w / 2.5, d / 2.5, h / 2.5);
   const g = once(`bevel|${w.toFixed(2)}|${d.toFixed(2)}|${h.toFixed(2)}|${k.toFixed(2)}`, () => { const f = new Facets(); f.chamfered(w, d, h, k); return f.geometry(); });
   out.add(g, m4.makeTranslation(x, z, y), paint);
 }
 // A shell: a small box drawn with only its seen faces (all three, or those named: see Facets.box).
-function shell(out: Shapes, x: number, y: number, z: number, w: number, d: number, h: number, paint: Paint, faces = 'xyz') {
+export function shell(out: Shapes, x: number, y: number, z: number, w: number, d: number, h: number, paint: Paint, faces = 'xyz') {
   if (w <= 0 || d <= 0 || h <= 0) return;
   out.add(faceOf(faces), m4.makeScale(w, h, d).setPosition(x, z, y), paint);
 }
@@ -134,7 +135,7 @@ function shell(out: Shapes, x: number, y: number, z: number, w: number, d: numbe
 // A hull, a unit long (along x, the bow at +x), a unit across and a unit deep, cut to the band of its depth from
 // z0 to z1 (so each band can have its own paint), its deck on top if `deck`. `bow` is how much of its length the
 // bow takes; `flare` how much narrower it is at the keel than at the deck; `rake` how far the stem leans back.
-function hullBand(bow: number, flare: number, rake: number, z0: number, z1: number, deck: boolean): BufferGeometry {
+export function hullBand(bow: number, flare: number, rake: number, z0: number, z1: number, deck: boolean): BufferGeometry {
   return once(`hull|${bow}|${flare}|${rake}|${z0}|${z1}|${deck}`, () => {
     const ring = (z: number): P3[] => {
       const half = 0.5 * (1 - flare * (1 - z));
@@ -159,7 +160,7 @@ function hullBand(bow: number, flare: number, rake: number, z0: number, z1: numb
 }
 
 // A round body along x (a fuselage, an engine, a nacelle), smooth: stations of [x, radius, height of its axis].
-function lathe(key: string, stations: [number, number, number][], sides: number): BufferGeometry {
+export function lathe(key: string, stations: [number, number, number][], sides: number): BufferGeometry {
   return once(`lathe|${key}`, () => {
     const f = new Facets();
     const at = (s: [number, number, number], k: number): P3 => {
@@ -181,7 +182,7 @@ function lathe(key: string, stations: [number, number, number][], sides: number)
 
 // A flat plate with straight edges (a wing, a fin, a sail): a polygon in the x-y plane, `thick` deep, its outline
 // convex. Turned upright with a matrix where it has to stand.
-function plate(key: string, outline: [number, number][], thick: number): BufferGeometry {
+export function plate(key: string, outline: [number, number][], thick: number): BufferGeometry {
   return once(`plate|${key}`, () => {
     const f = new Facets();
     const cx = outline.reduce((s, p) => s + p[0], 0) / outline.length, cy = outline.reduce((s, p) => s + p[1], 0) / outline.length;
@@ -198,7 +199,7 @@ function plate(key: string, outline: [number, number][], thick: number): BufferG
 // A thing is often made about its own centre, facing +x, then turned to face its way (a quarter turn at a time,
 // as the world's model turns it: miniature.ts, placed). A Frame draws in those coordinates.
 const YAW: Record<Heading, number> = { x: 0, y: Math.PI / 2, '-x': Math.PI, '-y': -Math.PI / 2 };
-class Frame {
+export class Frame {
   readonly out: Shapes;
   readonly x: number;
   readonly y: number;
@@ -309,8 +310,17 @@ function containerGeometry(w: number, d: number, h: number): BufferGeometry {
       quad([u0, out, z0], [u1, out, z0], [u1, out, z1], [u0, out, z1], inside);
       quad([u1, out, z0], [u2, W, z0], [u2, W, z1], [u1, out, z1], inside);
     }
-    // The doors: two leaves, each with two locking bars.
+    // The doors: two leaves, each with two locking bars, and the leaves' own corrugation between them (ribs
+    // standing out from the end, each its flat face and the slope toward the seen side).
     for (const k of [0.17, 0.36, 0.64, 0.83]) part(L, W * k - 0.07, RAIL + 0.15, L + P * 0.9, W * k + 0.07, h - RAIL - 0.15, 'uv');
+    for (const k of [0.08, 0.265, 0.5, 0.735, 0.92]) {
+      const v0 = W * k - 0.12, v1 = W * k + 0.1, v2 = v1 + 0.08, uo = L + P * 0.55;
+      const inside: P3 = [L - 0.5, W * k, (z0 + z1) / 2];
+      quad([uo, v0, z0], [uo, v1, z0], [uo, v1, z1], [uo, v0, z1], inside);
+      quad([uo, v1, z0], [L, v2, z0], [L, v2, z1], [uo, v1, z1], inside);
+    }
+    // The door's middle seam.
+    part(L, W / 2 - 0.03, RAIL, L + P * 0.95, W / 2 + 0.03, h - RAIL, 'u');
     return f.geometry();
   });
 }
@@ -318,8 +328,23 @@ function containerAt(out: Shapes, x: number, y: number, z: number, w: number, d:
   out.add(containerGeometry(w, d, h), m4.makeTranslation(x, z, y), paint);
 }
 
+// (Some containers wear the brand's mark on the side the camera sees, in a colour that shows on their paint.)
+const MARKED: Partial<Record<MaterialName, [MaterialName, MaterialName]>> = {
+  container1: ['white', 'sun'], container3: ['wine', 'sun'], container4: ['white', 'wine'], container2: ['white', 'wine'], panel: ['white', 'sun'],
+};
+const mm = new Matrix4();
 export const container: Drawer = (_tag, boxes, out) => {
-  for (const b of boxes) containerAt(out, b.x, b.y, b.z, b.w, b.d, b.h, crateOf(b.mat));
+  for (const b of boxes) {
+    const paint = crateOf(b.mat);
+    containerAt(out, b.x, b.y, b.z, b.w, b.d, b.h, paint);
+    const colours = MARKED[paint];
+    const r = Math.abs(Math.sin(b.x * 12.9898 + b.y * 78.233 + b.z * 37.719) * 43758.5453) % 1;
+    if (!colours || r > 0.22) continue;
+    const mh = b.h * 0.56;
+    if (b.w >= b.d) mm.makeTranslation(b.x + b.w * 0.5, b.z + b.h / 2, b.y + b.d + 0.1);
+    else mm.makeRotationY(Math.PI / 2).setPosition(b.x + b.w + 0.1, b.z + b.h / 2, b.y + b.d * 0.5);
+    brandMark(out, mm, mh, colours[0], colours[1], 0.06);
+  }
 };
 
 // — the ship-to-shore cranes —
@@ -421,7 +446,16 @@ export const ship: Drawer = (tag, _boxes, out) => {
   f.add(hullBand(0.8, 0.04, 0.02, 0, 1, true), L / 2 - 2.75, 0, 5.8, 5.5, B * 0.9, 1.6, { top: 'roofmetal', side: 'white' });
   f.cylinder(L / 2 - 3, 0, 7.4, 0.35, 7, 'white', 0.25, 6);
   f.shell(L / 2 - 3.25, -0.25, 14.4, 0.5, 0.5, 0.5, 'lamp');
-  for (const wy of [-4, 4]) f.cylinder(L / 2 - 5, wy, 7.4, 0.9, 0.8, 'dark', 0.9, 8);
+  for (const wy of [-4, 4]) {
+    f.cylinder(L / 2 - 5, wy, 7.4, 0.9, 0.8, 'dark', 0.9, 8);
+    // The anchor windlass's chain, along the deck to its hawse pipe at the bow.
+    f.box(L / 2 - 4.2, wy * 0.85 - 0.12, 7.4, 3.2, 0.24, 0.07, 'dark');
+    f.cylinder(L / 2 - 1.0, wy * 0.85, 7.4, 0.32, 0.08, 'steel', 0.32, 8);
+  }
+  // Bollards in pairs along both sides of the forecastle and of the poop deck aft.
+  for (const [bx, bz, by] of [[L / 2 - 2.0, 7.4, 4.8], [L / 2 - 3.6, 7.4, 6.6], [-L / 2 + 1.8, 5.8, 6.6], [-L / 2 + 3.8, 5.8, 7.4]]) {
+    for (const s2 of [-1, 1]) for (const k of [0, 0.75]) f.cylinder(bx + k, s2 * by, bz, 0.22, 0.6, { top: 'steel', side: 'dark' }, 0.22, 6);
+  }
   // The accommodation: five decks, each a little set back, each with its row of windows on the seen sides.
   const ax = -L / 2 + 6, aw = 18, ab = 16;
   for (let k = 0; k < 5; k++) {

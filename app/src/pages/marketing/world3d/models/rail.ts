@@ -1,0 +1,93 @@
+// The railway along the south ('railway'), in lengths of up to 60 units: a bed of pale ballast with sloping
+// shoulders, concrete sleepers across it, and two steel rails standing proud on them, their heads polished
+// bright. Where the road south crosses the line, a level crossing: the rails let into a concrete deck flush
+// with the road, and a crossbuck at each side. At the line's western end, a buffer stop; out on the causeway,
+// the concrete blocks along its sides.
+//
+// The train runs on the rails' heads: RAIL_TOP (vehicles.ts) is how high they are, and the train is lifted by it.
+import { BufferGeometry, ExtrudeGeometry, Matrix4, Shape } from 'three';
+import { ROADS, RAIL_Y } from '../../miniature';
+import type { Paint, Shapes } from '../geometry';
+import type { Drawer } from './common';
+import { shell } from './port';
+import { RAIL_TOP } from './vehicles';
+
+const GAUGE = 1.9;          // from the line's middle to each rail's
+const BED = 0.2, SLEEPER = 0.12, PITCH = 2.0;
+
+const cache = new Map<string, BufferGeometry>();
+// A side view (u across the line, z up) made solid one unit long, along x.
+function section(key: string, pts: number[]): BufferGeometry {
+  let g = cache.get(key);
+  if (!g) {
+    const s = new Shape();
+    s.moveTo(pts[0], pts[1]);
+    for (let i = 2; i < pts.length; i += 2) s.lineTo(pts[i], pts[i + 1]);
+    g = new ExtrudeGeometry(s, { depth: 1, bevelEnabled: false, curveSegments: 1 });
+    cache.set(key, g);
+  }
+  return g;
+}
+const BALLAST = () => section('ballast', [-4.5, 0, 4.5, 0, 3.3, BED, -3.3, BED]);
+const z0 = BED + SLEEPER;
+const RAIL = () => section('rail', [
+  -0.22, z0, 0.22, z0, 0.22, z0 + 0.05, 0.07, z0 + 0.07, 0.07, z0 + 0.12, 0.13, z0 + 0.13, 0.13, RAIL_TOP,
+  -0.13, RAIL_TOP, -0.13, z0 + 0.13, -0.07, z0 + 0.12, -0.07, z0 + 0.07, -0.22, z0 + 0.05,
+]);
+const m = new Matrix4();
+// A section laid along x from x0, `len` long, about the line y.
+function lay(out: Shapes, g: BufferGeometry, x0: number, len: number, y: number, paint: Paint) {
+  m.set(0, 0, len, x0, 0, 1, 0, 0, -1, 0, 0, y, 0, 0, 0, 1);
+  out.add(g, m, paint);
+}
+
+// Where roads cross the line: the stretches of x the crossing takes (the road, its kerbs and a margin).
+const CROSSINGS: [number, number][] = ROADS.flatMap(({ points }) => points.slice(1).flatMap((b, i) => {
+  const a = points[i];
+  if (a.x !== b.x || Math.min(a.y, b.y) > RAIL_Y || Math.max(a.y, b.y) < RAIL_Y) return [];
+  return [[a.x - 7.6, a.x + 7.6] as [number, number]];
+}));
+
+export const railway: Drawer = (tag, _boxes, out) => {
+  const y = RAIL_Y;
+  if (tag.s === 2) {
+    // The causeway's blocks, either side of the line.
+    for (const [y0, y1] of [[tag.y, y - 4.7], [y + 4.7, tag.y + 16]]) out.box(tag.x, y0, 0, tag.w ?? 3, y1 - y0, 0.7, { top: 'concrete', side: 'concrete' });
+    return;
+  }
+  const x0 = tag.x, x1 = tag.x + (tag.w ?? 60);
+  // The stretches of plain line, between crossings.
+  let runs: [number, number][] = [[x0, x1]];
+  for (const [c0, c1] of CROSSINGS) {
+    runs = runs.flatMap(([s, e]): [number, number][] => (c1 <= s || c0 >= e ? [[s, e]] : [...(c0 > s ? [[s, c0] as [number, number]] : []), ...(c1 < e ? [[c1, e] as [number, number]] : [])]));
+    if (c1 > x0 && c0 < x1) crossing(out, (c0 + c1) / 2);
+  }
+  for (const [s, e] of runs) {
+    lay(out, BALLAST(), s, e - s, y, { top: 'rock', side: 'rock' });
+    for (const g of [-GAUGE, GAUGE]) lay(out, RAIL(), s, e - s, y + g, { top: 'metal', side: 'steel' });
+    // Sleepers, on a pitch counted from the line's start, so that lengths join without a seam.
+    const first = Math.ceil((s - 120 + 0.4) / PITCH) * PITCH + 120;
+    for (let sx = first; sx + 0.4 < e; sx += PITCH) shell(out, sx - 0.32, y - 3.3, BED, 0.64, 6.6, SLEEPER, 'concrete', 'yz');
+  }
+  if (tag.s === 1) {
+    // The buffer stop at the line's end.
+    out.box(x0 + 0.4, y - 2.6, BED, 1.2, 5.2, 1.6, { top: 'dark', side: 'steel' }, 0.08);
+    out.box(x0 + 1.55, y - 2.2, 1.0, 0.25, 4.4, 0.8, 'white');
+    for (const s of [-1, 1]) out.box(x0 + 1.6, y + s * 1.2 - 0.3, 1.1, 0.3, 0.6, 0.6, 'taillamp');
+  }
+};
+
+// A level crossing about x: a concrete deck flush with the road, the rails' heads set into it, and a crossbuck
+// on a post at each side.
+function crossing(out: Shapes, x: number) {
+  const y = RAIL_Y, half = 6.0;
+  out.box(x - half, y - 3.6, 0, 2 * half, 7.2, 0.1, { top: 'concrete', side: 'concrete' });
+  for (const g of [-GAUGE, GAUGE]) {
+    out.box(x - half, y + g - 0.24, 0.1, 2 * half, 0.48, 0.012, 'dark');
+    out.box(x - half, y + g - 0.12, 0.1, 2 * half, 0.24, 0.03, 'metal');
+  }
+  for (const [px, py] of [[x - half - 2.2, y + 5.2], [x + half + 2.2, y - 5.2]]) {
+    out.cylinder(px, py, 0, 0.12, 4.6, 'white', 0.1, 6);
+    for (const s of [-1, 1]) out.rod([px - 1.05, py + 0.16, 4.1 - s * 0.75], [px + 1.05, py + 0.16, 4.1 + s * 0.75], 0.14, 'white', 4);
+  }
+}

@@ -20,6 +20,9 @@ import { Shapes, type Paint } from '../geometry';
 import type { MaterialName } from '../palette';
 import type { Drawer } from './common';
 
+// How high the railway's rails stand (rail.ts): the train runs on their heads.
+export const RAIL_TOP = 0.52;
+
 // — the parts every model is made of —
 
 // Shapes made once and shared by every model (the 3D drawing's coordinates; each laid out flat, as Shapes
@@ -55,7 +58,11 @@ function capped(sides: number): BufferGeometry {
     return g;
   });
 }
-const TYRE = capped(10), SMALL_TYRE = capped(8), HUB = capped(6);
+// (Round enough to read as round close up; the models parked about the world, only ever seen from further off
+// and many times over, keep fewer facets: see parkedModel.)
+let fine = true;
+const tyreOf = (small: boolean) => (fine ? capped(small ? 12 : 14) : capped(small ? 8 : 10));
+const hubOf = () => (fine ? capped(8) : capped(6));
 
 // A side view (corners (x, z) going round, anticlockwise as seen from +y), made solid `depth` deep across y
 // about y = 0, its edges bevelled by `r`. The bevel is cut into the shape, so it keeps the size it is given: a
@@ -121,6 +128,22 @@ function put(out: Shapes, g: BufferGeometry, x: number, y: number, z: number, pa
 // A plain box, from its corner (x, y, z), w along x, d across y, h up.
 const box = (out: Shapes, x: number, y: number, z: number, w: number, d: number, h: number, paint: Paint) =>
   put(out, UNIT, x + w / 2, y + d / 2, z + h / 2, paint, w, d, h);
+// A single face of a box, the one toward +x (`front`) or up (`top`): a detail only ever seen from that side (a
+// grille's bars, a lamp's lens, a marker lamp on a roof), at a sixth of a box's cost.
+const FACE_X = once('facex', () => {
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(new Float32Array([0, -0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5]), 3));
+  g.setAttribute('normal', new BufferAttribute(new Float32Array([1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0]), 3));
+  return g;
+});
+const FACE_Y = once('facey', () => {
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(new Float32Array([-0.5, 0, -0.5, -0.5, 0, 0.5, 0.5, 0, 0.5, -0.5, 0, -0.5, 0.5, 0, 0.5, 0.5, 0, -0.5]), 3));
+  g.setAttribute('normal', new BufferAttribute(new Float32Array([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0]), 3));
+  return g;
+});
+const front = (out: Shapes, x: number, y: number, z: number, d: number, h: number, paint: Paint) => put(out, FACE_X, x, y + d / 2, z + h / 2, paint, 1, d, h);
+const top = (out: Shapes, x: number, y: number, z: number, w: number, d: number, paint: Paint) => put(out, FACE_Y, x + w / 2, y + d / 2, z, paint, w, d, 1);
 // A box with bevelled edges, from x and z up, but centred across y: y is its middle line.
 const bevelled = (out: Shapes, x: number, y: number, z: number, w: number, d: number, h: number, paint: Paint, r: number) =>
   put(out, prism([-w / 2, -h / 2, w / 2, -h / 2, w / 2, h / 2, -w / 2, h / 2], d, r), x + w / 2, y, z + h / 2, paint);
@@ -148,8 +171,8 @@ function along(out: Shapes, g: BufferGeometry, x: number, y: number, z: number, 
 // axle at x, with a hub on its outer face.
 function wheel(out: Shapes, x: number, r: number, inner: number, outer: number, small = false) {
   const s = Math.sign(outer);
-  across(out, small ? SMALL_TYRE : TYRE, x, (inner + outer) / 2 - s * 0.02, r, r, Math.abs(outer - inner) - 0.04, 'tyre', s);
-  across(out, HUB, x, outer - s * 0.05, r, r * 0.56, 0.1, 'metal', s);
+  across(out, tyreOf(small), x, (inner + outer) / 2 - s * 0.02, r, r, Math.abs(outer - inner) - 0.04, 'tyre', s);
+  across(out, hubOf(), x, outer - s * 0.05, r, r * 0.56, 0.1, 'metal', s);
 }
 // Wheels on both sides.
 const pair = (out: Shapes, x: number, r: number, inner: number, outer: number, small = false) => {
@@ -171,6 +194,14 @@ function mark(out: Shapes, x: number, z: number, h: number, wide: number, large:
       put(out, UNIT, (ax + bx) / 2, 0, (az + bz) / 2, paint, l, wide, stroke, Math.atan2(bz - az, bx - ax));
     }
   }
+}
+
+// The mark on anything else (a warehouse's fascia, a container's side): drawn about the origin, its plate `thick`
+// across y, then moved into place by `m` (the 3D drawing's coordinates).
+export function brandMark(out: Shapes, m: Matrix4, h: number, large: MaterialName, small: MaterialName, thick = 0.1) {
+  const s = new Shapes();
+  mark(s, 0, 0, h, thick, large, small);
+  s.into(out, m);
 }
 
 // The shade right under a vehicle, where the sky's light cannot reach: a film on the ground between its wheels
@@ -207,38 +238,53 @@ function tractor(out: Shapes, lamps: Lamps = LIT, c: Livery = YOURS) {
   // Wheels: the steer axle, and the two drive axles with their double tyres under a mudguard each side.
   pair(out, 7.15, 0.95, 2.25, 2.88);
   for (const x of [-1.45, 0.75]) pair(out, x, 0.95, 1.95, 2.88);
-  for (const s of [-1, 1]) bevelled(out, -2.7, s * 2.35, 2.0, 4.65, 1.1, 0.22, 'dark', 0.06);
-  // Fuel tanks and steps under the doors.
+  for (const s of [-1, 1]) box(out, -2.7, s * 2.35 - 0.55, 2.0, 4.65, 1.1, 0.22, 'dark');
+  // Fairings along the chassis between the axles, hiding the tanks, with the steps let into them.
   for (const s of [-1, 1]) {
-    along(out, DRUM, 3.4, s * 2.1, 1.55, 0.62, 2.6, 'metal');
-    box(out, 4.85, s > 0 ? 2.15 : -2.75, 1.45, 1.1, 0.6, 0.12, 'steel');
+    box(out, 1.95, s * 2.55 - 0.08, 0.85, 3.85, 0.16, 1.45, c.body);
+    box(out, 4.55, s > 0 ? 2.62 : -2.65, 1.0, 1.0, 0.03, 0.5, 'dark');
+    if (fine) box(out, 4.55, s > 0 ? 2.62 : -2.67, 1.48, 1.0, 0.05, 0.07, 'metal');
   }
-  // The cab and sleeper, the roof's fairing, the bonnet and the front wings.
+  // The cab and sleeper, the roof's fairing (up to the trailer's roof), the bonnet, and the front wings cut
+  // round the wheels, dark inside.
   out.add(prism([1.2, 2.35, 6.5, 2.35, 6.5, 4.7, 6.0, 7.2, 5.45, 7.6, 1.2, 7.6], 5.2, 0.32), m4.identity(), c.body);
-  out.add(prism([1.3, 7.4, 4.95, 7.4, 3.5, 8.3, 1.3, 8.3], 4.7, 0.22), m4.identity(), c.body);
+  out.add(prism([1.3, 7.4, 4.95, 7.4, 3.2, 8.5, 1.3, 8.5], 4.8, 0.22), m4.identity(), c.body);
   out.add(prism([6.3, 2.15, 9.05, 2.15, 9.05, 3.95, 8.65, 4.4, 6.3, 4.75], 4.4, 0.26), m4.identity(), c.body);
-  out.add(prism([5.95, 1.95, 8.75, 1.95, 8.9, 2.55, 8.4, 3.05, 6.3, 3.05], 5.5, 0.14), m4.identity(), c.body);
-  // Glass: the windscreen, sloping back, and the doors' windows.
-  skin(out, 6.5, 4.7, 6.0, 7.2, 4.5, 0.14, 'glasscab');
-  out.add(prism([4.0, 5.0, 6.18, 5.0, 5.83, 6.85, 4.0, 6.85], 5.28, 0), m4.identity(), 'glasscab');
-  // The livery: a mint band under the windows, and a coral line above it.
+  const arch: number[] = [];
+  for (const deg of [160, 130, 100, 80, 50, 20]) arch.push(7.15 + 1.22 * Math.cos((deg * Math.PI) / 180), 0.95 + 1.22 * Math.sin((deg * Math.PI) / 180));
+  out.add(prism([5.85, 1.3, ...arch, 8.6, 1.3, 8.92, 1.7, 8.92, 2.55, 8.4, 3.05, 6.3, 3.05, 5.85, 2.55], 5.5, 0), m4.identity(), c.body);
+  if (fine) for (const s of [-1, 1]) across(out, DRUM, 7.15, s * 1.75, 0.95, 1.18, 0.9, 'rubber');
+  // Glass: the windscreen in its rubber surround, and the doors' windows reaching forward to it.
+  if (fine) skin(out, 6.5, 4.7, 6.0, 7.2, 4.62, 0.06, 'rubber', 0.06);
+  skin(out, 6.5, 4.7, 6.0, 7.2, 4.4, 0.16, 'glasscab');
+  out.add(prism([3.75, 4.85, 6.3, 4.85, 5.9, 6.95, 3.75, 6.95], 5.28, 0), m4.identity(), 'glasscab');
+  out.add(prism([3.6, 4.75, 3.75, 4.75, 3.75, 7.05, 3.6, 7.05], 5.3, 0), m4.identity(), c.body);
+  // The livery: a band under the windows, and a line above it.
   box(out, 1.55, -2.63, 2.75, 4.65, 5.26, 0.38, c.band);
   box(out, 1.55, -2.63, 3.22, 4.65, 5.26, 0.12, c.line);
-  // The grille, in a chrome surround, the bumper and the headlamps.
+  // The grille: a chrome surround, upright chrome bars, the bumper and the headlamps.
   box(out, 9.0, -1.5, 2.3, 0.12, 3.0, 1.75, 'metal');
-  box(out, 9.08, -1.25, 2.5, 0.08, 2.5, 1.35, 'dark');
-  box(out, 9.12, -1.25, 3.1, 0.08, 2.5, 0.14, 'metal');
+  front(out, 9.12, -1.25, 2.5, 2.5, 1.35, 'dark');
+  if (fine) for (let k = 0; k < 6; k++) front(out, 9.15, -1.1 + k * 0.42, 2.5, 0.1, 1.35, 'metal');
+  front(out, 9.16, -1.25, 3.1, 2.5, 0.12, 'metal');
   bevelled(out, 8.95, 0, 1.15, 0.45, 5.0, 0.95, 'metal', 0.14);
   for (const s of [-1, 1]) box(out, 9.0, s > 0 ? 1.62 : -2.12, 2.55, 0.1, 0.5, 0.55, lamps.head);
-  // Mirrors, and the exhaust stacks behind the cab.
+  // Mirrors on their arms, and the exhaust stacks behind the cab.
   for (const s of [-1, 1]) {
-    bevelled(out, 5.95, s * 2.74, 4.7, 0.26, 0.26, 1.55, 'dark', 0.06);
-    out.cylinder(0.85, s * 2.2, 1.6, 0.25, 7.2, { top: 'dark', side: 'metal' }, 0.25, 6);
+    if (fine) for (const z of [4.95, 6.25]) out.rod([6.05, s * 2.55, z], [6.15, s * 2.95, z], 0.04, 'metal', 3);
+    box(out, 6.05, s * 3.0 - 0.11, 4.75, 0.22, 0.22, 1.7, 'dark');
+    if (fine) box(out, 6.27, s > 0 ? 2.91 : -3.09, 4.85, 0.03, 0.18, 1.5, 'metal');
+    out.cylinder(0.85, s * 2.2, 1.6, 0.25, 7.2, { top: 'dark', side: 'metal' }, 0.25, fine ? 8 : 6);
   }
-  // The doors' seams, a sun visor over the windscreen, and the marker lamps along its top.
-  box(out, 3.75, -2.63, 2.6, 0.06, 5.26, 4.4, 'dark');
+  // Panel lines: the doors' seams, the sleeper's, the bonnet's; a sun visor over the windscreen, and the
+  // marker lamps along its top.
+  for (const x of [3.6, 6.12]) box(out, x - 0.03, -2.63, 2.6, 0.05, 5.26, x > 5 ? 2.0 : 4.4, 'dark');
+  if (fine) {
+    box(out, 6.4, -2.23, 3.95, 2.55, 4.46, 0.04, 'dark');
+    box(out, 1.8, -2.63, 2.6, 0.05, 5.26, 4.9, 'dark');
+  }
   put(out, UNIT, 6.12, 0, 7.12, c.body, 0.5, 4.6, 0.12, -0.25);
-  for (const y of [-1.4, -0.47, 0.47, 1.4]) box(out, 5.25, y - 0.15, 7.6, 0.24, 0.3, 0.1, lamps.head);
+  for (const y of [-1.4, -0.47, 0.47, 1.4]) top(out, 5.25, y - 0.15, 7.62, 0.24, 0.3, lamps.head);
 }
 
 // The trailer (the logo's large chevron): a refrigerated box van about its own middle, its kingpin HITCH behind
@@ -258,6 +304,9 @@ function trailer(out: Shapes, lamps: Lamps = LIT, back = -9.65, c: Livery = YOUR
   // Two axles of double tyres, with mudflaps behind them.
   for (const x of [back + 2.4, back + 4.6]) pair(out, x, 0.95, 2.0, 2.88);
   for (const s of [-1, 1]) box(out, back + 1.05, s > 0 ? 2.0 : -2.85, 0.35, 0.1, 0.85, 1.55, 'rubber');
+  // Side skirts between the bogie and the landing legs.
+  const s0 = back + 5.9, s1 = 2.2;
+  if (s1 - s0 > 1) for (const s of [-1, 1]) box(out, s0, s * 2.52 - 0.06, 0.8, s1 - s0, 0.12, 1.35, c.body);
   // The box: a mint plinth along its foot, the body, a coral line, and the brand's mark on each side.
   bevelled(out, x0, 0, 2.15, len, 5.24, 0.55, c.band, 0.12);
   bevelled(out, x0, 0, 2.6, len, 5.2, 6.1, c.body, 0.3);
@@ -274,7 +323,7 @@ function trailer(out: Shapes, lamps: Lamps = LIT, back = -9.65, c: Livery = YOUR
   // The refrigeration unit on the front, white, with its grille.
   bevelled(out, 7.5, 0, 4.4, 0.55, 3.8, 3.9, 'white', 0.14);
   box(out, 8.02, -1.4, 4.85, 0.08, 2.8, 2.3, 'steel');
-  along(out, HUB, 8.07, 0, 7.6, 0.4, 0.06, 'dark');
+  along(out, capped(6), 8.07, 0, 7.6, 0.4, 0.06, 'dark');
 }
 
 // Your truck as one: the trailer moved back by RIG_MID - HITCH, the tractor forward by RIG_MID (miniature.ts:
@@ -540,7 +589,9 @@ export const VEHICLES: Record<string, (out: Shapes) => void> = {
   traffic3: (out) => boxTruck(out),
   traffic4: (out) => car(out, 'sun'),
   traffic5: (out) => van(out, 'white', 'wine'),
-  forklift, forkload, stack, person, ferry, train, rotor,
+  forklift, forkload, stack, person, ferry, rotor,
+  // (The train runs on the rails' heads: rail.ts.)
+  train: (out) => { const s = new Shapes(); train(s); s.into(out, new Matrix4().makeTranslation(0, RAIL_TOP - 0.02, 0)); },
 };
 
 // — parked, standing in the world —
@@ -549,7 +600,7 @@ export const VEHICLES: Record<string, (out: Shapes) => void> = {
 const parkedModels = new Map<string, Shapes>();
 function parkedModel(key: string, draw: (out: Shapes) => void): Shapes {
   let s = parkedModels.get(key);
-  if (!s) { s = new Shapes(); draw(s); parkedModels.set(key, s); }
+  if (!s) { s = new Shapes(); fine = false; draw(s); fine = true; parkedModels.set(key, s); }
   return s;
 }
 const YAW: Record<Heading, number> = { x: 0, y: Math.PI / 2, '-x': Math.PI, '-y': -Math.PI / 2 };

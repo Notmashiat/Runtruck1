@@ -4,6 +4,11 @@ import { building, canopy, house, lamp, tent } from './buildings';
 import type { Drawer } from './common';
 import { massif, orchard, pine, tree } from './nature';
 import { buoy, container, crane, duck, hut, lighthouse, liner, parasol, pier, plane, sailboat, ship, tug, turbine, wheel } from './port';
+import {
+  balloon, barn, bigtop, campfire, carousel, cow, crusher, dock, elevator, floodlight, kiosk, marquee, quarry, rowboat, screen,
+  pump, shed, silo, solar, stall, stand, swan, watertower,
+} from './landmarks';
+import { railway } from './rail';
 import { parkedBoxTruck, parkedCar, parkedVan, rig } from './vehicles';
 
 export const DRAWERS: Partial<Record<TagKind, Drawer>> = {
@@ -11,4 +16,6 @@ export const DRAWERS: Partial<Record<TagKind, Drawer>> = {
   building, house, canopy, tent, lamp,
   crane, container, sailboat, plane, turbine, ship, tug, lighthouse, pier, wheel, buoy, liner, duck, hut, parasol,
   rig, car: parkedCar, van: parkedVan, boxtruck: parkedBoxTruck,
+  solar, railway, dock, barn, silo, elevator, watertower, cow, quarry, crusher, bigtop, carousel, marquee, stall, balloon, stand,
+  screen, floodlight, kiosk, swan, rowboat, campfire, shed, pump,
 };
