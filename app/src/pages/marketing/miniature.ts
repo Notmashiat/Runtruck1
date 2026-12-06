@@ -28,6 +28,11 @@ const COS = Math.cos(Math.PI / 6);
 // All of the world a screen can ever show, whatever its size and wherever the truck is: a rectangle on the
 // screen, so given across it (u = x - y) and down it (v = x + y). The drawing is exactly this big.
 const VIEW = { u0: -660, u1: 1340, v0: 170, v1: 2170 };
+// (And how far past that the ground goes on, all round.)
+const BEYOND = 1600;
+// The corners of VIEW, moved out by `pad` all round, on the ground ([x, y], in order round it).
+const corners = (pad: number) => ([[VIEW.u0 - pad, VIEW.v0 - pad], [VIEW.u1 + pad, VIEW.v0 - pad], [VIEW.u1 + pad, VIEW.v1 + pad], [VIEW.u0 - pad, VIEW.v1 + pad]] as const)
+  .map(([u, v]): [number, number] => [(u + v) / 2, (v - u) / 2]);
 const inView = (x: number, y: number, pad = 0) => x - y > VIEW.u0 - pad && x - y < VIEW.u1 + pad && x + y > VIEW.v0 - pad && x + y < VIEW.v1 + pad;
 
 // (`beam`: the light a headlamp throws on the road, seen only by night; `lamp`: a light that is lit.)
@@ -39,8 +44,11 @@ export type Side = 't' | 'l' | 'r';
 export interface Pt { x: number; y: number }
 // A point in the world (x, y on the ground, z up).
 export type Corner = [number, number, number];
-// A flat shape lying on the ground (a field, a road, a lane mark), a little above it by its own z.
-export interface Patch { kind: Flat; points: Corner[] }
+// A flat shape lying on the ground (a field, a road, a lane mark), a little above it by its own z (each kind
+// has its own height: see LAYER). `holes`: what is cut out of it (a pond out of a lawn, an island out of the
+// sea). A curved piece of road has its kerb along `kerb` (the kerb's middle line), and the straight kerbs of the
+// roads it joins stop at `cut` (x0, y0, x1, y1) (world3d/scene.ts: kerbs).
+export interface Patch { kind: Flat; points: Corner[]; holes?: Corner[][]; kerb?: [number, number][]; cut?: [number, number, number, number] }
 // What a group of boxes is, so it can be drawn as that thing: every box of one thing shares one tag. `x`, `y`
 // (and `z`) are where it stands; the rest says how it is made (see the function that makes it).
 export type TagKind = 'tree' | 'pine' | 'orchard' | 'building' | 'house' | 'rig' | 'car' | 'van' | 'boxtruck' | 'plane'
@@ -519,13 +527,83 @@ function coastAt(y: number): number {
   }
   return COAST[COAST.length - 1].x;
 }
-// A pond or a lake: a rounded shape about a centre, never quite a circle.
+// A pond or a lake: a rounded shape about a centre, never quite a circle. `wobble` is how far out it reaches
+// (times its radii) at evenly spaced angles round it; between them the shore runs on in a smooth curve (a
+// closed Catmull-Rom spline through them), a point every three units or so of shore.
 function pond(cx: number, cy: number, rx: number, ry: number, wobble: number[]): Corner[] {
-  return pts(wobble.map((k, i): Corner => {
-    const a = (i / wobble.length) * Math.PI * 2;
-    return [cx + Math.cos(a) * rx * k, cy + Math.sin(a) * ry * k, 0.02];
+  const n = wobble.length, at = (i: number) => wobble[((i % n) + n) % n];
+  const count = Math.max(48, Math.min(160, Math.round((Math.PI * (rx + ry)) / 3)));
+  return pts(Array.from({ length: count }, (_, j): Corner => {
+    const a = (j / count) * Math.PI * 2, s = (j / count) * n, i = Math.floor(s), t = s - i;
+    const [p0, p1, p2, p3] = [at(i - 1), at(i), at(i + 1), at(i + 2)];
+    const k = 0.5 * (2 * p1 + (p2 - p0) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t + (3 * p1 - p0 - 3 * p2 + p3) * t * t * t);
+    return [cx + Math.cos(a) * rx * k, cy + Math.sin(a) * ry * k, 0];
   }));
 }
+// A smooth closed outline moved out (or in, `by` < 0) by `by` units all round, each point along its normal.
+function outset(outline: Corner[], by: number): Corner[] {
+  const n = outline.length;
+  let area = 0;
+  for (let i = 0; i < n; i++) { const a = outline[i], b = outline[(i + 1) % n]; area += a[0] * b[1] - b[0] * a[1]; }
+  const out = area > 0 ? 1 : -1;
+  return outline.map((p, i): Corner => {
+    const a = outline[(i + n - 1) % n], b = outline[(i + 1) % n];
+    const dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy) || 1;
+    return [p[0] + (dy / len) * by * out, p[1] - (dx / len) * by * out, p[2]];
+  });
+}
+// A band along an open line (a coast), from `from` to `to` units off it, measured along the line's normal
+// (dy, -dx): for a coast run north to south, toward the sea.
+function band(line: Pt[], from: number, to: number): Corner[] {
+  const side = (i: number, by: number): Corner => {
+    const p = line[i];
+    // (Mitred at a bend: the band keeps its width along both legs.)
+    const n1 = i > 0 ? norm(line[i - 1], p) : null, n2 = i < line.length - 1 ? norm(p, line[i + 1]) : null;
+    const nx = (n1?.x ?? 0) + (n2?.x ?? 0), ny = (n1?.y ?? 0) + (n2?.y ?? 0), nl = Math.hypot(nx, ny) || 1;
+    const cos = n1 && n2 ? Math.max(0.5, (nx / nl) * n1.x + (ny / nl) * n1.y) : 1;
+    return [p.x + (nx / nl) * (by / cos), p.y + (ny / nl) * (by / cos), 0];
+  };
+  return [...line.map((_, i) => side(i, from)), ...line.map((_, i) => side(i, to)).reverse()];
+}
+const norm = (a: Pt, b: Pt): Pt => { const dx = b.x - a.x, dy = b.y - a.y, l = Math.hypot(dx, dy) || 1; return { x: dy / l, y: -dx / l }; };
+// The bank round a pond or a lake: a ring of sand from just over the water's edge to `wide` beyond it.
+const shore = (outline: Corner[], wide = 1.8): Patch => ({ kind: 'sand', points: outset(outline, wide), holes: [outset(outline, -0.35)] });
+
+// A line (the coast) that crosses a convex outline (the edge of the ground) once, in and out: where it comes in
+// (on the outline's edge `inAt`, from its corner inAt to the next), the line's corners inside, and where it goes
+// out (on edge `outAt`).
+function across(line: Pt[], outline: [number, number][]) {
+  const hits: { t: number; p: Pt; edge: number }[] = [];
+  line.slice(1).forEach((b, i) => {
+    const a = line[i];
+    outline.forEach(([cx, cy], k) => {
+      const [dx, dy] = outline[(k + 1) % outline.length];
+      const den = (b.x - a.x) * (dy - cy) - (b.y - a.y) * (dx - cx);
+      if (!den) return;
+      const t = ((cx - a.x) * (dy - cy) - (cy - a.y) * (dx - cx)) / den, s2 = ((cx - a.x) * (b.y - a.y) - (cy - a.y) * (b.x - a.x)) / den;
+      if (t >= 0 && t < 1 && s2 >= 0 && s2 <= 1) hits.push({ t: i + t, p: P(lerp(a.x, b.x, t), lerp(a.y, b.y, t)), edge: k });
+    });
+  });
+  hits.sort((p, q) => p.t - q.t);
+  const first = hits[0], last = hits[hits.length - 1];
+  return { inAt: first.edge, outAt: last.edge, from: first.p, to: last.p, within: line.filter((_, i) => i > first.t && i < last.t + 1e-9 && i <= last.t) };
+}
+
+// The heights of what lies flat on the ground, kind by kind, so that nothing lies in the same plane as anything
+// it overlaps (where the two would flicker as the camera moves): the water lowest, just over the ground; the
+// fields over the ground; sand over the fields and over the water's edge; paving over that; roads over paving;
+// paint on the roads; light over everything. (The railway keeps its own heights, its sleepers between the roads
+// and the paint, its rails over all.)
+const LAYER: Partial<Record<Flat, number>> = { water: 0.008, wheat: 0.016, soil: 0.016, pasture: 0.016, sand: 0.024, plaza: 0.032, asphalt: 0.041, lane: 0.06, glow: 0.1 };
+// The quay at the port: its wall along the sea from QUAY.y0 to QUAY.y1 at x = QUAY.x, the water at its foot
+// `drop` lower than the land, coming back up to the sea's level `out` units from it (the water is a single level
+// everywhere else; the slope is never seen, only the wall).
+const QUAY = { x: 1090, y0: 230, y1: 430, drop: 1.3, out: 4 };
+// How deep the water is at the foot of the quay at y along it: all of `drop`, easing to none at its ends.
+const quayDrop = (y: number) => {
+  const e = (d: number) => { const t = clamp01((d - 2) / 12); return t * t * (3 - 2 * t); };
+  return QUAY.drop * e(y - QUAY.y0) * e(QUAY.y1 - y);
+};
 
 // — the world —
 
@@ -538,8 +616,11 @@ export interface World {
   turbines: Pt[];
   // The rectangle of the world a screen can show, on the screen at a zoom of 1 (px, from iso).
   minX: number; minY: number; width: number; height: number;
-  // The same on the ground: the corners of the world, as [x, y] (the ground fills them).
+  // The same on the ground: the corners of the world, as [x, y].
   ground: [number, number][];
+  // The ground itself: much bigger than that, so that whatever a screen shows, and however far the camera goes,
+  // it never shows the ground's edge; with a hole where the water at the quay's foot lies lower than the land.
+  land: { outline: [number, number][]; holes: [number, number][][] };
 }
 
 // (What grows, and the hills, are marked as nature: behind the page's opening the world is shown without them.)
@@ -601,11 +682,172 @@ function roadRects(points: Pt[], loop: boolean, pad: number): Rect[] {
   });
 }
 
+// — the roads' surface —
+//
+// Each stretch of road is a strip of asphalt HALF either side of its centre line. Where two roads meet at a right
+// angle, the corner between them is filled out in a curve (FILLET round), as kerbs are laid at a junction; where a
+// road bends with nothing else there, the outside of the bend is round as well (twice HALF round, about the inside
+// corner), its edge line and its kerb with it, and a dash of its centre line follows the curve. Painted on: the
+// centre line's dashes, a thin line along each edge (open where another road comes in), a stop line where a side
+// road meets a main one, and zebra crossings by downtown. A road that runs on out of sight (`onward`) runs on, as
+// asphalt, well past where any screen could see it end.
+const FILLET = 8;
+const ONWARD = 700;
+// Where the zebra crossings are: across a side road where it meets the main one (its junction and the way the
+// side road leaves it), or across a road at a point along it.
+const ZEBRAS: { at: Pt; arm?: Pt }[] = [
+  { at: P(400, 330), arm: P(0, -1) },     // downtown, at the foot of its street
+  { at: P(300, 244), arm: P(1, 0) },      // downtown, its north street
+  { at: P(472, 330) },                    // from the customer's square to the park's path
+];
+function roadSurface(paths: [Pt[], boolean, boolean?][]): Patch[] {
+  const out: Patch[] = [];
+  const key = (p: Pt) => `${p.x},${p.y}`;
+  const nodes = new Map<string, { at: Pt; arms: Pt[] }>();
+  const arm = (p: Pt, d: Pt) => {
+    let n = nodes.get(key(p));
+    if (!n) { n = { at: p, arms: [] }; nodes.set(key(p), n); }
+    if (!n.arms.some((a) => a.x === d.x && a.y === d.y)) n.arms.push(d);
+  };
+  // Every stretch: from a to b, its way u (a unit step along x or y), how long, and whether it runs on past b.
+  const runs = paths.flatMap(([points, loop, onward]) => {
+    const all = loop ? [...points, points[0]] : points;
+    return all.slice(1).map((b0, i) => {
+      const a = all[i], u = { x: Math.sign(b0.x - a.x), y: Math.sign(b0.y - a.y) };
+      const last = !loop && i === all.length - 2 && onward === true;
+      const b = last ? P(b0.x + u.x * ONWARD, b0.y + u.y * ONWARD) : b0;
+      return { a, b, u, len: Math.abs(b.x - a.x) + Math.abs(b.y - a.y), seen: last ? b0 : null };
+    });
+  });
+  for (const r of runs) { arm(r.a, r.u); arm(r.b, { x: -r.u.x, y: -r.u.y }); }
+  // (A stretch that passes through a junction without a corner there: a road that ends on it, or crosses it.)
+  const within = (r: (typeof runs)[number], p: Pt) => {
+    const s = (p.x - r.a.x) * r.u.x + (p.y - r.a.y) * r.u.y;
+    const off = (p.x - r.a.x) * -r.u.y + (p.y - r.a.y) * r.u.x;
+    return Math.abs(off) < 1e-6 && s > 1e-6 && s < r.len - 1e-6 ? s : -1;
+  };
+  for (const n of [...nodes.values()]) for (const r of runs) if (within(r, n.at) > 0) { arm(n.at, r.u); arm(n.at, { x: -r.u.x, y: -r.u.y }); }
+  for (const r of runs) for (const q of runs) {
+    if (r.u.x === 0 || q.u.y === 0) continue;
+    const p = P(q.a.x, r.a.y);
+    if (within(r, p) > 0 && within(q, p) > 0) for (const d of [r.u, q.u]) { arm(p, d); arm(p, { x: -d.x, y: -d.y }); }
+  }
+  const bend = (p: Pt) => { const n = nodes.get(key(p)); return !!n && n.arms.length === 2 && n.arms[0].x * n.arms[1].x + n.arms[0].y * n.arms[1].y === 0; };
+  const at = (c: Pt, d1: Pt, s1: number, d2: Pt, s2: number): Corner => [c.x + d1.x * s1 + d2.x * s2, c.y + d1.y * s1 + d2.y * s2, 0];
+  // A quarter of a circle about c, radius r, from the way -d2 round to the way -d1.
+  const arc = (c: Pt, r: number, d1: Pt, d2: Pt, n: number, t0 = 0, t1 = Math.PI / 2): Corner[] => Array.from({ length: n + 1 }, (_, i) => {
+    const t = t0 + ((t1 - t0) * i) / n;
+    return at(c, d2, -Math.cos(t) * r, d1, -Math.sin(t) * r);
+  });
+  // A thin curved band (a painted line along a curve) about c, between radii r0 and r1.
+  const curve = (c: Pt, r0: number, r1: number, d1: Pt, d2: Pt, n: number, t0?: number, t1?: number): Corner[] => [...arc(c, r1, d1, d2, n, t0, t1), ...arc(c, r0, d1, d2, n, t0, t1).reverse()];
+  const xy = (p: Corner): [number, number] => [p[0], p[1]];
+  const span = (ps: Corner[]): [number, number, number, number] => [Math.min(...ps.map((p) => p[0])), Math.min(...ps.map((p) => p[1])), Math.max(...ps.map((p) => p[0])), Math.max(...ps.map((p) => p[1]))];
+  const paint = (points: Corner[]) => out.push({ kind: 'lane', points });
+  // A painted bar from s0 to s1 along a stretch from p the way u, from t0 to t1 across it (toward u's right, (-u.y, u.x)).
+  const bar = (p: Pt, u: Pt, s0: number, s1: number, t0: number, t1: number) => {
+    const r = P(-u.y, u.x);
+    paint([at(p, u, s0, r, t0), at(p, u, s1, r, t0), at(p, u, s1, r, t1), at(p, u, s0, r, t1)]);
+  };
+
+  // The asphalt, stretch by stretch: past its ends by HALF (to fill the junction), or short of a bend by HALF.
+  for (const r of runs) {
+    const ea = bend(r.a) ? -HALF : HALF, eb = bend(r.b) ? -HALF : HALF;
+    const x0 = r.a.x - r.u.x * ea, y0 = r.a.y - r.u.y * ea, x1 = r.b.x + r.u.x * eb, y1 = r.b.y + r.u.y * eb;
+    const [ax, bx] = r.u.x ? [Math.min(x0, x1), Math.max(x0, x1)] : [x0 - HALF, x0 + HALF];
+    const [ay, by] = r.u.y ? [Math.min(y0, y1), Math.max(y0, y1)] : [y0 - HALF, y0 + HALF];
+    if (!r.seen) { out.push({ kind: 'asphalt', points: rect(ax, ay, bx - ax, by - ay) }); continue; }
+    // (A road that runs on out of sight: where no screen sees it, without kerbs.)
+    const e = P(r.seen.x + r.u.x * HALF, r.seen.y + r.u.y * HALF);
+    const [sx0, sx1] = r.u.x ? [Math.min(x0, e.x), Math.max(x0, e.x)] : [ax, bx], [sy0, sy1] = r.u.y ? [Math.min(y0, e.y), Math.max(y0, e.y)] : [ay, by];
+    const [fx0, fx1] = r.u.x ? [Math.min(e.x, x1), Math.max(e.x, x1)] : [ax, bx], [fy0, fy1] = r.u.y ? [Math.min(e.y, y1), Math.max(e.y, y1)] : [ay, by];
+    out.push({ kind: 'asphalt', points: rect(sx0, sy0, sx1 - sx0, sy1 - sy0) }, { kind: 'asphalt', points: rect(fx0, fy0, fx1 - fx0, fy1 - fy0), cut: [fx0, fy0, fx1, fy1] });
+  }
+  for (const n of nodes.values()) {
+    const { at: k, arms } = n;
+    // Each corner between two arms at right angles: filled out in a curve, its kerb along the curve.
+    for (const d1 of arms) for (const d2 of arms) {
+      if (d1.x * d2.x + d1.y * d2.y !== 0 || (d1.x === 0 && d2.x !== 0)) continue;
+      const c = P(k.x + HALF * (d1.x + d2.x), k.y + HALF * (d1.y + d2.y));
+      const f = P(c.x + FILLET * (d1.x + d2.x), c.y + FILLET * (d1.y + d2.y));
+      // (A little over the asphalt on both sides, so that it never only meets it at an edge.)
+      const points = [at(c, d1, -1, d2, -1), at(c, d1, FILLET, d2, -1), ...arc(f, FILLET, d1, d2, 10), at(c, d1, -1, d2, FILLET)];
+      const curb = arc(f, FILLET - 0.35, d1, d2, 8).map(xy);
+      out.push({ kind: 'asphalt', points, kerb: curb, cut: span([at(c, d1, 0, d2, 0), at(c, d1, FILLET, d2, FILLET)]) });
+    }
+    if (!bend(k)) continue;
+    // A bend: the outside of it round, about its inside corner.
+    const [d1, d2] = arms, c = P(k.x + HALF * (d1.x + d2.x), k.y + HALF * (d1.y + d2.y)), R = 2 * HALF;
+    const points = [at(c, d1, 1, d2, 0), at(c, d1, 1, d2, -R), ...arc(c, R, d1, d2, 16), at(c, d1, -R, d2, 1), at(c, d1, 0, d2, 1), [c.x, c.y, 0] as Corner];
+    out.push({ kind: 'asphalt', points, kerb: arc(c, R + 0.35, d1, d2, 12).map(xy), cut: [k.x - HALF, k.y - HALF, k.x + HALF, k.y + HALF] });
+    paint(curve(c, R - 1.05, R - 0.75, d1, d2, 16));
+    paint(curve(c, HALF - 0.35, HALF + 0.35, d1, d2, 6, 0.42, 1.15));
+  }
+
+  // What is painted along each stretch: where its centre line's dashes are left out (a crossing), and where its
+  // edge lines are open (where a road comes in from that side), as distances along it.
+  for (const r of runs) {
+    const right = P(-r.u.y, r.u.x);
+    const skip: [number, number][] = [];
+    const open: Record<number, [number, number][]> = { [-1]: [], [1]: [] };
+    for (const n of nodes.values()) {
+      const s = within(r, n.at);
+      if (s < 0) continue;
+      for (const d of n.arms) {
+        const side = d.x * right.x + d.y * right.y;
+        if (side) open[side].push([s - HALF - FILLET, s + HALF + FILLET]);
+      }
+    }
+    // Crossings and stop lines on this stretch.
+    for (const z of ZEBRAS) {
+      const s = within(r, z.at);
+      if (!z.arm && s > 0) {
+        for (let t = -HALF + 0.6; t < HALF - 0.5; t += 1.2) bar(r.a, r.u, s - 1.5, s + 1.5, t, t + 0.6);
+        bar(r.a, r.u, s - 2.9, s - 2.3, 0.3, HALF - 0.4);
+        bar(r.a, r.u, s + 2.3, s + 2.9, -HALF + 0.4, -0.3);
+        skip.push([s - 4, s + 4]);
+      }
+    }
+    for (const end of [r.a, r.b]) {
+      const n = nodes.get(key(end));
+      if (!n || n.arms.length < 3) continue;
+      // (This stretch is a side road where it meets another: along it from the junction, the way `w`.)
+      const w = end === r.a ? r.u : P(-r.u.x, -r.u.y);
+      const straight = n.arms.some((d) => d.x === -w.x && d.y === -w.y);
+      if (straight && n.arms.length < 4) continue;
+      if (n.arms.length === 4 && w.x === 0) continue;
+      const zebra = ZEBRAS.some((z) => z.arm && z.at.x === end.x && z.at.y === end.y && z.arm.x === w.x && z.arm.y === w.y);
+      const s0 = zebra ? HALF + FILLET + 0.5 : HALF + 0.9;
+      if (zebra) for (let t = -HALF + 0.6; t < HALF - 0.5; t += 1.2) bar(end, w, s0, s0 + 3, t, t + 0.6);
+      // (The stop line: across the lane that comes in, on its right as it comes.)
+      const stop = zebra ? s0 + 4 : s0;
+      bar(end, w, stop, stop + 0.6, -(HALF - 0.4), -0.3);
+      const d = end === r.a ? 0 : r.len;
+      skip.push([Math.abs(d - (stop + 1.5)), Math.abs(d - (zebra ? s0 - 1 : 0))].sort((p, q) => p - q) as [number, number]);
+    }
+    const free = (s: number, e: number, gaps: [number, number][]) => !gaps.some(([g0, g1]) => e > g0 && s < g1);
+    for (let s = 8; s < r.len - 8; s += 9) if (free(s, s + 4.5, skip)) bar(r.a, r.u, s, s + 4.5, -0.35, 0.35);
+    // The edge lines, from HALF + 2 after a junction to HALF + 2 before the next (to the asphalt's end on the
+    // outside of a bend, where the curved line takes over).
+    for (const side of [-1, 1]) {
+      const outside = (p: Pt, way: Pt) => { const n = nodes.get(key(p)); return bend(p) && !!n && n.arms.some((d) => (d.x * right.x + d.y * right.y) === -side && !(d.x === way.x && d.y === way.y)); };
+      const s0 = outside(r.a, r.u) ? HALF : HALF + 2, s1 = r.len - (outside(r.b, P(-r.u.x, -r.u.y)) ? HALF : HALF + 2);
+      let cuts: [number, number][] = [[s0, s1]];
+      for (const [g0, g1] of open[side]) cuts = cuts.flatMap(([p, q]): [number, number][] => (g1 <= p || g0 >= q ? [[p, q]] : [...(g0 > p ? [[p, g0] as [number, number]] : []), ...(g1 < q ? [[g1, q] as [number, number]] : [])]));
+      const off = side * (HALF - 0.9);
+      for (const [p, q] of cuts) if (q - p > 1) bar(r.a, r.u, p, q, off - 0.15, off + 0.15);
+    }
+  }
+  return out;
+}
+
 export function buildWorld(): World {
   const boxes: Box[] = [];
   const add = (...bs: Box[]) => boxes.push(...bs);
   const flats: Patch[] = [];
   const turbines: Pt[] = [];
+  // (The water inland: the ground has a hole under each.)
+  const inland: Corner[][] = [];
 
   // Your office, by the corner of the loop.
   add(...building(205, 566, 40, 28, 18, 6));
@@ -621,6 +863,7 @@ export function buildWorld(): World {
   [330, 346, 362, 378].forEach((x) => add(...placed(RIG, x, 690, '-y', 'rig')));
   // (Painted bays for the fleet, and light under the fuel island's canopy and at the shop's door.)
   [322, 338, 354, 370, 386].forEach((x) => flats.push({ kind: 'lane', points: rect(x - 0.2, 672, 0.4, 34, 0.04) }));
+  flats.push({ kind: 'lane', points: rect(321.8, 705.6, 64.4, 0.4) }, ...[322, 338, 354, 370].map((x): Patch => ({ kind: 'lane', points: rect(x + 6, 671.6, 4, 0.4) })));
   flats.push({ kind: 'glow', points: rect(403, 663, 30, 24, 0.05) }, { kind: 'glow', points: rect(409, 668, 18, 14, 0.05) }, { kind: 'glow', points: rect(460, 698.6, 20, 9, 0.05) });
   add(B(469, 698.4, 8.6, 2, 0.5, 0.5, 'lamp'));
   [[404, 664], [432, 664], [404, 686], [432, 686]].forEach(([x, y]) => add(B(x, y, 0, 1.2, 1.2, 9, 'white')));
@@ -636,6 +879,8 @@ export function buildWorld(): World {
     flats.push({ kind: 'glow', points: rect(x - 1, 702.6, 8, 8, 0.05) });
   });
   add(B(646, 662, 14, 8, 6, 3, 'roof'), B(664, 662, 14, 8, 6, 3, 'roof'));
+  // (Its loading apron, paved, a bay painted at each door.)
+  flats.push({ kind: 'plaza', points: rect(630, 702.4, 64, 31.6) }, ...[640, 650, 660, 670, 680].map((x): Patch => ({ kind: 'lane', points: rect(x - 0.2, 703, 0.4, 16) })));
   add(...placed(RIG, 655, 715, 'y', 'rig'));
   add(B(540, 700, 0, 18, 14, 8, 'wine', 'roof'), B(562, 702, 0, 6, 6, 16, 'white', 'roof'));
   for (let x = 430; x <= 596; x += 12) for (let y = 766; y <= 852; y += 12) add(...orchardTree(x, y));
@@ -674,6 +919,7 @@ export function buildWorld(): World {
     flats.push({ kind: 'glow', points: rect(x - 1, 300.6, 9, 9, 0.05) });
   }
   add(B(552, 300.4, 8.5, 86, 4, 0.8, 'sun'));
+  flats.push({ kind: 'plaza', points: rect(548, 300.4, 92, 23.6) }, ...[553, 566, 579, 592, 605, 618, 631].map((x): Patch => ({ kind: 'lane', points: rect(x - 0.2, 301, 0.4, 15) })));
   add(...placed(RIG, 572, 313, 'y', 'rig'), ...placed(RIG, 598, 313, 'y', 'rig'));
   add(B(604, 302, 0, 4, 4, 2.4, 'pallet'), B(604, 302, 2.4, 4, 4, 2.4, 'pallet'), B(610, 302, 0, 4, 4, 2.4, 'pallet'));
   for (let y = 206; y < 300; y += 12) add(B(662, y, 1, 104, 6, 1.2, 'panel'));
@@ -694,8 +940,15 @@ export function buildWorld(): World {
   const keep: Rect[] = []; // ground kept clear of trees
   keep.push([360, 392, 80, 56], [326, 444, 250, 8], [468, 352, 8, 196]);
   // The city park, between downtown and the yard: a pond, a bandstand, paths and trees.
-  flats.push({ kind: 'pasture', points: rect(326, 352, 250, 196, 0.02) }, { kind: 'water', points: pond(400, 420, 38, 26, [1, 0.9, 1.08, 0.94, 1, 1.06, 0.9, 1.03]) });
-  flats.push({ kind: 'plaza', points: rect(326, 446, 250, 4, 0.03) }, { kind: 'plaza', points: rect(470, 352, 4, 196, 0.03) });
+  // (The pond is cut out of the lawn, and a bank of sand runs round it, over the water's very edge.)
+  const parkPond = pond(400, 420, 38, 26, [1, 0.9, 1.08, 0.94, 1, 1.06, 0.9, 1.03]);
+  inland.push(parkPond);
+  const parkBank = shore(parkPond);
+  flats.push({ kind: 'pasture', points: rect(326, 352, 250, 196), holes: [outset(parkPond, 1)] }, { kind: 'water', points: parkPond }, parkBank);
+  // The paths: the one along the park stops at the pond's bank, either side.
+  const onPath = parkBank.points.filter((p) => p[1] > 445 && p[1] < 451).map((p) => p[0]);
+  const [gapA, gapB] = onPath.length ? [Math.min(...onPath) - 0.5, Math.max(...onPath) + 0.5] : [326, 326];
+  flats.push({ kind: 'plaza', points: rect(326, 446, gapA - 326, 4) }, { kind: 'plaza', points: rect(gapB, 446, 576 - gapB, 4) }, { kind: 'plaza', points: rect(470, 352, 4, 196) });
   // (The bandstand goes with the park's trees: behind the page's opening it is not shown.)
   add(...grown([B(458, 432, 0, 12, 12, 1, 'white'), B(459, 433, 1, 1, 1, 5, 'white'), B(468, 433, 1, 1, 1, 5, 'white'), B(459, 442, 1, 1, 1, 5, 'white'), B(468, 442, 1, 1, 1, 5, 'white'), B(457, 431, 6, 14, 14, 1.6, 'wine'), B(461, 435, 7.6, 6, 6, 1.4, 'glass')]));
   add(B(396, 414, 0, 2.2, 2.2, 1.2, 'white'), B(397.6, 414.8, 1.2, 0.6, 0.6, 1.5, 'white'), B(350, 480, 0, 10, 3, 2.4, 'pallet'), B(352, 500, 0, 3, 3, 5, 'glass'), B(349.5, 497.5, 5, 8, 8, 0.8, 'wine'));
@@ -705,11 +958,42 @@ export function buildWorld(): World {
   const pick = <T,>(list: T[]) => list[Math.floor(rand2() * list.length)];
   const ground2 = (kind: Flat, x: number, y: number, w: number, d: number) => { flats.push({ kind, points: rect(x, y, w, d, 0.02) }); keep.push([x, y, w, d]); };
 
-  // East: the sea, a few waves on it.
-  flats.push({ kind: 'water', points: pts([...COAST.map((c): [number, number, number] => [c.x, c.y, 0.02]), [2300, 1400, 0.02], [2300, -700, 0.02]]) });
+  // East: the sea, out to far beyond any screen. At the port its edge is the quay: a wall, the water at its foot
+  // lower than the land (see QUAY). Out at sea, the island is cut out of it, so that it has a shore of its own.
+  const island = pond(1265, 560, 30, 27, [1, 0.9, 1.05, 0.95, 1, 1.1, 0.92, 1, 0.96, 1.06]);
+  const quaySteps = Array.from({ length: (QUAY.y1 - QUAY.y0) / 4 + 1 }, (_, i) => QUAY.y0 + i * 4);
+  const coastFar: Pt[] = [P(COAST[0].x, -2600), ...COAST, P(820, 1560), P(760, 3400)];
+  // (The sea and the land meet along the coast, and each goes on to the ground's far edge, never one over the
+  // other: the sea is the part of the ground's outline east of the coast.)
+  const edge = corners(BEYOND), cut = across(coastFar, edge);
+  const seaEdge: Corner[] = [cut.from, ...cut.within, cut.to].flatMap((c): Corner[] => c.x === QUAY.x && c.y === QUAY.y0
+    ? [[QUAY.x, QUAY.y0, 0], ...quaySteps.map((y): Corner => [QUAY.x + QUAY.out, y, 0]), [QUAY.x, QUAY.y1, 0]]
+    : c.x === QUAY.x && c.y === QUAY.y1 ? [] : [[c.x, c.y, 0]]);
+  const back: Corner[] = [];
+  for (let k = cut.outAt; k !== cut.inAt; k = (k + edge.length - 1) % edge.length) back.push([edge[k][0], edge[k][1], 0]);
+  flats.push({ kind: 'water', points: pts([...seaEdge, ...back]), holes: [outset(island, -0.35)] });
+  const landEdge: [number, number][] = [cut.from, ...cut.within, cut.to].map((c) => [c.x, c.y]);
+  for (let k = (cut.outAt + 1) % edge.length; ; k = (k + 1) % edge.length) { landEdge.push(edge[k]); if (k === cut.inAt) break; }
+  // (At the quay's foot, the water in strips, each sloping up from the wall to the sea's level.)
+  quaySteps.slice(1).forEach((y) => flats.push({ kind: 'water', points: [[QUAY.x, y - 4, -quayDrop(y - 4)], [QUAY.x + QUAY.out, y - 4, 0], [QUAY.x + QUAY.out, y, 0], [QUAY.x, y, -quayDrop(y)]] }));
+  // The wall: concrete, from under the water to a coping just over the quay's paving, black fenders down its face
+  // and bollards along its edge, clear of the ship's own (models/port.ts: ship).
+  add(B(QUAY.x - 1.2, QUAY.y0, -QUAY.drop - 0.2, 1.2, QUAY.y1 - QUAY.y0, QUAY.drop + 0.5, 'roof'));
+  // (Its foot dark and wet, where the water laps at it.)
+  add(B(QUAY.x, QUAY.y0 + 12, -QUAY.drop - 0.1, 0.05, QUAY.y1 - QUAY.y0 - 24, 0.5, 'dark'));
+  for (let y = QUAY.y0 + 10; y < QUAY.y1 - 8; y += 9) add(B(QUAY.x, y, -QUAY.drop - 0.05, 0.2, 1.2, QUAY.drop + 0.3, 'dark'));
+  for (let y = QUAY.y0 + 6; y < QUAY.y1 - 4; y += 24) {
+    if ([251, 256, 356, 361].some((s) => Math.abs(s - (y + 0.4)) < 3)) continue;
+    add(B(QUAY.x - 0.9, y, 0.3, 0.8, 0.8, 0.7, 'dark'));
+  }
+  // A shingle shore along the rest of the coast, from just over the water's edge up onto the land.
+  const quayAt = coastFar.findIndex((c) => c.x === QUAY.x && c.y === QUAY.y0);
+  flats.push({ kind: 'sand', points: band(coastFar.slice(0, quayAt + 1), -2.6, 0.35) }, { kind: 'sand', points: band(coastFar.slice(quayAt + 1), -2.6, 0.35) });
+  // (The waves once drawn here as strokes of foam are now the water's own: world3d/water.ts. The same numbers
+  // are drawn, so that what is placed after them is where it always was.)
   for (let i = 0; i < 150; i++) {
     const y = -420 + rand2() * 1700, x = coastAt(y) + 14 + rand2() * 560;
-    if (inView(x, y)) flats.push({ kind: 'foam', points: rect(x, y, 6 + rand2() * 10, 0.7, 0.03) });
+    if (inView(x, y)) rand2();
   }
 
   // The container port, where the road east ends: stacks, three gantry cranes and a ship alongside.
@@ -756,7 +1040,7 @@ export function buildWorld(): World {
   [[1066, 612, 'wine'], [1066, 632, 'pallet'], [1066, 652, 'glass'], [1066, 672, 'sun']].forEach(([x, y, roof]) => add(...house(x as number, y as number, roof as Mat)));
 
   // Out at sea: an island with a cabin, boats under sail, a liner, turbines, and a very large duck.
-  flats.push({ kind: 'sand', points: pond(1265, 560, 30, 27, [1, 0.9, 1.05, 0.95, 1, 1.1, 0.92, 1, 0.96, 1.06]) });
+  flats.push({ kind: 'sand', points: island });
   add(...standing(B(1250, 546, 0, 30, 28, 3, 'hill'), [], [B(1258, 553, 3, 10, 8, 5, 'pallet', 'wine'), ...pine(1255, 551, 0.9, 3), ...pine(1274, 566, 1.1, 3), ...pine(1272, 551, 0.8, 3)]), B(1232, 558, 0.2, 8, 3, 0.6, 'pallet'));
   add(...sailboat(1180, 640, 'sun'), ...sailboat(1215, 716, 'glass'), ...sailboat(1300, 430, 'sun'), ...sailboat(1168, 150, 'glass'), ...sailboat(1190, 830, 'pallet'), ...sailboat(1150, -10, 'sun'));
   add(...tagged({ kind: 'liner', x: 1290, y: 236, w: 18, d: 92 }, [B(1290, 236, 0, 18, 92, 4, 'white'), B(1292, 248, 4, 14, 66, 3, 'white'), B(1293.5, 256, 7, 11, 48, 3, 'white'), B(1306, 250, 5, 0.3, 62, 1.2, 'glass'), B(1304.5, 258, 8, 0.3, 44, 1.2, 'glass'), B(1296, 288, 10, 6, 8, 5, 'wine'), B(1296, 272, 10, 6, 8, 5, 'wine')]));
@@ -768,7 +1052,9 @@ export function buildWorld(): World {
   for (let x = 1104; x < 1340; x += 26) add(B(x, 872, 0, 3, 16, 0.7, 'white'));
 
   // South: a lake with a pier, an island, boats and a swan; a campsite on its north shore.
-  flats.push({ kind: 'water', points: pond(480, 1130, 96, 62, [1, 0.94, 1.06, 0.9, 1, 1.08, 0.95, 1.02, 0.9, 1.05, 0.97, 1.03]) });
+  const lake = pond(480, 1130, 96, 62, [1, 0.94, 1.06, 0.9, 1, 1.08, 0.95, 1.02, 0.9, 1.05, 0.97, 1.03]);
+  inland.push(lake);
+  flats.push({ kind: 'water', points: lake }, shore(lake, 2.4));
   keep.push([378, 1062, 204, 136], [396, 1014, 180, 50]);
   add(B(470, 1120, 0, 16, 14, 1.5, 'hill'), ...tree(478, 1127, 0.8), B(450, 1062, 0.2, 4, 26, 0.7, 'pallet'), B(458, 1092, 0, 5, 2.4, 1, 'pallet'), B(506, 1146, 0, 2.4, 5, 1, 'wine'));
   add(B(526, 1112, 0, 2.2, 2.2, 1.2, 'white'), B(527.6, 1112.8, 1.2, 0.6, 0.6, 1.5, 'white'), B(440, 1150, 0, 2.2, 2.2, 1.2, 'white'), B(441.6, 1150.8, 1.2, 0.6, 0.6, 1.5, 'white'));
@@ -813,7 +1099,9 @@ export function buildWorld(): World {
   for (let y = -116; y <= -70; y += 15) for (let x = 802; x <= 886; x += 10) if (rand2() < 0.78) add(...placed(car(pick(['white', 'wine', 'sun', 'panel', 'roof'] as Mat[])), x, y, '-y', 'car'));
 
   // Further north: a reservoir, an observatory on its hill, a radio mast.
-  flats.push({ kind: 'water', points: pond(770, -330, 120, 58, [1, 0.92, 1.05, 0.96, 1.08, 0.9, 1, 1.04, 0.94, 1.02]) });
+  const reservoir = pond(770, -330, 120, 58, [1, 0.92, 1.05, 0.96, 1.08, 0.9, 1, 1.04, 0.94, 1.02]);
+  inland.push(reservoir);
+  flats.push({ kind: 'water', points: reservoir }, shore(reservoir, 2.4));
   keep.push([644, -394, 252, 128]);
   add(B(884, -322, 0, 10, 14, 5, 'pallet', 'dark'), B(880, -306, 0.2, 4, 18, 0.7, 'pallet'), ...sailboat(760, -330, 'glass'));
   add(...standing(B(500, -330, 0, 72, 66, 10, 'hill'), [B(510, -320, 10, 50, 46, 10, 'hill'), B(523, -309, 20, 24, 24, 7, 'white'), B(527, -305, 27, 16, 16, 4, 'white'), B(531, -301, 31, 8, 8, 2.4, 'white')], [B(534, -285.2, 21, 2, 0.4, 9, 'dark')]));
@@ -832,38 +1120,10 @@ export function buildWorld(): World {
   add(...standing(B(-110, 262, 0, 96, 124, 5, 'roof'), [B(-100, 274, 5, 66, 96, 5, 'roof'), B(-90, 288, 10, 40, 64, 5, 'roof'), B(-78, 304, 15, 18, 30, 4, 'white')]));
   add(B(-2, 300, 0, 10, 8, 10, 'panel', 'roof'), B(8, 303, 6, 24, 2, 1, 'dark'), B(-40, 392, 0, 6, 4, 3, 'glass'), B(-36, 393.4, 3, 9, 1.2, 1.2, 'glass'), ...placed(boxTruck, -16, 396, 'x', 'boxtruck'));
 
-  // The roads.
+  // The roads: their asphalt, corners rounded, and what is painted on them (see roadSurface); and street lamps
+  // round the loop, lit, wherever there is room for one.
   const roadPaths: [Pt[], boolean][] = [[LOOP, true], ...SPURS.map((s): [Pt[], boolean] => [s, false])];
-  roadPaths.forEach(([points, loop]) => roadRects(points, loop, HALF).forEach(([x, y, w, d]) => flats.push({ kind: 'asphalt', points: rect(x, y, w, d, 0.04) })));
-  roadPaths.forEach(([points, loop]) => {
-    const all = loop ? [...points, points[0]] : points;
-    all.slice(1).forEach((b, i) => {
-      const a = all[i];
-      const len = Math.abs(b.x - a.x) + Math.abs(b.y - a.y);
-      const sx = Math.sign(b.x - a.x), sy = Math.sign(b.y - a.y);
-      for (let s = 8; s < len - 8; s += 9) {
-        const px = a.x + sx * s, py = a.y + sy * s;
-        flats.push({ kind: 'lane', points: sx ? rect(px, py - 0.35, 4.5 * sx, 0.7, 0.08) : rect(px - 0.35, py, 0.7, 4.5 * sy, 0.08) });
-      }
-    });
-  });
-
-  // A thin line along each edge of every road (left open at the junctions), and street lamps round the loop,
-  // lit, wherever there is room for one.
-  roadPaths.forEach(([points, loop]) => {
-    const all = loop ? [...points, points[0]] : points;
-    all.slice(1).forEach((b, i) => {
-      const a = all[i];
-      const len = Math.abs(b.x - a.x) + Math.abs(b.y - a.y) - 2 * (HALF + 2);
-      if (len <= 0) return;
-      const sx = Math.sign(b.x - a.x), sy = Math.sign(b.y - a.y);
-      const x0 = a.x + sx * (HALF + 2), y0 = a.y + sy * (HALF + 2);
-      for (const side of [-1, 1]) {
-        const off = side * (HALF - 0.9);
-        flats.push({ kind: 'lane', points: sx ? rect(Math.min(x0, x0 + sx * len), y0 + off - 0.15, len, 0.3, 0.07) : rect(x0 + off - 0.15, Math.min(y0, y0 + sy * len), 0.3, len, 0.07) });
-      }
-    });
-  });
+  flats.push(...roadSurface(roadPaths.map(([points, loop], i): [Pt[], boolean, boolean] => [points, loop, [1, 3, 4].includes(i)])));
   const roadGround = roadPaths.flatMap(([points, loop]) => roadRects(points, loop, HALF + 0.5));
   const taken = (x: number, y: number) => roadGround.some(([rx, ry, w, d]) => x > rx && x < rx + w && y > ry && y < ry + d)
     || boxes.some((b) => b.z === 0 && x > b.x - 2 && x < b.x + b.w + 2 && y > b.y - 2 && y < b.y + b.d + 2);
@@ -925,7 +1185,21 @@ export function buildWorld(): World {
   grow([310, -330, 700, 300], 190, 'mix');
   grow([400, -600, 640, 280], 110, 'pine');
   grow([-230, 180, 240, 470], 90, 'mix');
+  // Two more fields, laid after the woods: no tree stands in them (their trees are taken out, so that the woods'
+  // other trees stay where they are).
+  const late: Rect[] = [[180, -150, 100, 130], [940, -30, 90, 110]];
   flats.push(...field(180, -150, 100, 130, ['wheat', 'soil'], 'x', 10), ...field(940, -30, 90, 110, ['pasture', 'wheat'], 'y', 12));
+  const onField = (b: Box) => b.tag && (b.tag.kind === 'tree' || b.tag.kind === 'pine') && late.some(([x, y, w, d]) => b.tag!.x > x - 3 && b.tag!.x < x + w + 3 && b.tag!.y > y - 3 && b.tag!.y < y + d + 3);
+  for (let i = boxes.length - 1; i >= 0; i--) if (onField(boxes[i])) boxes.splice(i, 1);
+
+  // Every flat thing at its kind's height (LAYER); water keeps how far below its level it is (at the quay's foot).
+  for (const f of flats) {
+    const h = LAYER[f.kind];
+    if (h === undefined) continue;
+    const lay = (ps: Corner[]) => ps.map(([x, y, z]): Corner => [x, y, f.kind === 'water' ? h + Math.min(0, z) : f.kind === 'lane' ? Math.max(h, z) : h]);
+    f.points = lay(f.points);
+    if (f.holes) f.holes = f.holes.map(lay);
+  }
 
   // (What grows, the hills, and whatever stands on a hill are nature: the page's opening shows the world without them.)
   const wild = (b: Box): boolean => b.nature === true || b.mat === 'hill' || (b.on ? wild(b.on.base) : false);
@@ -935,8 +1209,11 @@ export function buildWorld(): World {
   // The drawing is the rectangle of the world a screen can show, and the ground fills it: there is no edge to see.
   const minX = VIEW.u0 * COS * UNIT, maxX = VIEW.u1 * COS * UNIT, minY = (VIEW.v0 / 2) * UNIT, maxY = (VIEW.v1 / 2) * UNIT;
   // (Its corners on the ground: u = x - y across the screen, v = x + y down it.)
-  const ground = ([[VIEW.u0, VIEW.v0], [VIEW.u1, VIEW.v0], [VIEW.u1, VIEW.v1], [VIEW.u0, VIEW.v1]] as const).map(([u, v]): [number, number] => [(u + v) / 2, (v - u) / 2]);
-  return { boxes: seen, flats, turbines, ground, minX, minY, width: Math.ceil(maxX - minX), height: Math.ceil(maxY - minY) };
+  const ground = corners(0);
+  // (The ground: to the coast, and on round the far edge; a hole under each pond and lake, a little bigger than
+  // the water, under its bank.)
+  const land = { outline: landEdge, holes: inland.map((w) => outset(w, 0.5).map(([x, y]): [number, number] => [x, y])) };
+  return { boxes: seen, flats, turbines, ground, land, minX, minY, width: Math.ceil(maxX - minX), height: Math.ceil(maxY - minY) };
 }
 
 // — the life of the world —
