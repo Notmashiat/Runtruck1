@@ -4,9 +4,11 @@ import { building, canopy, house, lamp, tent } from './buildings';
 import type { Drawer } from './common';
 import { massif, orchard, pine, tree } from './nature';
 import { container, crane, plane, sailboat, turbine } from './port';
+import { parkedBoxTruck, parkedCar, parkedVan, rig } from './vehicles';
 
 export const DRAWERS: Partial<Record<TagKind, Drawer>> = {
   tree, pine, orchard, massif,
   building, house, canopy, tent, lamp,
   crane, container, sailboat, plane, turbine,
+  rig, car: parkedCar, van: parkedVan, boxtruck: parkedBoxTruck,
 };
