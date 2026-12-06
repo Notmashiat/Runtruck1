@@ -1,0 +1,106 @@
+// The traffic as the page shows it: each vehicle where its timetable has it (miniature.ts: trafficInto), unless
+// something is in its way. Your rig swings wide and its trailer cuts the corner as it turns, and it goes as the
+// reader scrolls, so it can be in a junction at any moment: a vehicle about to run into it, or into another
+// vehicle held up ahead of it, slows to a stop and waits, then goes on, a little quicker than before until it is
+// back on its timetable. (So nothing ever drives through anything, and nothing jumps.) No allocation per frame.
+import { TRAFFIC, TRAFFIC_MODELS, trafficInto, type Driving } from '../miniature';
+import type { RigPose } from './rig';
+
+// How far ahead a vehicle looks (seconds of its own way), how much room it keeps (units), how quickly it slows
+// and picks up again, and how much quicker it goes while catching up.
+const LOOK = 0.55, ROOM = 0.7, EASE = 5, CATCH = 1.3;
+// (And when your rig is about to sweep over where it is, a vehicle gets out of the way, quicker still.)
+const FLEE = 1.7;
+// A box about a point: centre (x, y), its way (c, s: cosine and sine of its yaw), half its length and width.
+type Obb = Float64Array;   // [x, y, c, s, hl, hw]
+const obb = () => new Float64Array(6);
+function setObb(o: Obb, x: number, y: number, yaw: number, x0: number, x1: number, hw: number) {
+  const c = Math.cos(yaw), s = Math.sin(yaw), mid = (x0 + x1) / 2;
+  o[0] = x + c * mid; o[1] = y + s * mid; o[2] = c; o[3] = s; o[4] = (x1 - x0) / 2; o[5] = hw;
+}
+// (Two boxes overlap unless one of their four sides' ways parts them.)
+function meets(a: Obb, b: Obb): boolean {
+  const tx = b[0] - a[0], ty = b[1] - a[1];
+  if (Math.hypot(tx, ty) > Math.hypot(a[4], a[5]) + Math.hypot(b[4], b[5])) return false;
+  for (let k = 0; k < 4; k++) {
+    const src = k < 2 ? a : b;
+    const ax = k % 2 === 0 ? src[2] : -src[3], ay = k % 2 === 0 ? src[3] : src[2];
+    const ra = a[4] * Math.abs(a[2] * ax + a[3] * ay) + a[5] * Math.abs(-a[3] * ax + a[2] * ay);
+    const rb = b[4] * Math.abs(b[2] * ax + b[3] * ay) + b[5] * Math.abs(-b[3] * ax + b[2] * ay);
+    if (Math.abs(tx * ax + ty * ay) > ra + rb) return false;
+  }
+  return true;
+}
+// Each model's size, from the world's own boxes for it (half its length behind and ahead, half its width).
+const SIZES = TRAFFIC_MODELS.map((boxes) => {
+  let x0 = Infinity, x1 = -Infinity, w = 0;
+  for (const b of boxes) { x0 = Math.min(x0, b.x); x1 = Math.max(x1, b.x + b.w); w = Math.max(w, Math.abs(b.y), Math.abs(b.y + b.d)); }
+  return { x0: x0 - 0.2, x1: x1 + 0.2, hw: w + 0.15 };
+});
+// Your rig as boxes: the tractor's and the trailer's (in their own frames, as models/vehicles.ts draws them).
+const TRACTOR_BOX = { x0: -2.8, x1: 9.45, hw: 2.65 }, TRAILER_BOX = { x0: -9.7, x1: 8.1, hw: 2.65 };
+
+export class Traffic {
+  readonly at: Driving[] = TRAFFIC.map(() => ({ x: 0, y: 0, yaw: 0, shown: 0 }));
+  private lag = new Float64Array(TRAFFIC.length);
+  private rate = new Float64Array(TRAFFIC.length).fill(1);
+  private now = TRAFFIC.map(obb);
+  private ahead = TRAFFIC.map(obb);
+  private blocked = new Int16Array(TRAFFIC.length);
+  private fleeing = new Uint8Array(TRAFFIC.length);
+  private rig: Obb[] = [];
+  private look: Driving = { x: 0, y: 0, yaw: 0, shown: 0 };
+
+  // A frame: the world's clock `seconds`, `dt` seconds after the last; your rig where it is and where it is
+  // about to be either way (the reader can scroll it on or back), or none.
+  step(seconds: number, dt: number, rigs: RigPose[]) {
+    const n = TRAFFIC.length;
+    const room = ROOM + 0.3;
+    while (this.rig.length < rigs.length * 2) this.rig.push(obb());
+    rigs.forEach((rig, k) => {
+      setObb(this.rig[k * 2], rig.tractor.x, rig.tractor.y, rig.tractor.yaw, TRACTOR_BOX.x0 - room, TRACTOR_BOX.x1 + room, TRACTOR_BOX.hw + 0.3);
+      setObb(this.rig[k * 2 + 1], rig.trailer.x, rig.trailer.y, rig.trailer.yaw, TRAILER_BOX.x0 - room, TRAILER_BOX.x1 + room, TRAILER_BOX.hw + 0.3);
+    });
+    const rigBoxes = rigs.length * 2;
+    for (let i = 0; i < n; i++) {
+      const v = TRAFFIC[i], size = SIZES[v.model];
+      trafficInto(v, seconds - this.lag[i], this.at[i]);
+      const p = this.at[i];
+      setObb(this.now[i], p.x, p.y, p.yaw, size.x0, size.x1, size.hw);
+      // (Where it will be a moment on, and the room it keeps: the way it is about to take.)
+      trafficInto(v, seconds - this.lag[i] + LOOK * this.rate[i] + 0.2, this.look);
+      const l = this.look;
+      setObb(this.ahead[i], l.x, l.y, l.yaw, size.x0 - ROOM, size.x1 + ROOM, size.hw + 0.15);
+    }
+    for (let i = 0; i < n; i++) {
+      this.blocked[i] = -1;
+      if (!this.at[i].shown) continue;
+      let held = false, under = false;
+      for (let k = 0; k < rigBoxes && !held; k++) held = meets(this.ahead[i], this.rig[k]);
+      for (let k = 0; k < rigBoxes && !under; k++) under = meets(this.now[i], this.rig[k]);
+      this.fleeing[i] = under && !held ? 1 : 0;
+      if (held) { this.blocked[i] = n; continue; }
+      const p = this.at[i], c = Math.cos(p.yaw), s = Math.sin(p.yaw);
+      for (let j = 0; j < n; j++) {
+        if (j === i || !this.at[j].shown) continue;
+        // (Only what is in front of it: what is behind it waits for it.)
+        if ((this.at[j].x - p.x) * c + (this.at[j].y - p.y) * s <= 0) continue;
+        if (meets(this.ahead[i], this.now[j])) { this.blocked[i] = j; break; }
+      }
+    }
+    for (let i = 0; i < n; i++) {
+      // (Two in each other's way, across a junction: the first goes.)
+      const j = this.blocked[i];
+      if (j >= 0 && j < n && this.blocked[j] === i && i < j) this.blocked[i] = -1;
+    }
+    for (let i = 0; i < n; i++) {
+      if (!this.at[i].shown) { this.lag[i] = 0; this.rate[i] = 1; continue; }
+      const blocked = this.blocked[i] >= 0, fleeing = this.fleeing[i] === 1, lag = this.lag[i];
+      const want = blocked ? 0 : fleeing ? FLEE : lag > 0.02 ? CATCH : lag < -0.02 ? 0.8 : 1;
+      this.rate[i] += (want - this.rate[i]) * Math.min(1, dt * EASE);
+      // (Out of the way, it may be a little ahead of its timetable for a while, and eases back onto it.)
+      this.lag[i] = Math.max(-2, lag + dt * (1 - this.rate[i]));
+      if (!blocked && !fleeing && lag !== 0 && Math.sign(this.lag[i]) !== Math.sign(lag)) this.lag[i] = 0;
+    }
+  }
+}

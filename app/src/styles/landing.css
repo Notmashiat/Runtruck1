@@ -272,8 +272,11 @@ html:has(.hm) { scroll-padding-top: 96px; scrollbar-color: var(--hm-doc-muted) v
 .jw-mark { position: absolute; left: 0; top: 96px; width: 1px; height: 1px; }
 .jw-stage { position: sticky; top: 0; height: 100dvh; overflow: clip; background: var(--hm-color-paper); }
 .jw-board { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
-/* The world, drawn in 3D (world3d/): the size of the stage, under the place names and everything over the scene. */
-.jw-gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+/* The world, drawn in 3D (world3d/): the size of the stage, under the place names and everything over the scene.
+   It is drawn on whole pixels of the screen and moved by what is left of a pixel (JourneyWorld.tsx), so it is two
+   pixels larger and starts one before the stage. As tall as the screen is with its address bar gone (lvh): on a
+   phone, the bar sliding in and out as the page scrolls never changes its size (the stage clips it). */
+.jw-gl { position: absolute; left: -1px; top: -1px; width: calc(100% + 2px); height: calc(100vh + 2px); height: calc(100lvh + 2px); display: block; will-change: transform; }
 .jw-places { position: absolute; left: 0; top: 0; width: 0; height: 0; }
 
 /* Light is see-through: no outline, or its edge would be twice as bright. */
@@ -285,7 +288,9 @@ html:has(.hm) { scroll-padding-top: 96px; scrollbar-color: var(--hm-doc-muted) v
 /* A haze at the top and bottom of the scene, the paper's own colour, so the
    world fades into the page the way a model does into its table. (A blur
    would have to be redrawn every frame anything moves under it.) */
-.jw-tilt { position: absolute; inset-inline: 0; height: 18%; pointer-events: none; }
+.jw-tilt { position: absolute; inset-inline: 0; height: 18%; pointer-events: none; opacity: 0.5; }
+/* (The world has haze and a depth of field of its own on a computer: half as much here. A phone's has neither.) */
+@media (max-width: 759.98px) { .jw-tilt { opacity: 1; } }
 .jw-tilt-top { top: 0; background: linear-gradient(to bottom, var(--hm-haze), transparent); }
 .jw-tilt-bottom { bottom: 0; background: linear-gradient(to top, var(--hm-haze), transparent); }
 /* The scene's ends, as it comes up the page and as it leaves: the page's own colour, thinning to nothing, so the

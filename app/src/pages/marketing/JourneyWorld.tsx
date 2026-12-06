@@ -9,13 +9,17 @@ import { ASIDES, JOURNEY } from '../../data/site';
 import { inkIsUp, inkPrelude } from '../../lib/inkTransition';
 import { prefersReducedMotion, progressOf } from '../../lib/scrollFx';
 import {
-  ASIDE_AT, CLOUDS, CRUISE, FERRIES, FORKLIFTS, FREIGHT, HITCH, LEG_SECONDS, LOADERS, PLACES, RAIL_Y, RIG_MID,
-  ROUTE_LENGTH, STOPS, STOP_AT, TAKES_OVER, TRAFFIC, TRUCK_AT, WALKERS, aboardAt, buildWorld, cloudAt, easeInOut,
-  freightAt, iso, journeyAt, legAt, momentOf, onRoute, shareOf, shuttleAt, stopAt, tagOf, trafficAt, trainAt, type Heading, type Pt,
+  ASIDE_AT, CLOUDS, CRUISE, FERRIES, FORKLIFTS, FREIGHT, HITCH, LEG_SECONDS, LOADERS, OUR_LANE, PLACES, RAIL_Y,
+  ROUTE_LENGTH, STOPS, STOP_AT, TAKES_OVER, TRAFFIC, WALKERS, aboardAt, alongInto, buildWorld, cloudAt, easeInOut,
+  freightAt, iso, journeyAt, legAt, momentOf, shareOf, shuttleInto, stopAt, tagOf, trainAt,
+  type Place, type Pt, type Shuttling,
 } from './miniature';
 import { makeRoadLights } from './roadLights';
 import type { Movers } from './world3d/movers';
-import type { World3D } from './world3d/scene';
+import { TIERS } from './world3d/quality';
+import { Exhaust, poseRig, rigPose } from './world3d/rig';
+import { Traffic } from './world3d/traffic';
+import type { View3D, World3D } from './world3d/scene';
 import booked from '../../assets/screens/booked.webp';
 import dispatched from '../../assets/screens/dispatched.webp';
 import transit from '../../assets/screens/transit.webp';
@@ -109,11 +113,10 @@ const ICONS: IconDefinition[] = [faClipboardList, faTruckFast, faRoute, faFileSi
 const NEXT = ['Book the load', 'Move to Dispatched', 'Move to En route', 'Move to Delivered', 'Create invoice', 'Record payment', 'Run it again'];
 const backLabel = (stop: number) => (stop <= 1 ? 'Back to the start' : `Back to ${JOURNEY[stop - 2].status}`);
 
-// Which way a thing faces when it backs up.
-const BACKWARDS = { x: '-x', '-x': 'x', y: '-y', '-y': 'y' } as const;
 // A phone, or a device with little to spare: the 3D world is drawn with fewer pixels, smaller shadows and no glow.
 const leanDevice = () => window.innerWidth < 760 || (navigator.hardwareConcurrency ?? 8) <= 4 || ((navigator as { deviceMemory?: number }).deviceMemory ?? 8) <= 4;
-const turnPt = (x: number, y: number, h: Heading): Pt => (h === 'x' ? { x, y } : h === '-x' ? { x: -x, y: -y } : h === 'y' ? { x: -y, y: x } : { x: y, y: -x });
+// (How long the goods train is, from its front: miniature.ts TRAIN.)
+const TRAIN_LONG = 110;
 
 
 // How big the world is drawn: fixed for a screen, never animated.
@@ -148,15 +151,18 @@ const COUNT = 9;
 // The camera looks at the middle of the stretch of road the truck is on (this far either side of it, in the
 // world's units), so it rounds the road's corners instead of snapping round them, and never falls behind.
 const STRETCH = 36;
-function roadAt(distance: number): Pt {
+const roadPlace: Place = { x: 0, y: 0, yaw: 0 };
+function roadAt(distance: number, out: Pt): Pt {
   // (Many points along it, so that rounding a corner the camera's course bends and does not step.)
   let x = 0, y = 0;
   for (let i = -12; i <= 12; i++) {
-    const p = onRoute(Math.min(ROUTE_LENGTH, Math.max(0, distance + (i * STRETCH) / 12))).at;
+    const p = alongInto(OUR_LANE, Math.min(ROUTE_LENGTH, Math.max(0, distance + (i * STRETCH) / 12)), roadPlace);
     x += p.x / 25;
     y += p.y / 25;
   }
-  return { x, y };
+  out.x = x;
+  out.y = y;
+  return out;
 }
 // The truck sits a little below the middle of the open space: its label is above it.
 const LOW = 14;
@@ -222,8 +228,14 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
     lit: 0,                  // how lit the roads are behind the opening (1 at the top of the page, 0 once it has scrolled away)
     wild: -1,                // how far nature has come in behind the opening (0 to 1)
     fx: -1, fy: -1,          // where on the screen the truck is held (eased, as the words beside it change)
-    fxWas: -1, fyWas: -1,
-    was: TRUCK_AT[0],        // where the tractor was last frame
+    fvx: 0, fvy: 0,          // (and how fast that is moving)
+    ax: 0, ay: 0,            // how far the camera is eased onto a whole pixel, at rest
+    slidX: NaN, slidY: NaN,  // what the 3D drawing was last slid by (px)
+    tagX: NaN, tagY: NaN,    // and the truck's label
+    lift: 0,                 // how far below its place the world is, rising out of the page (px)
+    dip: 0,
+    beat: 1000 / 60,         // the screen's frame time, evened out (ms)
+    was: journeyAt(0).tractor, // where the tractor was last frame
     tag: '',
     clock: 0,
     last: 0,
@@ -232,8 +244,6 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
     visible: true,
     arrived: -1,
     leaving: -1,
-    smoke: Array.from({ length: 10 }, () => ({ x: 0, y: 0, z: 0, age: 9, out: true })),
-    nextPuff: 0,
   });
   useEffect(() => { engine.current.scale = scale; }, [scale]);
   // The light on the roads is switched on when the world is shown (the animation loop says how).
@@ -303,35 +313,58 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
     // The world in 3D (world3d/), fetched and built once the page has opened: it is a large part of what the page
     // downloads, and none of the world is shown before the opening's logo is whole. Then drawn here, each frame.
     // (Where the browser cannot draw in 3D, the page goes on without the world: the steps and screens are all there.)
-    let w3: World3D | null = null, mv: Movers | null = null, gone = false;
+    let w3: World3D | null = null, mv: Movers | null = null, gone = false, exhaust: Exhaust | null = null;
     const ox = -world.minX, oy = -world.minY;
-    // Where the drawing sits on the screen this frame.
+    // Where the drawing sits on the screen this frame (the page's own layers: the board, the light on the roads).
     const view = { tx: 0, ty: 0, w: 0, h: 0, z: 1 };
+    // And the 3D drawing's view: on whole pixels of its own (see below), one pixel larger all round.
+    const glView: View3D = { tx: 0, ty: 0, w: 0, h: 0, z: 1, ox, oy, dpr: 1, seconds: 0 };
+    // (What was last drawn, so that a still scene is not drawn again.)
+    const drawn = { tx: NaN, ty: NaN, w: 0, h: 0, z: 0, dpr: 0 };
+    let stale = true, drawnClock = -1;
     const isDark = () => document.documentElement.dataset.theme === 'dark';
-    const draw = () => { if (w3 && view.w) w3.render({ ...view, ox, oy, dpr: window.devicePixelRatio || 1 }); };
+    const draw = () => {
+      if (!w3 || !glView.w) return;
+      glView.seconds = 1000 + e.clock;
+      drawnClock = e.clock;
+      w3.render(glView);
+      drawn.tx = glView.tx; drawn.ty = glView.ty; drawn.w = glView.w; drawn.h = glView.h; drawn.z = glView.z; drawn.dpr = glView.dpr;
+      stale = false;
+    };
     const glCanvas = gl.current;
     const build = () => {
       if (!glCanvas) { setReady(true); return; }
       import('./world3d').then(({ createWorld3D, makeMovers }) => {
         if (gone) return;
         w3 = createWorld3D(glCanvas, world, { dark: isDark(), lean: leanDevice() });
-        if (w3) { mv = makeMovers(w3, world); w3.nature(e.wild < 0 ? 1 : e.wild); showing = ''; }
-        setReady(true);
+        if (w3) {
+          mv = makeMovers(w3, world);
+          exhaust = new Exhaust(w3.smoke);
+          w3.nature(e.wild < 0 ? 1 : e.wild);
+          mv.trailer.show(true);
+          mv.tractor.show(true);
+          carShown.fill(-1);
+          trainShown = -1;
+          // (The world is shown once every program it can need is made, so none is made while it moves; or
+          // after a while anyway.)
+          const made = w3, show = () => { window.clearTimeout(waited); if (!gone && w3 === made) setReady(true); };
+          const waited = window.setTimeout(show, 3000);
+          void made.ready.then(show);
+        } else setReady(true);
+        stale = true;
         if (frame) draw(); else start();
       }, () => { if (!gone) setReady(true); });
     };
     build();
     // If the graphics card lets the drawing go (short of memory, or its driver restarting), the world is built
     // again when it is given back.
-    const onLost = (ev: Event) => { ev.preventDefault(); w3 = null; mv = null; };
+    const onLost = (ev: Event) => { ev.preventDefault(); w3 = null; mv = null; exhaust = null; };
     glCanvas?.addEventListener('webglcontextlost', onLost);
     glCanvas?.addEventListener('webglcontextrestored', build);
     // Day and night: the world is drawn in the new colours at once, in the same moment the page changes (so the
     // ink's picture of the page as it was, and the page under it, are each in their own theme throughout).
     const themeWatch = new MutationObserver(() => { if (w3) { w3.theme(isDark()); draw(); } });
     themeWatch.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
-    // Which way your truck's showing: coupled, one drawing; apart, two.
-    let showing = '';
     // How far apart the tractor and its trailer start, to say how nearly coupled they are.
     const apart = journeyAt(0).tractor - journeyAt(0).trailer - HITCH;
     const mark = tag.current?.querySelector<SVGPathElement>('.jw-rig-cab') ?? null;
@@ -339,7 +372,7 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
     // (The label's words are changed in place: putting a new text node in makes the browser look again at rules
     // that ask what the whole page contains.)
     const label = tag.current?.querySelector('b')?.firstChild ?? null;
-    const lights = lightsEl.current ? makeRoadLights(lightsEl.current) : null;
+    const lights = lightsEl.current ? makeRoadLights(lightsEl.current, world.boxes) : null;
     // When a change between day and night is over, everything picks up again.
     let wasChanging = false;
     const aside = new MutationObserver(() => {
@@ -396,14 +429,73 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
     // picture of the old page is up: the light is drawn on a thread of its own and shown at once, while the
     // page is still being coloured again, and would be seen in the new colours on the old page for a moment.)
     let lightsDark = document.documentElement.dataset.theme === 'dark';
+    const lightState = { view: { tx: 0, ty: 0, z: 1, w: 0, h: 0, ox, oy, dpr: 1 }, strength: 0, dark: lightsDark, cx: 0, cy: 0 };
     const tellLights = (changing = false) => {
       if (!lights || !view.w) return;
       if (!changing || inkIsUp()) lightsDark = document.documentElement.dataset.theme === 'dark';
-      lights.set({
-        view: { tx: view.tx, ty: view.ty, z: view.z, w: view.w, h: view.h, ox, oy, dpr: Math.min(2, window.devicePixelRatio || 1) },
-        strength: e.lit, dark: lightsDark, cx: e.fx, cy: e.fy,
-      });
+      const lv = lightState.view;
+      lv.tx = view.tx; lv.ty = view.ty; lv.z = view.z; lv.w = view.w; lv.h = view.h; lv.dpr = Math.min(2, window.devicePixelRatio || 1);
+      lightState.strength = e.lit; lightState.dark = lightsDark; lightState.cx = e.fx; lightState.cy = e.fy;
+      lights.set(lightState);
     };
+
+    // The page's layout, read only when it can have changed (its size, the scroll, a new step's words coming
+    // in), and always before anything is written in a frame, so that the browser never has to lay the page out
+    // again in the middle of one.
+    const lay = { w: 0, h: 0, glH: 0, fx: 0, fy: 0, glide: 5, top: 0, bottom: 0, before: 0, tall: 1, fresh: true, until: 0 };
+    let scrolled = true;
+    const onScroll = () => { scrolled = true; };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    const sized = new ResizeObserver(() => { lay.fresh = true; });
+    for (const el of [st, cards.current, screens.current, glCanvas, leadBox.current]) if (el) sized.observe(el);
+    const measure = () => {
+      const sect = section.current?.getBoundingClientRect();
+      lay.top = sect?.top ?? 0; lay.bottom = sect?.bottom ?? 0;
+      lay.before = leadBox.current?.offsetHeight ?? 0;
+      lay.tall = window.innerHeight || 1;
+      if (!lay.fresh && !(performance.now() < lay.until)) return;
+      lay.fresh = false;
+      // Where on the screen the truck is held: the middle of the open space, beside the step's screen and above
+      // the card (on a phone: between the screen and the card). The same on the opening, so the truck is
+      // already clear of the screen when it comes in.
+      const w = st.clientWidth, h = st.clientHeight;
+      lay.w = w; lay.h = h;
+      lay.glH = Math.max(h, (glCanvas?.clientHeight ?? h + 2) - 2);
+      lay.fx = w * 0.5; lay.fy = h * 0.45; lay.glide = 5;
+      const cd = cards.current, sc = screens.current;
+      if (cd && sc) {
+        const s0 = st.getBoundingClientRect(), c = cd.getBoundingClientRect(), g = sc.getBoundingClientRect();
+        if (g.left > c.left + 80) {
+          lay.fx = (g.left - s0.left - 24) / 2;
+          lay.fy = (BAR + (c.top - s0.top) - 12) / 2 + LOW;
+        } else {
+          // (On a phone the cards differ in height, and there is no room to spare: above the one showing.)
+          const on = cd.querySelector('.jw-card.is-on')?.getBoundingClientRect() ?? c;
+          // (And smartly, when a taller card comes in: it is over the truck until the camera has moved.)
+          lay.glide = 14;
+          lay.fx = w / 2;
+          lay.fy = (g.bottom - s0.top + (on.top - s0.top)) / 2 + LOW;
+        }
+      }
+    };
+
+    // Things that come and go (the traffic out of sight at its ends, the train) only ever do so off the screen:
+    // one that should go while it is in sight stays until it is out of it.
+    const carShown = TRAFFIC.map(() => -1);
+    let trainShown = -1;
+    const PAD = 90;
+    const offScreen = (x: number, y: number) => {
+      const s = iso(x, y, 0), px = (s.x + ox) * view.z + view.tx, py = (s.y + oy) * view.z + view.ty;
+      return px < -PAD || px > view.w + PAD || py < -PAD - 60 || py > view.h + PAD;
+    };
+    // (Kept between frames, so that nothing is made anew each one.)
+    // (Your rig where it is, and where it is about to be either way, for the traffic to keep out of its way.)
+    const pose = rigPose(), rigs = [pose, rigPose(), rigPose(), rigPose(), rigPose()];
+    const traffic = new Traffic();
+    const walk: Shuttling = { x: 0, y: 0, yaw: 0, face: 0, out: true, speed: 0, walked: 0 };
+    const roadPt = { x: 0, y: 0 };
+    let tick60 = 0;
+
     let frame = 0;
     const tick = (now: number) => {
       frame = 0;
@@ -419,6 +511,9 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
         if (e.visible) frame = window.requestAnimationFrame(tick);
         return;
       }
+      // Everything read from the page first.
+      if (scrolled || lay.fresh || now < lay.until) { scrolled = false; measure(); }
+      const dpr = window.devicePixelRatio || 1;
       const began = meterEl ? performance.now() : 0;
       if (meterEl && e.last) {
         const took = now - e.last;
@@ -432,7 +527,7 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
           // The screen's own beat: the quickest tenth of the frames lately come at it.
           if (run.took.length >= 60) run.beat = [...run.took].sort((a, b) => a - b)[Math.floor(run.took.length / 10)];
           const share = run.driving ? ` (${((run.missed * 100) / run.driving).toFixed(1)}%)` : '';
-          meterEl.textContent = `${Math.round((run.frames * 1000) / (now - run.since))} fps on a screen of about ${Math.round(1000 / run.beat)} Hz · slowest frame in the last 5 s: ${Math.round(run.slowest)} ms · refreshes missed while driving: ${run.missed} of ${run.driving}${share}\nthe scene's own work: ${(run.work / Math.max(1, run.frames)).toFixed(2)} ms a frame${run.switched} · ${run.card}`;
+          meterEl.textContent = `${Math.round((run.frames * 1000) / (now - run.since))} fps on a screen of about ${Math.round(1000 / run.beat)} Hz · slowest frame in the last 5 s: ${Math.round(run.slowest)} ms · refreshes missed while driving: ${run.missed} of ${run.driving}${share}\nthe scene's own work: ${(run.work / Math.max(1, run.frames)).toFixed(2)} ms a frame${run.switched} · tier: ${w3?.quality ?? 'none'} · ${run.card}`;
           run.since = now;
           run.frames = 0;
           run.work = 0;
@@ -442,6 +537,8 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
       // for a change of theme or picks up after one (so nothing stops dead, or starts with a jolt).
       const real = Math.min(0.05, e.last ? (now - e.last) / 1000 : 0);
       e.last = now;
+      // (How often the screen shows a frame, evened out: above 60 a second, a still camera is drawn every other.)
+      if (real > 0) e.beat += (real * 1000 - e.beat) * 0.05;
       e.pace = e.resting ? Math.max(0, e.pace - (real * 1000) / TO_REST) : Math.min(1, e.pace + (real * 1000) / FROM_REST);
       const dt = real * e.pace * e.pace * (3 - 2 * e.pace);
       if (e.lively) e.clock += dt;
@@ -451,32 +548,29 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
       // with it (everything that stands, a little way, fading in). Laid under the opening, it is there from
       // the start, faint, and comes forward as the opening scrolls away. Either way the words come last.
       // Leaving at the bottom, it sinks back into the page.
-      const sect = section.current?.getBoundingClientRect();
-      if (sect) {
-        const tall = window.innerHeight || 1;
-        const before = leadBox.current?.offsetHeight ?? 0;
-        const layered = before > 0;
-        const arrived = Math.round(Math.min(1, Math.max(0, 1 - (sect.top + before) / tall)) * 500) / 500;
+      const layered = lay.before > 0;
+      let behind = 0;
+      {
+        const tall = lay.tall;
+        const arrived = Math.round(Math.min(1, Math.max(0, 1 - (lay.top + lay.before) / tall)) * 500) / 500;
+        const ease = (a: number, b: number) => { const t = Math.min(1, Math.max(0, (arrived - a) / (b - a))); return t * t * (3 - 2 * t); };
+        if (layered) behind = BEHIND * (1 - ease(0.05, 0.9));
         if (arrived !== e.arrived) {
           e.arrived = arrived;
-          const ease = (a: number, b: number) => { const t = Math.min(1, Math.max(0, (arrived - a) / (b - a))); return t * t * (3 - 2 * t); };
           if (layered) {
-            if (dim.current) dim.current.style.opacity = (BEHIND * (1 - ease(0.05, 0.9))).toFixed(3);
+            if (dim.current) dim.current.style.opacity = behind.toFixed(3);
             // (The light on the roads goes as the world comes forward, a little sooner.)
             e.lit = 1 - ease(0.04, 0.72);
             // Behind the opening the world is there without its nature: the town, its trucks and its traffic,
             // dimmed, and no trees, orchards or hills. Those are a drawing of their own (the whole standing
             // world, in fact, over the town alone), which fades in as the opening scrolls away; and nature's
             // part of what is drawn over the things that move fades in with it.
-            const risen = Math.round(ease(0.1, 0.8) * 40) / 40;
-            if (risen !== e.wild) { e.wild = risen; w3?.nature(risen); }
+            const risen = Math.round(ease(0.1, 0.8) * 200) / 200;
+            if (risen !== e.wild) { e.wild = risen; w3?.nature(risen); stale = true; }
           } else {
             const risen = ease(0.2, 0.92);
-            const lift = e.lively ? `translate3d(0, ${((1 - risen) * 34).toFixed(1)}px, 0)` : '';
-            if (gl.current) {
-              gl.current.style.opacity = risen.toFixed(3);
-              gl.current.style.transform = lift;
-            }
+            e.lift = e.lively ? (1 - risen) * 34 : 0;
+            if (gl.current) gl.current.style.opacity = risen.toFixed(3);
             // The veil keeps the scene's top edge the page's own colour all the way up, and draws in as it gets there.
             if (veilTop.current) veilTop.current.style.transform = `scaleY(${(1 - ease(0.45, 1)).toFixed(4)})`;
           }
@@ -486,7 +580,7 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
             ui.current.inert = arrived < 0.5;
           }
         }
-        const leaving = Math.round(Math.min(1, Math.max(0, 1 - sect.bottom / tall)) * 500) / 500;
+        const leaving = Math.round(Math.min(1, Math.max(0, 1 - lay.bottom / tall)) * 500) / 500;
         if (leaving !== e.leaving) {
           e.leaving = leaving;
           if (veilBottom.current) veilBottom.current.style.opacity = Math.min(1, leaving * 3).toFixed(3);
@@ -519,7 +613,8 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
             : CRUISE * (1 + (HURRY - 1) * Math.min(1, Math.max(0, (Math.abs(gap) - 150) / 300)));
           e.v = Math.min(top, Math.max(-top, e.v));
           e.u += e.v * dt;
-          if (Math.abs(gap) < 0.3 && Math.abs(e.v) < 1.5) { e.u = e.want; e.v = 0; e.paced = false; }
+          // (Settled once what is left is far less than a pixel: nothing jumps as it comes to rest.)
+          if (Math.abs(gap) < 0.002 && Math.abs(e.v) < 0.02) { e.u = e.want; e.v = 0; e.paced = false; }
         }
         if (c) {
           if (c.phase === 'in') { c.k = Math.min(1, c.k + dt / CUT); if (c.k >= 1) c.phase = 'hold'; }
@@ -528,88 +623,83 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
           dip = c.k;
         }
       }
-      if (cutEl.current) cutEl.current.style.opacity = dip.toFixed(3);
+      if (cutEl.current && dip !== e.dip) { e.dip = dip; cutEl.current.style.opacity = dip.toFixed(3); }
       // What is shown is what the page is at: the words never wait for the truck.
       const panelNow = panelAt(e.want);
-      if (panelNow !== e.panel) { e.panel = panelNow; setPanel(panelNow); }
+      if (panelNow !== e.panel) {
+        e.panel = panelNow;
+        setPanel(panelNow);
+        // (Its words come in over a moment: where the truck is held is read again meanwhile.)
+        lay.until = now + 900;
+      }
 
       // Where everything is at that moment, and what the camera looks at: the road where the truck is.
       const m = journeyAt(e.u);
       const moving = Math.abs(m.tractor - e.was) > 0.004;
       e.was = m.tractor;
-      // (The middle of the tractor and its trailer, so both are in the open, coupled or not. Coupled, it is
-      // the rig's own middle, which it is drawn about and turns about.)
-      const mid = onRoute((m.tractor + m.trailer) / 2);
-      const aim = roadAt((m.tractor + m.trailer) / 2);
-      const rest = !moving && !e.cut && e.v === 0 && e.fx === e.fxWas && e.fy === e.fyWas;
-      e.fxWas = e.fx;
-      e.fyWas = e.fy;
+      // (The middle of the tractor and its trailer, so both are in the open, coupled or not.)
+      roadAt((m.tractor + m.trailer) / 2, roadPt);
 
-      // Where on the screen that point is held: the middle of the open space, beside the step's screen and
-      // above the card (on a phone: between the screen and the card). The same on the opening, so the truck
-      // is already clear of the screen when it comes in.
-      const w = st.clientWidth, h = st.clientHeight, z = e.scale;
-      let fx = w * 0.5, fy = h * 0.45, glide = 5;
-      const cd = cards.current, sc = screens.current;
-      if (cd && sc) {
-        const s0 = st.getBoundingClientRect(), c = cd.getBoundingClientRect(), g = sc.getBoundingClientRect();
-        if (g.left > c.left + 80) {
-          fx = (g.left - s0.left - 24) / 2;
-          fy = (BAR + (c.top - s0.top) - 12) / 2 + LOW;
-        } else {
-          // (On a phone the cards differ in height, and there is no room to spare: above the one showing.)
-          const on = cd.querySelector('.jw-card.is-on')?.getBoundingClientRect() ?? c;
-          // (And smartly, when a taller card comes in: it is over the truck until the camera has moved.)
-          glide = 14;
-          fx = w / 2;
-          fy = (g.bottom - s0.top + (on.top - s0.top)) / 2 + LOW;
-        }
+      // Where on the screen that point is held, gliding there (a spring that neither jolts as it sets off nor
+      // stops dead) when the words beside it change size as a step takes over.
+      const w = lay.w, h = lay.h, z = e.scale;
+      if (e.fx < 0 || !e.lively || w !== view.w) { e.fx = lay.fx; e.fy = lay.fy; e.fvx = 0; e.fvy = 0; }
+      else {
+        const k = lay.glide;
+        e.fvx += (k * k * (lay.fx - e.fx) - 2 * k * e.fvx) * dt;
+        e.fvy += (k * k * (lay.fy - e.fy) - 2 * k * e.fvy) * dt;
+        e.fx += e.fvx * dt;
+        e.fy += e.fvy * dt;
+        if (Math.abs(lay.fx - e.fx) + Math.abs(lay.fy - e.fy) < 0.002 && Math.abs(e.fvx) + Math.abs(e.fvy) < 0.02) { e.fx = lay.fx; e.fy = lay.fy; e.fvx = 0; e.fvy = 0; }
       }
-      // (That place moves when the words beside it change size, as a step takes over: the camera glides to it.)
-      if (e.fx < 0 || !e.lively || w !== view.w || h !== view.h) { e.fx = fx; e.fy = fy; }
-      else { e.fx += (fx - e.fx) * Math.min(1, dt * glide); e.fy += (fy - e.fy) * Math.min(1, dt * glide); }
-      if (Math.abs(fx - e.fx) + Math.abs(fy - e.fy) < 0.3) { e.fx = fx; e.fy = fy; }
-      const focus = iso(aim.x, aim.y, 0);
-      let tx = e.fx - (focus.x + ox) * z, ty = e.fy - (focus.y + oy) * z;
-      // At rest, on whole pixels, so nothing is resampled.
-      if (rest) { tx = Math.round(tx); ty = Math.round(ty); }
-      bd.style.transform = `translate3d(${tx.toFixed(2)}px, ${ty.toFixed(2)}px, 0)`;
-      Object.assign(view, { tx, ty, w, h, z });
+      const rest = !moving && !e.cut && e.v === 0 && e.fvx === 0 && e.fvy === 0 && e.fx === lay.fx && e.fy === lay.fy;
+      const focus = iso(roadPt.x, roadPt.y, 0);
+      const tx = e.fx - (focus.x + ox) * z, ty = e.fy - (focus.y + oy) * z;
+      // The 3D drawing is made on whole pixels of its own and slid by what is left of one, so that fine lines
+      // never crawl as the camera glides. At rest the camera eases onto a whole pixel, so the picture is crisp.
+      const grid = w3 ? Math.min(dpr, TIERS[w3.quality].dpr) : dpr;
+      const wantX = rest ? Math.round(tx * grid) / grid - tx : 0, wantY = rest ? Math.round(ty * grid) / grid - ty : 0;
+      const settle = Math.min(1, dt * 9);
+      e.ax += (wantX - e.ax) * settle; e.ay += (wantY - e.ay) * settle;
+      if (Math.abs(wantX - e.ax) < 0.001) e.ax = wantX;
+      if (Math.abs(wantY - e.ay) < 0.001) e.ay = wantY;
+      const sx = tx + e.ax, sy = ty + e.ay;
+      if (sx !== view.tx || sy !== view.ty) bd.style.transform = `translate3d(${sx.toFixed(3)}px, ${sy.toFixed(3)}px, 0)`;
+      view.tx = sx; view.ty = sy; view.w = w; view.h = h; view.z = z;
+      const gx = Math.round(sx * grid) / grid, gy = Math.round(sy * grid) / grid;
+      glView.tx = gx + 1; glView.ty = gy + 1; glView.w = w + 2; glView.h = lay.glH + 2; glView.z = z; glView.dpr = dpr;
+      const fracX = sx - gx, fracY = sy - gy + e.lift;
+      if (glCanvas && (fracX !== e.slidX || fracY !== e.slidY)) {
+        e.slidX = fracX; e.slidY = fracY;
+        glCanvas.style.transform = `translate3d(${fracX.toFixed(3)}px, ${fracY.toFixed(3)}px, 0)`;
+      }
 
       // Light on the roads, while the page's opening is over the scene: switched on from the yard a moment
       // after the page opens, spreading out along the roads, and fading as the opening scrolls away.
       // (They run by themselves, on a thread of their own where the browser can: the scene only says where it is.)
       tellLights();
 
-      // Your truck, a little bounce in it on the move: coupled, one drawing; apart, the tractor and its trailer.
-      const bob = moving ? Math.abs(Math.sin(now / 60)) * 0.12 : 0;
-      let cab = mid;
-      if (m.coupled) { const ahead = turnPt(RIG_MID, 0, mid.heading); cab = { at: { x: mid.at.x + ahead.x, y: mid.at.y + ahead.y }, heading: mid.heading }; }
-      else cab = onRoute(m.tractor);
+      // Your truck: the tractor and its trailer, coupled or apart, each turning as a real rig turns (rig.ts).
+      poseRig(OUR_LANE, m.tractor, m.trailer, m.coupled, pose);
+      const cab = pose.tractor, box = pose.trailer;
       if (mv) {
-        if (showing !== (m.coupled ? 'one' : 'two')) {
-          showing = m.coupled ? 'one' : 'two';
-          mv.rig.show(m.coupled);
-          mv.tractor.show(!m.coupled);
-          mv.trailer.show(!m.coupled);
-        }
-        if (m.coupled) mv.rig.place(mid.at.x, mid.at.y, mid.heading, bob);
-        else {
-          const behind = onRoute(m.trailer);
-          mv.trailer.place(behind.at.x, behind.at.y, behind.heading);
-          mv.tractor.place(cab.at.x, cab.at.y, cab.heading, bob);
-        }
+        mv.tractor.place(cab.x, cab.y, cab.yaw);
+        mv.trailer.place(box.x, box.y, box.yaw);
       }
       // The logo in the label: its small arrow is your truck and its large one the trailer, as far apart as those are.
       const gap = Math.round(Math.min(1, Math.max(0, (m.tractor - m.trailer - HITCH) / apart)) * 100) / 100;
       if (mark && gap !== gapWas) { gapWas = gap; mark.style.transform = `translateX(${(gap * 56).toFixed(1)}px)`; mark.style.opacity = (1 - gap * 0.45).toFixed(2); }
-      if (tag.current) {
-        // (Over the tractor while it is alone, a little higher, clear of the trailer waiting behind; over the
-        // middle of the two once they are one.)
-        const over = onRoute(m.tractor - RIG_MID * (1 - gap)).at;
-        const s = iso(over.x, over.y, 16 + 4 * gap);
-        tag.current.style.transform = `translate(${((s.x + ox) * z).toFixed(1)}px, ${((s.y + oy) * z).toFixed(1)}px)`;
+      // (Over the tractor while it is alone, a little higher, clear of the trailer waiting behind; over the
+      // middle of the two as drawn once they are one.)
+      const overX = cab.x + ((box.x - cab.x) / 2) * (1 - gap), overY = cab.y + ((box.y - cab.y) / 2) * (1 - gap);
+      const over = iso(overX, overY, 16 + 4 * gap);
+      const tagX = Math.round((over.x + ox) * z * 10) / 10, tagY = Math.round((over.y + oy) * z * 10) / 10;
+      if (tag.current && (tagX !== e.tagX || tagY !== e.tagY)) {
+        e.tagX = tagX; e.tagY = tagY;
+        tag.current.style.transform = `translate(${tagX}px, ${tagY}px)`;
       }
+      // The depth of field is sharpest where the truck is.
+      if (w3) { const ts = iso(cab.x, cab.y, 4); w3.focus(((ts.y + oy) * z + sy) / Math.max(1, lay.glH)); }
       // What the label says. Pallets are counted on and off one at a time, however the page is scrolled.
       const pallets = aboardAt(m);
       if (!e.lively || dip > 0.9 || !dt) e.aboard = pallets;
@@ -623,7 +713,7 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
       const standingNow = freightAt(m);
       if (mv) for (const at of ['pickup', 'drop'] as const) {
         mv.freight[at].forEach((k, i) => {
-          k.place(FREIGHT[at][i].x, FREIGHT[at][i].y, 'x');
+          k.place(FREIGHT[at][i].x, FREIGHT[at][i].y, 0);
           k.show(i < standingNow[at]);
         });
       }
@@ -633,63 +723,70 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
         const trip = (m.lift.k * job.trips) % 1, out = trip < 0.5;
         const k = easeInOut(Math.min(1, Math.max(0, ((out ? trip : trip - 0.5) * 2 - 0.1) / 0.8)));
         const a = out ? job.from : job.to, b = out ? job.to : job.from;
-        const facing: Heading = Math.abs(job.to.x - job.from.x) > Math.abs(job.to.y - job.from.y)
-          ? (job.to.x > job.from.x ? 'x' : '-x') : (job.to.y > job.from.y ? 'y' : '-y');
-        const where = { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k };
         if (mv) {
-          mv.loader.place(where.x, where.y, facing);
+          // (Facing the trailer both ways: it backs away from it.)
+          mv.loader.place(a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k, Math.atan2(job.to.y - job.from.y, job.to.x - job.from.x));
           mv.loader.part('load', (m.lift.at === 'pickup') === out);
           mv.loader.show(true);
         }
       } else mv?.loader.show(false);
 
-      // Exhaust while the truck drives.
-      if (moving && now > e.nextPuff) {
-        const slot = e.smoke.reduce((oldest, p, i) => (p.age > e.smoke[oldest].age ? i : oldest), 0);
-        const off = turnPt(0.85, -2.25, cab.heading);
-        e.smoke[slot] = { x: cab.at.x + off.x, y: cab.at.y + off.y, z: 9, age: 0, out: false };
-        e.nextPuff = now + 90;
+      // Exhaust from the stacks (rig.ts), on the scene's own time.
+      let smoking = false;
+      if (exhaust) {
+        if (e.lively && dip < 0.9) smoking = exhaust.step(cab, dt, lightsDark, true);
+        else exhaust.clear();
       }
-      e.smoke.forEach((p, i) => {
-        if (p.out) return;
-        p.age += dt;
-        p.z += dt * 6;
-        const puff = mv?.puffs[i];
-        if (!puff) return;
-        const life = 1.1;
-        if (p.age > life) { puff.show(false); p.out = true; return; }
-        puff.place(p.x, p.y, 'x', p.z);
-        puff.scale(0.9 + p.age * 2.4);
-        puff.fade(0.55 * (1 - p.age / life));
-        puff.show(true);
-      });
 
       // The world's own life (only what is in sight is touched).
       const c = e.clock;
       if (mv) {
         const m3 = mv;
-        TRAFFIC.forEach((v, i) => {
-          const t = trafficAt(v, c);
-          m3.cars[i].place(t.at.x, t.at.y, t.heading);
-          m3.cars[i].fade(t.fade);
+        // (Each where its timetable has it, unless your rig, about to move either way, or one held up ahead
+        // of it, is in its way: then it waits.)
+        {
+          const on = 9 + Math.max(0, e.v) * 0.5, back = 9 + Math.max(0, -e.v) * 0.5;
+          for (let k = 1; k < rigs.length; k++) {
+            const f = k <= 2 ? (on * k) / 2 : (-back * (k - 2)) / 2;
+            poseRig(OUR_LANE, m.tractor + f, m.trailer, m.coupled, rigs[k]);
+          }
+        }
+        traffic.step(c, dt, rigs);
+        TRAFFIC.forEach((_, i) => {
+          const drive = traffic.at[i];
+          const car = m3.cars[i];
+          car.place(drive.x, drive.y, drive.yaw);
+          // (Out on the road or waiting out of sight: changed only where it cannot be seen.)
+          if (drive.shown !== carShown[i] && (carShown[i] < 0 || offScreen(drive.x, drive.y))) {
+            carShown[i] = drive.shown;
+            car.fade(1);
+            car.show(drive.shown > 0);
+          }
         });
         FORKLIFTS.forEach((sh, i) => {
-          const f = shuttleAt(sh, c);
+          shuttleInto(sh, c, walk);
           // Facing the trailer on the way out, reversing back for the next.
-          m3.lifts[i].place(f.at.x, f.at.y, f.out ? f.heading : BACKWARDS[f.heading]);
-          m3.lifts[i].part('load', f.out);
+          m3.lifts[i].place(walk.x, walk.y, walk.face);
+          m3.lifts[i].part('load', walk.out);
         });
         WALKERS.forEach((sh, i) => {
-          const f = shuttleAt(sh, c);
-          m3.people[i].place(f.at.x, f.at.y, f.heading, e.lively ? Math.abs(Math.sin(c * 7 + i)) * 0.25 : 0);
+          shuttleInto(sh, c, walk);
+          // (A step's lift, as much as it is walking: none while it stands.)
+          const stride = e.lively ? 0.07 * Math.min(1, walk.speed / 1.4) * (0.5 - 0.5 * Math.cos((walk.walked / 0.75) * Math.PI * 2)) : 0;
+          m3.people[i].place(walk.x, walk.y, walk.yaw, stride);
         });
         FERRIES.forEach((sh, i) => {
-          const f = shuttleAt(sh, c);
-          m3.boats[i].place(f.at.x, f.at.y, f.heading, e.lively ? Math.sin(c * 1.7 + i) * 0.12 : 0);
+          shuttleInto(sh, c, walk);
+          m3.boats[i].place(walk.x, walk.y, walk.yaw);
         });
         const tr = trainAt(c);
-        m3.train.place(tr.x, RAIL_Y, 'x');
-        m3.train.fade(tr.fade);
+        m3.train.place(tr.x, RAIL_Y, 0);
+        const trainOn = tr.fade > 0 ? 1 : 0;
+        if (trainOn !== trainShown && (trainShown < 0 || (offScreen(tr.x, RAIL_Y) && offScreen(tr.x - TRAIN_LONG, RAIL_Y)))) {
+          trainShown = trainOn;
+          m3.train.fade(1);
+          m3.train.show(trainOn > 0);
+        }
         // (The rotors face the viewer's way, across the line of sight.)
         m3.rotors.forEach((r, i) => {
           const t = world.turbines[i];
@@ -698,10 +795,19 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
         });
         CLOUDS.forEach((_, i) => {
           const p = cloudAt(i, c);
-          m3.clouds[i].place(p.x, p.y, 'x');
+          m3.clouds[i].place(p.x, p.y, 0);
           m3.clouds[i].fade(0.82);
         });
-        draw();
+        // Drawn: every frame while anything moves. Behind the page's opening, where the world is all but
+        // covered, every other frame; and on a screen quicker than 60 a second, with the camera still and only
+        // the world's own life moving, every other frame too. With nothing moving (reduced motion), only when
+        // something has changed.
+        tick60++;
+        const changed = stale || smoking || glView.tx !== drawn.tx || glView.ty !== drawn.ty || glView.w !== drawn.w || glView.h !== drawn.h || glView.z !== drawn.z || glView.dpr !== drawn.dpr;
+        const halve = (layered && behind > 0.6) || (rest && e.beat < 11);
+        // (At rest for a change of theme, its time stopped: nothing to draw again.)
+        const still = dt === 0 && e.clock === drawnClock;
+        if (e.lively && !still ? !halve || tick60 % 2 === 0 || (changed && !rest) : changed) draw();
       }
 
       if (meterEl) run.work += performance.now() - began;
@@ -709,7 +815,7 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
     };
 
     // (Coming back on screen, the scene is where the page is: nothing is driven or cut to out of sight.)
-    const start = () => { if (!frame) { e.last = 0; e.u = e.want; e.v = 0; e.cut = null; frame = window.requestAnimationFrame(tick); } };
+    const start = () => { if (!frame) { e.last = 0; e.u = e.want; e.v = 0; e.cut = null; scrolled = true; lay.fresh = true; frame = window.requestAnimationFrame(tick); } };
     const stopLoop = () => { if (frame) window.cancelAnimationFrame(frame); frame = 0; };
     const seen = new IntersectionObserver(([entry]) => {
       e.visible = entry.isIntersecting;
@@ -718,7 +824,7 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
     });
     seen.observe(st);
     start();
-    return () => { seen.disconnect(); stopLoop(); lightsOn.current = null; inkPrelude(null); window.clearTimeout(restGuard); lights?.dispose(); aside.disconnect(); inkWatch?.disconnect(); window.removeEventListener('click', onPress, true); gone = true; themeWatch.disconnect(); glCanvas?.removeEventListener('webglcontextlost', onLost); glCanvas?.removeEventListener('webglcontextrestored', build); w3?.dispose(); };
+    return () => { seen.disconnect(); stopLoop(); lightsOn.current = null; inkPrelude(null); window.clearTimeout(restGuard); lights?.dispose(); aside.disconnect(); inkWatch?.disconnect(); window.removeEventListener('click', onPress, true); window.removeEventListener('scroll', onScroll); sized.disconnect(); gone = true; themeWatch.disconnect(); glCanvas?.removeEventListener('webglcontextlost', onLost); glCanvas?.removeEventListener('webglcontextrestored', build); w3?.dispose(); };
   }, [world]);
 
   const onKeys = (ev: KeyboardEvent) => {

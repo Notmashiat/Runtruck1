@@ -2,7 +2,7 @@
 // is each frame (JourneyWorld.tsx). Vehicles are drawn by their kind's drawer where there is one
 // (models/vehicles.ts), and otherwise from the world's own boxes for them (miniature.ts).
 import {
-  CLOUDS, COUPLED, FERRIES, FERRY, FORKLIFT, FORKLIFTS, FREIGHT, LOAD_ON_FORKS, PERSON, STACK, TRACTOR, TRAFFIC,
+  CLOUDS, FERRIES, FERRY, FORKLIFT, FORKLIFTS, FREIGHT, LOAD_ON_FORKS, PERSON, STACK, TRACTOR, TRAFFIC,
   TRAFFIC_MODELS, TRAILER, TRAIN, WALKERS, CLOUD_HEIGHT, type Box, type World,
 } from '../miniature';
 import type { Shapes } from './geometry';
@@ -12,17 +12,14 @@ import type { Mover, World3D } from './scene';
 
 const boxes = (list: Box[]) => (out: Shapes) => list.forEach((b) => { if (b.mat !== 'beam') plain(b, out); });
 
-export const PUFFS = 10;
-
 export interface Movers {
-  trailer: Mover; tractor: Mover; rig: Mover;
+  trailer: Mover; tractor: Mover;
   loader: Mover;
   freight: { pickup: Mover[]; drop: Mover[] };
   cars: Mover[]; lifts: Mover[]; people: Mover[]; boats: Mover[];
   train: Mover;
   rotors: Mover[];
   clouds: Mover[];
-  puffs: Mover[];
 }
 
 export function makeMovers(w3: World3D, world: World): Movers {
@@ -31,7 +28,6 @@ export function makeMovers(w3: World3D, world: World): Movers {
   return {
     trailer: vehicle('trailer', TRAILER),
     tractor: vehicle('tractor', TRACTOR),
-    rig: vehicle('coupled', COUPLED),
     loader: forklift(),
     freight: {
       pickup: FREIGHT.pickup.map(() => w3.mover({ draw: VEHICLES.stack ?? boxes(STACK) })),
@@ -59,15 +55,5 @@ export function makeMovers(w3: World3D, world: World): Movers {
     // Clouds: seen only by their shadows, soft and faint, drifting over the world (a cloud drawn between the
     // viewer and the world would hide what matters; scene.ts: MoverSpec.cloud).
     clouds: CLOUDS.map((cl) => w3.mover({ see: true, shadow: false, cloud: { size: cl.size, height: CLOUD_HEIGHT }, draw: () => {} })),
-    // A puff of exhaust: a small soft heap of three rounded balls, thinning toward its edges.
-    puffs: Array.from({ length: PUFFS }, () => w3.mover({
-      see: true,
-      shadow: false,
-      draw: (out) => {
-        out.blob(0, 0, 0, 1, 1, 0.9, 'smoke', 2);
-        out.blob(0.55, 0.35, 0.3, 0.7, 0.7, 0.65, 'smoke', 2);
-        out.blob(-0.45, -0.3, 0.2, 0.65, 0.65, 0.6, 'smoke', 2);
-      },
-    })),
   };
 }

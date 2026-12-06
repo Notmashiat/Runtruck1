@@ -9,7 +9,7 @@
 // It is one canvas the size of the scene, drawn each frame in the scene's own place: every strand is a line
 // along a road in the world's units, put on screen by the camera. A straight stretch of a strand is one
 // stroke whose gradient holds every pulse on it, so a frame is a few hundred strokes.
-import { ROADS, iso, type Pt } from './miniature';
+import { ROADS, iso, type Box, type Pt } from './miniature';
 
 // The strands on one side of a road: how far from its centre line (the lanes are 3 either side of it), how
 // fast their pulses run (the world's units a second), how long a pulse's tail is, how far apart pulses come,
@@ -42,7 +42,7 @@ const BEND = 6;
 // A road that ends: its light fades over this far (the world's units).
 const FADE = 18;
 
-interface Strand { pts: Pt[]; at: number[]; hues: (0 | 1)[]; loop: boolean; passes: [number, number][]; lean: boolean; speed: number; tail: number; apart: number; lit: number; phase: number }
+interface Strand { pts: Pt[]; at: number[]; hues: (0 | 1)[]; loop: boolean; passes: [number, number][]; lean: boolean; speed: number; tail: number; apart: number; lit: number; phase: number; hidden: number[] }
 
 // — where the light runs —
 //
@@ -144,10 +144,67 @@ function strands(): Strand[] {
       const length = at[at.length - 1];
       // (Round a loop a whole number of pulses fit, so none appears from nowhere where it closes.)
       const apart = kerb.loop ? length / Math.max(1, Math.round(length / s.apart)) : s.apart;
-      out.push({ pts, at, hues, loop: kerb.loop, passes: k === 1 || k === 4 ? [...BLOOM, ...FINE] : FINE, lean: k === 1 || k === 3 || k === 4, speed: s.speed, tail: s.tail, apart, lit: s.lit, phase: ((r * 97 + k * 61) % 360) / 360 * apart });
+      out.push({ pts, at, hues, loop: kerb.loop, passes: k === 1 || k === 4 ? [...BLOOM, ...FINE] : FINE, lean: k === 1 || k === 3 || k === 4, speed: s.speed, tail: s.tail, apart, lit: s.lit, phase: ((r * 97 + k * 61) % 360) / 360 * apart, hidden: [] });
     });
   });
   return out;
+}
+
+// — what stands in front of the light —
+//
+// The light lies on the road, and a building standing between the road and the viewer hides it. The view never
+// turns (the camera only travels), so what hides what is worked out once: a point on the road is hidden when the
+// line from it toward the viewer (+x, +y, +z, as world3d/ looks) passes through a building. The stretches of
+// each strand that are hidden are kept (`hidden`: from, to, from, to... along it) and left undrawn.
+// `occluders`: the boxes that can hide it, six numbers each (x0, y0, z0, x1, y1, z1); see occludersOf.
+const LIFT = 0.2;   // (the light's height over the road, as it is drawn)
+export function occludersOf(boxes: Box[]): Float32Array {
+  const keep = boxes.filter((b) => !b.nature && b.h >= 1 && b.z + b.h > 1 && Math.min(b.w, b.d) >= 0.8 && b.mat !== 'beam' && b.mat !== 'glass' && b.tag?.kind !== 'railway' && b.tag?.kind !== 'lamp');
+  const out = new Float32Array(keep.length * 6);
+  keep.forEach((b, i) => out.set([b.x, b.y, b.z, b.x + b.w, b.y + b.d, b.z + b.h], i * 6));
+  return out;
+}
+function hide(lines: Strand[], occ: Float32Array) {
+  const CELL = 8;
+  const grid = new Map<number, number[]>();
+  const cellKey = (cx: number, cy: number) => cx * 100003 + cy;
+  for (let i = 0; i < occ.length; i += 6) {
+    // (A box can hide a point below and before it, as far as it is tall.)
+    const reach = occ[i + 5] - LIFT;
+    const x0 = Math.floor((occ[i] - reach) / CELL), x1 = Math.floor(occ[i + 3] / CELL);
+    const y0 = Math.floor((occ[i + 1] - reach) / CELL), y1 = Math.floor(occ[i + 4] / CELL);
+    for (let cx = x0; cx <= x1; cx++) for (let cy = y0; cy <= y1; cy++) {
+      const k = cellKey(cx, cy);
+      const l = grid.get(k);
+      if (l) l.push(i); else grid.set(k, [i]);
+    }
+  }
+  const hidden = (x: number, y: number) => {
+    const l = grid.get(cellKey(Math.floor(x / CELL), Math.floor(y / CELL)));
+    if (!l) return false;
+    for (const i of l) {
+      const t0 = Math.max(0, occ[i] - x, occ[i + 1] - y, occ[i + 2] - LIFT);
+      const t1 = Math.min(occ[i + 3] - x, occ[i + 4] - y, occ[i + 5] - LIFT);
+      if (t1 > t0) return true;
+    }
+    return false;
+  };
+  const STEP = 0.5;
+  for (const line of lines) {
+    const out: number[] = [];
+    let from = -1;
+    for (let i = 1; i < line.pts.length; i++) {
+      const p = line.pts[i - 1], q = line.pts[i], d0 = line.at[i - 1], span = line.at[i] - d0;
+      for (let d = 0; d < span; d += STEP) {
+        const at = d0 + d, f = d / span;
+        const h = hidden(p.x + (q.x - p.x) * f, p.y + (q.y - p.y) * f);
+        if (h && from < 0) from = at - STEP / 2;
+        else if (!h && from >= 0) { out.push(from, at - STEP / 2); from = -1; }
+      }
+    }
+    if (from >= 0) out.push(from, line.at[line.at.length - 1]);
+    line.hidden = out;
+  }
 }
 
 // Where the scene is on screen: the board's place (px), its scale, the stage's size, the drawing's origin, and
@@ -159,6 +216,8 @@ export interface LightState { view: LightView; strength: number; dark: boolean; 
 
 type Canvas = HTMLCanvasElement | OffscreenCanvas;
 type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
+
+const isHidden = (line: Strand, d: number) => { for (let k = 0; k < line.hidden.length; k += 2) if (d >= line.hidden[k] - 1 && d <= line.hidden[k + 1] + 1) return true; return false; };
 
 // One frame of them. `seconds`: the time the pulses run by. `spread`: 0 to 1, how far the light has spread
 // from where it is switched on (1: everywhere). `lean`: for a device that is struggling, half the strands
@@ -224,8 +283,21 @@ function paint(canvas: Canvas, ctx: Ctx, lines: Strand[], state: LightState, sec
         for (const d of turns) shade.addColorStop(Math.min(1, Math.max(0, (d - s0) / (s1 - s0))), inkAt(d, i - 1));
         ctx.strokeStyle = shade;
         ctx.beginPath();
-        ctx.moveTo(a.x, a.y);
-        ctx.lineTo(b.x, b.y);
+        // (Only what no building stands in front of.)
+        let pen = s0;
+        const piece = (p: number, q: number) => {
+          if (q - p < 0.05) return;
+          const u = (p - s0) / (s1 - s0), v = (q - s0) / (s1 - s0);
+          ctx.moveTo(a.x + (b.x - a.x) * u, a.y + (b.y - a.y) * u);
+          ctx.lineTo(a.x + (b.x - a.x) * v, a.y + (b.y - a.y) * v);
+        };
+        const hid = line.hidden;
+        for (let k = 0; k < hid.length; k += 2) {
+          if (hid[k + 1] <= pen || hid[k] >= s1) continue;
+          piece(pen, Math.min(s1, hid[k]));
+          pen = Math.max(pen, hid[k + 1]);
+        }
+        piece(pen, s1);
         for (const [wide, strong] of passes) {
           ctx.lineWidth = Math.max(0.75, wide * 5 * view.z);
           ctx.globalAlpha = Math.min(1, strength * strong * (dark ? 1 : BY_DAY));
@@ -233,7 +305,7 @@ function paint(canvas: Canvas, ctx: Ctx, lines: Strand[], state: LightState, sec
         }
       }
       // The bend into the next stretch.
-      if (cornerAfter) {
+      if (cornerAfter && !isHidden(line, d1)) {
         const q = line.pts[i === last ? 1 : i + 1];
         const next = Math.abs(q.x - p1.x) + Math.abs(q.y - p1.y);
         if (next <= 0) continue;
@@ -281,9 +353,10 @@ const PATIENCE = 1.5;
 // time and draw themselves for as long as there is anything to see. Whoever owns them only says where the
 // scene is and how strong they are (`set`), and when to switch them on (`switchOn`; `still`: all at once
 // and without moving, for reduced motion).
-export function lightsEngine(canvas: Canvas, eachFrame: (run: (now: number) => void) => number, cancelFrame: (id: number) => void) {
+export function lightsEngine(canvas: Canvas, eachFrame: (run: (now: number) => void) => number, cancelFrame: (id: number) => void, occluders?: Float32Array) {
   const ctx = canvas.getContext('2d') as Ctx | null;
   const lines = strands();
+  if (occluders) hide(lines, occluders);
   let state: LightState | null = null;
   let onAt = -1, still = false, lean = false, slow = 0, clock = 0, last = 0, frame = 0, drawn = false, warmed = false;
   // How fast their time runs (1: as usual; 0: at rest), eased from one pace to another; and whether anything
@@ -344,7 +417,7 @@ const same = (a: LightState | null, b: LightState) => a !== null && a.strength =
 // hold them up. Elsewhere they run on the page's own thread. A canvas can be handed over only once, so
 // asking again for the same canvas (as React does in development) gives the same lights back.
 const made = new WeakMap<HTMLCanvasElement, { lights: RoadLights; ending: number }>();
-export function makeRoadLights(el: HTMLCanvasElement): RoadLights {
+export function makeRoadLights(el: HTMLCanvasElement, boxes: Box[] = []): RoadLights {
   const had = made.get(el);
   if (had) { window.clearTimeout(had.ending); return had.lights; }
   let sent: LightState | null = null;
@@ -352,11 +425,12 @@ export function makeRoadLights(el: HTMLCanvasElement): RoadLights {
   if (typeof Worker !== 'undefined' && typeof el.transferControlToOffscreen === 'function') {
     const worker = new Worker(new URL('./roadLights.worker.ts', import.meta.url), { type: 'module' });
     const canvas = el.transferControlToOffscreen();
-    worker.postMessage({ type: 'canvas', canvas }, [canvas]);
+    const occluders = occludersOf(boxes);
+    worker.postMessage({ type: 'canvas', canvas, occluders }, [canvas, occluders.buffer]);
     post = (m) => worker.postMessage(m);
     end = () => worker.terminate();
   } else {
-    const engine = lightsEngine(el, (run) => window.requestAnimationFrame(run), (id) => window.cancelAnimationFrame(id));
+    const engine = lightsEngine(el, (run) => window.requestAnimationFrame(run), (id) => window.cancelAnimationFrame(id), occludersOf(boxes));
     post = (m) => { const msg = m as { type: string; state: LightState; still: boolean; to: number; over: number }; if (msg.type === 'set') engine.set(msg.state); else if (msg.type === 'on') engine.switchOn(msg.still); else if (msg.type === 'pace') engine.pace(msg.to, msg.over); };
     end = () => engine.stop();
   }

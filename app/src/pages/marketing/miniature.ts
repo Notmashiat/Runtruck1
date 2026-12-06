@@ -21,6 +21,7 @@
 // campsite and an airfield; north, a stadium, a fair and a drive-in; west,
 // a farm and a quarry. No edge of the world is ever in sight.
 
+import { along, alongInto, distanceAtTime, distanceTo, headingOfYaw, roundPath, smooth, timeAtDistance, type BendSpan, type Heading, type Path, type Place } from './world3d/path';
 import { bouldersOf, groveAt, heightAt, inFrom, slopeAt, terrainOf } from './world3d/models/terrain';
 
 const UNIT = 5; // screen pixels per world unit, at a zoom of 1
@@ -98,51 +99,14 @@ function seeded(seed: number) {
 }
 
 // — roads —
+//
+// What drives and walks along them follows round paths (world3d/path.ts): a road's square corners are bends
+// there, so nothing ever turns on the spot, and each thing faces the way its path runs (its yaw).
+export type { Heading, Path, Place } from './world3d/path';
+export { along, alongInto, distanceTo } from './world3d/path';
 
-export type Heading = 'x' | '-y' | 'y' | '-x';
-const headingOf = (a: Pt, b: Pt): Heading => (b.x > a.x ? 'x' : b.x < a.x ? '-x' : b.y > a.y ? 'y' : '-y');
-const BACK: Record<Heading, Heading> = { x: '-x', '-x': 'x', y: '-y', '-y': 'y' };
-
-// A path along a road: its corners and how far along each one is. A loop
-// comes back to its first corner.
-export interface Path { points: Pt[]; at: number[]; length: number; loop: boolean }
-function path(points: Pt[], loop = false): Path {
-  const all = loop ? [...points, points[0]] : points;
-  const at = [0];
-  for (let i = 1; i < all.length; i++) at.push(at[i - 1] + Math.abs(all[i].x - all[i - 1].x) + Math.abs(all[i].y - all[i - 1].y));
-  return { points: all, at, length: at[at.length - 1], loop };
-}
-
-// Where on a path a distance falls, and which way it runs there (or the
-// other way, for something driving it backwards). Round a loop, distances
-// wrap; along a road that ends, they stop at the ends.
-export function along(route: Path, distance: number, backwards = false): { at: Pt; heading: Heading } {
-  const d = route.loop ? ((distance % route.length) + route.length) % route.length : Math.min(Math.max(distance, 0), route.length);
-  let i = 1;
-  while (i < route.at.length - 1 && route.at[i] < d) i++;
-  const a = route.points[i - 1], b = route.points[i];
-  const span = route.at[i] - route.at[i - 1] || 1;
-  const t = (d - route.at[i - 1]) / span;
-  const heading = headingOf(a, b);
-  return { at: { x: lerp(a.x, b.x, t), y: lerp(a.y, b.y, t) }, heading: backwards ? BACK[heading] : heading };
-}
-
-// How far along a path its nearest point to `p` is.
-export function distanceTo(route: Path, p: Pt): number {
-  let best = Infinity, at = 0;
-  for (let i = 1; i < route.points.length; i++) {
-    const a = route.points[i - 1], b = route.points[i];
-    const len = route.at[i] - route.at[i - 1];
-    const t = len ? clamp01(((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)) / (len * len)) : 0;
-    const q = { x: lerp(a.x, b.x, t), y: lerp(a.y, b.y, t) };
-    const dist = Math.hypot(q.x - p.x, q.y - p.y);
-    if (dist < best) { best = dist; at = route.at[i - 1] + t * len; }
-  }
-  return at;
-}
-
-// Roads keep to the right: a lane is the centre line moved to the right of
-// the way it runs, by `by`, meeting itself at the corners.
+// Roads keep to the right: a lane's corners are the centre line's moved to the right of the way it runs, by
+// `by` (a path's `points`: what it rounds).
 const rightOf = (a: Pt, b: Pt): Pt => {
   const dx = Math.sign(b.x - a.x), dy = Math.sign(b.y - a.y);
   return { x: -dy, y: dx };
@@ -183,12 +147,43 @@ const SPURS: Pt[][] = [
 export const ROADS: { points: Pt[]; loop: boolean }[] = [{ points: LOOP, loop: true }, ...SPURS.map((points) => ({ points, loop: false }))];
 const HALF = 6; // half a road's width
 const LANE_BY = 3;
+// How round a road's corners are driven: on the road's centre line, a quarter circle TURN wide. Your
+// truck keeps to that: 7 wide for its lane on the inside of a turn, 13 on the outside (the roads' asphalt is
+// round about the inside corner out to twice HALF: roadSurface below). The traffic, which is smaller, turns
+// tighter inside a turn (TRAFFIC_TURN.right: 5 for its lane) and keeps out about the corner's own centre outside
+// it (TRAFFIC_TURN.left: 9), so that it is never in the way of your rig, whose trailer cuts inside its turns.
+const TURN = 10;
+const TRAFFIC_TURN = { right: 13, left: 6 };
+// A lane along a road's centre line, round its corners. (Turns, by the way the line bends at each corner.)
+function lanePath(centre: Pt[], loop: boolean, by: number | ((s: number, bends: BendSpan[]) => number) = LANE_BY, pace?: number, turn: { right: number; left: number } | null = TRAFFIC_TURN): Path {
+  const n = centre.length;
+  const radius = (i: number) => {
+    if (!turn) return TURN;
+    const a = centre[(i - 1 + n) % n], p = centre[i], q = centre[(i + 1) % n];
+    const cross = (p.x - a.x) * (q.y - p.y) - (p.y - a.y) * (q.x - p.x);
+    return cross > 0 ? turn.right : turn.left;
+  };
+  const p = roundPath(centre, loop, by, radius, pace);
+  const corners = lane(centre, LANE_BY, loop);
+  return { ...p, points: loop ? [...corners, corners[0]] : corners };
+}
 
-// Your truck's lane, once round the loop from the yard.
-export const OUR_LANE = path(lane(LOOP, LANE_BY, true), true);
-// The oncoming lane round the loop, and both lanes of each road off it.
-export const ONCOMING = path(lane(reversed(LOOP), LANE_BY, true), true);
-const SPUR_LANES: Path[] = SPURS.slice(0, 4).flatMap((s) => [path(lane(s, LANE_BY, false)), path(lane(reversed(s), LANE_BY, false))]);
+// Your truck's lane, once round the loop from the yard. Into a right turn your rig swings out toward the
+// middle of the road (SWING), the way a long truck does, so that its trailer, which cuts the corner, keeps
+// clear of the kerb inside it; and back once round.
+const SWING = 0, SWING_OVER = 14;
+const swung = (s: number, bends: BendSpan[]) => {
+  let o = LANE_BY;
+  for (const b of bends) {
+    if (b.turn <= 0) continue;
+    const k = s < b.from ? smooth(1 - (b.from - s) / SWING_OVER) : s > b.to ? smooth(1 - (s - b.to) / SWING_OVER) : 1;
+    o = Math.min(o, LANE_BY - SWING * k);
+  }
+  return o;
+};
+export const OUR_LANE = lanePath(LOOP, true, swung, undefined, null);
+// The oncoming lane round the loop.
+export const ONCOMING = lanePath(reversed(LOOP), true);
 export const ROUTE_LENGTH = OUR_LANE.length;
 // (Not round and round: the journey is once round it, and ends where it began.)
 const OUR_ROUTE: Path = { ...OUR_LANE, loop: false };
@@ -207,7 +202,7 @@ export const TRUCK_AT: number[] = [
   distanceTo(OUR_LANE, P(748, 630)),
   distanceTo(OUR_LANE, P(598, 330)),
   distanceTo(OUR_LANE, P(436, 330)),
-  distanceTo(OUR_LANE, P(300, 634)),
+  distanceTo(OUR_LANE, P(300, 620)),
 ];
 
 // — the journey, as one line —
@@ -1318,55 +1313,128 @@ export function buildWorld(): World {
 
 // — the life of the world —
 
-// The traffic: which model, which lane, where along it it starts (a share
-// of the lane) and how fast it goes (world units a second). Round the loop
-// it comes round again; on a road to the edge it fades in and out at the ends.
-export interface Vehicle { model: number; lane: Path; start: number; speed: number }
-export const TRAFFIC: Vehicle[] = [
-  ...[0, 1, 2, 3, 4, 5, 0, 2].map((model, i) => ({ model, lane: ONCOMING, start: i / 8, speed: 15 + (i % 3) * 2 })),
-  ...SPUR_LANES.map((l, i) => ({ model: (i + 2) % TRAFFIC_MODELS.length, lane: l, start: (i * 0.37) % 1, speed: 13 + (i % 4) * 2 })),
+// The traffic. Round the loop, the oncoming lane carries a stream of vehicles, all at one speed and an eighth
+// of the loop's time apart (each slows the same way round each bend, so none ever closes on the one ahead).
+// The roads off the loop carry traffic through: each car comes in from out of sight on one of them, joins the
+// oncoming lane between two of the stream (`slot`: the share of the time between them that it is behind the
+// one ahead, where it `joins`), leaves it by another road and goes on out of sight, where it waits, hidden,
+// for its next trip. So nothing appears or goes where it could be seen, and no two ever take the same place.
+// (Your truck has its own lane: no traffic drives in it.)
+export interface Vehicle { model: number; lane: Path; start: number; speed: number; period: number }
+const LOOP_CARS = 8;
+const TRAFFIC_SPEED = 16;
+// (The time between two of the stream, at a unit of speed.)
+const STREAM = ONCOMING.length / LOOP_CARS;
+const THROUGH: { centre: Pt[]; joins: Pt; slot: number; cars: number }[] = [
+  // In from the west, up the loop's west side, and on north up the highway.
+  { centre: [P(-600, 640), P(300, 640), P(300, 330), P(300, -650)], joins: P(300, 600), slot: 0.25, cars: 2 },
+  // Down the highway from the north, east through Reno, over the switchbacks, and south through the farmland.
+  {
+    centre: [P(300, -650), P(300, 330), P(790, 330), P(790, 570), P(700, 570), P(700, 630), P(790, 630), P(790, 690), P(700, 690), P(700, 740), P(620, 740), P(620, 1750)],
+    joins: P(340, 330), slot: 0.5, cars: 3,
+  },
+  // Up from the south, past your yard, and out west.
+  { centre: [P(620, 1750), P(620, 640), P(300, 640), P(-600, 640)], joins: P(620, 700), slot: 0.75, cars: 3 },
 ];
-export function trafficAt(v: Vehicle, seconds: number): { at: Pt; heading: Heading; fade: number } {
-  const run = v.lane.loop
-    ? (v.start * v.lane.length + v.speed * seconds) % v.lane.length
-    : (v.start * (v.lane.length + 60) + v.speed * seconds) % (v.lane.length + 60);
-  const { at, heading } = along(v.lane, run);
-  const fade = v.lane.loop ? 1 : Math.max(0, Math.min(1, run / 18, (v.lane.length - run) / 18));
-  return { at, heading, fade };
+// (Timed at the loop's own pace, so that where they share its lane they go as the stream goes.)
+export const TRAFFIC_ROUTES: Path[] = THROUGH.map((r) => lanePath(r.centre, false, LANE_BY, ONCOMING.pace));
+export const TRAFFIC: Vehicle[] = [
+  ...[0, 1, 2, 3, 4, 5, 0, 2].map((model, i): Vehicle => ({ model, lane: ONCOMING, start: i * STREAM, speed: TRAFFIC_SPEED, period: ONCOMING.length })),
+  ...THROUGH.flatMap((r, ri) => {
+    const route = TRAFFIC_ROUTES[ri];
+    // Where it joins the stream: the time to there along its route, and along the loop.
+    const onRoute = timeAtDistance(route, distanceTo(route, r.joins));
+    const onLoop = timeAtDistance(ONCOMING, distanceTo(ONCOMING, r.joins));
+    // (Its trip and its wait take a whole number of the stream's gaps, so it joins at the same place in it
+    // every time.)
+    const gaps = Math.ceil((route.tau[route.n - 1] + 40) / STREAM);
+    const first = (((onRoute - onLoop - r.slot * STREAM) % STREAM) + STREAM) % STREAM;
+    return Array.from({ length: r.cars }, (_, j): Vehicle => ({
+      model: (ri * 3 + j + 1) % TRAFFIC_MODELS.length, lane: route, speed: TRAFFIC_SPEED, period: gaps * STREAM,
+      start: first + Math.round((j * gaps) / r.cars) * STREAM,
+    }));
+  }),
+];
+// Where a vehicle is at a moment, which way it faces, and whether it is out on the road (`shown`: 0 while it
+// waits out of sight for its next trip), into `out` (no allocation).
+export interface Driving extends Place { shown: number }
+export function trafficInto(v: Vehicle, seconds: number, out: Driving): Driving {
+  const t = (((v.start + v.speed * seconds) % v.period) + v.period) % v.period;
+  const total = v.lane.tau[v.lane.n - 1];
+  alongInto(v.lane, distanceAtTime(v.lane, Math.min(t, total)), out);
+  out.shown = v.lane.loop || t < total ? 1 : 0;
+  return out;
+}
+export function trafficAt(v: Vehicle, seconds: number): { at: Pt; heading: Heading; yaw: number; fade: number } {
+  const d = trafficInto(v, seconds, { x: 0, y: 0, yaw: 0, shown: 0 });
+  return { at: { x: d.x, y: d.y }, heading: headingOfYaw(d.yaw), yaw: d.yaw, fade: d.shown };
 }
 
-// Things that go to and fro between two points: forklifts fetching pallets
-// to a trailer (carrying on the way out), people walking. `period` is the
-// seconds for the round trip; each waits a moment at either end.
-export interface Shuttle { from: Pt; to: Pt; period: number; offset: number }
+// Things that go to and fro: forklifts fetching pallets to a trailer (carrying on the way out, and backing
+// all the way back, facing the trailer), people walking (by way of `via`, round what stands in their way),
+// boats. `period` is the seconds for the round trip; each waits a moment at either end and turns round there
+// (`turn`: in how many seconds; a person about on the spot, a boat slowly).
+export interface Shuttle { from: Pt; to: Pt; period: number; offset: number; via?: Pt[]; turn?: number }
 export const FORKLIFTS: Shuttle[] = [
   { from: P(674, 709), to: P(661, 709), period: 7, offset: 0 }, // Fresno, into the reefer
   { from: P(592, 306), to: P(580, 306), period: 8, offset: 2.5 }, // Reno, out of a trailer
 ];
 // Boats that go to and fro: the ferry between the pier and the island, and a fishing boat off the port.
 export const FERRIES: Shuttle[] = [
-  { from: P(1190, 598), to: P(1228, 566), period: 34, offset: 0 },
-  { from: P(1150, 196), to: P(1150, 60), period: 52, offset: 11 },
+  { from: P(1190, 598), to: P(1223, 570), period: 34, offset: 0, turn: 3.2 },
+  { from: P(1150, 196), to: P(1150, 60), period: 52, offset: 11, turn: 4.5 },
 ];
 export const WALKERS: Shuttle[] = [
   { from: P(212, 602), to: P(244, 602), period: 18, offset: 0 },
   { from: P(392, 664), to: P(392, 700), period: 14, offset: 5 },
   { from: P(560, 306), to: P(560, 322), period: 12, offset: 3 },
-  { from: P(410, 300), to: P(458, 300), period: 16, offset: 8 },
-  { from: P(612, 690), to: P(612, 660), period: 13, offset: 1 },
+  { from: P(410, 305), to: P(458, 305), period: 16, offset: 8 },
+  { from: P(609, 690), to: P(609, 660), period: 13, offset: 1 },
   { from: P(150, 352), to: P(260, 352), period: 30, offset: 4 },
   { from: P(1104, 576), to: P(1160, 576), period: 26, offset: 2 }, // along the pier
-  { from: P(1050, 432), to: P(1050, 344), period: 34, offset: 9 }, // the quay
+  { from: P(1059, 432), to: P(1059, 344), period: 34, offset: 9 }, // the quay
   { from: P(560, -60), to: P(650, -60), period: 28, offset: 6 }, // the fair
   { from: P(712, 1062), to: P(760, 1062), period: 22, offset: 3 }, // the apron
 ];
-export function shuttleAt(s: Shuttle, seconds: number): { at: Pt; heading: Heading; out: boolean } {
+// Each one's path, round its corners.
+const shuttlePaths = new Map<Shuttle, Path>();
+export const shuttlePath = (s: Shuttle) => {
+  let p = shuttlePaths.get(s);
+  if (!p) { p = roundPath([s.from, ...(s.via ?? []), s.to], false, 0, 2.5); shuttlePaths.set(s, p); }
+  return p;
+};
+// Where it is at a moment, into `o` (no allocation): which way it faces (`yaw`: the way it goes, turning
+// round at the ends; `face`: the way out, for a forklift, which backs the way back), whether it is on its way
+// out, how fast it goes (units a second) and how far it has gone in all (for a walker's stride).
+export interface Shuttling extends Place { face: number; out: boolean; speed: number; walked: number }
+export function shuttleInto(s: Shuttle, seconds: number, o: Shuttling): Shuttling {
+  const path = shuttlePath(s);
   const t = ((((seconds + s.offset) % s.period) + s.period) % s.period) / s.period;
   const out = t < 0.5;
   const leg = out ? t * 2 : (t - 0.5) * 2;
-  const k = easeInOut(clamp01((leg - 0.12) / 0.76));
-  const a = out ? s.from : s.to, b = out ? s.to : s.from;
-  return { at: { x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k) }, heading: headingOf(a, b), out };
+  const x = clamp01((leg - 0.12) / 0.76);
+  const k = easeInOut(x);
+  alongInto(path, (out ? k : 1 - k) * path.length, o);
+  o.face = o.yaw;
+  o.out = out;
+  // (The ease's rate, times the leg's length over the time it moves in.)
+  const rate = x <= 0 || x >= 1 ? 0 : x < 0.5 ? 12 * x * x : 3 * (2 - 2 * x) ** 2;
+  o.speed = (rate * path.length) / (0.76 * s.period * 0.5);
+  o.walked = (Math.floor((seconds + s.offset) / s.period) * 2 + (out ? k : 1 + k)) * path.length;
+  // At an end it waits (the last 0.12 of the leg there and the first 0.12 of the next), and turns round in the
+  // middle of that wait, over `turn` seconds, always the same way about: from the way it came to the way back.
+  const legTime = s.period / 2, wait = 0.24 * legTime;
+  const since = (leg > 0.88 ? leg - 0.88 : leg < 0.12 ? leg + 0.12 : -1) * legTime;
+  if (since >= 0) {
+    const atFar = out === leg > 0.88;
+    const over = Math.min(wait * 0.9, s.turn ?? 0.5);
+    o.yaw += (atFar ? 0 : Math.PI) + Math.PI * smooth((since - (wait - over) / 2) / over);
+  } else if (!out) o.yaw += Math.PI;
+  return o;
+}
+export function shuttleAt(s: Shuttle, seconds: number): { at: Pt; heading: Heading; yaw: number; out: boolean } {
+  const o = shuttleInto(s, seconds, { x: 0, y: 0, yaw: 0, face: 0, out: true, speed: 0, walked: 0 });
+  return { at: { x: o.x, y: o.y }, heading: headingOfYaw(o.yaw), yaw: o.yaw, out: o.out };
 }
 
 // Clouds drifting over the world at a height, their shadows on the ground.
