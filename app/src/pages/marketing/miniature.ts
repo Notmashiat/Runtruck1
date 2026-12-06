@@ -152,11 +152,11 @@ export const ROADS: { points: Pt[]; loop: boolean }[] = [{ points: LOOP, loop: t
 const HALF = 6; // half a road's width
 const LANE_BY = 3;
 // How round a road's corners are driven: on the road's centre line, a quarter circle TURN wide. Your
-// truck keeps to that: 7 wide for its lane on the inside of a turn, 13 on the outside (the roads' asphalt is
+// truck keeps to that: 9 wide for its lane on the inside of a turn, 15 on the outside (the roads' asphalt is
 // round about the inside corner out to twice HALF: roadSurface below). The traffic, which is smaller, turns
 // tighter inside a turn (TRAFFIC_TURN.right: 5 for its lane) and keeps out about the corner's own centre outside
 // it (TRAFFIC_TURN.left: 9), so that it is never in the way of your rig, whose trailer cuts inside its turns.
-const TURN = 10;
+const TURN = 12;
 const TRAFFIC_TURN = { right: 13, left: 6 };
 // A lane along a road's centre line, round its corners. (Turns, by the way the line bends at each corner.)
 function lanePath(centre: Pt[], loop: boolean, by: number | ((s: number, bends: BendSpan[]) => number) = LANE_BY, pace?: number, turn: { right: number; left: number } | null = TRAFFIC_TURN): Path {
@@ -190,6 +190,56 @@ export const OUR_LANE = lanePath(LOOP, true, swung, undefined, null);
 export const ONCOMING = lanePath(reversed(LOOP), true);
 export const ROUTE_LENGTH = OUR_LANE.length;
 // (Not round and round: the journey is once round it, and ends where it began.)
+
+// — round the bends, the way a driver takes them —
+//
+// Your rig slows into every bend and picks up again out of it: at the scene's top speed (CRUISE) its heading
+// turns at most BEND_RATE radians a second, so the cab swings round a corner, and the trailer after it, over a
+// third of a second or so instead of in a few frames. How fast it goes, as a share of its speed on the straight,
+// is worked out once for every unit along its lane: slowest from a little before the bend (the cab looks
+// BEND_EARLY ahead along its own wheelbase) until its trailer is round (BEND_LATE behind), easing in and out over
+// BEND_EASE either side. A drive then takes longer, in the journey's units (the page's scroll), where it bends:
+// RIG_TIME is the units it takes to reach each unit of the lane, and journeyAt reads the drive through it.
+export const CRUISE = 230;
+const BEND_RATE = 7, BEND_EARLY = 6, BEND_LATE = 9, BEND_EASE = 20;
+const RIG_PACE = (() => {
+  // (At the lane's own points, a quarter of a unit apart, so the speed changes smoothly from one to the next.)
+  const n = OUR_LANE.n, step = OUR_LANE.step, wrap = (i: number) => ((i % (n - 1)) + (n - 1)) % (n - 1);
+  const raw = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    const k = Math.abs(OUR_LANE.yaws[Math.min(n - 1, i + 1)] - OUR_LANE.yaws[Math.min(n - 1, i + 1) - 1]) / step;
+    raw[i] = k > 0 ? Math.min(1, BEND_RATE / (k * CRUISE)) : 1;
+  }
+  const early = Math.round(BEND_EARLY / step), late = Math.round(BEND_LATE / step), ease = Math.round(BEND_EASE / step);
+  const held = new Float64Array(n);
+  for (let i = 0; i < n; i++) { let b = 1; for (let k = -late; k <= early; k++) b = Math.min(b, raw[wrap(i + k)]); held[i] = b; }
+  const pace = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    let slow = 0;
+    for (let k = -ease; k <= ease; k++) slow = Math.max(slow, (1 - held[wrap(i + k)]) * smooth(1 - Math.abs(k) / (ease + 1)));
+    pace[i] = 1 - slow;
+  }
+  return pace;
+})();
+const RIG_TIME = (() => {
+  const t = new Float64Array(RIG_PACE.length);
+  for (let i = 1; i < t.length; i++) t[i] = t[i - 1] + (2 * OUR_LANE.step) / (RIG_PACE[i] + RIG_PACE[i - 1]);
+  return t;
+})();
+// The units your rig takes to reach a distance along its lane, and the distance it has reached in that many.
+const rigTime = (d: number) => {
+  const f = d / OUR_LANE.step, i = Math.min(RIG_TIME.length - 2, Math.max(0, Math.floor(f)));
+  return RIG_TIME[i] + (RIG_TIME[i + 1] - RIG_TIME[i]) * (f - i);
+};
+function rigDistance(t: number): number {
+  let lo = 0, hi = RIG_TIME.length - 1;
+  if (t <= 0) return 0;
+  if (t >= RIG_TIME[hi]) return hi * OUR_LANE.step;
+  while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (RIG_TIME[mid] <= t) lo = mid; else hi = mid; }
+  return (lo + (t - RIG_TIME[lo]) / (RIG_TIME[hi] - RIG_TIME[lo])) * OUR_LANE.step;
+}
+// How fast your rig may go at a distance along its lane, as a share of its speed on the straight.
+export const rigPaceAt = (d: number) => RIG_PACE[Math.min(RIG_PACE.length - 1, Math.max(0, Math.round(d / OUR_LANE.step)))];
 const OUR_ROUTE: Path = { ...OUR_LANE, loop: false };
 export const onRoute = (distance: number) => along(OUR_ROUTE, distance);
 
@@ -232,7 +282,7 @@ type Kind = 'rest' | 'back' | 'couple' | 'drive' | 'load' | 'unload';
 interface Phase { kind: Kind; units: number; from: number; to: number; start: number }
 const [HOME, , OUT, HILLS, DROP, TOWN, HOME_AGAIN] = TRUCK_AT;
 const stand = (kind: Kind, units: number, at: number) => ({ kind, units, from: at, to: at });
-const drive = (from: number, to: number) => ({ kind: 'drive' as Kind, units: Math.abs(to - from) + RAMP, from, to });
+const drive = (from: number, to: number) => ({ kind: 'drive' as Kind, units: Math.abs(rigTime(to) - rigTime(from)) + RAMP, from, to });
 const LEGS = [
   [stand('rest', 2 * REST, HOME)],
   [stand('rest', REST, HOME), { kind: 'back' as Kind, units: 40, from: HOME, to: HOME - GAP }, stand('couple', 30, HOME - GAP), drive(HOME - GAP, OUT), stand('rest', REST, OUT)],
@@ -288,12 +338,12 @@ export function journeyAt(units: number): Moment {
   const x = u - ph.start, k = clamp01(x / ph.units);
   let tractor = ph.from;
   if (ph.kind === 'drive') {
-    // Up to speed over RAMP units, a unit of road a unit from there, and down to a stop over RAMP: its speed
-    // rises and falls in an S, so it neither jerks away nor stops dead.
-    const len = Math.abs(ph.to - ph.from);
+    // Up to speed over RAMP units, a unit of road a unit from there (slower round the bends: RIG_TIME), and
+    // down to a stop over RAMP: its speed rises and falls in an S, so it neither jerks away nor stops dead.
+    const t0 = rigTime(ph.from), t1 = rigTime(ph.to), len = Math.abs(t1 - t0);
     const ramp = (r: number) => { const t = r / RAMP; return RAMP * (t * t * t - (t * t * t * t) / 2); };
     const gone = x < RAMP ? ramp(x) : x > ph.units - RAMP ? len - ramp(ph.units - x) : x - RAMP / 2;
-    tractor = ph.from + Math.sign(ph.to - ph.from) * Math.min(len, Math.max(0, gone));
+    tractor = x >= ph.units ? ph.to : rigDistance(t0 + Math.sign(t1 - t0) * Math.min(len, Math.max(0, gone)));
   } else if (ph.kind === 'back') tractor = lerp(ph.from, ph.to, k * k * (3 - 2 * k));
   const coupled = u >= COUPLING.start;
   const loaded = clamp01((u - LOADING.start) / LOADING.units), unloaded = clamp01((u - UNLOADING.start) / UNLOADING.units);
@@ -323,24 +373,140 @@ export function tagOf(m: Moment, aboard = aboardAt(m)): string {
   if (m.state === 'empty') return 'Hooked up · empty';
   return m.state === 'home' ? 'Home · paid' : 'Delivered · heading home';
 }
-// The most of the journey the scene goes through in a second, in units: the truck's top speed on the road,
-// however fast the page is scrolled.
-export const CRUISE = 230;
+// (The most of the journey the scene goes through in a second, in units, CRUISE above: the truck's top speed on
+// the road, however fast the page is scrolled.)
 // Sent to a stop by a button, each leg takes this long, in seconds.
-export const LEG_SECONDS = [0.8, 2.8, 4.6, 4.2, 2, 3];
-// Where the forklifts that load and unload your trailer run: from the dock to the trailer's side.
-export const LOADERS: Record<'pickup' | 'drop', { from: Pt; to: Pt; trips: number }> = {
-  pickup: { from: P(681, 708), to: P(681, 737), trips: 3 },
-  drop: { from: P(604, 306), to: P(604, 322), trips: 3 },
+export const LEG_SECONDS = [0.8, 2.8, 6, 5.4, 2, 3.3];
+// The forklifts that load and unload your trailer, one at each place, and your freight: three stacks on pallets,
+// side by side in lanes across the trailer's length, standing in the yard by the cold store until the forklift
+// takes them, and set down by the dock in Reno as they come off. The forklift works on the scene's own clock, at
+// a forklift's pace, while your truck stands there (JourneyWorld.tsx), so it never races with the scroll and keeps
+// at it when the reader stops. Each trip is a script: in its lane, forks to the stack (or to the trailer), lift,
+// drive to the trailer's side (or back to the stack's place), the stack slid into the trailer (or out of it, or
+// set down), back to the park line, and over to the next lane. The forklift only drives straight, forwards or
+// backwards, and turns on the spot, as a forklift does; and never through a stack.
+export type JobAt = 'pickup' | 'drop';
+// (Lines across y: where the forklift parks, where a stack stands, where the forklift stands at the trailer's
+// side; and the lanes' x. The trailer is toward +y of the park line at both places.)
+interface JobLane { park: number; stack: number; trailer: number; lanes: number[] }
+const JOB_LANES: Record<JobAt, JobLane> = {
+  pickup: { park: 717.5, stack: 724, trailer: 735.5, lanes: [677.5, 682, 686.5] },
+  drop: { park: 308.2, stack: 313.5, trailer: 319.35, lanes: [603, 607.5, 612] },
 };
-// Your freight on the ground, a stack a trip: waiting by the cold store until the forklift takes it, and set
-// down at the dock in Reno as it comes off. How many are standing at each place follows from the moment.
-export const FREIGHT: Record<'pickup' | 'drop', Pt[]> = {
-  pickup: [P(686, 705.5), P(690.5, 705.5), P(695, 705.5)],
-  drop: [P(616.5, 305), P(621, 305), P(625.5, 305)],
+// Your freight on the ground: where each stack stands.
+export const FREIGHT: Record<JobAt, Pt[]> = {
+  pickup: JOB_LANES.pickup.lanes.map((x) => P(x, JOB_LANES.pickup.stack)),
+  drop: JOB_LANES.drop.lanes.map((x) => P(x, JOB_LANES.drop.stack)),
 };
+// (A carried stack's middle, ahead of the forklift's own; how high it is lifted; how far it slides into the trailer.)
+export const FORK_REACH = 3.05;
+const FORK_LIFT = 0.15, STOW = 3.6;
+// (How fast the forklift drives, units a second on average over a move; how long a quarter turn on the spot
+// takes, and lifting, setting down or sliding a stack.)
+const LIFT_SPEED = 7, QUARTER = 0.55, HANDLE = 0.55;
+interface JobStep { t0: number; t1: number; kind: 'move' | 'turn' | 'wait'; ax: number; ay: number; bx: number; by: number; yaw0: number; yaw1: number; stack: number; what: 'lift' | 'stow' | 'unstow' | 'set' | '' }
+export interface LoadJob {
+  steps: JobStep[];
+  trips: number[];          // when each trip is over (the script's seconds): trips[0] = 0, the start
+  length: number;
+  // For each stack, when it starts and stops being carried (its lift, or its slide out of the trailer; its slide
+  // into the trailer, or its setting down).
+  carry: [number, number][];
+  unload: boolean;
+}
+function jobOf(at: JobAt): LoadJob {
+  const L = JOB_LANES[at], unload = at === 'drop';
+  const steps: JobStep[] = [];
+  const face = Math.PI / 2;
+  let t = 0, x = L.lanes[0], y = L.park, yaw = face;
+  const move = (bx: number, by: number) => {
+    // (Eased in and out: a short move takes a little longer than its length alone.)
+    const time = Math.hypot(bx - x, by - y) / LIFT_SPEED + 0.35;
+    steps.push({ t0: t, t1: t + time, kind: 'move', ax: x, ay: y, bx, by, yaw0: yaw, yaw1: yaw, stack: -1, what: '' });
+    t += time; x = bx; y = by;
+  };
+  const turn = (to: number) => {
+    const time = (Math.abs(to - yaw) / (Math.PI / 2)) * QUARTER;
+    steps.push({ t0: t, t1: t + time, kind: 'turn', ax: x, ay: y, bx: x, by: y, yaw0: yaw, yaw1: to, stack: -1, what: '' });
+    t += time; yaw = to;
+  };
+  const wait = (stack: number, what: JobStep['what']) => {
+    steps.push({ t0: t, t1: t + HANDLE, kind: 'wait', ax: x, ay: y, bx: x, by: y, yaw0: yaw, yaw1: yaw, stack, what });
+    t += HANDLE;
+  };
+  const trips = [0];
+  const carry: [number, number][] = [];
+  const fork = L.stack - FORK_REACH;
+  L.lanes.forEach((lx, k) => {
+    if (!unload) {
+      move(lx, fork);
+      const from = t;
+      wait(k, 'lift');
+      move(lx, L.trailer);
+      wait(k, 'stow');
+      carry.push([from, t]);
+    } else {
+      move(lx, L.trailer);
+      const from = t;
+      wait(k, 'unstow');
+      move(lx, fork);
+      wait(k, 'set');
+      carry.push([from, t]);
+    }
+    move(lx, L.park);
+    // (Over to the next lane: a quarter turn on the spot, along the park line, and back.)
+    const next = L.lanes[k + 1];
+    if (next !== undefined) {
+      turn(next > lx ? 0 : Math.PI);
+      move(next, L.park);
+      turn(face);
+    }
+    trips.push(t);
+  });
+  return { steps, trips, length: t, carry, unload };
+}
+export const LOAD_JOBS: Record<JobAt, LoadJob> = { pickup: jobOf('pickup'), drop: jobOf('drop') };
+// How many trips the scroll has the forklift on by a moment (a trip counts from when it starts).
+export const tripsAt = (m: Moment, at: JobAt) => {
+  const k = at === 'pickup' ? m.loaded : m.unloaded, n = JOB_LANES[at].lanes.length;
+  return k >= 1 ? n : Math.min(n, Math.max(0, Math.ceil(k * n - 0.05)));
+};
+// Whether your truck stands where the job is, for its forklift to work: loading, or unloading and the rest after.
+export const standsAt = (m: Moment, at: JobAt) => m.lift?.at === at || (at === 'drop' && m.unloaded >= 1 && Math.abs(m.tractor - DROP) < 0.01);
+// Where a job's forklift is `time` seconds into its script, into `o`; and its freight, into `stacks`: five numbers
+// a stack (x, y, yaw, how high it is lifted, and 1 shown or 0 not). No allocation.
+export interface LoaderPose { x: number; y: number; yaw: number }
+export function loaderInto(at: JobAt, time: number, o: LoaderPose, stacks: Float64Array): LoaderPose {
+  const job = LOAD_JOBS[at], L = JOB_LANES[at];
+  const t = Math.min(job.length, Math.max(0, time));
+  let st = job.steps[job.steps.length - 1];
+  for (const s of job.steps) if (t <= s.t1) { st = s; break; }
+  const k = st.t1 > st.t0 ? Math.min(1, Math.max(0, (t - st.t0) / (st.t1 - st.t0))) : 1;
+  const e = k * k * (3 - 2 * k);
+  o.x = st.ax + (st.bx - st.ax) * e;
+  o.y = st.ay + (st.by - st.ay) * e;
+  o.yaw = st.yaw0 + (st.yaw1 - st.yaw0) * e;
+  const c = Math.cos(o.yaw), sn = Math.sin(o.yaw);
+  for (let i = 0; i < job.carry.length; i++) {
+    const [from, to] = job.carry[i], b = i * 5;
+    if (job.unload ? t >= to : t < from) {
+      stacks[b] = L.lanes[i]; stacks[b + 1] = L.stack; stacks[b + 2] = Math.PI / 2; stacks[b + 3] = 0; stacks[b + 4] = 1;
+      continue;
+    }
+    if (job.unload ? t < from : t >= to) { stacks[b + 4] = 0; continue; }
+    // Carried: on the forks, lifted; being lifted (or set down), or sliding into the trailer (or out of it).
+    let reach = FORK_REACH, lift = FORK_LIFT;
+    const h = st.stack === i ? k : -1;
+    if (h >= 0 && st.what === 'lift') lift = FORK_LIFT * h;
+    if (h >= 0 && st.what === 'set') lift = FORK_LIFT * (1 - h);
+    if (h >= 0 && st.what === 'stow') reach += STOW * h * h;
+    if (h >= 0 && st.what === 'unstow') reach += STOW * (1 - h) * (1 - h);
+    stacks[b] = o.x + c * reach; stacks[b + 1] = o.y + sn * reach; stacks[b + 2] = o.yaw; stacks[b + 3] = lift; stacks[b + 4] = 1;
+  }
+  return o;
+}
 export function freightAt(m: Moment): { pickup: number; drop: number } {
-  const n = LOADERS.pickup.trips, d = LOADERS.drop.trips;
+  const n = FREIGHT.pickup.length, d = FREIGHT.drop.length;
   // Lifted at the start of a trip out to the trailer; set down at the end of a trip back from it.
   const gone = m.loaded >= 1 ? n : Math.min(n, Math.max(0, Math.ceil(m.loaded * n - 0.05)));
   const down = m.unloaded >= 1 ? d : Math.max(0, Math.floor(m.unloaded * d + 0.05));
@@ -887,6 +1053,8 @@ export function buildWorld(): World {
   const turbines: Pt[] = [];
   // (The water inland: the ground has a hole under each.)
   const inland: Corner[][] = [];
+  // (And holes in the ground where something is dug into it: the quarry.)
+  const pits: Corner[][] = [];
 
   // Your office, by the corner of the loop.
   add(...building(205, 566, 40, 28, 18, 6));
@@ -931,8 +1099,8 @@ export function buildWorld(): World {
 
   // The mountains: two massifs with snow on top, the switchbacks between, and a lower one by Reno.
   // Each is one rolling surface over its ground, rising through its tiers (terrain.ts says how high it is
-  // anywhere); its lowest tier is its ground, a low slab only so that the ground about its foot is shaded as
-  // where a slope meets the plain. Trees stand on its slopes in groves where the ground is not too steep, fewer
+  // anywhere); its lowest tier is its ground, a low slab that keeps lamps, trees and the clear ground off it (the
+  // ground bake leaves it unshaded: the hill rises on its own line inside it). Trees stand on its slopes in groves where the ground is not too steep, fewer
   // and smaller the higher up, pines mostly, a few broad-leaved trees low down, bushes about the groves' edges;
   // each stands where the ground is, sunk into it a little.
   const massif = (tiers: [number, number, number, number][], seed: number) => {
@@ -1005,20 +1173,18 @@ export function buildWorld(): World {
   }
 
   const keep: Rect[] = []; // ground kept clear of trees
-  keep.push([360, 392, 80, 56], [326, 444, 250, 8], [468, 352, 8, 196]);
+  keep.push([358, 380, 84, 62], [326, 444, 250, 8], [468, 352, 8, 196]);
   // The city park, between downtown and the yard: a pond, a bandstand, paths and trees.
   // (The pond is cut out of the lawn, and a bank of sand runs round it, over the water's very edge.)
-  const parkPond = pond(400, 420, 38, 26, [1, 0.9, 1.08, 0.94, 1, 1.06, 0.9, 1.03]);
+  const parkPond = pond(400, 410, 38, 26, [1, 0.9, 1.08, 0.94, 1, 1.06, 0.9, 1.03]);
   inland.push(parkPond);
   const parkBank = shore(parkPond);
   flats.push({ kind: 'pasture', points: rect(326, 352, 250, 196), holes: [outset(parkPond, 1)] }, { kind: 'water', points: parkPond }, parkBank);
-  // The paths: the one along the park stops at the pond's bank, either side.
-  const onPath = parkBank.points.filter((p) => p[1] > 445 && p[1] < 451).map((p) => p[0]);
-  const [gapA, gapB] = onPath.length ? [Math.min(...onPath) - 0.5, Math.max(...onPath) + 0.5] : [326, 326];
-  flats.push({ kind: 'plaza', points: rect(326, 446, gapA - 326, 4) }, { kind: 'plaza', points: rect(gapB, 446, 576 - gapB, 4) }, { kind: 'plaza', points: rect(470, 352, 4, 196) });
+  // The paths: along the park, past the pond with a strip of lawn between them, and across it by the bandstand.
+  flats.push({ kind: 'plaza', points: rect(326, 446, 250, 4) }, { kind: 'plaza', points: rect(470, 352, 4, 196) });
   // (The bandstand goes with the park's trees: behind the page's opening it is not shown.)
   add(...grown([B(458, 432, 0, 12, 12, 1, 'white'), B(459, 433, 1, 1, 1, 5, 'white'), B(468, 433, 1, 1, 1, 5, 'white'), B(459, 442, 1, 1, 1, 5, 'white'), B(468, 442, 1, 1, 1, 5, 'white'), B(457, 431, 6, 14, 14, 1.6, 'wine'), B(461, 435, 7.6, 6, 6, 1.4, 'white')]));
-  add(...tagged({ kind: 'swan', x: 397, y: 415 }, [B(396, 414, 0, 2.2, 2.2, 1.2, 'white'), B(397.6, 414.8, 1.2, 0.6, 0.6, 1.5, 'white')]), ...tagged({ kind: 'bench', x: 350, y: 480 }, [B(350.4, 480.9, 0, 3.4, 1.3, 1.5, 'pallet'), B(354.6, 481.1, 0, 0.8, 0.8, 1.1, 'dark'), B(356.2, 480.9, 0, 3.4, 1.3, 1.5, 'pallet')]), ...tagged({ kind: 'kiosk', x: 352, y: 500 }, [B(352, 500, 0, 3, 3, 5, 'glass'), B(349.5, 497.5, 5, 8, 8, 0.8, 'wine')]));
+  add(...tagged({ kind: 'swan', x: 397, y: 405 }, [B(396, 404, 0, 2.2, 2.2, 1.2, 'white'), B(397.6, 404.8, 1.2, 0.6, 0.6, 1.5, 'white')]), ...tagged({ kind: 'bench', x: 350, y: 480 }, [B(350.4, 480.9, 0, 3.4, 1.3, 1.5, 'pallet'), B(354.6, 481.1, 0, 0.8, 0.8, 1.1, 'dark'), B(356.2, 480.9, 0, 3.4, 1.3, 1.5, 'pallet')]), ...tagged({ kind: 'kiosk', x: 352, y: 500 }, [B(352, 500, 0, 3, 3, 5, 'glass'), B(349.5, 497.5, 5, 8, 8, 0.8, 'wine')]));
 
   // — beyond the square: what the camera sees as it follows the truck out to the edges —
   const rand2 = seeded(7741);
@@ -1108,15 +1274,15 @@ export function buildWorld(): World {
 
   // Out at sea: an island with a cabin, boats under sail, a liner, turbines, and a very large duck.
   flats.push({ kind: 'sand', points: island });
-  add(...standing(tagged({ kind: 'islet', x: 1265, y: 560, w: 30, d: 28, h: 3 }, [B(1250, 546, 0, 30, 28, 3, 'hill')])[0], [], [...tagged({ kind: 'cabin', x: 1258, y: 553 }, [B(1258, 553, 3, 10, 8, 5, 'pallet', 'wine')]), ...pine(1255, 551, 0.9, 2.9), ...pine(1274, 566, 1.1, 2.9), ...pine(1272, 551, 0.8, 2.9)]), ...tagged({ kind: 'jetty', x: 1232, y: 558, s: -1 }, [B(1232, 558, 0.2, 8, 3, 0.6, 'pallet')]));
+  add(...standing(tagged({ kind: 'islet', x: 1265, y: 560, w: 30, d: 28, h: 3 }, [B(1250, 546, 0, 30, 28, 3, 'hill')])[0], [], [...tagged({ kind: 'cabin', x: 1258, y: 553 }, [B(1258, 553, 3, 10, 8, 5, 'pallet', 'wine')]), ...pine(1255, 551, 0.9, 2.9), ...pine(1274, 566, 1.1, 2.9), ...pine(1272, 551, 0.8, 2.9)]), ...tagged({ kind: 'jetty', x: 1222, y: 558, s: -1 }, [B(1222, 558, 0.2, 12, 3, 0.6, 'pallet')]));
   add(...sailboat(1180, 640, 'sun'), ...sailboat(1215, 716, 'glass'), ...sailboat(1300, 430, 'sun'), ...sailboat(1168, 150, 'glass'), ...sailboat(1190, 830, 'pallet'), ...sailboat(1150, -10, 'sun'));
   add(...tagged({ kind: 'liner', x: 1290, y: 236, w: 18, d: 92 }, [B(1290, 236, 0, 18, 92, 4, 'white'), B(1292, 248, 4, 14, 66, 3, 'white'), B(1293.5, 256, 7, 11, 48, 3, 'white'), B(1306, 250, 5, 0.3, 62, 1.2, 'glass'), B(1304.5, 258, 8, 0.3, 44, 1.2, 'glass'), B(1296, 288, 10, 6, 8, 5, 'wine'), B(1296, 272, 10, 6, 8, 5, 'wine')]));
   add(...tagged({ kind: 'duck', x: 1170, y: 500 }, [B(1170, 500, 0, 11, 11, 6, 'glass'), B(1176, 502.5, 6, 6.5, 6.5, 5.5, 'glass'), B(1182.5, 504.4, 7.6, 2.6, 2.6, 1.4, 'pallet'), B(1168, 503, 3, 2, 5, 3, 'glass')]));
   [P(1200, 120), P(1252, 60), P(1312, 150)].forEach((t) => { turbines.push(t); add(...tagged({ kind: 'turbine', x: t.x, y: t.y, z: 0, s: 1 }, [B(t.x - 1, t.y - 1, 0, 2, 2, 26, 'white'), B(t.x - 1.6, t.y - 2, 26, 3.2, 4, 2.4, 'white'), B(t.x - 3, t.y - 3, 0, 6, 6, 1.2, 'glass')])); });
   [P(1150, 470), P(1210, 590), P(1140, 760), P(1160, 300)].forEach((b) => add(...tagged({ kind: 'buoy', x: b.x, y: b.y }, [B(b.x, b.y, 0, 1.2, 1.2, 1.8, 'pallet')])));
-  // The railway leaves the land on a causeway.
-  flats.push({ kind: 'plaza', points: rect(1090, 874, 250, 12, 0.03) });
-  for (let x = 1104; x < 1340; x += 26) add(...tagged({ kind: 'railway', x, y: 872, w: 3, s: 2 }, [B(x, 872, 0, 3, 16, 0.7, 'white')]));
+  // The railway leaves the land on a causeway: a bank of rock armour out into the sea, its ballast on top (rail.ts).
+  // (Standing in the water, it has the water's foam along both its sides: scene.ts, afloat.)
+  add(...tagged({ kind: 'railway', x: 1090, y: RAIL_Y - 7, w: 250, s: 2 }, [B(1090, RAIL_Y - 7, 0, 250, 14, 0.7, 'dark')]));
 
   // South: a lake with a pier, an island, boats and a swan; a campsite on its north shore.
   const lake = pond(480, 1130, 96, 62, [1, 0.94, 1.06, 0.9, 1, 1.08, 0.95, 1.02, 0.9, 1.05, 0.97, 1.03]);
@@ -1169,7 +1335,8 @@ export function buildWorld(): World {
   add(...tagged({ kind: 'balloon', x: 702, y: -159 }, [B(700.5, -160.5, 18, 3, 3, 2, 'pallet'), B(697, -164, 24, 10, 10, 6, 'wine'), B(695.5, -165.5, 30, 13, 13, 7, 'glass'), B(697, -164, 37, 10, 10, 4, 'wine'), B(699, -162, 41, 6, 6, 2, 'glass')]));
 
   // The drive-in: tonight's film on the screen, a field of cars watching.
-  ground2('plaza', 792, -156, 104, 106);
+  // (Its lot runs out to the road's edge, so the road from the west opens onto it.)
+  ground2('plaza', 792, -156, 104, 122);
   add(...tagged({ kind: 'screen', x: 796, y: -153, w: 92, h: 24 }, [B(800, -152, 0, 2, 2, 6, 'dark'), B(884, -152, 0, 2, 2, 6, 'dark'), B(796, -153, 6, 92, 2.4, 24, 'white'), B(802, -150.6, 9, 80, 0.3, 18, 'glass')]), ...tagged({ kind: 'stall', x: 838, y: -62, w: 9, d: 7, mat: 'wine' }, [B(838, -62, 0, 9, 7, 5, 'wine', 'roof')]));
   for (let y = -116; y <= -70; y += 15) for (let x = 802; x <= 886; x += 10) if (rand2() < 0.78) add(...placed(car(pick(['white', 'wine', 'sun', 'panel', 'roof'] as Mat[])), x, y, '-y', 'car'));
 
@@ -1194,7 +1361,10 @@ export function buildWorld(): World {
     const x = -140 + rand2() * 118, y = 416 + rand2() * 46, along = rand2() < 0.5, c = pick(['white', 'dark', 'pallet'] as Mat[]);
     add(...tagged({ kind: 'cow', x: x + (along ? 1.5 : 0.7), y: y + (along ? 0.7 : 1.5), heading: along ? 'x' : 'y', mat: c }, [B(x, y, 0.6, along ? 3 : 1.4, along ? 1.4 : 3, 1.3, c), B(x + (along ? 2.8 : 0.3), y + (along ? 0.3 : 2.8), 1, 0.9, 0.9, 1.1, c)]));
   }
-  add(...tagged({ kind: 'quarry', x: -110, y: 262, w: 96, d: 124 }, standing(B(-110, 262, 0, 96, 124, 5, 'roof'), [B(-100, 274, 5, 66, 96, 5, 'roof'), B(-90, 288, 10, 40, 64, 5, 'roof'), B(-78, 304, 15, 18, 30, 4, 'white')])));
+  // (The quarry is a pit: the ground has a hole over it, a little inside its rim, and its drawer builds it down
+  // from the plain's level. Its box is only its ground, kept clear.)
+  add(...tagged({ kind: 'quarry', x: -110, y: 262, w: 96, d: 124 }, [B(-110, 262, 0, 96, 124, 0.1, 'roof')]));
+  pits.push(rect(-109.5, 262.5, 95, 123));
   add(...tagged({ kind: 'crusher', x: -2, y: 300 }, [B(-2, 300, 0, 10, 8, 10, 'panel', 'roof'), B(8, 303, 6, 24, 2, 1, 'dark')]), ...tagged({ kind: 'shed', x: -40, y: 392 }, [B(-40, 392, 0, 6, 4, 3, 'white'), B(-36, 393.4, 3, 9, 1.2, 1.2, 'roof')]), ...placed(boxTruck, -16, 396, 'x', 'boxtruck'));
 
   // The roads: their asphalt, corners rounded, and what is painted on them (see roadSurface); and street lamps
@@ -1353,7 +1523,7 @@ export function buildWorld(): World {
   const ground = corners(0);
   // (The ground: to the coast, and on round the far edge; a hole under each pond and lake, a little bigger than
   // the water, under its bank.)
-  const land = { outline: landEdge, holes: inland.map((w) => outset(w, 0.5).map(([x, y]): [number, number] => [x, y])) };
+  const land = { outline: landEdge, holes: [...inland.map((w) => outset(w, 0.5)), ...pits].map((w) => w.map(([x, y]): [number, number] => [x, y])) };
   return { boxes: seen, flats, turbines, ground, land, minX, minY, width: Math.ceil(maxX - minX), height: Math.ceil(maxY - minY) };
 }
 
@@ -1420,14 +1590,19 @@ export function trafficAt(v: Vehicle, seconds: number): { at: Pt; heading: Headi
 // all the way back, facing the trailer), people walking (by way of `via`, round what stands in their way),
 // boats. `period` is the seconds for the round trip; each waits a moment at either end and turns round there
 // (`turn`: in how many seconds; a person about on the spot, a boat slowly).
-export interface Shuttle { from: Pt; to: Pt; period: number; offset: number; via?: Pt[]; turn?: number }
+export interface Shuttle { from: Pt; to: Pt; period: number; offset: number; via?: Pt[]; turn?: number; berths?: Berths }
+// A boat that comes alongside at each end (a ferry): at each, `from` and `to` are out in open water, `reach` short of
+// where it berths, which it comes in to the way it lies there (`yaw`, radians), bow first, slowly; lies there a
+// while; backs off the way it came; and turns about there to set off. (`dwell`: seconds alongside.)
+export interface Berths { from: number; to: number; reach: number; dwell: number }
 export const FORKLIFTS: Shuttle[] = [
   { from: P(674, 709), to: P(661, 709), period: 7, offset: 0 }, // Fresno, into the reefer
   { from: P(592, 306), to: P(580, 306), period: 8, offset: 2.5 }, // Reno, out of a trailer
 ];
 // Boats that go to and fro: the ferry between the pier and the island, and a fishing boat off the port.
 export const FERRIES: Shuttle[] = [
-  { from: P(1190, 598), to: P(1223, 570), period: 34, offset: 0, turn: 3.2 },
+  // (Bow on to the end of the pier, facing -x; and to the end of the island's jetty, facing +x: miniature's own.)
+  { from: P(1193.5, 584), to: P(1208.5, 559.5), period: 48, offset: 0, turn: 3.2, berths: { from: Math.PI, to: 0, reach: 7, dwell: 3.5 } },
   { from: P(1150, 196), to: P(1150, 60), period: 52, offset: 11, turn: 4.5 },
 ];
 export const WALKERS: Shuttle[] = [
@@ -1454,6 +1629,7 @@ export const shuttlePath = (s: Shuttle) => {
 // out, how fast it goes (units a second) and how far it has gone in all (for a walker's stride).
 export interface Shuttling extends Place { face: number; out: boolean; speed: number; walked: number }
 export function shuttleInto(s: Shuttle, seconds: number, o: Shuttling): Shuttling {
+  if (s.berths) return berthInto(s, s.berths, seconds, o);
   const path = shuttlePath(s);
   const t = ((((seconds + s.offset) % s.period) + s.period) % s.period) / s.period;
   const out = t < 0.5;
@@ -1476,6 +1652,56 @@ export function shuttleInto(s: Shuttle, seconds: number, o: Shuttling): Shuttlin
     const over = Math.min(wait * 0.9, s.turn ?? 0.5);
     o.yaw += (atFar ? 0 : Math.PI) + Math.PI * smooth((since - (wait - over) / 2) / over);
   } else if (!out) o.yaw += Math.PI;
+  return o;
+}
+// A boat that berths at each end (Berths): across, at its own pace (eased); then, at the far end, a turn on the spot
+// to face its berth, in to it, alongside a while, back out, and a turn to face the way home; and the same at home.
+// It never turns while alongside, and never sweeps over the pier or the jetty. (`out`: on its way to `to`, or there.)
+const BERTH_IN = 2.6;
+function berthInto(s: Shuttle, b: Berths, seconds: number, o: Shuttling): Shuttling {
+  const path = shuttlePath(s), L = path.length;
+  const yawOut = path.yaws[0], yawEnd = path.yaws[path.n - 1];
+  // (Turning the short way round from one yaw to another, over `turn` seconds at most.)
+  const short = (a: number, c: number) => a + Math.atan2(Math.sin(c - a), Math.cos(c - a));
+  const turnAt = (a: number, c: number) => Math.max(0.6, ((s.turn ?? 2) * Math.abs(short(a, c) - a)) / Math.PI);
+  // Each end: turn to the berth, in, alongside, out, turn to go; and the crossing between.
+  const end = (arrive: number, berth: number, leave: number) => [turnAt(arrive, berth), BERTH_IN, b.dwell, BERTH_IN, turnAt(berth, leave)];
+  const atTo = end(yawEnd, b.to, yawEnd + Math.PI), atFrom = end(yawOut + Math.PI, b.from, yawOut);
+  const endTime = (e: number[]) => e.reduce((x, y) => x + y, 0);
+  const cross = Math.max(1, (s.period - endTime(atTo) - endTime(atFrom)) / 2);
+  const t = ((((seconds + s.offset) % s.period) + s.period) % s.period);
+  const out = t < cross + endTime(atTo);
+  let r = out ? t : t - cross - endTime(atTo);
+  const ends = out ? atTo : atFrom;
+  const fromPt = out ? s.to : s.from;
+  const arrive = out ? yawEnd : yawOut + Math.PI, berth = out ? b.to : b.from, leave = out ? yawEnd + Math.PI : yawOut;
+  o.speed = 0;
+  if (r < cross) {
+    const k = easeInOut(r / cross);
+    alongInto(path, (out ? k : 1 - k) * L, o);
+    if (!out) o.yaw += Math.PI;
+    const x = r / cross;
+    o.speed = ((x < 0.5 ? 12 * x * x : 3 * (2 - 2 * x) ** 2) * L) / cross;
+  } else {
+    r -= cross;
+    o.x = fromPt.x; o.y = fromPt.y;
+    const [t0, t1, t2, t3, t4] = ends;
+    const c = Math.cos(berth), sn = Math.sin(berth);
+    if (r < t0) o.yaw = arrive + (short(arrive, berth) - arrive) * smooth(r / t0);
+    else if (r < t0 + t1 + t2 + t3) {
+      // In, bow first, alongside, and back out the way it came (eased: it comes in slowly, and stops).
+      const q = r - t0;
+      const into = q < t1 ? smooth(q / t1) : q < t1 + t2 ? 1 : 1 - smooth((q - t1 - t2) / t3);
+      o.yaw = short(arrive, berth);
+      o.x += c * b.reach * into; o.y += sn * b.reach * into;
+    } else {
+      const from = short(arrive, berth);
+      o.yaw = from + (short(from, leave) - from) * smooth((r - t0 - t1 - t2 - t3) / t4);
+    }
+  }
+  o.face = o.yaw;
+  o.out = out;
+  o.walked = 0;
   return o;
 }
 export function shuttleAt(s: Shuttle, seconds: number): { at: Pt; heading: Heading; yaw: number; out: boolean } {

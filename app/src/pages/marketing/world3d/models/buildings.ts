@@ -338,13 +338,14 @@ function officeBlock(out: Shapes, x: number, y: number, w: number, d: number, h:
     fb(out, f, u0, 1.0, z0, h - CORNICE, -IN, 0, 'white');
     fb(out, f, u1 - 1.0, 1.0, z0, h - CORNICE, -IN, 0, 'white');
     // Rooms with the lights off: a bay or two dark, on a floor here and there (the night's glow varies the rest
-    // by floor and bay: scene.ts), so a lit tower reads as clean ribbons of floors, not a patchwork.
+    // by floor and bay: scene.ts), so a lit tower reads as clean ribbons of floors, not a patchwork. (By day the
+    // same glass as the rest: 'glassoff'.)
     for (let k = 0; k < n; k++) {
       const r = hash(u0 + k * 3.1, f.plane + k + z0);
       if (r > 0.18) continue;
       const bays = 1 + Math.floor(hash(k, u0) * 2), at = Math.floor(r * 55) % Math.max(1, m - bays);
       const z = sill(k);
-      fb(out, f, u0 + 1 + at * step + 0.15, bays * step - 0.3, z, base + (k + 1) * s - z, -0.33, -0.3, 'glasscab');
+      fb(out, f, u0 + 1 + at * step + 0.15, bays * step - 0.3, z, base + (k + 1) * s - z, -0.33, -0.3, 'glassoff');
     }
     // The lobby's columns, out at the line of the floors above.
     if (LOBBY) {

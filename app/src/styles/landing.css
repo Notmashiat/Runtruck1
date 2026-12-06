@@ -267,7 +267,7 @@ html:has(.hm) { scroll-padding-top: 96px; scrollbar-color: var(--hm-doc-muted) v
 
 /* — the miniature: one load, booked to paid — */
 /* (The scroll is the journey's length: miniature.ts lays the journey out along it, a long drive taking more of it.) */
-.jw { position: relative; height: calc(100dvh + 9 * 90dvh); }
+.jw { position: relative; height: calc(100dvh + 11.4 * 90dvh); }
 /* Sits as far down as the page's scroll padding, so a link to it puts the stage's top at the screen's. */
 .jw-mark { position: absolute; left: 0; top: 96px; width: 1px; height: 1px; }
 .jw-stage { position: sticky; top: 0; height: 100dvh; overflow: clip; background: var(--hm-color-paper); }
@@ -305,7 +305,7 @@ html:has(.hm) { scroll-padding-top: 96px; scrollbar-color: var(--hm-doc-muted) v
    and comes in when the opening's logo is whole (only its fading, which the graphics card does by itself). */
 .jw-cover { position: absolute; inset: 0; background: var(--hm-color-paper); pointer-events: none; transition: opacity 1.2s var(--hm-ease-in-out), visibility 0s 1.2s; }
 .jw-cover.is-gone { opacity: 0; visibility: hidden; }
-.jw.is-layered { height: calc(var(--hm-hero-h) + 100dvh + 9 * 90dvh); }
+.jw.is-layered { height: calc(var(--hm-hero-h) + 100dvh + 11.4 * 90dvh); }
 .jw.is-layered .jw-mark { top: calc(var(--hm-hero-h) + 96px); }
 .jw.is-layered .jw-dim { opacity: 0.84; }
 .jw.is-layered .jw-veil-top { display: none; }
@@ -315,7 +315,9 @@ html:has(.hm) { scroll-padding-top: 96px; scrollbar-color: var(--hm-doc-muted) v
 .jw-veil-top { top: 0; height: 72%; transform-origin: top; will-change: transform; background: linear-gradient(to bottom, var(--hm-color-paper) 0%, var(--hm-color-paper) 16%, color-mix(in oklab, var(--hm-color-paper) 78%, transparent) 38%, color-mix(in oklab, var(--hm-color-paper) 38%, transparent) 64%, transparent 100%); }
 .jw-veil-bottom { bottom: 0; height: 60%; opacity: 0; background: linear-gradient(to top, var(--hm-color-paper) 0%, var(--hm-color-paper) 14%, color-mix(in oklab, var(--hm-color-paper) 60%, transparent) 48%, transparent 100%); }
 
-.jw-place { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; }
+.jw-place { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; transition: opacity 0.25s ease; }
+/* (A place's pin that the card or the screen shown, or the edge of the scene, would cut: faded until clear.) */
+.jw-place.is-hid { opacity: 0; }
 /* (The truck's label moves with it every frame: on a layer of its own, sliding it repaints nothing.) */
 .jw-ours { will-change: transform; }
 .jw-pin {

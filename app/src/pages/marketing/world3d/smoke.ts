@@ -7,7 +7,8 @@ import {
   ShaderMaterial,
 } from 'three';
 
-export const SMOKE = 24;
+// (Enough for a plume of overlapping puffs at any speed the truck lets one out: rig.ts, Exhaust.)
+export const SMOKE = 72;
 
 export interface Smoke {
   count: number;

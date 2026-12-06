@@ -114,6 +114,8 @@ const FINAL = /* glsl */`
     gl_FragColor = vec4( d + ( n - 0.5 ) / 255.0, 1.0 );
   }`;
 
+// (How long a change of tier takes to fade the depth of field or the glow in or out, seconds.)
+const FADE = 0.45;
 export interface PostSettings { samples: number; dof: boolean; bloomMips: number }
 
 export class Post {
@@ -133,6 +135,12 @@ export class Post {
   haze = 0;
 
   private settings: PostSettings = { samples: 4, dof: false, bloomMips: 0 };
+  // How far the depth of field and the glow are faded in (0 to 1): a change of tier fades them over FADE seconds
+  // rather than switching them from one frame to the next. (And the glow's sizes while it fades out.)
+  private dofK = -1;
+  private glowK = -1;
+  private glowMips = 0;
+  private fadedAt = 0;
   private size = new Vector2(1, 1);
   private dpr = 1;
   private near: WebGLRenderTarget | null = null;
@@ -193,14 +201,18 @@ export class Post {
     }
     this.settings = { ...s };
     const half = (k: number) => [Math.max(1, Math.round(w / k)), Math.max(1, Math.round(h / k))] as const;
-    if (s.dof) {
+    // (The first time, as they are; after, faded.)
+    if (this.dofK < 0) this.dofK = s.dof ? 1 : 0;
+    if (this.glowK < 0) this.glowK = s.bloomMips > 0 ? 1 : 0;
+    if (s.bloomMips > 0) this.glowMips = s.bloomMips;
+    if (s.dof || (this.dofK > 0 && resized)) {
       if (!this.near || resized) { this.near?.dispose(); this.near = this.target(...half(2)); }
       if (!this.far || resized) { this.far?.dispose(); this.far = this.target(...half(4)); }
     }
-    if (s.bloomMips > 0 && (resized || this.downs.length < s.bloomMips)) {
+    if (this.glowMips > 0 && (resized || this.downs.length < this.glowMips)) {
       for (const t of [...this.downs, ...this.ups]) t.dispose();
       this.downs = []; this.ups = [];
-      for (let i = 0; i < Math.max(s.bloomMips, 5); i++) {
+      for (let i = 0; i < Math.max(this.glowMips, 4); i++) {
         this.downs.push(this.target(...half(2 << i), -1, this.glowType));
         this.ups.push(this.target(...half(2 << i), -1, this.glowType));
       }
@@ -229,21 +241,26 @@ export class Post {
 
   render(scene: Scene, camera: Camera) {
     const r = this.renderer, s = this.settings;
+    const now = performance.now(), step = this.fadedAt ? Math.min(0.1, (now - this.fadedAt) / 1000) / FADE : 1;
+    this.fadedAt = now;
+    this.dofK = s.dof ? Math.min(1, this.dofK + step) : Math.max(0, this.dofK - step);
+    this.glowK = s.bloomMips > 0 ? Math.min(1, this.glowK + step) : Math.max(0, this.glowK - step);
+    const dofK = this.dofK * this.dofK * (3 - 2 * this.dofK), glowK = this.glowK * this.glowK * (3 - 2 * this.glowK);
     r.setRenderTarget(this.main);
     r.render(scene, camera);
     const w = this.size.x, h = this.size.y;
     const u = this.last.uniforms;
     u.tMain.value = this.main.texture;
-    const dof = s.dof && !!this.near && !!this.far;
+    const dof = dofK > 0 && !!this.near && !!this.far;
     if (dof && this.near && this.far) {
       this.halve(this.main.texture, w, h, this.near, -1);
       this.halve(this.near.texture, this.near.width, this.near.height, this.far, -1);
       u.tNear.value = this.near.texture;
       u.tFar.value = this.far.texture;
       (u.uFarTexel.value as Vector2).set(1 / this.far.width, 1 / this.far.height);
-      (u.uDof.value as Vector4).set(1, this.focus, this.blurShare(this.blurTop), this.blurShare(this.blurBottom));
+      (u.uDof.value as Vector4).set(1, this.focus, this.blurShare(this.blurTop) * dofK, this.blurShare(this.blurBottom) * dofK);
     } else (u.uDof.value as Vector4).set(0, 0.5, 0, 0);
-    const mips = Math.min(s.bloomMips, this.downs.length);
+    const mips = glowK > 0 ? Math.min(this.glowMips, this.downs.length) : 0;
     if (this.bloom > 0 && mips > 0) {
       this.halve(this.main.texture, w, h, this.downs[0], this.bloomFrom);
       for (let i = 1; i < mips; i++) this.halve(this.downs[i - 1].texture, this.downs[i - 1].width, this.downs[i - 1].height, this.downs[i], -1);
@@ -257,7 +274,7 @@ export class Post {
         top = this.ups[i];
       }
       u.tBloom.value = top.texture;
-      (u.uBloom.value as Vector2).set(1, this.bloom / Math.max(1, mips * 0.3));
+      (u.uBloom.value as Vector2).set(1, (this.bloom / Math.max(1, mips * 0.3)) * glowK);
     } else (u.uBloom.value as Vector2).set(0, 0);
     (u.uGrade.value as Vector4).set(this.lift, this.saturation, this.haze, 0);
     // (Unused layers are read from the picture itself, which is always there.)

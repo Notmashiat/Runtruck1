@@ -262,11 +262,12 @@ function tractor(out: Shapes, lamps: Lamps = LIT, c: Livery = YOURS) {
   // The livery: a band under the windows, and a line above it.
   box(out, 1.55, -2.63, 2.75, 4.65, 5.26, 0.38, c.band);
   box(out, 1.55, -2.63, 3.22, 4.65, 5.26, 0.12, c.line);
-  // The grille: a chrome surround, upright chrome bars, the bumper and the headlamps.
-  box(out, 9.0, -1.5, 2.3, 0.12, 3.0, 1.75, 'metal');
+  // The grille: a chrome surround, upright chrome bars, the bumper and the headlamps. (Each layer stands a
+  // little proud of the one behind it, never level with it: surround 9.08, grille 9.12, bars and strip 9.16-9.17.)
+  box(out, 9.0, -1.5, 2.3, 0.08, 3.0, 1.75, 'metal');
   front(out, 9.12, -1.25, 2.5, 2.5, 1.35, 'dark');
-  if (fine) for (let k = 0; k < 6; k++) front(out, 9.15, -1.1 + k * 0.42, 2.5, 0.1, 1.35, 'metal');
-  front(out, 9.16, -1.25, 3.1, 2.5, 0.12, 'metal');
+  if (fine) for (let k = 0; k < 6; k++) front(out, 9.16, -1.1 + k * 0.42, 2.5, 0.1, 1.35, 'metal');
+  front(out, 9.17, -1.25, 3.1, 2.5, 0.12, 'metal');
   bevelled(out, 8.95, 0, 1.15, 0.45, 5.0, 0.95, 'metal', 0.14);
   for (const s of [-1, 1]) box(out, 9.0, s > 0 ? 1.62 : -2.12, 2.55, 0.1, 0.5, 0.55, lamps.head);
   // Mirrors on their arms, and the exhaust stacks behind the cab.

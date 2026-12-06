@@ -50,24 +50,38 @@ export class Traffic {
   private rate = new Float64Array(TRAFFIC.length).fill(1);
   private now = TRAFFIC.map(obb);
   private ahead = TRAFFIC.map(obb);
+  private close = TRAFFIC.map(obb);
   private blocked = new Int16Array(TRAFFIC.length);
   private fleeing = new Uint8Array(TRAFFIC.length);
   private rig: Obb[] = [];
+  // (What else stands in the road a while: the forklifts loading your trailer, by its side.)
+  private other = [obb(), obb()];
+  private otherOn = [false, false];
   private look: Driving = { x: 0, y: 0, yaw: 0, shown: 0 };
   private train = obb();
   private tracks = CROSSING_XS.map((x) => { const o = obb(); setObb(o, x, RAIL_Y, 0, -7, 7, TRACK); return o; });
 
+  // Something else in the way for now (slot k), as a box about (x, y) facing yaw: x0 to x1 along it, hw either side.
+  obstacle(k: number, on: boolean, x: number, y: number, yaw: number, x0: number, x1: number, hw: number) {
+    this.otherOn[k] = on;
+    if (on) setObb(this.other[k], x, y, yaw, x0, x1, hw);
+  }
+
   // A frame: the world's clock `seconds`, `dt` seconds after the last; your rig where it is and where it is
-  // about to be either way (the reader can scroll it on or back), or none.
-  step(seconds: number, dt: number, rigs: RigPose[]) {
+  // about to be either way (the reader can scroll it on or back), or none. `parked`: your rig stands and cannot
+  // move until the reader scrolls (only rigs[0] counts then): it is in the way only of what would really touch it,
+  // so nothing waits beside it for ever, with room it keeps only from a rig that may set off.
+  step(seconds: number, dt: number, rigs: RigPose[], parked = false) {
     const n = TRAFFIC.length;
-    const room = ROOM + 0.3;
+    const used = parked ? Math.min(1, rigs.length) : rigs.length;
+    const room = parked ? 0.3 : ROOM + 0.3, wide = parked ? 0.1 : 0.3;
     while (this.rig.length < rigs.length * 2) this.rig.push(obb());
-    rigs.forEach((rig, k) => {
-      setObb(this.rig[k * 2], rig.tractor.x, rig.tractor.y, rig.tractor.yaw, TRACTOR_BOX.x0 - room, TRACTOR_BOX.x1 + room, TRACTOR_BOX.hw + 0.3);
-      setObb(this.rig[k * 2 + 1], rig.trailer.x, rig.trailer.y, rig.trailer.yaw, TRAILER_BOX.x0 - room, TRAILER_BOX.x1 + room, TRAILER_BOX.hw + 0.3);
-    });
-    const rigBoxes = rigs.length * 2;
+    for (let k = 0; k < used; k++) {
+      const rig = rigs[k];
+      setObb(this.rig[k * 2], rig.tractor.x, rig.tractor.y, rig.tractor.yaw, TRACTOR_BOX.x0 - room, TRACTOR_BOX.x1 + room, TRACTOR_BOX.hw + wide);
+      setObb(this.rig[k * 2 + 1], rig.trailer.x, rig.trailer.y, rig.trailer.yaw, TRAILER_BOX.x0 - room, TRAILER_BOX.x1 + room, TRAILER_BOX.hw + wide);
+    }
+    const rigBoxes = used * 2;
     const front = trainXAt(seconds);
     setObb(this.train, front, RAIL_Y, 0, -TRAIN_LENGTH - 2, TRAIN_SPEED * WARN, TRACK);
     for (let i = 0; i < n; i++) {
@@ -79,12 +93,16 @@ export class Traffic {
       trafficInto(v, seconds - this.lag[i] + LOOK * this.rate[i] + 0.2, this.look);
       const l = this.look;
       setObb(this.ahead[i], l.x, l.y, l.yaw, size.x0 - ROOM, size.x1 + ROOM, size.hw + 0.15);
+      // (And without the room it keeps: where it would be, against a rig standing still.)
+      setObb(this.close[i], l.x, l.y, l.yaw, size.x0, size.x1, size.hw);
     }
+    const against = parked ? this.close : this.ahead;
     for (let i = 0; i < n; i++) {
       this.blocked[i] = -1;
       if (!this.at[i].shown) continue;
       let held = false, under = false;
-      for (let k = 0; k < rigBoxes && !held; k++) held = meets(this.ahead[i], this.rig[k]);
+      for (let k = 0; k < rigBoxes && !held; k++) held = meets(against[i], this.rig[k]);
+      for (let k = 0; k < this.other.length && !held; k++) held = this.otherOn[k] && meets(this.close[i], this.other[k]);
       for (let k = 0; k < rigBoxes && !under; k++) under = meets(this.now[i], this.rig[k]);
       // (The train: wait for it short of the line; on the line already, get over it.)
       let onLine = false, near = false;

@@ -14,7 +14,8 @@ const boxes = (list: Box[]) => (out: Shapes) => list.forEach((b) => { if (b.mat 
 
 export interface Movers {
   trailer: Mover; tractor: Mover;
-  loader: Mover;
+  // The forklifts that load and unload your trailer.
+  loaders: { pickup: Mover; drop: Mover };
   freight: { pickup: Mover[]; drop: Mover[] };
   cars: Mover[]; lifts: Mover[]; people: Mover[]; boats: Mover[];
   train: Mover;
@@ -28,7 +29,7 @@ export function makeMovers(w3: World3D, world: World): Movers {
   return {
     trailer: vehicle('trailer', TRAILER),
     tractor: vehicle('tractor', TRACTOR),
-    loader: forklift(),
+    loaders: { pickup: forklift(), drop: forklift() },
     freight: {
       pickup: FREIGHT.pickup.map(() => w3.mover({ draw: VEHICLES.stack ?? boxes(STACK) })),
       drop: FREIGHT.drop.map(() => w3.mover({ draw: VEHICLES.stack ?? boxes(STACK) })),

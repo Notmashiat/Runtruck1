@@ -347,47 +347,56 @@ export const cow: Drawer = (tag, _boxes, out) => {
 
 // — the quarry —
 
-// A quarry cut into the ground: terraced benches stepping down into the pit, the far walls (that the camera
-// looks into) high, the near ones low, a haul road in through a cut in the near side; on the floor, heaps of
-// broken rock, a dumper and an excavator at work.
+// A quarry cut into the ground: terraced benches stepping down into the pit (the ground has a hole over it:
+// miniature.ts), its rim flush with the plain, its floor DEEP below it; the camera looks down into it, at the far
+// walls' steps, while the near walls' faces turn away from it under the plain's edge. A haul road comes down a
+// ramp through a cut in the near benches; on the floor, heaps of broken rock, a dumper and an excavator at work
+// (in a plant's yellow, which does not shine by night as a vest's does).
+const DEEP = 14;
 export const quarry: Drawer = (tag, boxes, out) => {
   const b = boxes[0];
   const x0 = tag.x, y0 = tag.y, W = tag.w ?? b.w, D = tag.d ?? b.d;
-  const IX = 9, IY = 11, FAR = [14, 11, 8, 5], NEAR = [3.4, 2.7, 2.0, 1.3];
+  const IX = 9, IY = 11, STEP = DEEP / 4, BOTTOM = -DEEP - 0.3;
   const face: Paint = { top: 'soil', side: 'rock' };
   // (The haul road comes in from the south, through the near benches.)
   const roadX = x0 + W * 0.42, roadW = 7;
   for (let k = 0; k < 4; k++) {
     const ax = x0 + k * IX, ay = y0 + k * IY, aw = W - 2 * k * IX, ad = D - 2 * k * IY;
-    out.box(ax, ay, 0, aw, IY, FAR[k], face);
-    out.box(ax, ay + IY, 0, IX, ad - 2 * IY, FAR[k], face);
-    out.box(ax + aw - IX, ay + IY, 0, IX, ad - 2 * IY, NEAR[k], face);
+    const top = -k * STEP, h = top - BOTTOM;
+    out.box(ax, ay, BOTTOM, aw, IY, h, face);
+    out.box(ax, ay + IY, BOTTOM, IX, ad - 2 * IY, h, face);
+    out.box(ax + aw - IX, ay + IY, BOTTOM, IX, ad - 2 * IY, h, face);
     // (The near bench, cut for the road.)
-    out.box(ax, ay + ad - IY, 0, roadX - ax, IY, NEAR[k], face);
-    out.box(roadX + roadW, ay + ad - IY, 0, ax + aw - roadX - roadW, IY, NEAR[k], face);
+    out.box(ax, ay + ad - IY, BOTTOM, roadX - ax, IY, h, face);
+    out.box(roadX + roadW, ay + ad - IY, BOTTOM, ax + aw - roadX - roadW, IY, h, face);
   }
   const fx = x0 + 4 * IX, fy = y0 + 4 * IY, fw = W - 8 * IX, fd = D - 8 * IY;
-  out.box(fx, fy, 0, fw, fd, 0.12, 'sand');
-  out.box(roadX, fy + fd, 0, roadW, y0 + D - fy - fd, 0.1, 'sand');
+  out.box(fx, fy, BOTTOM, fw, fd, -DEEP - BOTTOM, 'sand');
+  // The ramp: from the rim down to the floor, a slab laid on the slope of the cut.
+  const run = y0 + D - (fy + fd), len = Math.hypot(run, DEEP), lean = Math.atan2(DEEP, run);
+  put(out, SLAB, roadX + roadW / 2, fy + fd + run / 2, -DEEP / 2 - 0.3, roadW, 0.6, len, 'sand', 0, -lean);
+  // (And the floor on under it, where the ramp's foot meets it.)
+  out.box(roadX, fy + fd, BOTTOM, roadW, run, -DEEP - BOTTOM, 'sand');
   // Heaps of broken rock, at the foot of the far walls.
+  const z = -DEEP;
   for (let i = 0; i < 6; i++) {
     const hx = fx + 2 + (i % 3) * (fw / 3), hy = fy + 2 + Math.floor(i / 3) * 4 + hash(i, x0) * 2;
-    out.blob(hx + 1.5, hy + 1.5, 0.1, 2.4, 2.0, 1.2 + hash(x0, i) * 1.2, 'rock', 0);
+    out.blob(hx + 1.5, hy + 1.5, z + 0.1, 2.4, 2.0, 1.2 + hash(x0, i) * 1.2, 'rock', 0);
   }
   // The dumper, its bed tipped up a little, and the excavator on its tracks, its arm in the rock.
   const dx = fx + fw * 0.55, dy = fy + fd * 0.6;
-  out.box(dx, dy, 0.9, 7, 3.4, 0.5, 'dark');
-  out.box(dx + 5, dy, 1.4, 2.2, 3.4, 2.6, { top: 'hivis', side: 'hivis' });
-  out.box(dx + 5.6, dy + 0.3, 2.9, 1.5, 2.8, 0.9, 'glasscab');
-  put(out, SLAB, dx + 2.4, dy + 1.7, 2.8, 5.0, 2.2, 3.6, { top: 'hivis', side: 'hivis' }, Math.PI / 2, 0, 0.08);
-  for (const wx of [dx + 1.2, dx + 2.8, dx + 6.1]) for (const wy of [dy - 0.1, dy + 2.9]) out.box(wx - 0.75, wy, 0, 1.5, 0.6, 1.5, 'tyre', 0.3);
+  out.box(dx, dy, z + 0.9, 7, 3.4, 0.5, 'dark');
+  out.box(dx + 5, dy, z + 1.4, 2.2, 3.4, 2.6, 'plant');
+  out.box(dx + 5.6, dy + 0.3, z + 2.9, 1.5, 2.8, 0.9, 'glasscab');
+  put(out, SLAB, dx + 2.4, dy + 1.7, z + 2.8, 5.0, 2.2, 3.6, 'plant', Math.PI / 2, 0, 0.08);
+  for (const wx of [dx + 1.2, dx + 2.8, dx + 6.1]) for (const wy of [dy - 0.1, dy + 2.9]) out.box(wx - 0.75, wy, z, 1.5, 0.6, 1.5, 'tyre', 0.3);
   const ex = fx + 4, ey = fy + fd - 7;
-  for (const ty of [ey, ey + 3.2]) out.box(ex, ty, 0.1, 5.2, 1.1, 1.0, 'rubber', 0.3);
-  out.box(ex + 0.6, ey + 0.4, 1.1, 4, 3.6, 1.4, { top: 'hivis', side: 'hivis' }, 0.2);
-  out.box(ex + 2.6, ey + 0.6, 2.5, 1.6, 1.6, 1.6, { top: 'hivis', side: 'glasscab' }, 0.1);
-  out.rod([ex + 4.4, ey + 2.4, 2.4], [ex + 7.2, ey + 2.4, 5.4], 0.35, 'hivis', 6);
-  out.rod([ex + 7.2, ey + 2.4, 5.4], [ex + 8.8, ey + 2.4, 1.4], 0.28, 'hivis', 6);
-  out.box(ex + 8.2, ey + 1.6, 0.3, 1.4, 1.6, 1.2, 'dark');
+  for (const ty of [ey, ey + 3.2]) out.box(ex, ty, z + 0.1, 5.2, 1.1, 1.0, 'rubber', 0.3);
+  out.box(ex + 0.6, ey + 0.4, z + 1.1, 4, 3.6, 1.4, 'plant', 0.2);
+  out.box(ex + 2.6, ey + 0.6, z + 2.5, 1.6, 1.6, 1.6, { top: 'plant', side: 'glasscab' }, 0.1);
+  out.rod([ex + 4.4, ey + 2.4, z + 2.4], [ex + 7.2, ey + 2.4, z + 5.4], 0.35, 'plant', 6);
+  out.rod([ex + 7.2, ey + 2.4, z + 5.4], [ex + 8.8, ey + 2.4, z + 1.4], 0.28, 'plant', 6);
+  out.box(ex + 8.2, ey + 1.6, z + 0.3, 1.4, 1.6, 1.2, 'dark');
 };
 
 // The quarry's crusher house, its conveyor climbing out over the stockpile of crushed stone.

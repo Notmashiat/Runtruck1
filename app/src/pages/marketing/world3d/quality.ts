@@ -3,16 +3,17 @@
 // rarely (once, after a long run of easy frames), so it never see-saws.
 //
 //   ultra   the screen's pixels up to 2 to a CSS pixel, 4 samples a pixel (8 where the picture is small enough),
-//           soft shadows that widen away from what casts them, depth of field, the night's glow at 5 sizes
-//   high    the same with 4 samples and the glow at 4 sizes (where it starts on a computer)
+//           soft shadows that widen away from what casts them, depth of field, the night's glow at 4 sizes
+//   high    the same with 4 samples (where it starts on a computer)
 //   medium  up to 1.5 screen pixels a CSS pixel, 4 samples, plain soft shadows (9 reads), no depth of field,
-//           the glow at 3 sizes
+//           the glow at 4 sizes (the same glow: only the lean tier has none)
 //   lean    a phone's: up to 1.5, 2 samples, a smaller shadow map, plain soft shadows, nothing else
 //
 // The frame's cost is taken from the graphics card's own clock where it tells it (EXT_disjoint_timer_query),
 // against the screen's beat (the quickest frames lately); where it does not, from how often frames come, and
-// then it only ever steps down. The first frames are not counted (programs compile, the page settles). A change
-// of size or of samples reallocates the picture, so it waits for the camera to be at rest.
+// then it only ever steps down. The first frames are not counted (programs compile, the page settles). What a
+// change shows waits for a moment the picture is covered or racing past (`pending`; scene.ts), except the depth
+// of field and the glow, which fade (post.ts): nothing changes from one frame to the next where the reader looks.
 //
 // To try a tier: ?quality=ultra|high|medium|lean on the page holds it there.
 export type TierName = 'ultra' | 'high' | 'medium' | 'lean';
@@ -28,9 +29,9 @@ export interface Tier {
   map: number;            // the sun's shadow map, on a side
 }
 export const TIERS: Record<TierName, Tier> = {
-  ultra: { name: 'ultra', dpr: 2, samples: 8, taps: 4, pcss: true, radius: 1, dof: true, bloomMips: 5, map: 2048 },
+  ultra: { name: 'ultra', dpr: 2, samples: 8, taps: 4, pcss: true, radius: 1, dof: true, bloomMips: 4, map: 2048 },
   high: { name: 'high', dpr: 2, samples: 4, taps: 4, pcss: true, radius: 1, dof: true, bloomMips: 4, map: 2048 },
-  medium: { name: 'medium', dpr: 1.5, samples: 4, taps: 3, pcss: false, radius: 1.4, dof: false, bloomMips: 3, map: 2048 },
+  medium: { name: 'medium', dpr: 1.5, samples: 4, taps: 3, pcss: false, radius: 1.4, dof: false, bloomMips: 4, map: 2048 },
   lean: { name: 'lean', dpr: 1.5, samples: 2, taps: 3, pcss: false, radius: 1.1, dof: false, bloomMips: 0, map: 1024 },
 };
 const ORDER: TierName[] = ['lean', 'medium', 'high', 'ultra'];
@@ -45,7 +46,7 @@ interface Timer {
 
 export class Governor {
   tier: Tier;
-  // A change waiting for the camera to be at rest (the picture's size or samples).
+  // A change waiting for a moment it will not be seen (the picture's size and samples, the shadow's map and reads).
   pending: Tier | null = null;
   private readonly fixed: boolean;
   private readonly top: number;
@@ -92,8 +93,7 @@ export class Governor {
     t.open = null;
   }
 
-  // Each frame, before it is drawn. Returns true when the tier changed (its shading at once; its size and
-  // samples through `pending`).
+  // Each frame, before it is drawn. Returns true when the tier changed (what it shows through `pending`).
   frame(now: number): boolean {
     if (this.fixed) return false;
     const dt = this.last ? now - this.last : 0;
@@ -148,9 +148,8 @@ export class Governor {
   }
 
   private go(name: TierName): boolean {
-    const was = this.tier;
     this.tier = TIERS[name];
-    if (was.dpr !== this.tier.dpr || was.samples !== this.tier.samples || was.map !== this.tier.map) this.pending = this.tier;
+    this.pending = this.tier;
     this.skip = 15;
     return true;
   }

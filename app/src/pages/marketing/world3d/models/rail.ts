@@ -1,8 +1,9 @@
 // The railway along the south ('railway'), in lengths of up to 60 units: a bed of pale ballast with sloping
 // shoulders, concrete sleepers across it, and two steel rails standing proud on them, their heads polished
 // bright. Where the road south crosses the line, a level crossing: a concrete deck as high as the rails, eased
-// down to the road either side, the rails going on across it at their own height, and a crossbuck at each side. At the line's western end, a buffer stop; out on the causeway,
-// the concrete blocks along its sides.
+// down to the road either side, the rails going on across it at their own height, and a crossbuck at each side.
+// At the line's western end, a buffer stop. Out over the sea, the causeway: a bank of rock armour, its sides
+// sloping down into the water, the ballast laid along its crest.
 //
 // The train runs on the rails' heads: RAIL_TOP (vehicles.ts) is how high they are, and the train is lifted by it.
 import { BufferGeometry, ExtrudeGeometry, Matrix4, Shape } from 'three';
@@ -31,6 +32,8 @@ function section(key: string, pts: number[]): BufferGeometry {
   return g;
 }
 const BALLAST = () => section('ballast', [-4.5, 0, 4.5, 0, 3.3, BED, -3.3, BED]);
+// (The causeway's bank: its foot well under the water, its crest just above it, the ballast's foot set in it.)
+const BANK = () => section('bank', [-7, -0.6, 7, -0.6, 5, 0.06, -5, 0.06]);
 const z0 = BED + SLEEPER;
 const RAIL = () => section('rail', [
   -0.22, z0, 0.22, z0, 0.22, z0 + 0.05, 0.07, z0 + 0.07, 0.07, z0 + 0.12, 0.13, z0 + 0.13, 0.13, RAIL_TOP,
@@ -49,8 +52,8 @@ const CROSSINGS: [number, number][] = CROSSING_XS.map((x) => [x - HALF, x + HALF
 export const railway: Drawer = (tag, _boxes, out) => {
   const y = RAIL_Y;
   if (tag.s === 2) {
-    // The causeway's blocks, either side of the line.
-    for (const [y0, y1] of [[tag.y, y - 4.7], [y + 4.7, tag.y + 16]]) out.box(tag.x, y0, 0, tag.w ?? 3, y1 - y0, 0.7, { top: 'concrete', side: 'concrete' });
+    // The causeway's bank, along the line.
+    lay(out, BANK(), tag.x, tag.w ?? 60, y, { top: 'rock', side: 'rock' });
     return;
   }
   const x0 = tag.x, x1 = tag.x + (tag.w ?? 60);

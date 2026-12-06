@@ -9,14 +9,13 @@ import { ASIDES, JOURNEY } from '../../data/site';
 import { inkIsUp, inkPrelude } from '../../lib/inkTransition';
 import { prefersReducedMotion, progressOf } from '../../lib/scrollFx';
 import {
-  ASIDE_AT, CLOUDS, CRUISE, FERRIES, FORKLIFTS, FREIGHT, HITCH, LEG_SECONDS, LOADERS, OUR_LANE, PLACES, RAIL_Y,
+  ASIDE_AT, CLOUDS, CRUISE, FERRIES, FORKLIFTS, FREIGHT, HITCH, LEG_SECONDS, LOAD_JOBS, OUR_LANE, PLACES, RAIL_Y,
   ROUTE_LENGTH, STOPS, STOP_AT, TAKES_OVER, TRAFFIC, TRAFFIC_AXLES, WALKERS, aboardAt, alongInto, buildWorld, cloudAt,
-  deckPose, easeInOut, freightAt, iso, journeyAt, legAt, momentOf, shareOf, shuttleInto, stopAt, tagOf, trainAt,
-  type Place, type Pt, type Shuttling,
+  deckPose, iso, journeyAt, legAt, loaderInto, momentOf, shareOf, shuttleInto, standsAt, stopAt, tagOf, tripsAt, trainAt,
+  type LoaderPose, type Place, type Pt, type Shuttling,
 } from './miniature';
 import { makeRoadLights } from './roadLights';
 import type { Movers } from './world3d/movers';
-import { TIERS } from './world3d/quality';
 import { Exhaust, poseRig, rigPose } from './world3d/rig';
 import { Traffic } from './world3d/traffic';
 import type { View3D, World3D } from './world3d/scene';
@@ -229,8 +228,7 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
     wild: -1,                // how far nature has come in behind the opening (0 to 1)
     fx: -1, fy: -1,          // where on the screen the truck is held (eased, as the words beside it change)
     fvx: 0, fvy: 0,          // (and how fast that is moving)
-    ax: 0, ay: 0,            // how far the camera is eased onto a whole pixel, at rest
-    slidX: NaN, slidY: NaN,  // what the 3D drawing was last slid by (px)
+    slidY: NaN,              // how far the 3D drawing was last lowered, rising out of the page (px)
     tagX: NaN, tagY: NaN,    // and the truck's label
     lift: 0,                 // how far below its place the world is, rising out of the page (px)
     dip: 0,
@@ -352,6 +350,7 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
           void made.ready.then(show);
         } else setReady(true);
         stale = true;
+        poke();
         if (frame) draw(); else start();
       }, () => { if (!gone) setReady(true); });
     };
@@ -363,7 +362,7 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
     glCanvas?.addEventListener('webglcontextrestored', build);
     // Day and night: the world is drawn in the new colours at once, in the same moment the page changes (so the
     // ink's picture of the page as it was, and the page under it, are each in their own theme throughout).
-    const themeWatch = new MutationObserver(() => { if (w3) { w3.theme(isDark()); draw(); } });
+    const themeWatch = new MutationObserver(() => { poke(); if (w3) { w3.theme(isDark()); draw(); } });
     themeWatch.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
     // How far apart the tractor and its trailer start, to say how nearly coupled they are.
     const apart = journeyAt(0).tractor - journeyAt(0).trailer - HITCH;
@@ -379,10 +378,11 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
       const cl = document.documentElement.classList, changing = cl.contains('ink-prep') || cl.contains('ink-run');
       if (changing === wasChanging) return;
       wasChanging = changing;
+      poke();
       if (!changing) wake();
     });
     aside.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
-    lightsOn.current = lights ? () => lights.switchOn(!e.lively) : null;
+    lightsOn.current = lights ? () => { poke(); lights.switchOn(!e.lively); } : null;
     if (shownNow.current) lightsOn.current?.();
     // Asked for a change of theme, the scene comes to rest first, the light on the roads with it, and says
     // how long that takes; the ink waits that long. (If no change then comes, it picks up again by itself.)
@@ -442,11 +442,17 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
     // The page's layout, read only when it can have changed (its size, the scroll, a new step's words coming
     // in), and always before anything is written in a frame, so that the browser never has to lay the page out
     // again in the middle of one.
-    const lay = { w: 0, h: 0, glH: 0, fx: 0, fy: 0, glide: 5, top: 0, bottom: 0, before: 0, tall: 1, fresh: true, until: 0 };
+    const lay = { w: 0, h: 0, glH: 0, fx: 0, fy: 0, glide: 5, top: 0, bottom: 0, before: 0, tall: 1, fresh: true, until: 0, pinned: false };
+    // The places' pins: each one's box on the board (read with the layout), and what covers the scene where a pin
+    // would be cut (the card and the screen showing, the stage's edges): a pin that would be cut fades away
+    // until it is clear again by PIN_SLACK (so it never flickers at an edge).
+    const pins: { el: HTMLElement; x0: number; y0: number; x1: number; y1: number; hid: boolean }[] = [];
+    const covers: [number, number, number, number][] = [];
+    const PIN_SLACK = 3;
     let scrolled = true;
-    const onScroll = () => { scrolled = true; };
+    const onScroll = () => { scrolled = true; poke(); };
     window.addEventListener('scroll', onScroll, { passive: true });
-    const sized = new ResizeObserver(() => { lay.fresh = true; });
+    const sized = new ResizeObserver(() => { lay.fresh = true; poke(); });
     for (const el of [st, cards.current, screens.current, glCanvas, leadBox.current]) if (el) sized.observe(el);
     const measure = () => {
       const sect = section.current?.getBoundingClientRect();
@@ -463,18 +469,36 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
       lay.glH = Math.max(h, (glCanvas?.clientHeight ?? h + 2) - 2);
       lay.fx = w * 0.5; lay.fy = h * 0.45; lay.glide = 5;
       const cd = cards.current, sc = screens.current;
+      // (The pins, where they are on the board, and what is shown over the scene.)
+      covers.length = 0;
+      const s0 = st.getBoundingClientRect(), b0 = bd.getBoundingClientRect();
+      if (places.current) {
+        if (!pins.length) places.current.querySelectorAll<HTMLElement>('.jw-place:not(.jw-ours)').forEach((el) => pins.push({ el, x0: 0, y0: 0, x1: 0, y1: 0, hid: false }));
+        for (const pn of pins) {
+          const r = (pn.el.firstElementChild ?? pn.el).getBoundingClientRect();
+          pn.x0 = r.left - b0.left; pn.y0 = r.top - b0.top; pn.x1 = r.right - b0.left; pn.y1 = r.bottom - b0.top;
+        }
+      }
+      for (const on of [cd?.querySelector('.jw-card.is-on'), sc?.querySelector('.jw-screen.is-on')]) {
+        if (!on) continue;
+        const r = on.getBoundingClientRect();
+        if (r.width && r.height) covers.push([r.left - s0.left, r.top - s0.top, r.right - s0.left, r.bottom - s0.top]);
+      }
+      lay.pinned = true;
       if (cd && sc) {
-        const s0 = st.getBoundingClientRect(), c = cd.getBoundingClientRect(), g = sc.getBoundingClientRect();
+        const c = cd.getBoundingClientRect(), g = sc.getBoundingClientRect();
         if (g.left > c.left + 80) {
           lay.fx = (g.left - s0.left - 24) / 2;
           lay.fy = (BAR + (c.top - s0.top) - 12) / 2 + LOW;
         } else {
           // (On a phone the cards differ in height, and there is no room to spare: above the one showing.)
-          const on = cd.querySelector('.jw-card.is-on')?.getBoundingClientRect() ?? c;
+          const shown = cd.querySelector('.jw-card.is-on'), on = shown?.getBoundingClientRect() ?? c;
           // (And smartly, when a taller card comes in: it is over the truck until the camera has moved.)
           lay.glide = 14;
           lay.fx = w / 2;
-          lay.fy = (g.bottom - s0.top + (on.top - s0.top)) / 2 + LOW;
+          // (On the opening no screen is shown above: the truck sits a little higher, so that the yard's pin
+          // below it stands clear of the card.)
+          lay.fy = (g.bottom - s0.top + (on.top - s0.top)) / 2 + (shown?.classList.contains('jw-hero') ? 0 : LOW);
         }
       }
     };
@@ -492,12 +516,16 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
     // (Your rig where it is, and where it is about to be either way, for the traffic to keep out of its way.)
     const pose = rigPose(), rigs = [pose, rigPose(), rigPose(), rigPose(), rigPose()];
     const traffic = new Traffic();
+    // (Each load job's forklift: how far through its script it is, in seconds; and whether to put it where the
+    // scroll has it at once.)
+    const jobs = { pickup: { t: 0, snap: true }, drop: { t: 0, snap: true } };
+    const lifter: LoaderPose = { x: 0, y: 0, yaw: 0 }, stackAt = new Float64Array(15);
     const walk: Shuttling = { x: 0, y: 0, yaw: 0, face: 0, out: true, speed: 0, walked: 0 };
     const tilt = { lift: 0, pitch: 0 };
     const roadPt = { x: 0, y: 0 };
     let tick60 = 0;
 
-    let frame = 0;
+    let frame = 0, awake = 0;
     const tick = (now: number) => {
       frame = 0;
       // While the page changes between day and night (lib/inkTransition.ts) the scene stands still: the browser
@@ -601,9 +629,10 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
       } else {
         const c = e.cut;
         if (c?.phase === 'hold') {
-          // Dark: it is wherever the page is, and sets off again at the page's own pace.
+          // Dark: it is wherever the page is, standing, and sets off from there after the page if it goes on
+          // (from rest: given the page's speed, it would run past where the page stops and come back).
           e.u = e.want;
-          e.v = Math.min(CRUISE, Math.max(-CRUISE, e.rush));
+          e.v = 0;
         } else {
           const gap = e.want - e.u;
           if (!c && !e.paced && Math.abs(gap) > FAR) e.cut = { k: 0, phase: 'in' };
@@ -656,23 +685,35 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
       const rest = !moving && !e.cut && e.v === 0 && e.fvx === 0 && e.fvy === 0 && e.fx === lay.fx && e.fy === lay.fy;
       const focus = iso(roadPt.x, roadPt.y, 0);
       const tx = e.fx - (focus.x + ox) * z, ty = e.fy - (focus.y + oy) * z;
-      // The 3D drawing is made on whole pixels of its own and slid by what is left of one, so that fine lines
-      // never crawl as the camera glides. At rest the camera eases onto a whole pixel, so the picture is crisp.
-      const grid = w3 ? Math.min(dpr, TIERS[w3.quality].dpr) : dpr;
-      const wantX = rest ? Math.round(tx * grid) / grid - tx : 0, wantY = rest ? Math.round(ty * grid) / grid - ty : 0;
-      const settle = Math.min(1, dt * 9);
-      e.ax += (wantX - e.ax) * settle; e.ay += (wantY - e.ay) * settle;
-      if (Math.abs(wantX - e.ax) < 0.001) e.ax = wantX;
-      if (Math.abs(wantY - e.ay) < 0.001) e.ay = wantY;
-      const sx = tx + e.ax, sy = ty + e.ay;
-      if (sx !== view.tx || sy !== view.ty) bd.style.transform = `translate3d(${sx.toFixed(3)}px, ${sy.toFixed(3)}px, 0)`;
+      // The whole camera (the 3D drawing, the board of labels and the light on the roads) moves by whole pixels
+      // of the screen's own, and the drawing is never slid by part of one: the screen shows each of its pixels as
+      // drawn, as sharp gliding as at rest, and fine lines never crawl. (A step of one of the screen's pixels is
+      // too small to see, even as the camera settles.)
+      const grid = dpr;
+      const sx = Math.round(tx * grid) / grid, sy = Math.round(ty * grid) / grid;
+      if (sx !== view.tx || sy !== view.ty || lay.pinned) {
+        bd.style.transform = `translate3d(${sx}px, ${sy}px, 0)`;
+        // (Each pin cut by what is shown over the scene, or by its edges, fades; and comes back once clear.)
+        lay.pinned = false;
+        for (const pn of pins) {
+          const m = pn.hid ? PIN_SLACK : 0;
+          const x0 = pn.x0 + sx, y0 = pn.y0 + sy, x1 = pn.x1 + sx, y1 = pn.y1 + sy;
+          let cut = x0 < m || y0 < m || x1 > w - m || y1 > h - m;
+          for (let k = 0; k < covers.length && !cut; k++) {
+            const c = covers[k];
+            cut = x1 > c[0] - m && x0 < c[2] + m && y1 > c[1] - m && y0 < c[3] + m;
+          }
+          if (cut !== pn.hid) { pn.hid = cut; pn.el.classList.toggle('is-hid', cut); }
+        }
+      }
       view.tx = sx; view.ty = sy; view.w = w; view.h = h; view.z = z;
-      const gx = Math.round(sx * grid) / grid, gy = Math.round(sy * grid) / grid;
-      glView.tx = gx + 1; glView.ty = gy + 1; glView.w = w + 2; glView.h = lay.glH + 2; glView.z = z; glView.dpr = dpr;
-      const fracX = sx - gx, fracY = sy - gy + e.lift;
-      if (glCanvas && (fracX !== e.slidX || fracY !== e.slidY)) {
-        e.slidX = fracX; e.slidY = fracY;
-        glCanvas.style.transform = `translate3d(${fracX.toFixed(3)}px, ${fracY.toFixed(3)}px, 0)`;
+      glView.tx = sx + 1; glView.ty = sy + 1; glView.w = w + 2; glView.h = lay.glH + 2; glView.z = z; glView.dpr = dpr;
+      // (All but hidden this frame: a moment for the drawing to change its quality unseen.)
+      glView.covered = dip > 0.9 || (layered && behind > 0.6) || !shownNow.current;
+      const fracY = Math.round(e.lift * grid) / grid;
+      if (glCanvas && fracY !== e.slidY) {
+        e.slidY = fracY;
+        glCanvas.style.transform = fracY ? `translate3d(0, ${fracY}px, 0)` : '';
       }
 
       // Light on the roads, while the page's opening is over the scene: switched on from the yard a moment
@@ -710,27 +751,33 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
       }
       const says = tagOf(m, pallets > e.aboard ? Math.floor(e.aboard) : Math.ceil(e.aboard));
       if (label && says !== e.tag) { e.tag = says; label.nodeValue = says; }
-      // Your freight: waiting at the pickup until the forklift takes it, standing at the drop once it is off.
-      const standingNow = freightAt(m);
-      if (mv) for (const at of ['pickup', 'drop'] as const) {
+      // Your freight, and the forklift that loads and unloads it (miniature.ts: LOAD_JOBS): it works on the scene's
+      // own clock while your truck stands there, as many trips as the scroll has it on (and back, scrolled back),
+      // finishing the trip it is on once the truck has gone; parked by the dock the rest of the time. Out of
+      // sight (or the scene still, or cut to), it is simply where the scroll has it.
+      for (const at of ['pickup', 'drop'] as const) {
+        const job = LOAD_JOBS[at], js = jobs[at];
+        const goal = job.trips[tripsAt(m, at)];
+        let to = goal;
+        if (!standsAt(m, at)) {
+          let j = 0;
+          while (j < job.trips.length - 2 && js.t >= job.trips[j + 1]) j++;
+          to = goal >= js.t ? Math.min(goal, js.t > job.trips[j] ? job.trips[j + 1] : js.t) : Math.max(goal, job.trips[j]);
+        }
+        const area = FREIGHT[at][1];
+        if (!e.lively || dip > 0.9 || js.snap || offScreen(area.x, area.y)) { js.t = goal; js.snap = false; }
+        else js.t = to > js.t ? Math.min(to, js.t + dt) : Math.max(to, js.t - dt);
+        loaderInto(at, js.t, lifter, stackAt);
+        traffic.obstacle(at === 'pickup' ? 0 : 1, true, lifter.x, lifter.y, lifter.yaw, -1.7, 4.9, 1.75);
+        if (!mv) continue;
+        mv.loaders[at].place(lifter.x, lifter.y, lifter.yaw);
+        mv.loaders[at].part('load', false);
         mv.freight[at].forEach((k, i) => {
-          k.place(FREIGHT[at][i].x, FREIGHT[at][i].y, 0);
-          k.show(i < standingNow[at]);
+          const b = i * 5;
+          k.place(stackAt[b], stackAt[b + 1], stackAt[b + 2], stackAt[b + 3]);
+          k.show(stackAt[b + 4] > 0);
         });
       }
-      // The forklift that loads and unloads it: there while the job lasts, and as far through its trips as the scroll is.
-      if (m.lift && m.lift.k < 1) {
-        const job = LOADERS[m.lift.at];
-        const trip = (m.lift.k * job.trips) % 1, out = trip < 0.5;
-        const k = easeInOut(Math.min(1, Math.max(0, ((out ? trip : trip - 0.5) * 2 - 0.1) / 0.8)));
-        const a = out ? job.from : job.to, b = out ? job.to : job.from;
-        if (mv) {
-          // (Facing the trailer both ways: it backs away from it.)
-          mv.loader.place(a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k, Math.atan2(job.to.y - job.from.y, job.to.x - job.from.x));
-          mv.loader.part('load', (m.lift.at === 'pickup') === out);
-          mv.loader.show(true);
-        }
-      } else mv?.loader.show(false);
 
       // Exhaust from the stacks (rig.ts), on the scene's own time.
       let smoking = false;
@@ -745,14 +792,16 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
         const m3 = mv;
         // (Each where its timetable has it, unless your rig, about to move either way, or one held up ahead
         // of it, is in its way: then it waits.)
-        {
+        // (Standing, with the page still where it stopped, it cannot set off: then only where it is counts.)
+        const parked = e.v === 0 && Math.abs(e.want - e.u) < 1 && !e.cut;
+        if (!parked) {
           const on = 9 + Math.max(0, e.v) * 0.5, back = 9 + Math.max(0, -e.v) * 0.5;
           for (let k = 1; k < rigs.length; k++) {
             const f = k <= 2 ? (on * k) / 2 : (-back * (k - 2)) / 2;
             poseRig(OUR_LANE, m.tractor + f, m.trailer, m.coupled, rigs[k]);
           }
         }
-        traffic.step(c, dt, rigs);
+        traffic.step(c, e.lively ? dt : 0, rigs, parked);
         TRAFFIC.forEach((_, i) => {
           const drive = traffic.at[i];
           const car = m3.cars[i];
@@ -818,11 +867,18 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
       }
 
       if (meterEl) run.work += performance.now() - began;
-      if (e.visible) frame = window.requestAnimationFrame(tick);
+      // (With the world kept still, the loop runs only a moment after something has changed: the page scrolled
+      // or resized, the theme, the words of a step settling. Nothing else can move.)
+      if (e.visible && (e.lively || now < awake || now < lay.until)) frame = window.requestAnimationFrame(tick);
     };
+    // (Something changed: the loop runs a moment, if it was resting.)
+    function poke() {
+      awake = performance.now() + 1000;
+      if (e.visible && !frame) frame = window.requestAnimationFrame(tick);
+    }
 
     // (Coming back on screen, the scene is where the page is: nothing is driven or cut to out of sight.)
-    const start = () => { if (!frame) { e.last = 0; e.u = e.want; e.v = 0; e.cut = null; scrolled = true; lay.fresh = true; frame = window.requestAnimationFrame(tick); } };
+    const start = () => { if (!frame) { e.last = 0; e.u = e.want; e.v = 0; e.cut = null; scrolled = true; lay.fresh = true; jobs.pickup.snap = jobs.drop.snap = true; frame = window.requestAnimationFrame(tick); } };
     const stopLoop = () => { if (frame) window.cancelAnimationFrame(frame); frame = 0; };
     const seen = new IntersectionObserver(([entry]) => {
       e.visible = entry.isIntersecting;

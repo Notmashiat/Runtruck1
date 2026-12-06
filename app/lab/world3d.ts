@@ -18,8 +18,10 @@
 //   pan      n: before the picture, glide the camera for n frames (to try the quality governor: window.__quality)
 //   follow   1: centre the picture on your truck (with `truck`)
 //   shift    px the camera is moved by (x, and half as much in y), to try sub-pixel steps
-//   grid     1: drawn as the page draws it, on whole pixels and slid by the rest (see draw)
+//   grid     1: drawn as the page draws it, the camera on whole pixels of the screen (see draw)
 //   carx     the first car put at (carx, cary) facing cardir (radians; default pi/2, +y): over the level crossing, ~623, 880
+//   jobt     the forklifts loading and unloading your trailer, this many seconds into their scripts (and your
+//            freight where that has it; miniature.ts: LOAD_JOBS)
 //   trainx   the train placed with its middle at this x on the rails (to see it at the level crossing, ~620)
 //
 // For frames in a row (a script's bursts), window.__lab.at(truck, t, follow?) sets everything out again for
@@ -28,7 +30,7 @@
 // When the picture is drawn, window.__done is true (for a script taking screenshots).
 import {
   buildWorld, iso, journeyAt, trafficInto, shuttleInto, trainAt, cloudAt, TRAFFIC, FORKLIFTS, WALKERS, FERRIES, CLOUDS,
-  RAIL_Y, FREIGHT, OUR_LANE, TRAFFIC_AXLES, deckPose, type World, type Driving, type Shuttling,
+  RAIL_Y, FREIGHT, OUR_LANE, TRAFFIC_AXLES, deckPose, loaderInto, type World, type Driving, type Shuttling,
 } from '../src/pages/marketing/miniature';
 import { Exhaust, poseRig, rigPose } from '../src/pages/marketing/world3d/rig';
 import { createWorld3D, makeMovers } from '../src/pages/marketing/world3d';
@@ -69,7 +71,7 @@ const ox = -world.minX, oy = -world.minY;
 const s = iso(num('vx', x), num('vy', y), 0);
 const view = { tx: W / 2 - (s.x + ox) * z, ty: H / 2 - (s.y + oy) * z, z, w: W, h: H, ox, oy, dpr: devicePixelRatio || 1, seconds: t };
 
-const all = [mv.trailer, mv.tractor, mv.loader, ...mv.freight.pickup, ...mv.freight.drop, ...mv.cars, ...mv.lifts, ...mv.people, ...mv.boats, mv.train, ...mv.rotors, ...mv.clouds];
+const all = [mv.trailer, mv.tractor, mv.loaders.pickup, mv.loaders.drop, ...mv.freight.pickup, ...mv.freight.drop, ...mv.cars, ...mv.lifts, ...mv.people, ...mv.boats, mv.train, ...mv.rotors, ...mv.clouds];
 all.forEach((m) => m.show(false));
 const pose = rigPose();
 const drive: Driving = { x: 0, y: 0, yaw: 0, shown: 0 };
@@ -107,20 +109,31 @@ const lifeAt = (t: number) => {
   CLOUDS.forEach((_, i) => { const p = cloudAt(i, t); mv.clouds[i].place(p.x, p.y, 0); mv.clouds[i].fade(0.82); mv.clouds[i].show(q.get('clouds') !== '0'); });
 };
 
+// The load jobs `t` seconds into their scripts.
+const lifter = { x: 0, y: 0, yaw: 0 }, stackAt = new Float64Array(15);
+function jobsAt(jt: number) {
+  for (const at of ['pickup', 'drop'] as const) {
+    loaderInto(at, jt, lifter, stackAt);
+    mv.loaders[at].place(lifter.x, lifter.y, lifter.yaw); mv.loaders[at].part('load', false); mv.loaders[at].show(true);
+    mv.freight[at].forEach((k, i) => { k.place(stackAt[i * 5], stackAt[i * 5 + 1], stackAt[i * 5 + 2], stackAt[i * 5 + 3]); k.show(stackAt[i * 5 + 4] > 0); });
+  }
+}
+
 if (room) {
   // Every kind in a row along x, facing +x, 14 units apart; the tractor and the trailer, then the rest.
-  const row: [typeof mv.tractor, number][] = [[mv.tractor, 0], [mv.trailer, 0], [mv.loader, 0], [mv.freight.pickup[0], 0], [mv.people[0], 0], [mv.boats[0], 0]];
+  const row: [typeof mv.tractor, number][] = [[mv.tractor, 0], [mv.trailer, 0], [mv.loaders.pickup, 0], [mv.freight.pickup[0], 0], [mv.people[0], 0], [mv.boats[0], 0]];
   const firstOfModel = new Map<number, number>();
   TRAFFIC.forEach((v, i) => { if (!firstOfModel.has(v.model)) firstOfModel.set(v.model, i); });
   [...firstOfModel.values()].forEach((i) => row.push([mv.cars[i], 0]));
   row.forEach(([m], i) => { m.show(true); m.fade(1); m.place(x - 60 + i * 16, y, 0); });
-  mv.loader.part('load', true);
+  mv.loaders.pickup.part('load', true);
   mv.train.show(true); mv.train.fade(1); mv.train.place(x + 60, y + 24, 0);
   mv.rotors[0]?.show(true);
 } else {
   // The world at moment t, and your truck where the journey has it.
   lifeAt(t);
   (['pickup', 'drop'] as const).forEach((at) => mv.freight[at].forEach((k, i) => { k.place(FREIGHT[at][i].x, FREIGHT[at][i].y, 0); k.show(true); }));
+  if (q.has('jobt')) jobsAt(num('jobt', 0));
   truckAt(num('truck', 0), q.get('follow') === '1');
 }
 
@@ -136,17 +149,16 @@ if (q.get('smoke') === '1') {
   }
 }
 (window as unknown as { __quality: string }).__quality = w3.quality;
-// shift: px added to the camera's x (and half of it to y); grid=1 draws as the page does, on whole pixels of
-// the drawing, the canvas one pixel larger all round and slid by what is left (JourneyWorld.tsx).
+// shift: px added to the camera's x (and half of it to y); grid=1 draws as the page does: the camera on whole
+// pixels of the screen's own, the canvas one pixel larger all round, never slid (JourneyWorld.tsx).
 const shift = num('shift', 0), onGrid = q.get('grid') === '1';
 const gridView = { ...view };
 if (onGrid) Object.assign(canvas.style, { position: 'absolute', left: '-1px', top: '-1px', width: `${W + 2}px`, height: `${H + 2}px`, willChange: 'transform' });
 const draw = () => {
   const sx = view.tx + shift, sy = view.ty + shift / 2;
   if (!onGrid) { w3.render({ ...view, tx: sx, ty: sy }); return; }
-  const g = Math.min(view.dpr, 2), gx = Math.round(sx * g) / g, gy = Math.round(sy * g) / g;
+  const g = view.dpr, gx = Math.round(sx * g) / g, gy = Math.round(sy * g) / g;
   Object.assign(gridView, view, { tx: gx + 1, ty: gy + 1, w: W + 2, h: H + 2 });
-  canvas.style.transform = `translate3d(${(sx - gx).toFixed(3)}px, ${(sy - gy).toFixed(3)}px, 0)`;
   w3.render(gridView);
 };
 draw();
@@ -167,6 +179,7 @@ if (q.get('check') === '1') {
     w3.theme(dark); draw();
     mv.cars.forEach((c) => c.fade(1)); mv.tractor.fade(1); w3.nature(1); draw();
     (window as unknown as { __linked: number }).__linked = linked - before;
+    document.title = `linked ${linked - before}`;
     console.log('programs linked after ready:', linked - before, 'in all:', linked);
     finish();
   });
@@ -203,4 +216,4 @@ const driveTo = (u: number, dt: number, follow = true) => {
   exhaust.step(pose.tractor, dt, dark, true);
   draw();
 };
-(window as unknown as { __lab: unknown }).__lab = { w3, mv, world, view, draw, at, drive: driveTo, pose, exhaust };
+(window as unknown as { __lab: unknown }).__lab = { w3, mv, world, view, draw, at, drive: driveTo, pose, exhaust, jobs: (jt: number) => { jobsAt(jt); draw(); } };

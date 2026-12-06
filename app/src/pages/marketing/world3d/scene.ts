@@ -44,7 +44,8 @@ import { waterMaterial, waterTime } from './water';
 // stage (tx, ty, px), its scale (z), the stage's size (w, h), the drawing's origin (ox, oy: the world's iso
 // coordinates are moved by these to start at 0), and the screen's pixels to the page's.
 // `seconds`: the scene's own clock (what the water moves by), if the page keeps one.
-export interface View3D { tx: number; ty: number; z: number; w: number; h: number; ox: number; oy: number; dpr: number; seconds?: number }
+// (`covered`: the page has the picture all but hidden this frame, a moment to change what can be seen.)
+export interface View3D { tx: number; ty: number; z: number; w: number; h: number; ox: number; oy: number; dpr: number; seconds?: number; covered?: boolean }
 
 export interface Mover {
   // Where it is: on the ground at (x, y), facing `heading` (or `yaw`, radians, 0 facing +x and turning toward
@@ -233,6 +234,10 @@ function bakeGround(world: World, things: Map<Tag, Box[]>, loose: Box[], n: numb
     } else if (ROUND_FOOT[tag.kind]) {
       // (What is round in plan, round at its foot too: the world's model has it as square boxes.)
       for (const [cx, cy, r, v, soft, power] of ROUND_FOOT[tag.kind]!(tag, boxes)) stamp(boxes[0].nature ? 1 : 0, cx - r, cy - r, cx + r, cy + r, v, soft, power);
+    } else if (tag.kind === 'massif' || tag.kind === 'quarry') {
+      // (A mountain rises out of the plain on its own rounded line, well inside its square ground, and is
+      // grounded by its own slopes' shading and the sun's shadow: no stamp of its square footprint. Nor a pit's.)
+      continue;
     } else boxes.forEach(foot);
   }
   loose.forEach(foot);
@@ -683,6 +688,15 @@ ${sh.fragmentShader}`
 
   // — the world, built once —
   const built = surface(1, 'static'), wild = surface(1, 'static');
+  // While nature fades in it is drawn see-through, after everything solid; and just before it, its depth alone
+  // (wildDepthFirst: the same program, writing no colour), so that where it overlaps itself only its nearest
+  // surface is seen, as when it is whole, and never its insides through its outside. (Then the contact shades,
+  // the glow and the rest of what is see-through, in their order: 1 and up.)
+  const wildDepthFirst = surface(1, 'static');
+  wildDepthFirst.userData.fade = wild.userData.fade;
+  wildDepthFirst.colorWrite = false;
+  wildDepthFirst.transparent = true;
+  const natureFirst: Mesh[] = [];
   const statics = new Group();
   scene.add(statics);
   const natureMeshes: Mesh[] = [];
@@ -732,7 +746,15 @@ ${sh.fragmentShader}`
         mesh.receiveShadow = true;
         mesh.customDepthMaterial = isWild ? wildDepth : builtDepth;
         statics.add(mesh);
-        if (isWild) natureMeshes.push(mesh);
+        if (isWild) {
+          natureMeshes.push(mesh);
+          mesh.renderOrder = 0.6;
+          const first = new Mesh(mesh.geometry, wildDepthFirst);
+          first.renderOrder = 0.5;
+          first.visible = false;
+          statics.add(first);
+          natureFirst.push(first);
+        }
       }
     }
     const baked = bakeGround(world, things, loose, lean ? 1024 : 1536);
@@ -767,9 +789,11 @@ ${sh.fragmentShader}`
     // thin), and never under the water, which meets it at the shores, under their sand.
     const level = (ps: [number, number][]) => ps.map(([x, y]): [number, number, number] => [x, y, -0.03]);
     flat({ kind: 'ground', points: level(world.land.outline), holes: world.land.holes.map(level) }, groundAt);
-    // (A pool of light is brightest at its middle and fades to nothing at its edge: drawn as a fan from its
-    // middle, its brightness given by `soft`, 1 there and 0 round the rim.)
-    const pools: number[] = [], poolSoft: number[] = [], poolMat: number[] = [];
+    // (A pool of light is brightest at its middle and fades to nothing at its edge, round (or oval, as the patch
+    // is wide and deep): drawn as a fan from its middle, each point carrying where it is in the pool (`local`, its
+    // middle 0, its edge 1 across), from which the light is worked out at each pixel. So a square patch makes a
+    // round pool, with no seams where the fan's triangles meet.)
+    const pools: number[] = [], poolLocal: number[] = [], poolMat: number[] = [];
     const water = { pos: [] as number[], mats: [] as number[] };
     for (const p of world.flats) {
       if (p.kind === 'shadow') continue;
@@ -777,10 +801,11 @@ ${sh.fragmentShader}`
       if (p.kind !== 'glow' && p.kind !== 'flood') { flat(p, groundAt); continue; }
       const n = p.points.length;
       const cx = p.points.reduce((a, q) => a + q[0], 0) / n, cy = p.points.reduce((a, q) => a + q[1], 0) / n, z = p.points[0][2];
+      const hx = Math.max(...p.points.map((q) => Math.abs(q[0] - cx))) || 1, hy = Math.max(...p.points.map((q) => Math.abs(q[1] - cy))) || 1;
       for (let i = 0; i < n; i++) {
         const a = p.points[i], b = p.points[(i + 1) % n];
         pools.push(cx, z, cy, b[0], z, b[1], a[0], z, a[1]);
-        poolSoft.push(1, 0, 0);
+        poolLocal.push(0, 0, (b[0] - cx) / hx, (b[1] - cy) / hy, (a[0] - cx) / hx, (a[1] - cy) / hy);
         poolMat.push(M[p.kind], M[p.kind], M[p.kind]);
       }
     }
@@ -798,7 +823,7 @@ ${sh.fragmentShader}`
     const lights = new BufferGeometry();
     lights.setAttribute('position', new BufferAttribute(new Float32Array(pools), 3));
     lights.setAttribute('mat', new BufferAttribute(new Float32Array(poolMat), 1));
-    lights.setAttribute('soft', new BufferAttribute(new Float32Array(poolSoft), 1));
+    lights.setAttribute('local', new BufferAttribute(new Float32Array(poolLocal), 2));
     const groundMesh = new Mesh(flatGeometry(groundAt), surface(1, 'ground'));
     groundMesh.receiveShadow = true;
     scene.add(groundMesh);
@@ -829,7 +854,10 @@ ${sh.fragmentShader}`
     }
     // Pools of light under the lamps, and the trucks' headlamps on the road: light laid on, seen only by night.
     const beams = glows.geometry();
-    beams.setAttribute('soft', new BufferAttribute(new Float32Array(glows.size).fill(0.75), 1));
+    // (A headlamp's beam is even: as a pool's light a quarter of the way out, (1 - 0.25)^2.)
+    const even = new Float32Array(glows.size * 2);
+    for (let i = 0; i < even.length; i += 2) even[i] = 0.25;
+    beams.setAttribute('local', new BufferAttribute(even, 2));
     for (const g of [lights, beams]) {
       if (!g.getAttribute('position').count) continue;
       const m = new Mesh(g, glowMaterial());
@@ -844,9 +872,9 @@ ${sh.fragmentShader}`
     const m = new MeshBasicMaterial({ color: '#ffffff', transparent: true, blending: AdditiveBlending, depthWrite: false, side: DoubleSide, toneMapped: false });
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, shared);
-      sh.vertexShader = `attribute float mat;\nattribute float soft;\nvarying float vMat;\nvarying float vSoft;\n${sh.vertexShader}`.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vMat = mat;\n  vSoft = soft;');
-      sh.fragmentShader = `uniform vec3 uGlow[${MATERIAL_COUNT}];\nvarying float vMat;\nvarying float vSoft;\n${sh.fragmentShader}`
-        .replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb *= uGlow[ int( vMat + 0.5 ) ] * vSoft * vSoft;');
+      sh.vertexShader = `attribute float mat;\nattribute vec2 local;\nvarying float vMat;\nvarying vec2 vLocal;\n${sh.vertexShader}`.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vMat = mat;\n  vLocal = local;');
+      sh.fragmentShader = `uniform vec3 uGlow[${MATERIAL_COUNT}];\nvarying float vMat;\nvarying vec2 vLocal;\n${sh.fragmentShader}`
+        .replace('#include <color_fragment>', '#include <color_fragment>\n  float soft = 1.0 - min( 1.0, length( vLocal ) );\n  diffuseColor.rgb *= uGlow[ int( vMat + 0.5 ) ] * soft * soft;');
     };
     m.customProgramCacheKey = () => 'kyngpyn-glow';
     glowMats.push(m);
@@ -878,7 +906,8 @@ ${sh.fragmentShader}`
 
   // — what moves —
   const movers: Group[] = [];
-  // (Surfaces that fade, and so are drawn see-through for a while: both ways are compiled up front, see warm.)
+  // (Surfaces drawn see-through for a while, both ways compiled up front: nature's (and its depth alone, the
+  // same program), see setNature.)
   const fading: MeshStandardMaterial[] = [wild];
   const cloudMovers: { g: Group; size: number; height: number; opacity: () => number }[] = [];
   const mover = (spec: MoverSpec): Mover => {
@@ -909,7 +938,8 @@ ${sh.fragmentShader}`
       hub.add(rotor);
       g.add(hub);
     }
-    if (spec.see) { mat.transparent = true; mat.depthWrite = false; g.renderOrder = 3; } else fading.push(mat);
+    // (What fades stays solid, covering as much of each pixel as it is there: see uFade.)
+    if (spec.see) { mat.transparent = true; mat.depthWrite = false; g.renderOrder = 3; } else mat.alphaToCoverage = true;
     scene.add(g);
     movers.push(g);
     let shownOpacity = 1;
@@ -934,8 +964,6 @@ ${sh.fragmentShader}`
         shownOpacity = o;
         mat.userData.fade.value = o;
         if (shade) { shade.fade = o; shade.mat.opacity = theme.contact * o; }
-        const through = spec.see || o < 0.999;
-        if (mat.transparent !== through) { mat.transparent = through; mat.needsUpdate = true; }
         g.visible = o > 0.001;
       },
       show(on) { g.visible = on && shownOpacity > 0.001; },
@@ -1005,8 +1033,8 @@ ${sh.fragmentShader}`
     scene.environmentIntensity = theme.ambient;
     renderer.setClearColor(theme.paper);
     for (const o of scene.children) if (o.userData.glow) o.visible = dark;
-    // (Smoke is lit as the world is: by night, dimly.)
-    puffs.colour.set(theme.looks.smoke?.albedo ?? '#cccccc').multiplyScalar(dark ? 0.55 : 1);
+    // (Smoke is lit as the world is: by night, darker than the ground under it, never as if lit from within.)
+    puffs.colour.set(theme.looks.smoke?.albedo ?? '#cccccc').multiplyScalar(dark ? 0.22 : 1);
     post.paper.set(theme.paper);
     // (The grade works as the screen shows colour: its tint is taken as it is written.)
     post.tint.setHex(parseInt(theme.grade.tint.slice(1), 16), LinearSRGBColorSpace);
@@ -1020,7 +1048,8 @@ ${sh.fragmentShader}`
   setTheme(opts.dark);
 
   // — nature, behind the page's opening —
-  // Nature fades in (see-through until whole), and its shadow with it, thinly at first (see depthOf).
+  // Nature fades in (see-through until whole, its nearest surface only: see wildDepthFirst), and its shadow with
+  // it, thinly at first (see depthOf).
   let natureNow = 1;
   const setNature = (k: number) => {
     if (k === natureNow) return;
@@ -1031,12 +1060,13 @@ ${sh.fragmentShader}`
     const through = k < 0.999;
     if (wild.transparent !== through) { wild.transparent = through; wild.needsUpdate = true; }
     for (const m of natureMeshes) { m.visible = k > 0.001; m.castShadow = k > 0.02; }
+    for (const m of natureFirst) m.visible = through && k > 0.001;
   };
 
   // — every program, compiled up front —
   // Once the page has made what moves (just after the world is built), while it is idle: each surface both solid
   // and see-through (what fades is drawn see-through while it does), the night's glow, the sky of the other
-  // theme, every pass of the picture's. (The shadow's own programs are made by the first frames.) So nothing is
+  // theme, every pass of the picture's, and the shadow's own (the first frame makes most). So nothing is
   // compiled in the middle of the animation, nor as the theme changes. Where the graphics card compiles on
   // threads of its own (KHR_parallel_shader_compile) none of it holds up the page.
   let gone = false;
@@ -1050,11 +1080,20 @@ ${sh.fragmentShader}`
     const was = fading.map((m) => m.transparent);
     for (const through of [true, false]) {
       for (const m of fading) { m.transparent = through; m.needsUpdate = true; }
+      for (const m of natureFirst) m.visible = through;
       await renderer.compileAsync(scene, camera);
       if (gone) return;
       renderer.setRenderTarget(post.main);
     }
     fading.forEach((m, i) => { m.transparent = was[i]; m.needsUpdate = true; });
+    natureFirst.forEach((m) => { m.visible = wild.transparent && natureNow > 0.001; });
+    // (And nature's shadow, which is drawn only once nature has begun to come in, maybe well into the page:
+    // compileAsync makes no shadow programs, so one frame is drawn here with nature casting, under the same light
+    // as every frame after the first, and its program is made now.)
+    for (const m of natureMeshes) { m.visible = true; m.castShadow = true; }
+    renderer.setRenderTarget(post.main);
+    renderer.render(scene, camera);
+    for (const m of natureMeshes) { m.visible = natureNow > 0.001; m.castShadow = natureNow > 0.02; }
     post.compile();
     renderer.setRenderTarget(null);
   };
@@ -1070,20 +1109,28 @@ ${sh.fragmentShader}`
 
   // — framing the page's view —
   let size = { w: 0, h: 0, dpr: 0, samples: 0, dof: false, bloom: 0 };
+  let pendingSince = 0;
   const lastView = { tx: NaN, ty: NaN, z: NaN };
   const centre = new Vector3(), light = new Vector3();
   const render = (view: View3D) => {
     const { w, h } = view;
     if (!w || !h) return;
-    // The governor's view of the last frames; a new tier's shading is taken at once, its size when the camera
-    // is at rest (or the page's size changes anyway).
-    if (governor.frame(performance.now())) applyTier(false);
-    const atRest = view.tx === lastView.tx && view.ty === lastView.ty && view.z === lastView.z;
+    // The governor's view of the last frames. A new tier's depth of field and glow fade (post.ts); the rest of
+    // it (the picture's size and samples, the shadow's map and reads) waits for a moment it will not be seen: the
+    // picture covered, the page's size changing anyway, or the camera racing past (where a frame's change is lost
+    // in the motion); or, failing those, a long while at rest.
+    const now = performance.now();
+    if (governor.frame(now) && !pendingSince) pendingSince = now;
+    const moved = Math.abs(view.tx - lastView.tx) + Math.abs(view.ty - lastView.ty);
     lastView.tx = view.tx; lastView.ty = view.ty; lastView.z = view.z;
-    if (governor.pending && (atRest || w !== size.w || h !== size.h)) { governor.pending = null; applyTier(true); }
+    if (governor.pending && (view.covered || w !== size.w || h !== size.h || moved > RACING || now - pendingSince > PENDING_MAX)) {
+      governor.pending = null;
+      pendingSince = 0;
+      applyTier(true);
+    }
     const tier = governor.pending ? { ...governor.tier, ...TIER_HOLD(size) } : governor.tier;
     const dpr = Math.min(view.dpr, tier.dpr);
-    const bloomMips = theme.bloom > 0 ? governor.tier.bloomMips : 0;
+    const bloomMips = governor.tier.bloomMips;
     // (Eight samples only where the picture is small enough for them to be cheap.)
     const samples = tier.samples > 4 && w * h * dpr * dpr > 4.2e6 ? 4 : tier.samples;
     if (w !== size.w || h !== size.h || dpr !== size.dpr || samples !== size.samples || governor.tier.dof !== size.dof || bloomMips !== size.bloom) {
@@ -1166,6 +1213,8 @@ ${sh.fragmentShader}`
 
 // (While a change of tier waits for the camera to be at rest, the picture keeps its size and samples.)
 const TIER_HOLD = (size: { dpr: number; samples: number }) => ({ dpr: size.dpr || 2, samples: size.samples || 4 });
+// (Racing past: the camera moved this many CSS pixels in a frame. Or waiting this long, ms, at the most.)
+const RACING = 14, PENDING_MAX = 12000;
 
 // (So M is used where models refer to materials by number.)
 export { M };

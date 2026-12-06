@@ -52,6 +52,9 @@ export const MATERIALS = [
   'sign', 'solar', 'dockdoor', 'rubber', 'canvas', 'flower',
   'leaf3', 'leaf4',
   'barn', 'flood',
+  // (An office's room with its lights off: its glass as the rest by day, dark by night. A machine's hi-vis paint
+  // that does not shine by night, as a vest's does.)
+  'glassoff', 'plant',
 ] as const;
 export type MaterialName = (typeof MATERIALS)[number];
 export const M = Object.fromEntries(MATERIALS.map((m, i) => [m, i])) as Record<MaterialName, number>;
@@ -89,6 +92,7 @@ const DAY: Theme = {
     dockdoor: { albedo: '#aeb6b3', rough: 0.6 }, rubber: { albedo: '#2a2f2f', rough: 0.95 }, canvas: { albedo: '#f2ede2' }, flower: { albedo: '#e6a0b0' },
     leaf3: { albedo: '#8fcb94' }, leaf4: { albedo: '#3e8a72' },
     barn: { albedo: '#9d4e3e', rough: 0.9 }, flood: { albedo: '#000000' },
+    glassoff: { albedo: '#5f7f80', rough: 0.25, spec: 1.5 }, plant: { albedo: '#e9d34a' },
   },
 };
 
@@ -107,8 +111,8 @@ const NIGHT: Theme = {
     glass: { albedo: '#1b2a2c', glow: '#ffc874', strength: 1.3, rough: 0.3, spec: 1.5 }, hill: { albedo: '#25443a' }, pallet: { albedo: '#9b7145' },
     pine: { albedo: '#22594a' }, panel: { albedo: '#183a44', rough: 0.3, spec: 1.5 }, beam: { albedo: '#000000', glow: '#ffe8a8', strength: 0.5 },
     lamp: { albedo: '#fff0c0', glow: '#ffdf8a', strength: 3.2 },
-    asphalt: { albedo: '#172022', rough: 0.95 }, lane: { albedo: '#cfc5a8' }, wheat: { albedo: '#4c4430' },
-    soil: { albedo: '#3a3026' }, pasture: { albedo: '#2a3d2e' }, plaza: { albedo: '#243233' }, rail: { albedo: '#5c6d6c', rough: 0.5 },
+    asphalt: { albedo: '#172022', rough: 0.95 }, lane: { albedo: '#cfc5a8' }, wheat: { albedo: '#47463a' },
+    soil: { albedo: '#3a3832' }, pasture: { albedo: '#2a3d2e' }, plaza: { albedo: '#243233' }, rail: { albedo: '#5c6d6c', rough: 0.5 },
     shadow: { albedo: '#000000' }, water: { albedo: '#0e3b44', rough: 0.12 }, foam: { albedo: '#3b6a72' }, sand: { albedo: '#4b4a3e' },
     glow: { albedo: '#000000', glow: '#ffd98a', strength: 0.55 },
     tyre: { albedo: '#0d1212', rough: 0.9 }, metal: { albedo: '#5d6868', rough: 0.4, spec: 1.3 }, leaf: { albedo: '#3a7d60' }, leaf2: { albedo: '#2c6450' },
@@ -126,6 +130,7 @@ const NIGHT: Theme = {
     dockdoor: { albedo: '#4d5858', rough: 0.6 }, rubber: { albedo: '#141a1a', rough: 0.95 }, canvas: { albedo: '#7c8282' }, flower: { albedo: '#8a5a66' },
     leaf3: { albedo: '#4a8560' }, leaf4: { albedo: '#245a4b' },
     barn: { albedo: '#4c2f2a', rough: 0.9 }, flood: { albedo: '#000000', glow: '#e4efe6', strength: 0.3 },
+    glassoff: { albedo: '#22302f', glow: '#9fd4ff', strength: 0.08, rough: 0.15, spec: 1.7 }, plant: { albedo: '#8f8236' },
   },
 };
 
