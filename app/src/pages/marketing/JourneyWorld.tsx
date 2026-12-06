@@ -10,8 +10,8 @@ import { inkIsUp, inkPrelude } from '../../lib/inkTransition';
 import { prefersReducedMotion, progressOf } from '../../lib/scrollFx';
 import {
   ASIDE_AT, CLOUDS, CRUISE, FERRIES, FORKLIFTS, FREIGHT, HITCH, LEG_SECONDS, LOADERS, OUR_LANE, PLACES, RAIL_Y,
-  ROUTE_LENGTH, STOPS, STOP_AT, TAKES_OVER, TRAFFIC, WALKERS, aboardAt, alongInto, buildWorld, cloudAt, easeInOut,
-  freightAt, iso, journeyAt, legAt, momentOf, shareOf, shuttleInto, stopAt, tagOf, trainAt,
+  ROUTE_LENGTH, STOPS, STOP_AT, TAKES_OVER, TRAFFIC, TRAFFIC_AXLES, WALKERS, aboardAt, alongInto, buildWorld, cloudAt,
+  deckPose, easeInOut, freightAt, iso, journeyAt, legAt, momentOf, shareOf, shuttleInto, stopAt, tagOf, trainAt,
   type Place, type Pt, type Shuttling,
 } from './miniature';
 import { makeRoadLights } from './roadLights';
@@ -493,6 +493,7 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
     const pose = rigPose(), rigs = [pose, rigPose(), rigPose(), rigPose(), rigPose()];
     const traffic = new Traffic();
     const walk: Shuttling = { x: 0, y: 0, yaw: 0, face: 0, out: true, speed: 0, walked: 0 };
+    const tilt = { lift: 0, pitch: 0 };
     const roadPt = { x: 0, y: 0 };
     let tick60 = 0;
 
@@ -755,7 +756,10 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
         TRAFFIC.forEach((_, i) => {
           const drive = traffic.at[i];
           const car = m3.cars[i];
-          car.place(drive.x, drive.y, drive.yaw);
+          // (Over the level crossing it rides up and over the deck on its wheels.)
+          const axles = TRAFFIC_AXLES[TRAFFIC[i].model];
+          deckPose(drive.x, drive.y, drive.yaw, axles[0], axles[1], tilt);
+          car.place(drive.x, drive.y, drive.yaw, tilt.lift, tilt.pitch);
           // (Out on the road or waiting out of sight: changed only where it cannot be seen.)
           if (drive.shown !== carShown[i] && (carShown[i] < 0 || offScreen(drive.x, drive.y))) {
             carShown[i] = drive.shown;
@@ -777,7 +781,10 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
         });
         FERRIES.forEach((sh, i) => {
           shuttleInto(sh, c, walk);
-          m3.boats[i].place(walk.x, walk.y, walk.yaw);
+          // (Rolling and pitching a little on the swell, a hair lower in the water so that its hull never lifts
+          // clear of it as it rolls.)
+          const swell = e.lively ? 1 : 0;
+          m3.boats[i].place(walk.x, walk.y, walk.yaw, swell * -0.1, swell * 0.016 * Math.sin(c * 0.9 + i * 2.1), swell * 0.035 * Math.sin(c * 1.3 + i));
         });
         const tr = trainAt(c);
         m3.train.place(tr.x, RAIL_Y, 0);

@@ -19,6 +19,7 @@
 //   follow   1: centre the picture on your truck (with `truck`)
 //   shift    px the camera is moved by (x, and half as much in y), to try sub-pixel steps
 //   grid     1: drawn as the page draws it, on whole pixels and slid by the rest (see draw)
+//   carx     the first car put at (carx, cary) facing cardir (radians; default pi/2, +y): over the level crossing, ~623, 880
 //   trainx   the train placed with its middle at this x on the rails (to see it at the level crossing, ~620)
 //
 // For frames in a row (a script's bursts), window.__lab.at(truck, t, follow?) sets everything out again for
@@ -27,7 +28,7 @@
 // When the picture is drawn, window.__done is true (for a script taking screenshots).
 import {
   buildWorld, iso, journeyAt, trafficInto, shuttleInto, trainAt, cloudAt, TRAFFIC, FORKLIFTS, WALKERS, FERRIES, CLOUDS,
-  RAIL_Y, FREIGHT, OUR_LANE, type World, type Driving, type Shuttling,
+  RAIL_Y, FREIGHT, OUR_LANE, TRAFFIC_AXLES, deckPose, type World, type Driving, type Shuttling,
 } from '../src/pages/marketing/miniature';
 import { Exhaust, poseRig, rigPose } from '../src/pages/marketing/world3d/rig';
 import { createWorld3D, makeMovers } from '../src/pages/marketing/world3d';
@@ -73,6 +74,7 @@ all.forEach((m) => m.show(false));
 const pose = rigPose();
 const drive: Driving = { x: 0, y: 0, yaw: 0, shown: 0 };
 const walk: Shuttling = { x: 0, y: 0, yaw: 0, face: 0, out: true, speed: 0, walked: 0 };
+const tilt = { lift: 0, pitch: 0 };
 // Your truck at a moment of the journey, and the camera on it if asked.
 const truckAt = (u: number, follow: boolean) => {
   const m = journeyAt(u);
@@ -88,10 +90,17 @@ const truckAt = (u: number, follow: boolean) => {
 // The world's life at moment t.
 const lifeAt = (t: number) => {
   view.seconds = t;
-  TRAFFIC.forEach((v, i) => { trafficInto(v, t, drive); mv.cars[i].place(drive.x, drive.y, drive.yaw); mv.cars[i].fade(1); mv.cars[i].show(drive.shown > 0); });
+  TRAFFIC.forEach((v, i) => {
+    trafficInto(v, t, drive);
+    // (carx/cary: the first car put there instead, facing cardir radians: to see it over the level crossing...)
+    if (i === 0 && q.has('carx')) { drive.x = num('carx', 0); drive.y = num('cary', 0); drive.yaw = num('cardir', Math.PI / 2); drive.shown = 1; }
+    const ax = TRAFFIC_AXLES[v.model];
+    deckPose(drive.x, drive.y, drive.yaw, ax[0], ax[1], tilt);
+    mv.cars[i].place(drive.x, drive.y, drive.yaw, tilt.lift, tilt.pitch); mv.cars[i].fade(1); mv.cars[i].show(drive.shown > 0);
+  });
   FORKLIFTS.forEach((sh, i) => { shuttleInto(sh, t, walk); mv.lifts[i].place(walk.x, walk.y, walk.face); mv.lifts[i].part('load', walk.out); mv.lifts[i].show(true); });
   WALKERS.forEach((sh, i) => { shuttleInto(sh, t, walk); mv.people[i].place(walk.x, walk.y, walk.yaw, 0.07 * Math.min(1, walk.speed / 1.4) * (0.5 - 0.5 * Math.cos((walk.walked / 0.75) * Math.PI * 2))); mv.people[i].show(true); });
-  FERRIES.forEach((sh, i) => { shuttleInto(sh, t, walk); mv.boats[i].place(walk.x, walk.y, walk.yaw); mv.boats[i].show(true); });
+  FERRIES.forEach((sh, i) => { shuttleInto(sh, t, walk); mv.boats[i].place(walk.x, walk.y, walk.yaw, -0.1, 0.016 * Math.sin(t * 0.9 + i * 2.1), 0.035 * Math.sin(t * 1.3 + i)); mv.boats[i].show(true); });
   // (trainx: the train put at that x instead, wholly seen: to look at it on the rails, at the level crossing...)
   const tr = q.has('trainx') ? { x: num('trainx', 0), fade: 1 } : trainAt(t); mv.train.place(tr.x, RAIL_Y, 0); mv.train.fade(1); mv.train.show(tr.fade > 0);
   world.turbines.forEach((tb, i) => { mv.rotors[i].place(tb.x, tb.y, Math.PI / 4); mv.rotors[i].spin(t); mv.rotors[i].show(true); });
@@ -117,6 +126,8 @@ if (room) {
 
 w3.nature(num('nature', 1));
 w3.focus(num('focus', 0.5));
+// (Your truck's exhaust, for drives: made before the trail below, as making it clears every puff.)
+const exhaust = new Exhaust(w3.smoke);
 if (q.get('smoke') === '1') {
   // A trail of puffs rising and spreading from a point in the middle of the picture, thinning as they go.
   for (let i = 0; i < w3.smoke.count; i++) {
@@ -182,7 +193,6 @@ if (q.get('count') === '1') {
   (window as unknown as { __count: unknown }).__count = { total, byKind, movers };
 }
 // Frames in a row, for a script (see the top).
-const exhaust = new Exhaust(w3.smoke);
 const at = (u: number, tt: number, follow = false) => { lifeAt(tt); truckAt(u, follow); draw(); };
 // One frame of a drive: your truck at moment u, `dt` seconds after the last, its exhaust with it.
 let clock = t;

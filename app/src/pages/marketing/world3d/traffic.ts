@@ -3,7 +3,7 @@
 // reader scrolls, so it can be in a junction at any moment: a vehicle about to run into it, or into another
 // vehicle held up ahead of it, slows to a stop and waits, then goes on, a little quicker than before until it is
 // back on its timetable. (So nothing ever drives through anything, and nothing jumps.) No allocation per frame.
-import { TRAFFIC, TRAFFIC_MODELS, trafficInto, type Driving } from '../miniature';
+import { CROSSING_XS, RAIL_Y, TRAFFIC, TRAFFIC_MODELS, TRAIN_LENGTH, TRAIN_SPEED, trafficInto, trainXAt, type Driving } from '../miniature';
 import type { RigPose } from './rig';
 
 // How far ahead a vehicle looks (seconds of its own way), how much room it keeps (units), how quickly it slows
@@ -39,6 +39,10 @@ const SIZES = TRAFFIC_MODELS.map((boxes) => {
 });
 // Your rig as boxes: the tractor's and the trailer's (in their own frames, as models/vehicles.ts draws them).
 const TRACTOR_BOX = { x0: -2.8, x1: 9.45, hw: 2.65 }, TRAILER_BOX = { x0: -9.7, x1: 8.1, hw: 2.65 };
+// The train, and the line ahead of it for as long as a vehicle takes to get over a level crossing (WARN seconds):
+// a vehicle about to go onto a crossing with the train that near waits for it to pass; one already on it (on the
+// line's width, TRACK either side of it) gets over it, quickly.
+const WARN = 2.4, TRACK = 3.0;
 
 export class Traffic {
   readonly at: Driving[] = TRAFFIC.map(() => ({ x: 0, y: 0, yaw: 0, shown: 0 }));
@@ -50,6 +54,8 @@ export class Traffic {
   private fleeing = new Uint8Array(TRAFFIC.length);
   private rig: Obb[] = [];
   private look: Driving = { x: 0, y: 0, yaw: 0, shown: 0 };
+  private train = obb();
+  private tracks = CROSSING_XS.map((x) => { const o = obb(); setObb(o, x, RAIL_Y, 0, -7, 7, TRACK); return o; });
 
   // A frame: the world's clock `seconds`, `dt` seconds after the last; your rig where it is and where it is
   // about to be either way (the reader can scroll it on or back), or none.
@@ -62,6 +68,8 @@ export class Traffic {
       setObb(this.rig[k * 2 + 1], rig.trailer.x, rig.trailer.y, rig.trailer.yaw, TRAILER_BOX.x0 - room, TRAILER_BOX.x1 + room, TRAILER_BOX.hw + 0.3);
     });
     const rigBoxes = rigs.length * 2;
+    const front = trainXAt(seconds);
+    setObb(this.train, front, RAIL_Y, 0, -TRAIN_LENGTH - 2, TRAIN_SPEED * WARN, TRACK);
     for (let i = 0; i < n; i++) {
       const v = TRAFFIC[i], size = SIZES[v.model];
       trafficInto(v, seconds - this.lag[i], this.at[i]);
@@ -78,6 +86,11 @@ export class Traffic {
       let held = false, under = false;
       for (let k = 0; k < rigBoxes && !held; k++) held = meets(this.ahead[i], this.rig[k]);
       for (let k = 0; k < rigBoxes && !under; k++) under = meets(this.now[i], this.rig[k]);
+      // (The train: wait for it short of the line; on the line already, get over it.)
+      let onLine = false, near = false;
+      for (const t of this.tracks) if (meets(this.now[i], t)) { onLine = true; near ||= meets(this.train, t); }
+      if (onLine) under ||= near;
+      else held ||= meets(this.ahead[i], this.train);
       this.fleeing[i] = under && !held ? 1 : 0;
       if (held) { this.blocked[i] = n; continue; }
       const p = this.at[i], c = Math.cos(p.yaw), s = Math.sin(p.yaw);

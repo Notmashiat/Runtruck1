@@ -453,6 +453,8 @@ const boxTruck: Box[] = [
 export const TRAFFIC_MODELS: Box[][] = [car('white'), van('sun'), car('wine'), boxTruck, car('sun'), van('white')];
 // (What each of those is.)
 export const TRAFFIC_KINDS: TagKind[] = ['car', 'van', 'car', 'boxtruck', 'car', 'van'];
+// (Where each one's axles are along it, rear and front: models/vehicles.ts draws its wheels there.)
+export const TRAFFIC_AXLES: [number, number][] = [[-1.85, 1.85], [-2.25, 2.2], [-1.85, 1.85], [-2.9, 3.55], [-1.85, 1.85], [-2.25, 2.2]];
 
 // A forklift, and the pallet on its forks.
 export const FORKLIFT: Box[] = ([
@@ -474,7 +476,7 @@ export const PERSON: Box[] = ([
 
 // A goods train: a locomotive and six wagons, facing +x, its front at 0.
 const WAGONS: Mat[] = ['sun', 'white', 'wine', 'white', 'sun', 'wine'];
-const TRAIN_LENGTH = 16 + WAGONS.length * 15;
+export const TRAIN_LENGTH = 16 + WAGONS.length * 15;
 export const TRAIN: Box[] = ([
   { x: -16, y: -2.4, z: 0.4, w: 16, d: 4.8, h: 0.8, mat: 'dark' },
   { x: -16, y: -2.4, z: 1.2, w: 16, d: 4.8, h: 5, mat: 'wine' },
@@ -490,10 +492,37 @@ export const TRAIN: Box[] = ([
 export const RAIL_Y = 880;
 // The line runs from out of sight in the west to out of sight over the sea in the east.
 const RAIL_FROM = 120, RAIL_TO = 1330;
-const TRAIN_SPEED = 26;
+export const TRAIN_SPEED = 26;
+// Where a road crosses the line, a level crossing (models/rail.ts): its deck as high as the rails' heads across
+// the line (DECK.flat either side of it), and eased down to the road either side, to DECK.foot. A vehicle
+// crossing it rides up over it on its wheels (deckPose).
+export const DECK = { top: 0.46, flat: 3.6, foot: 8.2 };
+export const CROSSING_XS: number[] = ROADS.flatMap(({ points }) => points.slice(1).flatMap((b, i) => {
+  const a = points[i];
+  return a.x === b.x && Math.min(a.y, b.y) <= RAIL_Y && Math.max(a.y, b.y) >= RAIL_Y ? [a.x] : [];
+}));
+// The deck's height at (x, y): 0 off it.
+export function deckAt(x: number, y: number): number {
+  const dy = Math.abs(y - RAIL_Y);
+  if (dy >= DECK.foot) return 0;
+  for (const cx of CROSSING_XS) if (Math.abs(x - cx) < HALF) return DECK.top * smooth((DECK.foot - dy) / (DECK.foot - DECK.flat));
+  return 0;
+}
+// A vehicle at (x, y) facing `yaw`, its axles `rear` and `front` along it: how high its middle is lifted and how
+// far it is pitched (radians, nose up) where its wheels ride over a crossing's deck; into `out`.
+export function deckPose(x: number, y: number, yaw: number, rear: number, front: number, out: { lift: number; pitch: number }) {
+  out.lift = 0; out.pitch = 0;
+  if (Math.abs(y - RAIL_Y) > DECK.foot + 6) return out;
+  const c = Math.cos(yaw), s = Math.sin(yaw);
+  const hr = deckAt(x + c * rear, y + s * rear), hf = deckAt(x + c * front, y + s * front);
+  out.pitch = Math.atan2(hf - hr, front - rear);
+  out.lift = hr + ((hf - hr) * -rear) / (front - rear);
+  return out;
+}
+// (Where its front is at a moment, the same as trainAt's, without making anything.)
+export const trainXAt = (seconds: number) => RAIL_FROM + ((seconds * TRAIN_SPEED) % (RAIL_TO - RAIL_FROM + TRAIN_LENGTH + 100));
 export function trainAt(seconds: number): { x: number; fade: number } {
-  const run = RAIL_TO - RAIL_FROM + TRAIN_LENGTH + 100;
-  const x = RAIL_FROM + ((seconds * TRAIN_SPEED) % run);
+  const x = trainXAt(seconds);
   const fade = Math.min(1, Math.max(0, (x - RAIL_FROM - 10) / 40), Math.max(0, (RAIL_TO - (x - TRAIN_LENGTH) - 10) / 40));
   return { x, fade };
 }
@@ -699,6 +728,8 @@ function roadRects(points: Pt[], loop: boolean, pad: number): Rect[] {
 // road meets a main one, and zebra crossings by downtown. A road that runs on out of sight (`onward`) runs on, as
 // asphalt, well past where any screen could see it end.
 const FILLET = 8;
+// (Inside a bend the corner is rounder: your trailer, which cuts inside a turn, keeps clear of its kerb.)
+const BEND_FILLET = 12;
 const ONWARD = 700;
 // Where the zebra crossings are: across a side road where it meets the main one (its junction and the way the
 // side road leaves it), or across a road at a point along it.
@@ -775,12 +806,13 @@ function roadSurface(paths: [Pt[], boolean, boolean?][]): Patch[] {
     // Each corner between two arms at right angles: filled out in a curve, its kerb along the curve.
     for (const d1 of arms) for (const d2 of arms) {
       if (d1.x * d2.x + d1.y * d2.y !== 0 || (d1.x === 0 && d2.x !== 0)) continue;
+      const F = bend(k) ? BEND_FILLET : FILLET;
       const c = P(k.x + HALF * (d1.x + d2.x), k.y + HALF * (d1.y + d2.y));
-      const f = P(c.x + FILLET * (d1.x + d2.x), c.y + FILLET * (d1.y + d2.y));
+      const f = P(c.x + F * (d1.x + d2.x), c.y + F * (d1.y + d2.y));
       // (A little over the asphalt on both sides, so that it never only meets it at an edge.)
-      const points = [at(c, d1, -1, d2, -1), at(c, d1, FILLET, d2, -1), ...arc(f, FILLET, d1, d2, 10), at(c, d1, -1, d2, FILLET)];
-      const curb = arc(f, FILLET - 0.35, d1, d2, 8).map(xy);
-      out.push({ kind: 'asphalt', points, kerb: curb, cut: span([at(c, d1, 0, d2, 0), at(c, d1, FILLET, d2, FILLET)]) });
+      const points = [at(c, d1, -1, d2, -1), at(c, d1, F, d2, -1), ...arc(f, F, d1, d2, 12), at(c, d1, -1, d2, F)];
+      const curb = arc(f, F - 0.35, d1, d2, 10).map(xy);
+      out.push({ kind: 'asphalt', points, kerb: curb, cut: span([at(c, d1, 0, d2, 0), at(c, d1, F, d2, F)]) });
     }
     if (!bend(k)) continue;
     // A bend: the outside of it round, about its inside corner.

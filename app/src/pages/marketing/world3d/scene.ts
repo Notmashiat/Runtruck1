@@ -28,7 +28,7 @@ import {
   RGFormat, Scene, ShaderChunk, ShapeUtils, UnsignedByteType, Vector2, Vector3, Vector4, WebGLRenderer,
   type Material, type Texture,
 } from 'three';
-import type { Box, Heading, Patch, Tag, World } from '../miniature';
+import { DECK, RAIL_Y, type Box, type Heading, type Patch, type Tag, type World } from '../miniature';
 import { bakeCorners, heights } from './ao';
 import { Shapes, THIN } from './geometry';
 import { DRAWERS } from './models';
@@ -48,8 +48,9 @@ export interface View3D { tx: number; ty: number; z: number; w: number; h: numbe
 
 export interface Mover {
   // Where it is: on the ground at (x, y), facing `heading` (or `yaw`, radians, 0 facing +x and turning toward
-  // +y), lifted by `lift`.
-  place(x: number, y: number, heading: Heading | number, lift?: number): void;
+  // +y), lifted by `lift`, its nose pitched up by `pitch` and rolled by `roll` (radians, toward its right side).
+  // (Its shade on the ground stays on the ground.)
+  place(x: number, y: number, heading: Heading | number, lift?: number, pitch?: number, roll?: number): void;
   fade(opacity: number): void;
   show(on: boolean): void;
   part(name: string, on: boolean): void;
@@ -713,7 +714,8 @@ ${sh.fragmentShader}`
       if (b.mat === 'beam') plain(b, glows, 0);
       else plain(b, b.nature ? t.wild : t.built);
     }
-    const rails = world.boxes.filter((b) => b.tag?.kind === 'railway' && b.tag.s !== 2).map((b): [number, number, number, number] => [b.x, b.y, b.x + b.w, b.y + b.d]);
+    // (Open as far as the level crossing's deck reaches either side of the line.)
+    const rails = world.boxes.filter((b) => b.tag?.kind === 'railway' && b.tag.s !== 2).map((b): [number, number, number, number] => [b.x, RAIL_Y - DECK.foot - 0.1, b.x + b.w, RAIL_Y + DECK.foot + 0.1]);
     kerbs(world.flats, rails, (x, y, w, d) => tileOf(x + w / 2, y + d / 2).built.box(x, y, 0, w, d, 0.32, 'kerb'), (ax, ay, bx, by) => {
       // (A short straight piece from a to b, a hair longer, so that pieces meet without a gap round the curve.)
       const len = Math.hypot(bx - ax, by - ay) + 0.12;
@@ -912,10 +914,20 @@ ${sh.fragmentShader}`
     movers.push(g);
     let shownOpacity = 1;
     if (spec.cloud) cloudMovers.push({ g, ...spec.cloud, opacity: () => shownOpacity });
+    // (Turned about its facing first, then pitched about its width, then rolled about its length.)
+    g.rotation.order = 'YZX';
+    const flat = contact?.mesh;
+    if (flat) flat.rotation.order = 'XZY';
+    let tilted = false;
     return {
-      place(x, y, heading, lift = 0) {
+      place(x, y, heading, lift = 0, pitch = 0, roll = 0) {
         g.position.set(x, lift, y);
-        g.rotation.y = -(typeof heading === 'number' ? heading : HEADING_YAW[heading]);
+        g.rotation.set(roll, -(typeof heading === 'number' ? heading : HEADING_YAW[heading]), pitch);
+        if (!flat || (!tilted && lift === 0 && pitch === 0 && roll === 0)) return;
+        // (The shade undone from the lift and the tilt: flat on the ground under it.)
+        flat.rotation.set(-roll, 0, -pitch);
+        flat.position.set(0, -lift, 0).applyEuler(flat.rotation);
+        tilted = lift !== 0 || pitch !== 0 || roll !== 0;
       },
       fade(o) {
         if (o === shownOpacity) return;

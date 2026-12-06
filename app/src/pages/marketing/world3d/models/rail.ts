@@ -1,12 +1,13 @@
 // The railway along the south ('railway'), in lengths of up to 60 units: a bed of pale ballast with sloping
 // shoulders, concrete sleepers across it, and two steel rails standing proud on them, their heads polished
-// bright. Where the road south crosses the line, a level crossing: a concrete deck flush with the road, the
-// rails going on across it at their own height on rubber seats, and a crossbuck at each side. At the line's western end, a buffer stop; out on the causeway,
+// bright. Where the road south crosses the line, a level crossing: a concrete deck as high as the rails, eased
+// down to the road either side, the rails going on across it at their own height, and a crossbuck at each side. At the line's western end, a buffer stop; out on the causeway,
 // the concrete blocks along its sides.
 //
 // The train runs on the rails' heads: RAIL_TOP (vehicles.ts) is how high they are, and the train is lifted by it.
 import { BufferGeometry, ExtrudeGeometry, Matrix4, Shape } from 'three';
-import { ROADS, RAIL_Y } from '../../miniature';
+import { CROSSING_XS, DECK, RAIL_Y } from '../../miniature';
+import { smooth } from '../path';
 import type { Paint, Shapes } from '../geometry';
 import type { Drawer } from './common';
 import { shell } from './port';
@@ -43,11 +44,7 @@ function lay(out: Shapes, g: BufferGeometry, x0: number, len: number, y: number,
 }
 
 // Where roads cross the line: the stretches of x the crossing takes (the road; its kerbs stop at the line).
-const CROSSINGS: [number, number][] = ROADS.flatMap(({ points }) => points.slice(1).flatMap((b, i) => {
-  const a = points[i];
-  if (a.x !== b.x || Math.min(a.y, b.y) > RAIL_Y || Math.max(a.y, b.y) < RAIL_Y) return [];
-  return [[a.x - HALF, a.x + HALF] as [number, number]];
-}));
+const CROSSINGS: [number, number][] = CROSSING_XS.map((x) => [x - HALF, x + HALF]);
 
 export const railway: Drawer = (tag, _boxes, out) => {
   const y = RAIL_Y;
@@ -78,16 +75,23 @@ export const railway: Drawer = (tag, _boxes, out) => {
   }
 };
 
-// A level crossing about x: a concrete deck flush with the road, the rails going on across it at the line's own
-// height (the train runs on their heads all the way: RAIL_TOP), each on a seat of rubber, and a crossbuck on a
-// post at each side.
+// The crossing's deck, across the line (miniature.ts: DECK, deckAt): level with the rails' heads, all but their
+// last few hundredths, and eased down to the road either side (under the road's surface at its feet).
+const DECK_SHAPE = () => {
+  const z = (u: number) => DECK.top * smooth((DECK.foot - u) / (DECK.foot - DECK.flat));
+  const pts = [-DECK.foot, -0.02, DECK.foot, -0.02];
+  for (let i = 8; i >= 0; i--) { const u = DECK.flat + ((DECK.foot - DECK.flat) * i) / 8; pts.push(u, z(u)); }
+  for (let i = 0; i <= 8; i++) { const u = DECK.flat + ((DECK.foot - DECK.flat) * i) / 8; pts.push(-u, z(u)); }
+  return section('deck', pts);
+};
+// A level crossing about x: a concrete deck as high as the rails, eased down to the road (vehicles ride over
+// it: miniature.ts, deckPose), the rails going on across it at the line's own height (the train runs on their
+// heads all the way: RAIL_TOP), and a crossbuck on a post at each side.
 function crossing(out: Shapes, x: number) {
   const y = RAIL_Y, half = HALF;
-  out.box(x - half, y - 3.6, 0, 2 * half, 7.2, 0.1, { top: 'concrete', side: 'concrete' });
-  for (const g of [-GAUGE, GAUGE]) {
-    out.box(x - half, y + g - 0.3, 0.1, 2 * half, 0.6, BED + SLEEPER - 0.1, 'rubber');
-    lay(out, RAIL(), x - half, 2 * half, y + g, { top: 'metal', side: 'steel' });
-  }
+  // (A hair inside the road's width: its sides never lie in the kerbs' faces.)
+  lay(out, DECK_SHAPE(), x - half + 0.03, 2 * half - 0.06, y, { top: 'concrete', side: 'concrete' });
+  for (const g of [-GAUGE, GAUGE]) lay(out, RAIL(), x - half, 2 * half, y + g, { top: 'metal', side: 'steel' });
   for (const [px, py] of [[x - half - 2.2, y + 5.2], [x + half + 2.2, y - 5.2]]) {
     out.cylinder(px, py, 0, 0.12, 4.6, 'white', 0.1, 6);
     for (const s of [-1, 1]) out.rod([px - 1.05, py + 0.16, 4.1 - s * 0.75], [px + 1.05, py + 0.16, 4.1 + s * 0.75], 0.14, 'white', 4);
