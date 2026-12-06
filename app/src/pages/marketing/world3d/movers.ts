@@ -56,17 +56,18 @@ export function makeMovers(w3: World3D, world: World): Movers {
         }),
       },
     })),
-    // Clouds: soft heaps of puffs, high up, casting their shadows on the world.
-    clouds: CLOUDS.map((cl) => w3.mover({
+    // Clouds: seen only by their shadows, soft and faint, drifting over the world (a cloud drawn between the
+    // viewer and the world would hide what matters; scene.ts: MoverSpec.cloud).
+    clouds: CLOUDS.map((cl) => w3.mover({ see: true, shadow: false, cloud: { size: cl.size, height: CLOUD_HEIGHT }, draw: () => {} })),
+    // A puff of exhaust: a small soft heap of three rounded balls, thinning toward its edges.
+    puffs: Array.from({ length: PUFFS }, () => w3.mover({
       see: true,
       shadow: false,
       draw: (out) => {
-        const s = cl.size;
-        out.blob(-26 * s, 0, CLOUD_HEIGHT, 22 * s, 15 * s, 8 * s, 'cloud', 2);
-        out.blob(10 * s, 4 * s, CLOUD_HEIGHT + 1, 27 * s, 18 * s, 10 * s, 'cloud', 2);
-        out.blob(-6 * s, -9 * s, CLOUD_HEIGHT + 5, 19 * s, 14 * s, 10 * s, 'cloud', 2);
+        out.blob(0, 0, 0, 1, 1, 0.9, 'smoke', 2);
+        out.blob(0.55, 0.35, 0.3, 0.7, 0.7, 0.65, 'smoke', 2);
+        out.blob(-0.45, -0.3, 0.2, 0.65, 0.65, 0.6, 'smoke', 2);
       },
     })),
-    puffs: Array.from({ length: PUFFS }, () => w3.mover({ see: true, shadow: false, draw: (out) => out.blob(0, 0, 0, 1, 1, 1, 'smoke', 1) })),
   };
 }
