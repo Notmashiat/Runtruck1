@@ -289,7 +289,12 @@ const WATER_COLOUR = `
   float broken = smoothstep( -0.15, 0.25, seaNoise( vSea * 0.45 + vec2( uClock * 0.12, 0.0 ) ).x );
   float thin = clamp( 0.45 / seaFw, 0.0, 1.0 );
   float foam = ( 1.0 - smoothstep( 0.35, 1.2, seaShore ) ) * ( 0.45 + 0.3 * broken );
-  foam = max( foam, ( 1.0 - smoothstep( 0.0, 0.4, abs( seaShore - 0.35 - lapAt ) ) ) * broken * 0.45 * thin );
+  // (The lapping line in long soft pieces that waver in width and in and out from the shore, and fade rather
+  // than switch where they break: never an even dash, like a road's paint.)
+  float lapN = seaNoise( vSea * 0.06 - vec2( 0.0, uClock * 0.05 ) ).x;
+  float lapBroken = smoothstep( -0.4, 0.5, seaNoise( vSea * 0.15 + vec2( uClock * 0.05, 0.0 ) ).x );
+  float lapW = 0.25 + 0.3 * ( 0.5 + 0.5 * lapN );
+  foam = max( foam, ( 1.0 - smoothstep( 0.0, lapW, abs( seaShore - 0.35 - lapAt - 0.35 * lapN ) ) ) * lapBroken * 0.45 * thin );
   foam *= 1.0 - seaQuay;
   // Round what stands in the water: a thin ring, broken.
   foam = max( foam, ( 1.0 - smoothstep( 0.05, 0.55, seaHull ) ) * ( 0.35 + 0.35 * broken ) * thin );

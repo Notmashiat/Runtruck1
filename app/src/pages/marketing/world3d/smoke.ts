@@ -8,7 +8,7 @@ import {
 } from 'three';
 
 // (Enough for a plume of overlapping puffs at any speed the truck lets one out: rig.ts, Exhaust.)
-export const SMOKE = 72;
+export const SMOKE = 320;
 
 export interface Smoke {
   count: number;
@@ -50,8 +50,9 @@ export function makeSmoke(): { mesh: Mesh; smoke: Smoke; colour: Color; dispose(
       void main() {
         float r2 = dot( vXy, vXy );
         if ( r2 >= 1.0 ) discard;
-        // Soft all the way to its edge, a little lighter on top where the sky lights it.
-        float a = vAlpha * exp( -r2 * 2.6 ) * ( 1.0 - r2 );
+        // Soft all the way to its edge, broad and flat in the middle (so overlapping puffs run together into one
+        // wisp, not a row of beads), a little lighter on top where the sky lights it.
+        float a = vAlpha * ( 1.0 - smoothstep( 0.2, 1.0, sqrt( r2 ) ) );
         gl_FragColor = vec4( uColour * ( 0.92 + 0.12 * vXy.y ), a );
       }`,
   });

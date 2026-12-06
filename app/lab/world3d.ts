@@ -34,6 +34,7 @@ import {
 } from '../src/pages/marketing/miniature';
 import { Exhaust, poseRig, rigPose } from '../src/pages/marketing/world3d/rig';
 import { createWorld3D, makeMovers } from '../src/pages/marketing/world3d';
+import { canvasPixels } from '../src/pages/marketing/world3d/scene';
 import { Shapes } from '../src/pages/marketing/world3d/geometry';
 import { DRAWERS } from '../src/pages/marketing/world3d/models';
 import { plain } from '../src/pages/marketing/world3d/models/common';
@@ -149,17 +150,24 @@ if (q.get('smoke') === '1') {
   }
 }
 (window as unknown as { __quality: string }).__quality = w3.quality;
-// shift: px added to the camera's x (and half of it to y); grid=1 draws as the page does: the camera on whole
-// pixels of the screen's own, the canvas one pixel larger all round, never slid (JourneyWorld.tsx).
-const shift = num('shift', 0), onGrid = q.get('grid') === '1';
+// shift: px added to the camera's x (and half of it to y; or shifty, to y); grid=1 draws as the page does: the
+// camera on whole pixels of the drawing's own (World3D.ratio), the canvas one pixel larger all round, shown at
+// exactly its pixels' size, never slid (JourneyWorld.tsx).
+const shift = num('shift', 0), shiftY = num('shifty', shift / 2), onGrid = q.get('grid') === '1';
 const gridView = { ...view };
 if (onGrid) Object.assign(canvas.style, { position: 'absolute', left: '-1px', top: '-1px', width: `${W + 2}px`, height: `${H + 2}px`, willChange: 'transform' });
+let moved = false;
 const draw = () => {
-  const sx = view.tx + shift, sy = view.ty + shift / 2;
-  if (!onGrid) { w3.render({ ...view, tx: sx, ty: sy }); return; }
-  const g = view.dpr, gx = Math.round(sx * g) / g, gy = Math.round(sy * g) / g;
-  Object.assign(gridView, view, { tx: gx + 1, ty: gy + 1, w: W + 2, h: H + 2 });
+  const sx = view.tx + shift, sy = view.ty + shiftY;
+  if (!onGrid) { w3.render({ ...view, tx: sx, ty: sy, moving: moved }); return; }
+  Object.assign(gridView, view, { w: W + 2, h: H + 2, moving: moved });
+  const g = w3.ratio(gridView), gx = Math.round(sx * g) / g, gy = Math.round(sy * g) / g;
+  gridView.tx = gx + 1; gridView.ty = gy + 1;
+  const kx = canvasPixels(W + 2, g) / g / (W + 2), ky = canvasPixels(H + 2, g) / g / (H + 2);
+  canvas.style.transformOrigin = '0 0';
+  canvas.style.transform = kx !== 1 || ky !== 1 ? `scale(${kx}, ${ky})` : '';
   w3.render(gridView);
+  (window as unknown as { __ratio: number }).__ratio = g;
 };
 draw();
 const finish = () => requestAnimationFrame(() => { draw(); requestAnimationFrame(() => { (window as unknown as { __done: boolean }).__done = true; }); });
@@ -168,7 +176,9 @@ const tx0 = view.tx, panT0 = performance.now();
 const glide = () => {
   if (panning-- <= 0) { console.log("pan ms/frame", Math.round((performance.now() - panT0) / num("pan", 1))); view.tx = tx0; draw(); draw(); (window as unknown as { __quality: string }).__quality = w3.quality; finish(); return; }
   view.tx = tx0 + Math.sin(panning * 0.05) * 40;
+  moved = true;
   draw();
+  moved = false;
   requestAnimationFrame(glide);
 };
 if (q.get('check') === '1') {

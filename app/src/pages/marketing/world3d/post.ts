@@ -14,7 +14,13 @@
 // - a dither too fine to see, so that the haze and the night sky's gradients never show bands.
 //
 // What it costs: the picture (drawn once, its samples resolved once), then the final pass, one read of each
-// layer a pixel; the blurs are at a half to a thirty-second of the screen, a few reads a pixel each.
+// layer a pixel; the blurs are at a half to a sixteenth of the screen, a few reads a pixel each.
+//
+// The picture is drawn a little larger than the screen, its corner kept on a grid of 16 of its pixels that stays
+// put on the world (scene.ts: render, `place`), and every smaller copy is an exact half of the one before: each
+// pixel of every blurred copy covers the same piece of the world from one frame to the next while the camera
+// glides by whole pixels, so the blurs and the glow keep their shape and never shimmer. The final pass reads the
+// picture back at the screen's pixel plus that whole-pixel offset.
 import {
   Color, HalfFloatType, LinearFilter, Mesh, OrthographicCamera, BufferGeometry, Float32BufferAttribute,
   ShaderMaterial, SRGBColorSpace, UnsignedByteType, Vector2, Vector4, WebGLRenderTarget,
@@ -68,6 +74,7 @@ const UP = /* glsl */`
 
 const FINAL = /* glsl */`
   uniform sampler2D tMain;
+  uniform vec4 uPlace;      // where the screen's pixels are in the picture (offset, x and y from the bottom) and the screen's size
   uniform sampler2D tNear;
   uniform sampler2D tFar;
   uniform sampler2D tBloom;
@@ -92,21 +99,23 @@ const FINAL = /* glsl */`
     g = mix( vec3( dot( g, vec3( 0.2126, 0.7152, 0.0722 ) ) ), g, uGrade.y );
     return mix( d, g, k );
   }
+  uniform vec2 uSize;       // the picture's size
   void main() {
-    vec3 c = texture2D( tMain, vUv ).rgb;
-    float y = 1.0 - vUv.y;
+    vec2 uv = ( gl_FragCoord.xy + uPlace.xy ) / uSize;
+    vec3 c = texture2D( tMain, uv ).rgb;
+    float y = 1.0 - gl_FragCoord.y / uPlace.w;
     if ( uDof.x > 0.5 ) {
       // Sharp in a wide band about the focus, out of focus toward the top and the bottom.
       float f = uDof.y;
       float b = ( 1.0 - smoothstep( 0.02, max( 0.03, f - 0.3 ), y ) ) * uDof.z + smoothstep( min( 0.97, f + 0.3 ), 0.98, y ) * uDof.w;
       if ( b > 0.004 ) {
-        vec3 near = texture2D( tNear, vUv ).rgb;
-        vec3 far = 0.25 * ( texture2D( tFar, vUv + vec2( -0.5, -0.5 ) * uFarTexel ).rgb + texture2D( tFar, vUv + vec2( 0.5, -0.5 ) * uFarTexel ).rgb
-          + texture2D( tFar, vUv + vec2( -0.5, 0.5 ) * uFarTexel ).rgb + texture2D( tFar, vUv + vec2( 0.5, 0.5 ) * uFarTexel ).rgb );
+        vec3 near = texture2D( tNear, uv ).rgb;
+        vec3 far = 0.25 * ( texture2D( tFar, uv + vec2( -0.5, -0.5 ) * uFarTexel ).rgb + texture2D( tFar, uv + vec2( 0.5, -0.5 ) * uFarTexel ).rgb
+          + texture2D( tFar, uv + vec2( -0.5, 0.5 ) * uFarTexel ).rgb + texture2D( tFar, uv + vec2( 0.5, 0.5 ) * uFarTexel ).rgb );
         c = b < 0.5 ? mix( c, near, b * 2.0 ) : mix( near, far, b * 2.0 - 1.0 );
       }
     }
-    if ( uBloom.x > 0.5 ) c += texture2D( tBloom, vUv ).rgb * uBloom.y;
+    if ( uBloom.x > 0.5 ) c += texture2D( tBloom, uv ).rgb * uBloom.y;
     c = mix( c, uPaper, uGrade.z * ( 1.0 - smoothstep( 0.0, 0.32, y ) ) );
     vec3 d = grade( toScreen( c ), toScreen( uPaper ) );
     // (A dither of under half a step, the same each frame, so no gradient shows bands.)
@@ -141,7 +150,8 @@ export class Post {
   private glowK = -1;
   private glowMips = 0;
   private fadedAt = 0;
-  private size = new Vector2(1, 1);
+  private size = new Vector2(1, 1);        // the picture's (larger than the screen)
+  private screen = new Vector2(1, 1);      // the screen's
   private dpr = 1;
   private near: WebGLRenderTarget | null = null;
   private far: WebGLRenderTarget | null = null;
@@ -166,6 +176,7 @@ export class Post {
       vertexShader: FULL, fragmentShader: FINAL, depthTest: false, depthWrite: false,
       uniforms: {
         tMain: { value: null }, tNear: { value: null }, tFar: { value: null }, tBloom: { value: null },
+        uPlace: { value: new Vector4() }, uSize: { value: new Vector2(1, 1) },
         uFarTexel: { value: new Vector2() }, uDof: { value: new Vector4() }, uBloom: { value: new Vector2() },
         uPaper: { value: this.paper }, uTint: { value: this.tint }, uGrade: { value: new Vector4() },
       },
@@ -188,19 +199,22 @@ export class Post {
     return t;
   }
 
-  // The size of the picture in the screen's own pixels, and the screen's pixels to a CSS pixel; and what it
-  // takes (the governor's: samples, depth of field, bloom). Reallocates only what changed.
-  configure(w: number, h: number, dpr: number, s: PostSettings) {
-    w = Math.max(1, Math.round(w)); h = Math.max(1, Math.round(h));
+  // The size of the screen (the canvas) and of the picture drawn round it (a multiple of 16 each way, at least),
+  // in the drawing's own pixels, and those to a CSS pixel; and what it takes (the governor's: samples, depth of
+  // field, bloom). Reallocates only what changed.
+  configure(cw: number, ch: number, w: number, h: number, dpr: number, s: PostSettings) {
+    w = Math.max(16, Math.round(w)); h = Math.max(16, Math.round(h));
     const resized = w !== this.size.x || h !== this.size.y;
     this.size.set(w, h);
+    this.screen.set(Math.max(1, Math.round(cw)), Math.max(1, Math.round(ch)));
     this.dpr = dpr;
     if (resized || s.samples !== this.settings.samples) {
       this.main.dispose();
       this.main = this.target(w, h, s.samples);
     }
     this.settings = { ...s };
-    const half = (k: number) => [Math.max(1, Math.round(w / k)), Math.max(1, Math.round(h / k))] as const;
+    // (Exact divisions, so that each smaller copy's pixel is a whole block of the picture's.)
+    const half = (k: number) => [Math.max(1, Math.floor(w / k)), Math.max(1, Math.floor(h / k))] as const;
     // (The first time, as they are; after, faded.)
     if (this.dofK < 0) this.dofK = s.dof ? 1 : 0;
     if (this.glowK < 0) this.glowK = s.bloomMips > 0 ? 1 : 0;
@@ -217,6 +231,13 @@ export class Post {
         this.ups.push(this.target(...half(2 << i), -1, this.glowType));
       }
     }
+  }
+
+  // Where the screen's corner is in the picture, in its pixels from the picture's top left (whole pixels).
+  place(x: number, y: number) {
+    const u = this.last.uniforms;
+    (u.uPlace.value as Vector4).set(x, this.size.y - y - this.screen.y, this.screen.x, this.screen.y);
+    (u.uSize.value as Vector2).copy(this.size);
   }
 
   private pass(m: ShaderMaterial, to: WebGLRenderTarget | null) {

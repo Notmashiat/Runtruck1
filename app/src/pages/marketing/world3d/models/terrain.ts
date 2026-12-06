@@ -43,6 +43,11 @@ function inside(r: Tier, round: number, x: number, y: number): number {
   return round - out;
 }
 
+// How far in from the mountain's foot a point is: the footprint's rounded rectangle, its line wandering in from
+// it by up to FOOT_IN (never out past it, onto the plain's roads), so the foot is no ruled curve.
+const FOOT_IN = 7;
+const footOf = (t: Terrain, x: number, y: number) => inside(t.tiers[0], t.rounds[0], x, y) - noise(x / 23, y / 23, 11) * FOOT_IN;
+
 // A mountain made ready to be asked about: its tiers, and how wide the slope up to each one is.
 export interface Terrain {
   tiers: Tier[];
@@ -70,7 +75,7 @@ export function terrainOf(tiers: Tier[]): Terrain {
 // beyond it.
 export function heightAt(t: Terrain, x: number, y: number): number {
   const { tiers } = t, n = tiers.length;
-  const edge = inside(tiers[0], t.rounds[0], x, y);
+  const edge = footOf(t, x, y);
   if (edge <= 0) return -SINK;
   // (Above the foot, the lines the tiers rise along wander in and out, so no slope is a straight bank.)
   const wander = (noise(x / 41, y / 41, 1) - 0.5) * 12 + (noise(x / 17, y / 17, 2) - 0.5) * 4;
@@ -97,7 +102,7 @@ export function slopeAt(t: Terrain, x: number, y: number, e = 1): { gx: number; 
 }
 
 // How far in from the edge of the mountain's ground a point is (less than 0: off it).
-export const inFrom = (t: Terrain, x: number, y: number) => inside(t.tiers[0], t.rounds[0], x, y);
+export const inFrom = (t: Terrain, x: number, y: number) => footOf(t, x, y);
 
 // A repeatable random sequence.
 function seeded(seed: number) {

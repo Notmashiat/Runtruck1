@@ -5,15 +5,16 @@
 //   ultra   the screen's pixels up to 2 to a CSS pixel, 4 samples a pixel (8 where the picture is small enough),
 //           soft shadows that widen away from what casts them, depth of field, the night's glow at 4 sizes
 //   high    the same with 4 samples (where it starts on a computer)
-//   medium  up to 1.5 screen pixels a CSS pixel, 4 samples, plain soft shadows (9 reads), no depth of field,
+//   medium  up to 1.5 screen pixels a CSS pixel (see pixelRatio), 4 samples, plain soft shadows (9 reads), no depth of field,
 //           the glow at 4 sizes (the same glow: only the lean tier has none)
 //   lean    a phone's: up to 1.5, 2 samples, a smaller shadow map, plain soft shadows, nothing else
 //
 // The frame's cost is taken from the graphics card's own clock where it tells it (EXT_disjoint_timer_query),
 // against the screen's beat (the quickest frames lately); where it does not, from how often frames come, and
 // then it only ever steps down. The first frames are not counted (programs compile, the page settles). What a
-// change shows waits for a moment the picture is covered or racing past (`pending`; scene.ts), except the depth
-// of field and the glow, which fade (post.ts): nothing changes from one frame to the next where the reader looks.
+// change shows waits for a moment the picture is covered or the camera is moving (`pending`; scene.ts), except
+// the depth of field, the glow and the shadow's softness, which fade (post.ts, scene.ts): nothing changes from
+// one frame to the next where the reader looks.
 //
 // To try a tier: ?quality=ultra|high|medium|lean on the page holds it there.
 export type TierName = 'ultra' | 'high' | 'medium' | 'lean';
@@ -35,6 +36,27 @@ export const TIERS: Record<TierName, Tier> = {
   lean: { name: 'lean', dpr: 1.5, samples: 2, taps: 3, pcss: false, radius: 1.1, dof: false, bloomMips: 0, map: 1024 },
 };
 const ORDER: TierName[] = ['lean', 'medium', 'high', 'ultra'];
+
+// The drawing's own pixels to a CSS pixel, for a screen of `dpr` and a picture `area` CSS pixels large: the
+// screen's ratio divided by a whole number, so that each pixel drawn is shown as a whole block of the screen's
+// (1 by 1, 2 by 2...) and a camera moving by whole pixels of the drawing moves by whole pixels of the screen too:
+// nothing is resampled at a new phase from one frame to the next, and edges never crawl as it glides. As many as
+// the tier allows (a 3x phone on a tier of 1.5: 1.5; a 2x laptop on 2: 2). A screen of 2 or less that a tier of
+// 1.5 would have to halve is drawn at its own ratio instead where the picture is small (a phone's), with fewer
+// samples to pay for it (see samplesAt); a larger one (a laptop's) is halved.
+const RAISE_MAX = 2.6e6;
+export function pixelRatio(dpr: number, t: Tier, area: number): number {
+  if (!(dpr > 0)) return 1;
+  if (dpr <= t.dpr) return dpr;
+  if (dpr <= 2 && t.dpr >= 1.5 && area * dpr * dpr <= RAISE_MAX) return dpr;
+  return dpr / Math.ceil(dpr / t.dpr - 1e-6);
+}
+// Its samples a pixel: the tier's, or 2 where its ratio was raised above the tier's; and 4 at the most where
+// the picture is large (eight only where it is small enough for them to be cheap).
+export function samplesAt(ratio: number, t: Tier, area: number): number {
+  const s = ratio > t.dpr ? Math.min(2, t.samples) : t.samples;
+  return s > 4 && area * ratio * ratio > 4.2e6 ? 4 : s;
+}
 
 interface Timer {
   gl: WebGL2RenderingContext;

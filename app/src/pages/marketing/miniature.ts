@@ -277,7 +277,9 @@ const RAMP = 70;           // units to get up to speed, and to stop
 const GAP = 13;            // how far the tractor backs to its trailer
 export const PALLETS = 22;
 export const MILES = 478;  // the load's miles, as its page in Kyngpyn has them
-const PICKUP = distanceTo(OUR_LANE, P(688, 740));
+// (Loaded on the straight before the bend by the cold store: standing there, your rig is clear of the oncoming
+// lane, which it would reach across round the bend, so the traffic never waits on it.)
+const PICKUP = distanceTo(OUR_LANE, P(676, 740));
 type Kind = 'rest' | 'back' | 'couple' | 'drive' | 'load' | 'unload';
 interface Phase { kind: Kind; units: number; from: number; to: number; start: number }
 const [HOME, , OUT, HILLS, DROP, TOWN, HOME_AGAIN] = TRUCK_AT;
@@ -317,6 +319,11 @@ export const ASIDE_AT = {
   chat: LOADING.start,
   earns: STOP_AT[3] + REST + 25,
   next: STOP_AT[3] + REST + 25 + (UNLOADING.start - STOP_AT[3] - REST - 25) / 2,
+};
+// Where the loading and the unloading are along the journey (units: from, to): your rig stands at the dock.
+export const JOB_STANDS: Record<'pickup' | 'drop', [number, number]> = {
+  pickup: [LOADING.start, LOADING.start + LOADING.units],
+  drop: [UNLOADING.start, UNLOADING.start + UNLOADING.units],
 };
 export const stopAt = (u: number) => { let k = 0; while (k < STOPS - 1 && u >= TAKES_OVER[k + 1]) k++; return k; };
 
@@ -390,7 +397,7 @@ export type JobAt = 'pickup' | 'drop';
 // side; and the lanes' x. The trailer is toward +y of the park line at both places.)
 interface JobLane { park: number; stack: number; trailer: number; lanes: number[] }
 const JOB_LANES: Record<JobAt, JobLane> = {
-  pickup: { park: 717.5, stack: 724, trailer: 735.5, lanes: [677.5, 682, 686.5] },
+  pickup: { park: 717.5, stack: 724, trailer: 735.5, lanes: [665.5, 670, 674.5] },
   drop: { park: 308.2, stack: 313.5, trailer: 319.35, lanes: [603, 607.5, 612] },
 };
 // Your freight on the ground: where each stack stands.
@@ -403,7 +410,7 @@ export const FORK_REACH = 3.05;
 const FORK_LIFT = 0.15, STOW = 3.6;
 // (How fast the forklift drives, units a second on average over a move; how long a quarter turn on the spot
 // takes, and lifting, setting down or sliding a stack.)
-const LIFT_SPEED = 7, QUARTER = 0.55, HANDLE = 0.55;
+const LIFT_SPEED = 9, QUARTER = 0.45, HANDLE = 0.45;
 interface JobStep { t0: number; t1: number; kind: 'move' | 'turn' | 'wait'; ax: number; ay: number; bx: number; by: number; yaw0: number; yaw1: number; stack: number; what: 'lift' | 'stow' | 'unstow' | 'set' | '' }
 export interface LoadJob {
   steps: JobStep[];
@@ -718,6 +725,44 @@ const COAST: Pt[] = [
   { x: 1040, y: -700 }, { x: 1040, y: -120 }, { x: 1100, y: -60 }, { x: 1100, y: 200 }, { x: 1090, y: 230 }, { x: 1090, y: 430 }, { x: 1120, y: 470 },
   { x: 1120, y: 700 }, { x: 1070, y: 760 }, { x: 1070, y: 840 }, { x: 1110, y: 900 }, { x: 1110, y: 1010 }, { x: 1060, y: 1200 }, { x: 900, y: 1400 },
 ];
+// The coast as it is drawn: the line above with its corners rounded (each by its own radius: small where the
+// beach, the lighthouse's point and the causeway stand on its legs, wide out on the open coast; none at the
+// quay's two corners, which stay exact), and out on the open coast a gentle wander in and out, so that no
+// stretch of it is ruled straight. (Trees and what stands by the sea keep to the line above, a margin inside
+// this one, so that they stand where they always have.)
+function shoreline(line: Pt[], radii: number[]): Pt[] {
+  const out: Pt[] = [];
+  const open = (y: number) => (y < -900 || y > 1700 ? 0 : Math.min(1, Math.max(0, (175 - y) / 40, (y - 930) / 40)));
+  const wander = (p: Pt): Pt => {
+    const k = open(p.y);
+    return k > 0 ? { x: p.x + k * (Math.sin((p.y / 83) * Math.PI * 2 + 1.3) * 3.2 + Math.sin((p.y / 29) * Math.PI * 2 + 0.4) * 1.1), y: p.y } : p;
+  };
+  // (A straight stretch from a to b, in steps of a few units where it wanders.)
+  const leg = (a: Pt, b: Pt) => {
+    const len = Math.hypot(b.x - a.x, b.y - a.y), steps = open(a.y) > 0 || open(b.y) > 0 ? Math.ceil(len / 8) : 1;
+    for (let s = 1; s < steps; s++) out.push(wander({ x: lerp(a.x, b.x, s / steps), y: lerp(a.y, b.y, s / steps) }));
+  };
+  let from = line[0];
+  out.push(from);
+  for (let i = 1; i < line.length; i++) {
+    const b = line[i], r = radii[i] ?? 0, c = line[i + 1];
+    if (!c || r <= 0) { leg(from, b); out.push(b); from = b; continue; }
+    // A rounded corner: from where it leaves the leg in, along a smooth curve, to where it joins the leg out.
+    const l1 = Math.hypot(b.x - from.x, b.y - from.y), l2 = Math.hypot(c.x - b.x, c.y - b.y);
+    const u1 = { x: (b.x - from.x) / l1, y: (b.y - from.y) / l1 }, u2 = { x: (c.x - b.x) / l2, y: (c.y - b.y) / l2 };
+    const turn = Math.acos(Math.max(-1, Math.min(1, u1.x * u2.x + u1.y * u2.y)));
+    const t = Math.min(r * Math.tan(turn / 2), l1 * 0.45, l2 * 0.45);
+    const t1 = { x: b.x - u1.x * t, y: b.y - u1.y * t }, t2 = { x: b.x + u2.x * t, y: b.y + u2.y * t };
+    leg(from, t1);
+    const n = Math.max(2, Math.ceil((turn * r) / 3));
+    for (let s = 0; s <= n; s++) {
+      const k = s / n, m = 1 - k;
+      out.push(wander({ x: m * m * t1.x + 2 * m * k * b.x + k * k * t2.x, y: m * m * t1.y + 2 * m * k * b.y + k * k * t2.y }));
+    }
+    from = t2;
+  }
+  return out;
+}
 function coastAt(y: number): number {
   if (y <= COAST[0].y) return COAST[0].x;
   for (let i = 1; i < COAST.length; i++) {
@@ -1195,7 +1240,8 @@ export function buildWorld(): World {
   // lower than the land (see QUAY). Out at sea, the island is cut out of it, so that it has a shore of its own.
   const island = pond(1265, 560, 30, 27, [1, 0.9, 1.05, 0.95, 1, 1.1, 0.92, 1, 0.96, 1.06]);
   const quaySteps = Array.from({ length: (QUAY.y1 - QUAY.y0) / 4 + 1 }, (_, i) => QUAY.y0 + i * 4);
-  const coastFar: Pt[] = [P(COAST[0].x, -2600), ...COAST, P(820, 1560), P(760, 3400)];
+  // (Each corner's rounding, by the line's points in order: see shoreline.)
+  const coastFar: Pt[] = shoreline([P(COAST[0].x, -2600), ...COAST, P(820, 1560), P(760, 3400)], [0, 0, 30, 30, 6, 0, 0, 8, 10, 10, 10, 10, 35, 40, 40, 40, 0]);
   // (The sea and the land meet along the coast, and each goes on to the ground's far edge, never one over the
   // other: the sea is the part of the ground's outline east of the coast.)
   const edge = corners(BEYOND), cut = across(coastFar, edge);
@@ -1252,7 +1298,9 @@ export function buildWorld(): World {
     B(1092.5, 444.5, 17, 7, 7, 1, 'dark'), B(1094, 446, 18, 4, 4, 3, 'glass'), B(1093.5, 445.5, 21, 5, 5, 1.2, 'wine')]));
 
   // The beach: sand, huts, umbrellas; the pier with the big wheel at its end.
-  flats.push({ kind: 'sand', points: rect(1100, 470, 20, 230, 0.03) }, { kind: 'sand', points: pts([[1120, 700, 0.03], [1070, 760, 0.03], [1056, 760, 0.03], [1100, 700, 0.03]]) });
+  // (The beach's sand along the coast as it is drawn, round its rounded corners: none of it out in the sea.)
+  const beach = coastFar.filter((c) => c.y >= 470 && c.y <= 760);
+  flats.push({ kind: 'sand', points: band(beach, -20, 0.35) });
   keep.push([1084, 466, 40, 300]);
   const BRIGHT: Mat[] = ['wine', 'glass', 'sun', 'pallet'];
   for (let y = 474, i = 0; y < 566; y += 13, i++) add(...tagged({ kind: 'hut', x: 1086, y }, [B(1086, y, 0, 7, 8, 5, BRIGHT[i % 4]), B(1085.5, y - 0.5, 5, 8, 9, 1.4, 'white')]));
@@ -1297,6 +1345,8 @@ export function buildWorld(): World {
   tent(408, 1030, 'glass'); tent(424, 1042, 'wine'); tent(442, 1026, 'sun'); tent(498, 1036, 'pallet');
   add(...tagged({ kind: 'campfire', x: 433.8, y: 1054.8 }, [B(433, 1054, 0, 1.6, 1.6, 1, 'glass'), B(431, 1056.4, 0, 5, 1, 0.8, 'pallet'), B(435.6, 1051, 0, 1, 5, 0.8, 'pallet')]), ...placed(van('white'), 520, 1048, 'x', 'van'));
   add(...tagged({ kind: 'cabin', x: 540, y: 1020, s: 1 }, [B(540, 1020, 0, 14, 12, 6, 'pallet'), B(539, 1019, 6, 16, 14, 2.4, 'dark'), B(550, 1022, 8.4, 2, 2, 3, 'roof')]));
+  // (The lake road ends in the campsite's little car park, up to the camp shop's porch, where the van stands.)
+  ground2('plaza', 518, 1032, 48, 20);
 
   // The airfield: a runway, a terminal and its tower, hangars, and aircraft out on the apron.
   flats.push({ kind: 'asphalt', points: rect(690, 1090, 330, 24, 0.04) }, { kind: 'asphalt', points: rect(770, 1058, 12, 34, 0.04) }, { kind: 'plaza', points: rect(700, 1012, 200, 46) });
@@ -1590,10 +1640,12 @@ export function trafficAt(v: Vehicle, seconds: number): { at: Pt; heading: Headi
 // all the way back, facing the trailer), people walking (by way of `via`, round what stands in their way),
 // boats. `period` is the seconds for the round trip; each waits a moment at either end and turns round there
 // (`turn`: in how many seconds; a person about on the spot, a boat slowly).
-export interface Shuttle { from: Pt; to: Pt; period: number; offset: number; via?: Pt[]; turn?: number; berths?: Berths }
+// (`loop`: round and round a closed course through these points instead, at a steady pace, turning only under way.)
+export interface Shuttle { from: Pt; to: Pt; period: number; offset: number; via?: Pt[]; turn?: number; berths?: Berths; loop?: Pt[] }
 // A boat that comes alongside at each end (a ferry): at each, `from` and `to` are out in open water, `reach` short of
 // where it berths, which it comes in to the way it lies there (`yaw`, radians), bow first, slowly; lies there a
-// while; backs off the way it came; and turns about there to set off. (`dwell`: seconds alongside.)
+// while; backs off, its stern swinging round as it goes; and sets off home, turning on to its course under way.
+// It never turns on the spot. (`dwell`: seconds alongside.)
 export interface Berths { from: number; to: number; reach: number; dwell: number }
 export const FORKLIFTS: Shuttle[] = [
   { from: P(674, 709), to: P(661, 709), period: 7, offset: 0 }, // Fresno, into the reefer
@@ -1602,8 +1654,9 @@ export const FORKLIFTS: Shuttle[] = [
 // Boats that go to and fro: the ferry between the pier and the island, and a fishing boat off the port.
 export const FERRIES: Shuttle[] = [
   // (Bow on to the end of the pier, facing -x; and to the end of the island's jetty, facing +x: miniature's own.)
-  { from: P(1193.5, 584), to: P(1208.5, 559.5), period: 48, offset: 0, turn: 3.2, berths: { from: Math.PI, to: 0, reach: 7, dwell: 3.5 } },
-  { from: P(1150, 196), to: P(1150, 60), period: 52, offset: 11, turn: 4.5 },
+  { from: P(1193.5, 584), to: P(1208.5, 559.5), period: 56, offset: 0, turn: 3.2, berths: { from: Math.PI, to: 0, reach: 7, dwell: 3.5 } },
+  // (The fishing boat: round a long loop off the port, turning only under way.)
+  { from: P(1150, 196), to: P(1150, 60), period: 52, offset: 11, loop: [P(1146, 196), P(1146, 60), P(1170, 60), P(1170, 196)] },
 ];
 export const WALKERS: Shuttle[] = [
   { from: P(212, 602), to: P(244, 602), period: 18, offset: 0 },
@@ -1621,7 +1674,7 @@ export const WALKERS: Shuttle[] = [
 const shuttlePaths = new Map<Shuttle, Path>();
 export const shuttlePath = (s: Shuttle) => {
   let p = shuttlePaths.get(s);
-  if (!p) { p = roundPath([s.from, ...(s.via ?? []), s.to], false, 0, 2.5); shuttlePaths.set(s, p); }
+  if (!p) { p = s.loop ? roundPath(s.loop, true, 0, 11) : roundPath([s.from, ...(s.via ?? []), s.to], false, 0, 2.5); shuttlePaths.set(s, p); }
   return p;
 };
 // Where it is at a moment, into `o` (no allocation): which way it faces (`yaw`: the way it goes, turning
@@ -1630,6 +1683,16 @@ export const shuttlePath = (s: Shuttle) => {
 export interface Shuttling extends Place { face: number; out: boolean; speed: number; walked: number }
 export function shuttleInto(s: Shuttle, seconds: number, o: Shuttling): Shuttling {
   if (s.berths) return berthInto(s, s.berths, seconds, o);
+  if (s.loop) {
+    // Round its loop at a steady pace, swelling and easing a little as it goes.
+    const path = shuttlePath(s), L = path.length, t = (((seconds + s.offset) % s.period) + s.period) % s.period / s.period;
+    const k = t + 0.012 * Math.sin(t * Math.PI * 4);
+    alongInto(path, k * L, o);
+    o.face = o.yaw; o.out = t < 0.5;
+    o.speed = (L / s.period) * (1 + 0.048 * Math.PI * Math.cos(t * Math.PI * 4));
+    o.walked = 0;
+    return o;
+  }
   const path = shuttlePath(s);
   const t = ((((seconds + s.offset) % s.period) + s.period) % s.period) / s.period;
   const out = t < 0.5;
@@ -1654,50 +1717,65 @@ export function shuttleInto(s: Shuttle, seconds: number, o: Shuttling): Shuttlin
   } else if (!out) o.yaw += Math.PI;
   return o;
 }
-// A boat that berths at each end (Berths): across, at its own pace (eased); then, at the far end, a turn on the spot
-// to face its berth, in to it, alongside a while, back out, and a turn to face the way home; and the same at home.
-// It never turns while alongside, and never sweeps over the pier or the jetty. (`out`: on its way to `to`, or there.)
-const BERTH_IN = 2.6;
+// A boat that berths at each end (Berths). Half its round trip: from where it backed off the last berth, ahead
+// round on to its course, across, round on to the line of the next berth and in to it, bow first, slowing to a
+// stop (one easing over the whole run); alongside a while; then astern, out the way it came, its stern swinging a
+// little over half of the way round toward home as it goes (one easing). Its heading is always the way its run
+// bends: it only ever turns under way, never on the spot, and never sweeps over the pier or the jetty.
+// (Each run a path made once, its corners rounded: a boat's turning circle.)
+interface Run { path: Path; astern: boolean }
+const BERTH_SWING = 0.55, BOAT_TURN = 12, BOAT_TURN_ASTERN = 7, BERTH_OFF = 9;
+const runs = new Map<Shuttle, Run[]>();
+function runsOf(s: Shuttle, b: Berths): Run[] {
+  let r = runs.get(s);
+  if (r) return r;
+  const dir = (a: number) => ({ x: Math.cos(a), y: Math.sin(a) });
+  const short = (a: number, c: number) => Math.atan2(Math.sin(c - a), Math.cos(c - a));
+  const add = (p: Pt, v: { x: number; y: number }, k: number): Pt => ({ x: p.x + v.x * k, y: p.y + v.y * k });
+  const cx = s.to.x - s.from.x, cy = s.to.y - s.from.y, cl = Math.hypot(cx, cy), across = { x: cx / cl, y: cy / cl };
+  // Each end: where it lies alongside and which way it faces there; how far round toward home its stern swings as
+  // it backs off, and where that leaves it.
+  const ends = [
+    { r: s.from, yaw: b.from, away: across },
+    { r: s.to, yaw: b.to, away: { x: -across.x, y: -across.y } },
+  ].map((e) => {
+    const face = dir(e.yaw), berth = add(e.r, face, b.reach);
+    const swung = e.yaw + short(e.yaw, Math.atan2(e.away.y, e.away.x)) * BERTH_SWING;
+    return { ...e, face, berth, swung, off: add(e.r, dir(swung + Math.PI), BERTH_OFF) };
+  });
+  type End = (typeof ends)[number];
+  // Astern off an end: straight out the way it came in, its stern swinging round on to the way it leaves.
+  const astern = (e: End): Run => ({ path: roundPath([e.berth, e.r, e.off], false, 0, BOAT_TURN_ASTERN), astern: true });
+  // Ahead from there, round on to a course across, and round on to the line of the other end's berth and in.
+  const ahead = (e: End, f: End): Run => ({
+    path: roundPath([e.off, add(e.off, dir(e.swung), BOAT_TURN * 1.2), add(f.r, f.face, -BOAT_TURN * 1.2), f.r, f.berth], false, 0, BOAT_TURN),
+    astern: false,
+  });
+  r = [ahead(ends[0], ends[1]), astern(ends[1]), ahead(ends[1], ends[0]), astern(ends[0])];
+  runs.set(s, r);
+  return r;
+}
+function runInto(r: Run, d: number, o: Place) {
+  alongInto(r.path, Math.min(r.path.length, Math.max(0, d)), o);
+  if (r.astern) o.yaw += Math.PI;
+}
+const BERTH_ASTERN = 7;
 function berthInto(s: Shuttle, b: Berths, seconds: number, o: Shuttling): Shuttling {
-  const path = shuttlePath(s), L = path.length;
-  const yawOut = path.yaws[0], yawEnd = path.yaws[path.n - 1];
-  // (Turning the short way round from one yaw to another, over `turn` seconds at most.)
-  const short = (a: number, c: number) => a + Math.atan2(Math.sin(c - a), Math.cos(c - a));
-  const turnAt = (a: number, c: number) => Math.max(0.6, ((s.turn ?? 2) * Math.abs(short(a, c) - a)) / Math.PI);
-  // Each end: turn to the berth, in, alongside, out, turn to go; and the crossing between.
-  const end = (arrive: number, berth: number, leave: number) => [turnAt(arrive, berth), BERTH_IN, b.dwell, BERTH_IN, turnAt(berth, leave)];
-  const atTo = end(yawEnd, b.to, yawEnd + Math.PI), atFrom = end(yawOut + Math.PI, b.from, yawOut);
-  const endTime = (e: number[]) => e.reduce((x, y) => x + y, 0);
-  const cross = Math.max(1, (s.period - endTime(atTo) - endTime(atFrom)) / 2);
+  const [outRun, offTo, backRun, offFrom] = runsOf(s, b);
+  const half = s.period / 2, run = Math.max(1, half - b.dwell - BERTH_ASTERN);
   const t = ((((seconds + s.offset) % s.period) + s.period) % s.period);
-  const out = t < cross + endTime(atTo);
-  let r = out ? t : t - cross - endTime(atTo);
-  const ends = out ? atTo : atFrom;
-  const fromPt = out ? s.to : s.from;
-  const arrive = out ? yawEnd : yawOut + Math.PI, berth = out ? b.to : b.from, leave = out ? yawEnd + Math.PI : yawOut;
+  const out = t < half;
+  const r = out ? t : t - half;
+  const ahead = out ? outRun : backRun, astern = out ? offTo : offFrom;
   o.speed = 0;
-  if (r < cross) {
-    const k = easeInOut(r / cross);
-    alongInto(path, (out ? k : 1 - k) * L, o);
-    if (!out) o.yaw += Math.PI;
-    const x = r / cross;
-    o.speed = ((x < 0.5 ? 12 * x * x : 3 * (2 - 2 * x) ** 2) * L) / cross;
-  } else {
-    r -= cross;
-    o.x = fromPt.x; o.y = fromPt.y;
-    const [t0, t1, t2, t3, t4] = ends;
-    const c = Math.cos(berth), sn = Math.sin(berth);
-    if (r < t0) o.yaw = arrive + (short(arrive, berth) - arrive) * smooth(r / t0);
-    else if (r < t0 + t1 + t2 + t3) {
-      // In, bow first, alongside, and back out the way it came (eased: it comes in slowly, and stops).
-      const q = r - t0;
-      const into = q < t1 ? smooth(q / t1) : q < t1 + t2 ? 1 : 1 - smooth((q - t1 - t2) / t3);
-      o.yaw = short(arrive, berth);
-      o.x += c * b.reach * into; o.y += sn * b.reach * into;
-    } else {
-      const from = short(arrive, berth);
-      o.yaw = from + (short(from, leave) - from) * smooth((r - t0 - t1 - t2 - t3) / t4);
-    }
+  if (r < run) {
+    const x = r / run;
+    runInto(ahead, smooth(x) * ahead.path.length, o);
+    o.speed = (6 * x * (1 - x) * ahead.path.length) / run;
+  } else if (r < run + b.dwell) runInto(ahead, ahead.path.length, o);
+  else {
+    const x = (r - run - b.dwell) / BERTH_ASTERN;
+    runInto(astern, smooth(x) * astern.path.length, o);
   }
   o.face = o.yaw;
   o.out = out;

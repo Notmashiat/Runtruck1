@@ -273,10 +273,11 @@ html:has(.hm) { scroll-padding-top: 96px; scrollbar-color: var(--hm-doc-muted) v
 .jw-stage { position: sticky; top: 0; height: 100dvh; overflow: clip; background: var(--hm-color-paper); }
 .jw-board { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
 /* The world, drawn in 3D (world3d/): the size of the stage, under the place names and everything over the scene.
-   It is drawn on whole pixels of the screen and moved by what is left of a pixel (JourneyWorld.tsx), so it is two
-   pixels larger and starts one before the stage. As tall as the screen is with its address bar gone (lvh): on a
+   It is drawn on whole pixels of its own (whole pixels of the screen's too) and moved by what is left of one
+   (JourneyWorld.tsx), so it is two pixels larger and starts one before the stage; and scaled from its corner by a
+   hair, so that it shows exactly as many of the screen's pixels as it has pixels. As tall as the screen is with its address bar gone (lvh): on a
    phone, the bar sliding in and out as the page scrolls never changes its size (the stage clips it). */
-.jw-gl { position: absolute; left: -1px; top: -1px; width: calc(100% + 2px); height: calc(100vh + 2px); height: calc(100lvh + 2px); display: block; will-change: transform; }
+.jw-gl { position: absolute; left: -1px; top: -1px; width: calc(100% + 2px); height: calc(100vh + 2px); height: calc(100lvh + 2px); display: block; transform-origin: 0 0; will-change: transform; }
 .jw-places { position: absolute; left: 0; top: 0; width: 0; height: 0; }
 
 /* Light is see-through: no outline, or its edge would be twice as bright. */

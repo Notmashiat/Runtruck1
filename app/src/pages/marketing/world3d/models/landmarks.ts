@@ -52,9 +52,10 @@ export function runY(out: Shapes, g: BufferGeometry, xc: number, y0: number, z: 
 // A surface turned about the upright: rings of (radius, height) from the bottom up, `sides` round. With
 // `part` 0 or 1, only every other side (from the first or the second): two calls in two paints make the
 // stripes of a tent, a balloon's gores. `phase` turns it (radians). `square` above 2 makes it a rounded square in
-// plan rather than a circle (a superellipse of that power). Smooth round, sharp at its rings.
-export function revolve(rings: number[][], sides: number, part = 2, phase = 0, square = 2): BufferGeometry {
-  return once(`rev|${rings.flat().join(',')}|${sides}|${part}|${phase.toFixed(3)}|${square}`, () => {
+// plan rather than a circle (a superellipse of that power). Smooth round, sharp at its rings; or, `smooth`, smooth
+// across its rings too (a grassy mound, whose rings would show as steps).
+export function revolve(rings: number[][], sides: number, part = 2, phase = 0, square = 2, smooth = false): BufferGeometry {
+  return once(`rev|${rings.flat().join(',')}|${sides}|${part}|${phase.toFixed(3)}|${square}|${smooth}`, () => {
     const sq = (t: number) => (square === 2 ? 1 : 1 / (Math.abs(Math.cos(t)) ** square + Math.abs(Math.sin(t)) ** square) ** (1 / square));
     const out = (t: number): [number, number] => {
       const c = Math.cos(t), s = Math.sin(t);
@@ -74,16 +75,25 @@ export function revolve(rings: number[][], sides: number, part = 2, phase = 0, s
       vs.forEach((v) => pos.push(...v));
       ns2.forEach((v) => nor.push(...v));
     };
+    // (Each band's slope in the profile; with `smooth`, each ring's the mean of the two bands that meet there.)
+    const bands = rings.slice(1).map(([r1, z1], i) => {
+      const [r0, z0] = rings[i], dr = r1 - r0, dz = z1 - z0, l = Math.hypot(dr, dz) || 1;
+      return [dz / l, -dr / l];
+    });
+    const ringNormal = (i: number, band: number) => {
+      if (!smooth) return bands[band];
+      const a = bands[Math.max(0, i - 1)], b = bands[Math.min(bands.length - 1, i)], l = Math.hypot(a[0] + b[0], a[1] + b[1]) || 1;
+      return [(a[0] + b[0]) / l, (a[1] + b[1]) / l];
+    };
     for (let i = 0; i + 1 < rings.length; i++) {
       const [r0, z0] = rings[i], [r1, z1] = rings[i + 1];
-      const dr = r1 - r0, dz = z1 - z0, l = Math.hypot(dr, dz) || 1;
-      const nr = dz / l, nz = -dr / l;
+      const [nr0, nz0] = ringNormal(i, i), [nr1, nz1] = ringNormal(i + 1, i);
       for (let k = 0; k < sides; k++) {
         if (part !== 2 && k % 2 !== part) continue;
-        const N = (kk: number) => { const [ox, oy] = out(phase + (kk / sides) * Math.PI * 2); return [ox * nr, nz, oy * nr]; };
+        const N = (kk: number, nr: number, nz: number) => { const [ox, oy] = out(phase + (kk / sides) * Math.PI * 2); return [ox * nr, nz, oy * nr]; };
         const p00 = P(r0, z0, k), p01 = P(r0, z0, k + 1), p10 = P(r1, z1, k), p11 = P(r1, z1, k + 1);
-        if (r0 > 1e-3) tri(p00, p01, p11, N(k), N(k + 1), N(k + 1));
-        if (r1 > 1e-3) tri(p00, p11, p10, N(k), N(k + 1), N(k));
+        if (r0 > 1e-3) tri(p00, p01, p11, N(k, nr0, nz0), N(k + 1, nr0, nz0), N(k + 1, nr1, nz1));
+        if (r1 > 1e-3) tri(p00, p11, p10, N(k, nr0, nz0), N(k + 1, nr1, nz1), N(k, nr1, nz1));
       }
     }
     const g = new BufferGeometry();
@@ -115,10 +125,21 @@ const TOP = once('top', () => {
 });
 // A slab leaning along a line of a side view across x (from (ua, za) to (ub, zb), u from cx), `len` along y
 // from its middle cy, t thick, standing outward of the line: a roof's slope.
-function slope(out: Shapes, cx: number, cy: number, ua: number, za: number, ub: number, zb: number, len: number, t: number, paint: Paint, over = 0.15) {
-  const a = Math.atan2(zb - za, ub - ua), l = Math.hypot(ub - ua, zb - za) + over * 2;
-  const nu = -Math.sin(a), nz = Math.cos(a);
-  put(out, SLAB, cx + (ua + ub) / 2 + (nu * t) / 2, cy, (za + zb) / 2 + (nz * t) / 2, l, t, len, paint, 0, 0, a);
+// (`over`: how far it runs on past each end, at a and at b.)
+function slope(out: Shapes, cx: number, cy: number, ua: number, za: number, ub: number, zb: number, len: number, t: number, paint: Paint, over = 0.15, overB = over) {
+  const a = Math.atan2(zb - za, ub - ua), l = Math.hypot(ub - ua, zb - za) + over + overB;
+  const nu = -Math.sin(a), nz = Math.cos(a), on = (overB - over) / 2;
+  put(out, SLAB, cx + (ua + ub) / 2 + (nu * t) / 2 + Math.cos(a) * on, cy, (za + zb) / 2 + (nz * t) / 2 + Math.sin(a) * on, l, t, len, paint, 0, 0, a);
+}
+// How far a steep slope `t` thick may run on past the knee `k` where a shallower one above it begins (from `k` to
+// `u`), so that its top corner stays under the shallow one's top and never pokes up through it.
+function kneeOver(k: [number, number], from: [number, number], u: [number, number], t: number) {
+  const lo = Math.atan2(k[1] - from[1], k[0] - from[0]), up = Math.atan2(u[1] - k[1], u[0] - k[0]);
+  // (Each slab lies on the outer, upper side of its line: the normals pointing up.)
+  const sLo = Math.sign(Math.cos(lo)) || 1, nLo = [-Math.sin(lo) * sLo, Math.cos(lo) * sLo], dir = [Math.cos(lo), Math.sin(lo)];
+  const sUp = Math.sign(Math.cos(up)) || 1, nUp = [-Math.sin(up) * sUp, Math.cos(up) * sUp];
+  const along = dir[0] * nUp[0] + dir[1] * nUp[1], room = t * (1 - (nLo[0] * nUp[0] + nLo[1] * nUp[1])) - 0.03;
+  return along > 1e-3 ? Math.max(0, Math.min(0.15, room / along)) : 0.15;
 }
 
 // — the solar farm —
@@ -183,7 +204,9 @@ export const barn: Drawer = (tag, boxes, out) => {
   // The roof: four slopes, over the walls' tops a little.
   const eave = [half + 0.4, hw - 0.4 * ((knee[1] - hw) / (half - knee[0]))];
   for (const s of [-1, 1]) {
-    slope(out, cx, cy, s < 0 ? -eave[0] : knee[0], s < 0 ? eave[1] : knee[1], s < 0 ? -knee[0] : eave[0], s < 0 ? knee[1] : eave[1], d + 0.8, 0.26, { top: roof, side: 'white' });
+    // (The steep lower slope stops at the knee under the shallow one, never through it.)
+    const atKnee = kneeOver([s * knee[0], knee[1]], [s * eave[0], eave[1]], [0, hw + R], 0.26);
+    slope(out, cx, cy, s < 0 ? -eave[0] : knee[0], s < 0 ? eave[1] : knee[1], s < 0 ? -knee[0] : eave[0], s < 0 ? knee[1] : eave[1], d + 0.8, 0.26, { top: roof, side: 'white' }, s < 0 ? 0.15 : atKnee, s < 0 ? atKnee : 0.15);
     slope(out, cx, cy, s < 0 ? -knee[0] : 0, s < 0 ? knee[1] : hw + R, s < 0 ? 0 : knee[0], s < 0 ? hw + R : knee[1], d + 0.8, 0.26, { top: roof, side: 'white' });
   }
   const front = frontOf(x, y, w, d), side = sideOf(x, y, w, d);
@@ -360,15 +383,20 @@ export const quarry: Drawer = (tag, boxes, out) => {
   const face: Paint = { top: 'soil', side: 'rock' };
   // (The haul road comes in from the south, through the near benches.)
   const roadX = x0 + W * 0.42, roadW = 7;
+  // Each bench one solid, round the pit and cut for the road: no faces between pieces of it, which would meet
+  // its top along its seams and show there as dotted lines.
   for (let k = 0; k < 4; k++) {
     const ax = x0 + k * IX, ay = y0 + k * IY, aw = W - 2 * k * IX, ad = D - 2 * k * IY;
     const top = -k * STEP, h = top - BOTTOM;
-    out.box(ax, ay, BOTTOM, aw, IY, h, face);
-    out.box(ax, ay + IY, BOTTOM, IX, ad - 2 * IY, h, face);
-    out.box(ax + aw - IX, ay + IY, BOTTOM, IX, ad - 2 * IY, h, face);
-    // (The near bench, cut for the road.)
-    out.box(ax, ay + ad - IY, BOTTOM, roadX - ax, IY, h, face);
-    out.box(roadX + roadW, ay + ad - IY, BOTTOM, ax + aw - roadX - roadW, IY, h, face);
+    const ring = [ax, ay, ax + aw, ay, ax + aw, ay + ad, roadX + roadW, ay + ad, roadX + roadW, ay + ad - IY, ax + aw - IX, ay + ad - IY,
+      ax + aw - IX, ay + IY, ax + IX, ay + IY, ax + IX, ay + ad - IY, roadX, ay + ad - IY, roadX, ay + ad, ax, ay + ad];
+    const s = new Shape();
+    s.moveTo(ring[0], -ring[1]);
+    for (let i = 2; i < ring.length; i += 2) s.lineTo(ring[i], -ring[i + 1]);
+    const g = new ExtrudeGeometry(s, { depth: h, bevelEnabled: false, curveSegments: 1 });
+    // (The shape's x, y on the ground as the world's x, -y; its depth up.)
+    out.add(g, mx.set(1, 0, 0, 0, 0, 0, 1, BOTTOM, 0, -1, 0, 0, 0, 0, 0, 1), face);
+    g.dispose();
   }
   const fx = x0 + 4 * IX, fy = y0 + 4 * IY, fw = W - 8 * IX, fd = D - 8 * IY;
   out.box(fx, fy, BOTTOM, fw, fd, -DEEP - BOTTOM, 'sand');
@@ -538,8 +566,12 @@ export const stand: Drawer = (tag, boxes, out) => {
   if (H >= 10) {
     const rz = top + 4.6;
     for (let u = -Lg / 2 + 3; u < Lg / 2 - 1; u += 10) f.box(-D / 2 + 0.1, u, top + 1.3, 0.5, 0.5, rz - top - 1.3, 'steel');
-    f.box(-D / 2 - 0.2, -Lg / 2 - 0.4, rz, D * 0.72, Lg + 0.8, 0.45, { top: 'roofmetal', side: 'white' });
-    f.box(-D / 2 + D * 0.72 - 0.6, -Lg / 2 - 0.4, rz - 0.5, 0.4, Lg + 0.8, 0.5, 'white');
+    // (The roof and the fascia under its front edge, one solid of one section run along the stand: no face of one
+    // piece lies against the other's, to show through along their seam as a dotted line.)
+    const u0 = -D / 2 - 0.2, u1 = -D / 2 + D * 0.72 - 0.2, l0 = -Lg / 2 - 0.4, len = Lg + 0.8;
+    const [ox, oy] = f.p(0, 0, 0), [ax, ay] = f.p(1, 0, 0), c = ax - ox, s = ay - oy;
+    mx.set(c, 0, -s * len, ox - s * l0, 0, 1, 0, 0, s, 0, c * len, oy + c * l0, 0, 0, 0, 1);
+    f.out.add(profile([u0, rz, u1 - 0.4, rz, u1 - 0.4, rz - 0.5, u1, rz - 0.5, u1, rz + 0.45, u0, rz + 0.45]), mx, { top: 'roofmetal', side: 'white' });
   }
 };
 
@@ -746,10 +778,15 @@ export const islet: Drawer = (tag, boxes, out) => {
   const rx = (tag.w ?? b.w) / 2, ry = (tag.d ?? b.d) / 2, H = tag.h ?? b.h;
   // (An island's: a low rise from a wide beach. A hill's (`s` 1, the observatory's): a broad one, rising from its
   // foot in a long curve to a smaller top.)
-  const rings = tag.s === 1
-    ? [[1.0, -0.3], [0.93, H * 0.08], [0.82, H * 0.27], [0.7, H * 0.52], [0.59, H * 0.76], [0.5, H * 0.92], [0.43, H], [0, H]]
-    : [[1.12, -0.25], [1.07, H * 0.2], [1.02, H * 0.48], [0.96, H * 0.76], [0.91, H * 0.93], [0.86, H], [0, H]];
-  const g = revolve(rings, 28, 2, 0, 2.6);
+  // (Its profile a smooth curve in many rings, shaded smooth across them: no steps, and a gentle foot, no lip.)
+  const hill = tag.s === 1, foot = hill ? 1.0 : 1.12, topR = hill ? 0.43 : 0.86, z0 = hill ? -0.3 : -0.25, N = 16;
+  const rings: number[][] = [];
+  for (let i = 0; i <= N; i++) {
+    const s = i / N, k = s * s * (3 - 2 * s);
+    rings.push([foot - (foot - topR) * s, z0 + (H - z0) * Math.pow(k, hill ? 1.15 : 0.8)]);
+  }
+  rings.push([0, H]);
+  const g = revolve(rings, hill ? 60 : 40, 2, 0, 2.6, true);
   out.add(g, mx.makeScale(rx, 1, ry).setPosition(tag.x, 0, tag.y), 'hill');
   for (let k = 0; k < 7; k++) {
     const a = -0.5 + k * 0.45 + hash(k, tag.x) * 0.3, r = (tag.s === 1 ? 0.97 : 1.1) + hash(tag.y, k) * 0.06, s = (0.45 + hash(k, tag.y) * 0.45) * (tag.s === 1 ? 1.8 : 1);

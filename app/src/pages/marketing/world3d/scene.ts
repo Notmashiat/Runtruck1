@@ -22,7 +22,7 @@
 // unevenness. A cloud is no geometry at all, only its shadow, worked out where it falls (one sample of a small
 // texture per cloud). How much of this a frame asks for is the quality governor's (quality.ts).
 import {
-  AdditiveBlending, BoxGeometry, BufferAttribute, BufferGeometry, Color, DataTexture, DirectionalLight, DoubleSide, Group,
+  AdditiveBlending, BufferAttribute, BufferGeometry, Color, DataTexture, DirectionalLight, DoubleSide, Group,
   HemisphereLight, LinearFilter, LinearSRGBColorSpace, Matrix4, Mesh, MeshBasicMaterial, MeshDepthMaterial, MeshStandardMaterial,
   NoToneMapping, Object3D, OrthographicCamera, PCFShadowMap, RedFormat, RepeatWrapping,
   RGFormat, Scene, ShaderChunk, ShapeUtils, UnsignedByteType, Vector2, Vector3, Vector4, WebGLRenderer,
@@ -35,7 +35,7 @@ import { DRAWERS } from './models';
 import { plain } from './models/common';
 import { MATERIAL_COUNT, M, MATERIALS, THEMES, type Theme } from './palette';
 import { Post } from './post';
-import { Governor, type TierName } from './quality';
+import { Governor, pixelRatio, samplesAt, type TierName } from './quality';
 import { skyMap } from './sky';
 import { makeSmoke, type Smoke } from './smoke';
 import { waterMaterial, waterTime } from './water';
@@ -44,8 +44,15 @@ import { waterMaterial, waterTime } from './water';
 // stage (tx, ty, px), its scale (z), the stage's size (w, h), the drawing's origin (ox, oy: the world's iso
 // coordinates are moved by these to start at 0), and the screen's pixels to the page's.
 // `seconds`: the scene's own clock (what the water moves by), if the page keeps one.
-// (`covered`: the page has the picture all but hidden this frame, a moment to change what can be seen.)
-export interface View3D { tx: number; ty: number; z: number; w: number; h: number; ox: number; oy: number; dpr: number; seconds?: number; covered?: boolean }
+// (`covered`: the page has the picture all but hidden this frame, a moment to change what can be seen;
+// `moving`: the camera is travelling, another such moment.)
+// The picture is drawn `w` by `h` CSS pixels at the drawing's own pixel ratio (World3D.ratio): the page shows the
+// canvas exactly that many of its pixels large (see canvasPixels), and moves the camera by whole pixels of it.
+export interface View3D { tx: number; ty: number; z: number; w: number; h: number; ox: number; oy: number; dpr: number; seconds?: number; covered?: boolean; moving?: boolean }
+
+// The canvas's own pixels for `css` CSS pixels at the drawing's ratio (the page sizes the canvas on the screen by
+// the same rule, so that each pixel drawn is a whole block of the screen's).
+export const canvasPixels = (css: number, ratio: number) => Math.max(1, Math.round(css * ratio));
 
 export interface Mover {
   // Where it is: on the ground at (x, y), facing `heading` (or `yaw`, radians, 0 facing +x and turning toward
@@ -80,6 +87,10 @@ export interface World3D {
   focus(y01: number): void;
   // Puffs of smoke (smoke.ts), placed by the page each frame.
   smoke: Smoke;
+  // The drawing's own pixels to a CSS pixel for the next frame (quality.ts: pixelRatio): asked once a frame,
+  // before the page places its camera on whole pixels of it; a change of tier waiting for a moment it is not
+  // seen is made here (when the view is covered, resized or moving).
+  ratio(view: View3D): number;
   // The quality tier drawn at now (quality.ts), and a promise kept once every program the world can need, by
   // day and by night, is compiled (so nothing compiles in the middle of the animation or of a change of theme).
   readonly quality: TierName;
@@ -106,16 +117,10 @@ const TILE = 128;
 const HEADING_YAW: Record<Heading, number> = { x: 0, y: Math.PI / 2, '-x': Math.PI, '-y': -Math.PI / 2 };
 // How many clouds' shadows the surfaces can show at once.
 const CLOUD_SLOTS = 6;
-// (A kerb's short straight piece round a curve: a unit box without its bottom, moved and turned into place.)
-const UNIT_BOX = (() => {
-  const g = new BoxGeometry(1, 1, 1);
-  g.clearGroups();
-  // (A box's faces in order +x, -x, +y, -y, +z, -z, six indices each: all but the bottom, -y.)
-  const index = g.getIndex()!.array;
-  g.setIndex([...index.slice(0, 18), ...index.slice(24)]);
-  return g.toNonIndexed();
-})();
-const kerbPiece = new Matrix4();
+// (A curved kerb's pieces, made as it is built: see kerbs.)
+const kerbStrip: number[] = [];
+const IDENTITY = new Matrix4();
+const KERB_HALF = 0.35, KERB_TOP = 0.32;
 
 interface Palette { albedo: Color[]; glow: Color[]; rough: number[]; spec: number[]; coat: number[] }
 const paletteOf = (t: Theme): Palette => ({
@@ -268,7 +273,7 @@ const ROUND_FOOT: Partial<Record<Tag['kind'], (tag: Tag, boxes: Box[]) => [numbe
 // once every stretch with asphalt or a yard beyond it is taken out.) Round a curved piece of road (a bend's
 // outside, a junction's corner) the kerb follows its curve (`kerb`), and the straight kerbs stop where it begins
 // (`cut`); a curved kerb is laid in short straight pieces, `along`, from (ax, ay) to (bx, by).
-function kerbs(flats: Patch[], rails: [number, number, number, number][], out: (x: number, y: number, w: number, d: number) => void, along: (ax: number, ay: number, bx: number, by: number) => void) {
+function kerbs(flats: Patch[], rails: [number, number, number, number][], out: (x: number, y: number, w: number, d: number) => void, along: (line: [number, number][]) => void) {
   type R = [number, number, number, number];
   const bounds = (p: Patch): R => {
     const xs = p.points.map((q) => q[0]), ys = p.points.map((q) => q[1]);
@@ -313,14 +318,22 @@ function kerbs(flats: Patch[], rails: [number, number, number, number][], out: (
     }
   });
   // The curved kerbs, but not across a yard (where the yard meets the road, there is no kerb).
+  // (Each unbroken run of it as one.)
   for (const p of curved) {
     const line = p.kerb ?? [];
+    let run: [number, number][] = [];
     for (let i = 1; i < line.length; i++) {
       const [ax, ay] = line[i - 1], [bx, by] = line[i];
       const mx = (ax + bx) / 2, my = (ay + by) / 2;
-      if (yards.some(([x0, y0, x1, y1]) => mx > x0 && mx < x1 && my > y0 && my < y1)) continue;
-      along(ax, ay, bx, by);
+      if (yards.some(([x0, y0, x1, y1]) => mx > x0 && mx < x1 && my > y0 && my < y1)) {
+        if (run.length > 1) along(run);
+        run = [];
+        continue;
+      }
+      if (!run.length) run.push([ax, ay]);
+      run.push([bx, by]);
     }
+    if (run.length > 1) along(run);
   }
 }
 
@@ -430,7 +443,7 @@ export function createWorld3D(canvas: HTMLCanvasElement, world: World, opts: { d
     uNature: { value: 1 },
   };
   // (Material numbers the shaders single out, by name, so that the palette's order can grow.)
-  const defines = (['glass', 'window', 'wheat', 'soil', 'pasture', 'grass', 'asphalt', 'tarmac2', 'lane', 'ground', 'plaza', 'sand', 'solar'] as const)
+  const defines = (['glass', 'window', 'wheat', 'soil', 'pasture', 'grass', 'hill', 'asphalt', 'tarmac2', 'lane', 'ground', 'plaza', 'sand', 'solar'] as const)
     .map((k) => `#define MAT_${k.toUpperCase()} ${M[k]}`).join('\n');
   // The sun's shadow, sampled on a grid (4 by 4, or 3 by 3), each sample filtered by the graphics card: a soft
   // edge with no grain, the same at every pixel. (three.js's own turns its few samples about at random from
@@ -442,7 +455,7 @@ export function createWorld3D(canvas: HTMLCanvasElement, world: World, opts: { d
     /float phi = interleavedGradientNoise\( gl_FragCoord\.xy \) \* PI2;[\s\S]*?\) \* 0\.2;/,
     `int taps = int( uShadowQ.x + 0.5 );
 				float spacing = shadowRadius;
-				if ( uShadowQ.y > 0.5 ) {
+				if ( uShadowQ.y > 0.001 ) {
 					float far = uShadowQ.w * uPenumbra.y;
 					float inShade = 0.0, beyond = 0.0;
 					for ( int i = 0; i < 5; i ++ ) {
@@ -454,7 +467,8 @@ export function createWorld3D(canvas: HTMLCanvasElement, world: World, opts: { d
 					// (How far off, along the sun's rays: near if all of it is within reach, far if all is beyond.)
 					float off = uPenumbra.y * mix( 0.3, 1.7, inShade > 0.01 ? beyond / inShade : 0.0 );
 					float wide = ( uPenumbra.x + off * uPenumbra.z ) / uShadowQ.z;
-					spacing = clamp( wide / float( taps ), shadowRadius, 2.3 );
+					// (Faded in and out over a moment as the tier changes: never switched from one frame to the next.)
+					spacing = mix( shadowRadius, clamp( wide / float( taps ), shadowRadius, 2.3 ), uShadowQ.y );
 				}
 				radius = spacing * texelSize;
 				shadow = 0.0;
@@ -481,9 +495,9 @@ export function createWorld3D(canvas: HTMLCanvasElement, world: World, opts: { d
     const m = new MeshStandardMaterial({ roughness: 1, metalness: 0 }) as Surface;
     m.userData.fade = { value: fade };
     m.onBeforeCompile = (sh) => {
-      Object.assign(sh.uniforms, shared, { uFade: m.userData.fade }, kind === 'ground' ? groundShared : {});
+      Object.assign(sh.uniforms, shared, { uFade: m.userData.fade }, kind === 'ground' ? groundShared : kind === 'static' ? { uNoise: groundShared.uNoise } : {});
       const head = `${defines}\n#define CLOUD_SLOTS ${CLOUD_SLOTS}\n${kind === 'ground' ? '#define GROUND\n' : ''}${kind === 'see' ? '#define SEE\n' : ''}${kind === 'static' ? '#define STATIC\n' : ''}${kind === 'mover' ? '#define COAT\n' : ''}`;
-      sh.vertexShader = `${head}attribute float mat;\nvarying float vMat;\nvarying vec3 vWorld;\nvarying vec3 vNormalW;\n#ifdef GROUND\nattribute float row;\nvarying float vRow;\n#endif\n#ifdef STATIC\nattribute vec2 aothin;\nvarying float vCorner;\nuniform float uMinRod;\n${THIN_GLSL}\n#endif\n${sh.vertexShader}`.replace(
+      sh.vertexShader = `${head}attribute float mat;\nvarying float vMat;\nvarying vec3 vWorld;\nvarying vec3 vNormalW;\n#ifdef GROUND\nattribute float row;\nvarying float vRow;\n#endif\n#ifdef STATIC\nattribute vec2 aothin;\nattribute vec2 meadow;\nvarying vec2 vMeadow;\nvarying float vCorner;\nuniform float uMinRod;\n${THIN_GLSL}\n#endif\n${sh.vertexShader}`.replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
   #ifdef STATIC
@@ -505,6 +519,7 @@ export function createWorld3D(canvas: HTMLCanvasElement, world: World, opts: { d
   #endif
   #ifdef STATIC
   vCorner = aothin.x;
+  vMeadow = meadow;
   #endif`,
       );
       sh.fragmentShader = `${head}uniform vec3 uAlbedo[${MATERIAL_COUNT}];
@@ -526,6 +541,8 @@ varying vec3 vWorld;
 varying vec3 vNormalW;
 #ifdef STATIC
 varying float vCorner;
+varying vec2 vMeadow;
+uniform sampler2D uNoise;
 #endif
 #ifdef GROUND
 uniform sampler2D uAoMap;
@@ -560,6 +577,14 @@ ${sh.fragmentShader}`
   #ifdef STATIC
   // The shade baked into the corners and creases (ao.ts).
   groundShade = 1.0 - vCorner * uAoK;
+  // A mountain's meadow: its greens blended, not cut, the deeper one in broad soft patches; and at its foot it
+  // fades into the plain's own colour, as the ground has it (the same faint patches), so no rim shows.
+  if ( mi == MAT_GRASS && vMeadow.x + vMeadow.y > 0.002 ) {
+    vec3 meadow = mix( uAlbedo[ MAT_GRASS ], uAlbedo[ MAT_HILL ], vMeadow.x );
+    float n = texture2D( uNoise, vWorld.xz / 260.0 ).r * 0.62 + texture2D( uNoise, vWorld.xz / 70.0 ).g * 0.38 - 0.5;
+    vec3 plain = uAlbedo[ MAT_GROUND ] * ( 1.0 + n * 0.09 ) * mix( vec3( 1.0 ), vec3( 1.012, 1.006, 0.985 ), clamp( n * 2.0 + 0.5, 0.0, 1.0 ) );
+    diffuseColor.rgb *= mix( meadow, plain, vMeadow.y ) / max( uAlbedo[ MAT_GRASS ], vec3( 1e-4 ) );
+  }
   #endif
   #ifdef GROUND
   {
@@ -730,11 +755,50 @@ ${sh.fragmentShader}`
     }
     // (Open as far as the level crossing's deck reaches either side of the line.)
     const rails = world.boxes.filter((b) => b.tag?.kind === 'railway' && b.tag.s !== 2).map((b): [number, number, number, number] => [b.x, RAIL_Y - DECK.foot - 0.1, b.x + b.w, RAIL_Y + DECK.foot + 0.1]);
-    kerbs(world.flats, rails, (x, y, w, d) => tileOf(x + w / 2, y + d / 2).built.box(x, y, 0, w, d, 0.32, 'kerb'), (ax, ay, bx, by) => {
-      // (A short straight piece from a to b, a hair longer, so that pieces meet without a gap round the curve.)
-      const len = Math.hypot(bx - ax, by - ay) + 0.12;
-      kerbPiece.makeRotationY(-Math.atan2(by - ay, bx - ax)).scale(new Vector3(len, 0.32, 0.7)).setPosition((ax + bx) / 2, 0.16, (ay + by) / 2);
-      tileOf((ax + bx) / 2, (ay + by) / 2).built.add(UNIT_BOX, kerbPiece, 'kerb');
+    kerbs(world.flats, rails, (x, y, w, d) => tileOf(x + w / 2, y + d / 2).built.box(x, y, 0, w, d, 0.32, 'kerb'), (line) => {
+      // A curved kerb: one strip along its line, its pieces mitred where they meet and sharing their corners
+      // there (no end of one piece inside the next, which showed as a tick at each joint), each piece in the
+      // tile its middle is in.
+      // (Its ends run on a little, into the straight kerb it meets: lapped, not butted, so no crack shows there.)
+      const n = line.length, side: [number, number][] = [];
+      for (const [i, j] of [[0, 1], [n - 1, n - 2]]) {
+        const dx = line[i][0] - line[j][0], dy = line[i][1] - line[j][1], l = Math.hypot(dx, dy) || 1;
+        line[i] = [line[i][0] + (dx / l) * 0.08, line[i][1] + (dy / l) * 0.08];
+      }
+      for (let i = 0; i < n; i++) {
+        const [px, py] = line[Math.max(0, i - 1)], [qx, qy] = line[Math.min(n - 1, i + 1)];
+        const [cx, cy] = line[i];
+        // (The mitre: the mean of the two pieces' normals, lengthened to keep the kerb's width.)
+        const ax = cx - px, ay = cy - py, bx = qx - cx, by = qy - cy;
+        const la = Math.hypot(ax, ay) || 1, lb = Math.hypot(bx, by) || 1;
+        const na = i > 0 ? [-ay / la, ax / la] : [-by / lb, bx / lb], nb = i < n - 1 ? [-by / lb, bx / lb] : na;
+        let mx = na[0] + nb[0], my = na[1] + nb[1];
+        const ml = Math.hypot(mx, my) || 1;
+        mx /= ml; my /= ml;
+        const k = KERB_HALF / Math.max(0.5, mx * na[0] + my * na[1]);
+        side.push([mx * k, my * k]);
+      }
+      for (let i = 1; i < n; i++) {
+        const a = line[i - 1], b = line[i], sa = side[i - 1], sb = side[i];
+        kerbStrip.length = 0;
+        // (The top, then the two long sides; an end only where the run ends. Each quad's corners as given, turning
+        // clockwise seen from outside.)
+        const quad = (p: number[]) => {
+          kerbStrip.push(p[0], p[1], p[2], p[6], p[7], p[8], p[3], p[4], p[5], p[0], p[1], p[2], p[9], p[10], p[11], p[6], p[7], p[8]);
+        };
+        const P = (p: [number, number], s: [number, number], k: number, z: number): [number, number, number] => [p[0] + s[0] * k, z, p[1] + s[1] * k];
+        const top = KERB_TOP;
+        quad([...P(a, sa, 1, top), ...P(a, sa, -1, top), ...P(b, sb, -1, top), ...P(b, sb, 1, top)]);
+        quad([...P(a, sa, 1, 0), ...P(a, sa, 1, top), ...P(b, sb, 1, top), ...P(b, sb, 1, 0)]);
+        quad([...P(b, sb, -1, 0), ...P(b, sb, -1, top), ...P(a, sa, -1, top), ...P(a, sa, -1, 0)]);
+        if (i === 1) quad([...P(a, sa, -1, 0), ...P(a, sa, -1, top), ...P(a, sa, 1, top), ...P(a, sa, 1, 0)]);
+        if (i === n - 1) quad([...P(b, sb, 1, 0), ...P(b, sb, 1, top), ...P(b, sb, -1, top), ...P(b, sb, -1, 0)]);
+        const g = new BufferGeometry();
+        g.setAttribute('position', new BufferAttribute(new Float32Array(kerbStrip), 3));
+        g.computeVertexNormals();
+        tileOf((a[0] + b[0]) / 2, (a[1] + b[1]) / 2).built.add(g, IDENTITY, 'kerb');
+        g.dispose();
+      }
     });
     const hf = heights(world);
     for (const t of tiles.values()) {
@@ -838,8 +902,12 @@ ${sh.fragmentShader}`
         }
         return c;
       };
-      const wet = world.flats.filter((p) => p.kind === 'water');
-      const inWater = (x: number, y: number) => wet.some((p) => inside(p.points, x, y) && !(p.holes ?? []).some((h) => inside(h, x, y)));
+      // (Each water's bounds first: the sea's outline is long, and most of what stands is nowhere near it.)
+      const wet = world.flats.filter((p) => p.kind === 'water').map((p) => {
+        const xs = p.points.map((q) => q[0]), ys = p.points.map((q) => q[1]);
+        return { p, x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) };
+      });
+      const inWater = (x: number, y: number) => wet.some(({ p, x0, x1, y0, y1 }) => x >= x0 && x <= x1 && y >= y0 && y <= y1 && inside(p.points, x, y) && !(p.holes ?? []).some((h) => inside(h, x, y)));
       const afloat = world.boxes.filter((b) => Math.abs(b.z) < 0.05 && b.h > 0.4 && inWater(b.x + b.w / 2, b.y + b.d / 2))
         .map((b): [number, number, number, number] => [b.x, b.y, b.x + b.w, b.y + b.d]);
       const waterMat = waterMaterial(surface(), { afloat });
@@ -993,12 +1061,28 @@ ${sh.fragmentShader}`
   // — the quality governor's choices —
   // How the shadow, the picture and its passes are set for the tier; `full`: the picture's size and samples and
   // the shadow map's too (which reallocate, so wait for the camera to be at rest: see render).
+  // (The shadow's softness, how widely its reads are spread and whether that widens away from what casts it,
+  // fades from the old tier's to the new over FADE seconds: see render.)
+  const shadowFade = { k: 1, from: { pcss: governor.tier.pcss ? 1 : 0, radius: governor.tier.radius }, to: { pcss: governor.tier.pcss ? 1 : 0, radius: governor.tier.radius } };
+  const fadeShadow = (step: number) => {
+    const f = shadowFade;
+    if (f.k >= 1 && step >= 0) return;
+    f.k = step < 0 ? 1 : Math.min(1, f.k + step);
+    const e = f.k * f.k * (3 - 2 * f.k);
+    shared.uShadowQ.value.y = f.from.pcss + (f.to.pcss - f.from.pcss) * e;
+    sun.shadow.radius = f.from.radius + (f.to.radius - f.from.radius) * e;
+  };
+  const retarget = () => {
+    const t = governor.tier, f = shadowFade;
+    f.from = { pcss: shared.uShadowQ.value.y, radius: sun.shadow.radius };
+    f.to = { pcss: t.pcss ? 1 : 0, radius: t.radius };
+    f.k = 0;
+  };
   const applyTier = (full: boolean) => {
     const t = governor.tier;
+    if (!full) return;
     shared.uShadowQ.value.x = t.taps;
-    shared.uShadowQ.value.y = t.pcss ? 1 : 0;
-    sun.shadow.radius = t.radius;
-    if (full && t.map !== MAP) {
+    if (t.map !== MAP) {
       MAP = t.map;
       sun.shadow.mapSize.set(MAP, MAP);
       sun.shadow.map?.dispose();
@@ -1006,6 +1090,7 @@ ${sh.fragmentShader}`
     }
   };
   applyTier(true);
+  fadeShadow(-1);
 
   // — day and night —
   let theme: Theme = THEMES.day;
@@ -1034,7 +1119,8 @@ ${sh.fragmentShader}`
     renderer.setClearColor(theme.paper);
     for (const o of scene.children) if (o.userData.glow) o.visible = dark;
     // (Smoke is lit as the world is: by night, darker than the ground under it, never as if lit from within.)
-    puffs.colour.set(theme.looks.smoke?.albedo ?? '#cccccc').multiplyScalar(dark ? 0.22 : 1);
+    // (By night a pale wisp, a little lighter than the dark ground under it.)
+    puffs.colour.set(theme.looks.smoke?.albedo ?? '#cccccc').multiplyScalar(dark ? 0.55 : 1);
     post.paper.set(theme.paper);
     // (The grade works as the screen shows colour: its tint is taken as it is written.)
     post.tint.setHex(parseInt(theme.grade.tint.slice(1), 16), LinearSRGBColorSpace);
@@ -1108,43 +1194,71 @@ ${sh.fragmentShader}`
   })();
 
   // — framing the page's view —
+  // The drawing's pixels: its ratio to a CSS pixel and its samples (quality.ts), chosen once a frame (ratio) before
+  // the page places the camera on whole pixels of it. A new tier's depth of field and glow fade (post.ts), and its
+  // shadow's softness (fadeShadow); the rest of it (the picture's ratio and samples, the shadow's map and grid of
+  // reads) waits for a moment it will not be seen: the picture covered, the page's size changing anyway, or the
+  // camera travelling (a change of sharpness is lost in the motion; every move to the next stop is one). At rest it
+  // waits: a still picture never changes its pixels under the reader.
   let size = { w: 0, h: 0, dpr: 0, samples: 0, dof: false, bloom: 0 };
-  let pendingSince = 0;
-  const lastView = { tx: NaN, ty: NaN, z: NaN };
+  const next = { ratio: 0, samples: 0, decided: false };
+  let fadedAt = 0;
+  const decide = (view: View3D) => {
+    const { w, h } = view;
+    if (governor.pending && (view.covered || view.moving || w !== size.w || h !== size.h || !size.dpr)) {
+      governor.pending = null;
+      applyTier(true);
+    }
+    const t = governor.tier, area = w * h;
+    if (governor.pending) { next.ratio = size.dpr; next.samples = size.samples; }
+    else { next.ratio = pixelRatio(view.dpr, t, area); next.samples = samplesAt(next.ratio, t, area); }
+    next.decided = true;
+    return next.ratio;
+  };
+  // (Where the camera's picture sits on the grid of its blurred copies: see render.)
+  const lock = { x: 0, y: 0, fx: NaN, fy: NaN, key: '' };
   const centre = new Vector3(), light = new Vector3();
   const render = (view: View3D) => {
     const { w, h } = view;
     if (!w || !h) return;
-    // The governor's view of the last frames. A new tier's depth of field and glow fade (post.ts); the rest of
-    // it (the picture's size and samples, the shadow's map and reads) waits for a moment it will not be seen: the
-    // picture covered, the page's size changing anyway, or the camera racing past (where a frame's change is lost
-    // in the motion); or, failing those, a long while at rest.
     const now = performance.now();
-    if (governor.frame(now) && !pendingSince) pendingSince = now;
-    const moved = Math.abs(view.tx - lastView.tx) + Math.abs(view.ty - lastView.ty);
-    lastView.tx = view.tx; lastView.ty = view.ty; lastView.z = view.z;
-    if (governor.pending && (view.covered || w !== size.w || h !== size.h || moved > RACING || now - pendingSince > PENDING_MAX)) {
-      governor.pending = null;
-      pendingSince = 0;
-      applyTier(true);
-    }
-    const tier = governor.pending ? { ...governor.tier, ...TIER_HOLD(size) } : governor.tier;
-    const dpr = Math.min(view.dpr, tier.dpr);
+    if (governor.frame(now)) retarget();
+    fadeShadow(fadedAt ? Math.min(0.1, (now - fadedAt) / 1000) / SHADOW_FADE : 1);
+    fadedAt = now;
+    if (!next.decided) decide(view);
+    next.decided = false;
+    const dpr = next.ratio, samples = next.samples;
     const bloomMips = governor.tier.bloomMips;
-    // (Eight samples only where the picture is small enough for them to be cheap.)
-    const samples = tier.samples > 4 && w * h * dpr * dpr > 4.2e6 ? 4 : tier.samples;
+    // The canvas, in its own pixels; and the picture drawn round it, a margin wider and on a grid of LOCK pixels
+    // that stays put on the world (post.ts: the depth of field's and the glow's smaller copies keep each of their
+    // pixels on the same piece of the world as the camera glides by whole pixels, so their blur never changes
+    // shape from one frame to the next).
+    const cw = canvasPixels(w, dpr), ch = canvasPixels(h, dpr);
+    const pw = Math.ceil((cw + 2 * LOCK_MARGIN + LOCK - 1) / LOCK) * LOCK, ph = Math.ceil((ch + 2 * LOCK_MARGIN + LOCK - 1) / LOCK) * LOCK;
     if (w !== size.w || h !== size.h || dpr !== size.dpr || samples !== size.samples || governor.tier.dof !== size.dof || bloomMips !== size.bloom) {
       size = { w, h, dpr, samples, dof: governor.tier.dof, bloom: bloomMips };
-      renderer.setPixelRatio(dpr);
-      renderer.setSize(w, h, false);
-      post.configure(w * dpr, h * dpr, dpr, { samples, dof: governor.tier.dof, bloomMips });
+      renderer.setPixelRatio(1);
+      renderer.setSize(cw, ch, false);
+      post.configure(cw, ch, pw, ph, dpr, { samples, dof: governor.tier.dof, bloomMips });
     }
-    // The page's pixel (sx, sy) is at camera coordinates ((sx - ox z - tx) / k, (oy z + ty - sy) / k).
+    // Where the world's drawing is in the canvas, in its pixels: whole pixels apart from one frame to the next
+    // (the page moves the camera by whole pixels of the drawing's own), plus a part of one that stays the same.
+    // The picture's corner is put on the grid so that the world is always the same part of a LOCK pixel into it.
+    const shiftX = (view.ox * view.z + view.tx) * dpr, shiftY = (view.oy * view.z + view.ty) * dpr;
+    const key = `${view.z}:${dpr}:${cw}:${ch}`;
+    if (key !== lock.key) { lock.key = key; lock.fx = shiftX - Math.floor(shiftX); lock.fy = shiftY - Math.floor(shiftY); }
+    const nx = Math.round(shiftX - lock.fx), ny = Math.round(shiftY - lock.fy);
+    lock.x = LOCK_MARGIN + (((-nx) % LOCK) + LOCK) % LOCK;
+    lock.y = LOCK_MARGIN + (((-ny) % LOCK) + LOCK) % LOCK;
+    post.place(lock.x, lock.y);
+    // The page's pixel (sx, sy) is at camera coordinates ((sx - ox z - tx) / k, (oy z + ty - sy) / k); the picture
+    // spans the canvas's pixels from -lock to its own size less the lock.
     const k = PX * view.z;
-    camera.left = (-view.ox * view.z - view.tx) / k;
-    camera.right = (w - view.ox * view.z - view.tx) / k;
-    camera.top = (view.oy * view.z + view.ty) / k;
-    camera.bottom = (view.oy * view.z + view.ty - h) / k;
+    const left = -lock.x / dpr, top = -lock.y / dpr;
+    camera.left = (left - view.ox * view.z - view.tx) / k;
+    camera.right = (left + pw / dpr - view.ox * view.z - view.tx) / k;
+    camera.top = (view.oy * view.z + view.ty - top) / k;
+    camera.bottom = (view.oy * view.z + view.ty - top - ph / dpr) / k;
     camera.updateProjectionMatrix();
     // (A thin rod is never narrower than about a pixel and a third of the screen's own.)
     shared.uMinRod.value = 0.65 / (k * dpr);
@@ -1203,7 +1317,7 @@ ${sh.fragmentShader}`
   };
 
   return {
-    theme: setTheme, nature: setNature, mover, render, dispose,
+    theme: setTheme, nature: setNature, mover, render, dispose, ratio: decide,
     focus(y01: number) { post.focus = Math.min(0.85, Math.max(0.15, y01)); },
     smoke: puffs.smoke,
     get quality() { return governor.tier.name; },
@@ -1211,10 +1325,11 @@ ${sh.fragmentShader}`
   };
 }
 
-// (While a change of tier waits for the camera to be at rest, the picture keeps its size and samples.)
-const TIER_HOLD = (size: { dpr: number; samples: number }) => ({ dpr: size.dpr || 2, samples: size.samples || 4 });
-// (Racing past: the camera moved this many CSS pixels in a frame. Or waiting this long, ms, at the most.)
-const RACING = 14, PENDING_MAX = 12000;
+// (The grid the picture's corner is kept on, in its pixels: its smallest blurred copy's pixel, a sixteenth of its
+// size (post.ts); and the margin drawn round the canvas, so that the blurs see past its edges.)
+const LOCK = 16, LOCK_MARGIN = 16;
+// (How long the shadow's softness takes to change with the tier, seconds.)
+const SHADOW_FADE = 0.45;
 
 // (So M is used where models refer to materials by number.)
 export { M };

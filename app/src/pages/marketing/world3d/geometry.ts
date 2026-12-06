@@ -31,6 +31,10 @@ export class Shapes {
   private nor: number[] = [];
   private mat: number[] = [];
   private thin: number[] = [];
+  // (A meadow's greens, blended rather than cut: how far its 'grass' goes toward the deeper 'hill' green, and
+  // toward the plain's own colour, at each corner, 0..1. Taken from a geometry's own 'meadow' attribute, if it
+  // has one; 0 for everything else. Kept only once something has it.)
+  private meadow: number[] | null = null;
 
   get size() { return this.pos.length / 3; }
 
@@ -39,6 +43,9 @@ export class Shapes {
   add(g: BufferGeometry, m: Matrix4, paint: Paint, thin = 0) {
     const geo = g.index ? g.toNonIndexed() : g;
     const p = geo.getAttribute('position'), q = geo.getAttribute('normal');
+    const mw = geo.getAttribute('meadow');
+    if (mw && !this.meadow) this.meadow = new Array<number>(this.pos.length / 3 * 2).fill(0);
+    const meadow = this.meadow;
     nm.getNormalMatrix(m);
     const one = typeof paint === 'string' ? M[paint] : -1;
     for (let i = 0; i < p.count; i++) {
@@ -47,6 +54,7 @@ export class Shapes {
       this.pos.push(v.x, v.y, v.z);
       this.nor.push(n.x, n.y, n.z);
       this.thin.push(thin);
+      if (meadow) meadow.push(mw ? mw.getX(i) : 0, mw ? mw.getY(i) : 0);
       if (one >= 0) this.mat.push(one);
       else {
         const pp = paint as Exclude<Paint, string>;
@@ -107,7 +115,13 @@ export class Shapes {
     other.add(g, m, 'white');
     // (Keeps each surface's own material.)
     const at = other.mat.length - this.mat.length;
-    for (let i = 0; i < this.mat.length; i++) { other.mat[at + i] = this.mat[i]; other.thin[at + i] = this.thin[i]; }
+    for (let i = 0; i < this.mat.length; i++) {
+      other.mat[at + i] = this.mat[i]; other.thin[at + i] = this.thin[i];
+      if (this.meadow) {
+        other.meadow ??= new Array<number>(at * 2).fill(0);
+        other.meadow[(at + i) * 2] = this.meadow[i * 2]; other.meadow[(at + i) * 2 + 1] = this.meadow[i * 2 + 1];
+      } else if (other.meadow) { other.meadow[(at + i) * 2] = 0; other.meadow[(at + i) * 2 + 1] = 0; }
+    }
     g.dispose();
   }
 
@@ -119,6 +133,13 @@ export class Shapes {
     const at = new Uint8Array(this.thin.length * 2);
     for (let i = 0; i < this.thin.length; i++) at[i * 2 + 1] = this.thin[i];
     g.setAttribute('aothin', new BufferAttribute(at, 2, true));
+    // (Only where there is a meadow: a mesh without one reads 0, 0, the generic default, never set otherwise.)
+    const meadow = this.meadow;
+    if (meadow) {
+      const mw = new Uint8Array(this.thin.length * 2);
+      for (let i = 0; i < mw.length; i++) mw[i] = Math.round(Math.min(1, Math.max(0, meadow[i] ?? 0)) * 255);
+      g.setAttribute('meadow', new BufferAttribute(mw, 2, true));
+    }
     g.computeBoundingSphere();
     g.computeBoundingBox();
     return g;

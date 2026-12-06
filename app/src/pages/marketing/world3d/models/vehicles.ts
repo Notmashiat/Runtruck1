@@ -180,8 +180,21 @@ const pair = (out: Shapes, x: number, r: number, inner: number, outer: number, s
   wheel(out, x, r, -inner, -outer, small);
 };
 
+// A band, a seam or a lamp along both sides of a body: a plate on each side, 0.1 thick, its outer face `wide`/2 out
+// (a little proud of the body's side), from its corner (x, z), `w` long and `h` tall. Never one solid through the
+// body: faces buried inside a closed body, metres behind its walls, show through at their edges as stray pixels
+// that twinkle as the camera moves (on every graphics card a little, on some a lot).
+function sides(out: Shapes, x: number, z: number, w: number, wide: number, h: number, paint: Paint) {
+  for (const s of [-1, 1]) box(out, x, s > 0 ? wide / 2 - 0.1 : -wide / 2, z, w, 0.1, h, paint);
+}
+// (The same for a shape of a side view, `pts` going round in (x, z).)
+function sidePlates(out: Shapes, pts: number[], wide: number, paint: Paint) {
+  for (const s of [-1, 1]) put(out, prism(pts, 0.1, 0), 0, s * (wide / 2 - 0.05), 0, paint);
+}
+
 // The brand's mark (components/Logo.tsx): two chevrons, the large one pointing back and the small one forward,
-// laid on both sides of a body `wide` across, `h` tall, its middle at (x, z).
+// laid on both sides of a body `wide` across, `h` tall, its middle at (x, z): each stroke a plate on each side
+// (see sides), nothing of it inside the body.
 const MARK_LARGE = [75.5, 10.5, 10.5, 75.5, 75.5, 140.5];
 const MARK_SMALL = [83.5, 41.5, 117.5, 75.5, 83.5, 109.5];
 function mark(out: Shapes, x: number, z: number, h: number, wide: number, large: MaterialName, small: MaterialName) {
@@ -191,7 +204,7 @@ function mark(out: Shapes, x: number, z: number, h: number, wide: number, large:
       const ax = x + (pts[i] - 64) * s, az = z + (75.5 - pts[i + 1]) * s;
       const bx = x + (pts[i + 2] - 64) * s, bz = z + (75.5 - pts[i + 3]) * s;
       const l = Math.hypot(bx - ax, bz - az) + stroke;
-      put(out, UNIT, (ax + bx) / 2, 0, (az + bz) / 2, paint, l, wide, stroke, Math.atan2(bz - az, bx - ax));
+      for (const sd of [-1, 1]) put(out, UNIT, (ax + bx) / 2, sd * (wide / 2 - 0.05), (az + bz) / 2, paint, l, 0.1, stroke, Math.atan2(bz - az, bx - ax));
     }
   }
 }
@@ -257,11 +270,11 @@ function tractor(out: Shapes, lamps: Lamps = LIT, c: Livery = YOURS) {
   // Glass: the windscreen in its rubber surround, and the doors' windows reaching forward to it.
   if (fine) skin(out, 6.5, 4.7, 6.0, 7.2, 4.62, 0.06, 'rubber', 0.06);
   skin(out, 6.5, 4.7, 6.0, 7.2, 4.4, 0.16, 'glasscab');
-  out.add(prism([3.75, 4.85, 6.3, 4.85, 5.9, 6.95, 3.75, 6.95], 5.28, 0), m4.identity(), 'glasscab');
-  out.add(prism([3.6, 4.75, 3.75, 4.75, 3.75, 7.05, 3.6, 7.05], 5.3, 0), m4.identity(), c.body);
+  sidePlates(out, [3.75, 4.85, 6.3, 4.85, 5.9, 6.95, 3.75, 6.95], 5.28, 'glasscab');
+  sidePlates(out, [3.6, 4.75, 3.75, 4.75, 3.75, 7.05, 3.6, 7.05], 5.3, c.body);
   // The livery: a band under the windows, and a line above it.
-  box(out, 1.55, -2.63, 2.75, 4.65, 5.26, 0.38, c.band);
-  box(out, 1.55, -2.63, 3.22, 4.65, 5.26, 0.12, c.line);
+  sides(out, 1.55, 2.75, 4.65, 5.26, 0.38, c.band);
+  sides(out, 1.55, 3.22, 4.65, 5.26, 0.12, c.line);
   // The grille: a chrome surround, upright chrome bars, the bumper and the headlamps. (Each layer stands a
   // little proud of the one behind it, never level with it: surround 9.08, grille 9.12, bars and strip 9.16-9.17.)
   box(out, 9.0, -1.5, 2.3, 0.08, 3.0, 1.75, 'metal');
@@ -279,10 +292,10 @@ function tractor(out: Shapes, lamps: Lamps = LIT, c: Livery = YOURS) {
   }
   // Panel lines: the doors' seams, the sleeper's, the bonnet's; a sun visor over the windscreen, and the
   // marker lamps along its top.
-  for (const x of [3.6, 6.12]) box(out, x - 0.03, -2.63, 2.6, 0.05, 5.26, x > 5 ? 2.0 : 4.4, 'dark');
+  for (const x of [3.6, 6.12]) sides(out, x - 0.03, 2.6, 0.05, 5.26, x > 5 ? 2.0 : 4.4, 'dark');
   if (fine) {
     box(out, 6.4, -2.23, 3.95, 2.55, 4.46, 0.04, 'dark');
-    box(out, 1.8, -2.63, 2.6, 0.05, 5.26, 4.9, 'dark');
+    sides(out, 1.8, 2.6, 0.05, 5.26, 4.9, 'dark');
   }
   put(out, UNIT, 6.12, 0, 7.12, c.body, 0.5, 4.6, 0.12, -0.25);
   for (const y of [-1.4, -0.47, 0.47, 1.4]) top(out, 5.25, y - 0.15, 7.62, 0.24, 0.3, lamps.head);
@@ -311,10 +324,10 @@ function trailer(out: Shapes, lamps: Lamps = LIT, back = -9.65, c: Livery = YOUR
   // The box: a mint plinth along its foot, the body, a coral line, and the brand's mark on each side.
   bevelled(out, x0, 0, 2.15, len, 5.24, 0.55, c.band, 0.12);
   bevelled(out, x0, 0, 2.6, len, 5.2, 6.1, c.body, 0.3);
-  box(out, x0 + 0.35, -2.63, 3.05, len - 0.7, 5.26, 0.16, c.line);
+  sides(out, x0 + 0.35, 3.05, len - 0.7, 5.26, 0.16, c.line);
   mark(out, mid - 0.4, 5.75, 4.6, 5.28, c.large, c.small);
   // Marker lamps along its foot, lit by night.
-  if (lamps === LIT) for (const k of [0.12, 0.5, 0.88]) box(out, x0 + k * len - 0.15, -2.65, 2.3, 0.3, 5.3, 0.2, 'lamp');
+  if (lamps === LIT) for (const k of [0.12, 0.5, 0.88]) sides(out, x0 + k * len - 0.15, 2.3, 0.3, 5.3, 0.2, 'lamp');
   // The rear: two doors with their lock bars, a bumper bar, the tail lamps.
   box(out, back + 0.08, -2.3, 2.95, 0.2, 4.6, 5.45, 'white');
   box(out, back + 0.03, -0.04, 2.95, 0.06, 0.08, 5.45, 'dark');
@@ -385,8 +398,8 @@ function boxTruck(out: Shapes, lamps: Lamps = LIT) {
   box(out, -4.9, -1.2, 0.6, 9.6, 2.4, 0.5, 'dark');
   // The box.
   bevelled(out, -4.9, 0, 1.15, 6.9, 4.0, 4.35, 'white', 0.22);
-  box(out, -4.55, -2.03, 1.5, 6.2, 4.06, 0.3, 'wine');
-  box(out, -4.55, -2.03, 1.88, 6.2, 4.06, 0.1, 'sun');
+  sides(out, -4.55, 1.5, 6.2, 4.06, 0.3, 'wine');
+  sides(out, -4.55, 1.88, 6.2, 4.06, 0.1, 'sun');
   mark(out, -1.6, 3.9, 2.9, 4.06, 'wine', 'brand');
   box(out, -5.0, -1.75, 1.3, 0.12, 3.5, 4.0, 'roof');
   box(out, -5.0, -0.03, 1.3, 0.13, 0.06, 4.0, 'dark');
@@ -395,7 +408,7 @@ function boxTruck(out: Shapes, lamps: Lamps = LIT) {
   out.add(prism([2.15, 1.0, 4.95, 1.0, 4.95, 2.7, 4.62, 4.2, 4.2, 4.45, 2.15, 4.45], 3.9, 0.22), m4.identity(), 'wine');
   skin(out, 4.95, 2.7, 4.62, 4.2, 3.3, 0.1, 'glasscab');
   out.add(prism([3.3, 2.9, 4.88, 2.9, 4.65, 3.95, 3.3, 3.95], 3.94, 0), m4.identity(), 'glasscab');
-  box(out, 2.25, -1.98, 1.95, 2.55, 3.96, 0.28, 'sun');
+  sides(out, 2.25, 1.95, 2.55, 3.96, 0.28, 'sun');
   box(out, 4.9, -0.95, 1.45, 0.08, 1.9, 0.95, 'dark');
   bevelled(out, 4.7, 0, 0.6, 0.3, 3.9, 0.6, 'metal', 0.1);
   for (const s of [-1, 1]) box(out, 4.9, s > 0 ? 1.15 : -1.65, 1.3, 0.1, 0.5, 0.35, lamps.head);
@@ -459,7 +472,9 @@ function stack(out: Shapes) {
   pallet(out, -1.7, -1.7, 0, 3.4, 3.4);
   cartons(out, -1.6, -1.6, 0.35, 3.2, 2, 3, 1.2);
   // A strap over the top and down two sides.
-  box(out, -0.1, -1.63, 0.35, 0.2, 3.26, 3.65, 'white');
+  // (Plates over the cartons, none of it inside them.)
+  box(out, -0.1, -1.63, 3.92, 0.2, 3.26, 0.08, 'white');
+  for (const s of [-1, 1]) box(out, -0.1, s > 0 ? 1.55 : -1.63, 0.35, 0.2, 0.08, 3.6, 'white');
 }
 
 // A person in a hi-vis vest and a white hard hat (miniature.ts: PERSON, ±0.45, up to 3.4).
@@ -482,13 +497,13 @@ function ferry(out: Shapes) {
   out.add(plan([-6.0, -2.2, 3.8, -2.2, 6.0, 0, 3.8, 2.2, -6.0, 2.2], 0.9, 0.14), m4.makeTranslation(0, 0.8, 0), { top: 'deck', side: 'white' });
   // The saloon, with a band of windows round it and a roof that overhangs.
   bevelled(out, -3.6, 0, 1.7, 5.8, 3.3, 1.9, 'wine', 0.16);
-  box(out, -3.35, -1.68, 2.3, 5.3, 3.36, 0.7, 'window');
+  sides(out, -3.35, 2.3, 5.3, 3.36, 0.7, 'window');
   box(out, 2.15, -1.3, 2.3, 0.1, 2.6, 0.7, 'window');
   bevelled(out, -3.85, 0, 3.6, 6.3, 3.7, 0.2, 'white', 0.06);
   // The wheelhouse on top, the funnel and the mast.
   bevelled(out, -1.2, 0, 3.8, 2.2, 2.0, 1.1, 'white', 0.12);
   box(out, 0.95, -0.85, 4.15, 0.08, 1.7, 0.5, 'window');
-  box(out, -1.0, -1.03, 4.15, 1.9, 2.06, 0.45, 'window');
+  sides(out, -1.0, 4.15, 1.9, 2.06, 0.45, 'window');
   out.cylinder(-4.9, 0, 1.7, 0.5, 2.7, 'wine', 0.42, 8);
   out.cylinder(-4.9, 0, 4.4, 0.43, 0.35, 'dark', 0.43, 8);
   out.cylinder(0, 0, 4.9, 0.07, 1.6, 'dark', 0.05, 4);
@@ -527,13 +542,13 @@ function train(out: Shapes) {
   out.add(prism([-15.92, 1.7, -0.08, 1.7, -0.08, 4.4, -0.95, 6.6, -1.75, 7.0, -14.25, 7.0, -15.05, 6.6, -15.92, 4.4], 4.6, 0.3), m4.identity(), 'wine');
   skin(out, -0.08, 4.4, -0.95, 6.6, 3.8, 0.16, 'glasscab');
   skin(out, -15.05, 6.6, -15.92, 4.4, 3.8, 0.16, 'glasscab');
-  out.add(prism([-2.5, 4.95, -0.33, 4.95, -0.82, 6.2, -2.5, 6.2], 4.66, 0), m4.identity(), 'glasscab');
-  out.add(prism([-15.67, 4.95, -13.5, 4.95, -13.5, 6.2, -15.18, 6.2], 4.66, 0), m4.identity(), 'glasscab');
-  box(out, -15.3, -2.33, 2.5, 14.9, 4.66, 0.5, 'sun');
-  box(out, -15.3, -2.33, 3.1, 14.9, 4.66, 0.14, 'brand');
+  sidePlates(out, [-2.5, 4.95, -0.33, 4.95, -0.82, 6.2, -2.5, 6.2], 4.66, 'glasscab');
+  sidePlates(out, [-15.67, 4.95, -13.5, 4.95, -13.5, 6.2, -15.18, 6.2], 4.66, 'glasscab');
+  sides(out, -15.3, 2.5, 14.9, 4.66, 0.5, 'sun');
+  sides(out, -15.3, 3.1, 14.9, 4.66, 0.14, 'brand');
   // Grilles along the engine room.
-  box(out, -10.8, -2.32, 4.45, 6.6, 4.64, 1.4, 'steel');
-  for (let x = -10.5; x < -4.4; x += 0.55) box(out, x, -2.35, 4.6, 0.25, 4.7, 1.1, 'dark');
+  sides(out, -10.8, 4.45, 6.6, 4.64, 1.4, 'steel');
+  for (let x = -10.5; x < -4.4; x += 0.55) sides(out, x, 4.6, 0.25, 4.7, 1.1, 'dark');
   for (const s of [-1, 1]) {
     box(out, -0.1, s > 0 ? 1.15 : -1.65, 2.9, 0.1, 0.5, 0.4, 'headlamp');
     box(out, -0.1, -0.25, 6.0, 0.1, 0.5, 0.3, 'headlamp');

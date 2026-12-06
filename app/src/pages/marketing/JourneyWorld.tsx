@@ -9,16 +9,16 @@ import { ASIDES, JOURNEY } from '../../data/site';
 import { inkIsUp, inkPrelude } from '../../lib/inkTransition';
 import { prefersReducedMotion, progressOf } from '../../lib/scrollFx';
 import {
-  ASIDE_AT, CLOUDS, CRUISE, FERRIES, FORKLIFTS, FREIGHT, HITCH, LEG_SECONDS, LOAD_JOBS, OUR_LANE, PLACES, RAIL_Y,
-  ROUTE_LENGTH, STOPS, STOP_AT, TAKES_OVER, TRAFFIC, TRAFFIC_AXLES, WALKERS, aboardAt, alongInto, buildWorld, cloudAt,
+  ASIDE_AT, CLOUDS, CRUISE, FERRIES, FORKLIFTS, FREIGHT, HITCH, JOB_STANDS, LEG_SECONDS, LOAD_JOBS, OUR_LANE, PALLETS, PLACES,
+  RAIL_Y, ROUTE_LENGTH, STOPS, STOP_AT, TAKES_OVER, TRAFFIC, TRAFFIC_AXLES, WALKERS, alongInto, buildWorld, cloudAt,
   deckPose, iso, journeyAt, legAt, loaderInto, momentOf, shareOf, shuttleInto, standsAt, stopAt, tagOf, tripsAt, trainAt,
-  type LoaderPose, type Place, type Pt, type Shuttling,
+  type JobAt, type LoaderPose, type Moment, type Place, type Pt, type Shuttling,
 } from './miniature';
 import { makeRoadLights } from './roadLights';
 import type { Movers } from './world3d/movers';
 import { Exhaust, poseRig, rigPose } from './world3d/rig';
 import { Traffic } from './world3d/traffic';
-import type { View3D, World3D } from './world3d/scene';
+import { canvasPixels, type View3D, type World3D } from './world3d/scene';
 import booked from '../../assets/screens/booked.webp';
 import dispatched from '../../assets/screens/dispatched.webp';
 import transit from '../../assets/screens/transit.webp';
@@ -147,6 +147,12 @@ const FROM_REST = 800;
 // The truck's label counts pallets on and off one at a time, at least this many a second.
 const COUNT = 9;
 
+// At the dock: the least time the scene takes over the loading or the unloading however fast the page is scrolled,
+// the longest it waits there for the forklift to be done (s), and the most quickly the forklift works to be done
+// in time (times its own pace).
+const STAND_MIN = 1.4, GATE = 1.2, RUSH = 8;
+const JOB_AT = ['pickup', 'drop'] as const;
+
 // The camera looks at the middle of the stretch of road the truck is on (this far either side of it, in the
 // world's units), so it rounds the road's corners instead of snapping round them, and never falls behind.
 const STRETCH = 36;
@@ -163,6 +169,9 @@ function roadAt(distance: number, out: Pt): Pt {
   out.y = y;
   return out;
 }
+// Your rig's tractor and trailer as boxes (along it from its place, half its width, its height: models/vehicles.ts),
+// for the places' pins to keep clear of.
+const CAB_SPAN = [-3.4, 9.4, 3.1, 8.6] as const, BOX_SPAN = [-9.7, 8.2, 2.9, 8.7] as const;
 // The truck sits a little below the middle of the open space: its label is above it.
 const LOW = 14;
 // The top of the scene that the page's bar covers (px).
@@ -229,8 +238,11 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
     fx: -1, fy: -1,          // where on the screen the truck is held (eased, as the words beside it change)
     fvx: 0, fvy: 0,          // (and how fast that is moving)
     slidY: NaN,              // how far the 3D drawing was last lowered, rising out of the page (px)
+    slidX: NaN, slidK: NaN,  // (and how it was last scaled: see the camera)
+    camX: NaN, camY: NaN,    // where the camera was last frame, before it was put on whole pixels
     tagX: NaN, tagY: NaN,    // and the truck's label
     lift: 0,                 // how far below its place the world is, rising out of the page (px)
+    gated: 0,                // how long the scene has waited at the dock for the forklift (s)
     dip: 0,
     beat: 1000 / 60,         // the screen's frame time, evened out (ms)
     was: journeyAt(0).tractor, // where the tractor was last frame
@@ -442,13 +454,29 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
     // The page's layout, read only when it can have changed (its size, the scroll, a new step's words coming
     // in), and always before anything is written in a frame, so that the browser never has to lay the page out
     // again in the middle of one.
-    const lay = { w: 0, h: 0, glH: 0, fx: 0, fy: 0, glide: 5, top: 0, bottom: 0, before: 0, tall: 1, fresh: true, until: 0, pinned: false };
+    const lay = { w: 0, h: 0, glW: 0, glH: 0, fx: 0, fy: 0, glide: 5, top: 0, bottom: 0, before: 0, tall: 1, fresh: true, until: 0 };
     // The places' pins: each one's box on the board (read with the layout), and what covers the scene where a pin
     // would be cut (the card and the screen showing, the stage's edges): a pin that would be cut fades away
     // until it is clear again by PIN_SLACK (so it never flickers at an edge).
     const pins: { el: HTMLElement; x0: number; y0: number; x1: number; y1: number; hid: boolean }[] = [];
     const covers: [number, number, number, number][] = [];
     const PIN_SLACK = 3;
+    // (Your rig on the screen, each frame: the tractor's box, the trailer's and its label's; and the label's box
+    // about where it is put, read with the layout.)
+    const rigBoxes = [new Float64Array(4), new Float64Array(4), new Float64Array(4)];
+    const ourBox = new Float64Array(4);
+    const isoX = iso(1, 0, 0).x, isoY = iso(1, 0, 0).y * 2;
+    const onScreen = (p: Place, span: readonly number[], sx: number, sy: number, z: number, out: Float64Array) => {
+      const c = Math.cos(p.yaw), s = Math.sin(p.yaw);
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      for (let i = 0; i < 4; i++) {
+        const a = i < 2 ? span[0] : span[1], b = i % 2 ? span[2] : -span[2];
+        const wx = p.x + c * a - s * b, wy = p.y + s * a + c * b;
+        const X = (wx - wy) * isoX, Y = ((wx + wy) / 2) * isoY;
+        x0 = Math.min(x0, X); x1 = Math.max(x1, X); y0 = Math.min(y0, Y - span[3] * isoY); y1 = Math.max(y1, Y);
+      }
+      out[0] = (x0 + ox) * z + sx; out[1] = (y0 + oy) * z + sy; out[2] = (x1 + ox) * z + sx; out[3] = (y1 + oy) * z + sy;
+    };
     let scrolled = true;
     const onScroll = () => { scrolled = true; poke(); };
     window.addEventListener('scroll', onScroll, { passive: true });
@@ -467,6 +495,8 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
       const w = st.clientWidth, h = st.clientHeight;
       lay.w = w; lay.h = h;
       lay.glH = Math.max(h, (glCanvas?.clientHeight ?? h + 2) - 2);
+      // (The canvas's width as laid out, to a part of a pixel: the stage's and a pixel either side.)
+      lay.glW = st.getBoundingClientRect().width + 2;
       lay.fx = w * 0.5; lay.fy = h * 0.45; lay.glide = 5;
       const cd = cards.current, sc = screens.current;
       // (The pins, where they are on the board, and what is shown over the scene.)
@@ -484,7 +514,13 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
         const r = on.getBoundingClientRect();
         if (r.width && r.height) covers.push([r.left - s0.left, r.top - s0.top, r.right - s0.left, r.bottom - s0.top]);
       }
-      lay.pinned = true;
+      // (Your truck's label, about where it is put: its words change, so it is taken a little wider than it is.)
+      const ours = tag.current?.firstElementChild?.getBoundingClientRect();
+      if (ours && ours.width && !Number.isNaN(e.tagX)) {
+        const wide = ours.width * 0.15;
+        ourBox[0] = ours.left - b0.left - e.tagX - wide; ourBox[1] = ours.top - b0.top - e.tagY;
+        ourBox[2] = ours.right - b0.left - e.tagX + wide; ourBox[3] = ours.bottom - b0.top - e.tagY;
+      }
       if (cd && sc) {
         const c = cd.getBoundingClientRect(), g = sc.getBoundingClientRect();
         if (g.left > c.left + 80) {
@@ -519,6 +555,14 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
     // (Each load job's forklift: how far through its script it is, in seconds; and whether to put it where the
     // scroll has it at once.)
     const jobs = { pickup: { t: 0, snap: true }, drop: { t: 0, snap: true } };
+    // (How much of a job's freight has been moved: each stack counted as it goes, 0 to 1.)
+    const moved = (at: JobAt) => {
+      const job = LOAD_JOBS[at], t = jobs[at].t;
+      let k = 0;
+      for (const [a, b] of job.carry) k += Math.min(1, Math.max(0, (t - a) / Math.max(1e-3, b - a)));
+      return k / job.carry.length;
+    };
+    const aboardOf = (mo: Moment) => Math.round(PALLETS * (mo.unloaded > 0 || mo.lift?.at === 'drop' || jobs.drop.t > 0 ? 1 - moved('drop') : moved('pickup')));
     const lifter: LoaderPose = { x: 0, y: 0, yaw: 0 }, stackAt = new Float64Array(15);
     const walk: Shuttling = { x: 0, y: 0, yaw: 0, face: 0, out: true, speed: 0, walked: 0 };
     const tilt = { lift: 0, pitch: 0 };
@@ -638,11 +682,24 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
           if (!c && !e.paced && Math.abs(gap) > FAR) e.cut = { k: 0, phase: 'in' };
           e.v += Math.min(PULL, Math.max(-PULL, FOLLOW * FOLLOW * gap - 2 * FOLLOW * e.v)) * dt;
           const leg = legAt(gap >= 0 ? e.u + 1e-6 : e.u - 1e-6);
-          const top = e.paced
+          let top = e.paced
             ? (STOP_AT[leg + 1] - STOP_AT[leg]) / LEG_SECONDS[leg]
             : CRUISE * (1 + (HURRY - 1) * Math.min(1, Math.max(0, (Math.abs(gap) - 150) / 300)));
+          // At the dock, loading or unloading, the scene takes at least STAND_MIN to pass, however fast the page is
+          // scrolled (it catches the page up after); and your rig does not leave (or, scrolled back, back away)
+          // before the forklift has done, for GATE at the most: no stack is left on the apron as it goes.
+          let next = NaN, held = false;
+          for (const at of JOB_AT) {
+            const [s0, s1] = JOB_STANDS[at];
+            if (e.u >= s0 - 0.5 && e.u <= s1 + 0.5) top = Math.min(top, (s1 - s0) / STAND_MIN);
+            const job = jobs[at];
+            if (e.v > 0 && e.u <= s1 && e.u + e.v * dt > s1 && job.t < LOAD_JOBS[at].length - 1e-3) next = s1;
+            else if (e.v < 0 && e.u >= s0 && e.u + e.v * dt < s0 && job.t > 1e-3) next = s0;
+          }
           e.v = Math.min(top, Math.max(-top, e.v));
-          e.u += e.v * dt;
+          if (!Number.isNaN(next) && e.gated < GATE) { e.u = next; e.v = 0; e.gated += dt; held = true; }
+          else e.u += e.v * dt;
+          if (!held && Math.abs(e.v) > 0) e.gated = 0;
           // (Settled once what is left is far less than a pixel: nothing jumps as it comes to rest.)
           if (Math.abs(gap) < 0.002 && Math.abs(e.v) < 0.02) { e.u = e.want; e.v = 0; e.paced = false; }
         }
@@ -686,34 +743,29 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
       const focus = iso(roadPt.x, roadPt.y, 0);
       const tx = e.fx - (focus.x + ox) * z, ty = e.fy - (focus.y + oy) * z;
       // The whole camera (the 3D drawing, the board of labels and the light on the roads) moves by whole pixels
-      // of the screen's own, and the drawing is never slid by part of one: the screen shows each of its pixels as
-      // drawn, as sharp gliding as at rest, and fine lines never crawl. (A step of one of the screen's pixels is
-      // too small to see, even as the camera settles.)
-      const grid = dpr;
-      const sx = Math.round(tx * grid) / grid, sy = Math.round(ty * grid) / grid;
-      if (sx !== view.tx || sy !== view.ty || lay.pinned) {
-        bd.style.transform = `translate3d(${sx}px, ${sy}px, 0)`;
-        // (Each pin cut by what is shown over the scene, or by its edges, fades; and comes back once clear.)
-        lay.pinned = false;
-        for (const pn of pins) {
-          const m = pn.hid ? PIN_SLACK : 0;
-          const x0 = pn.x0 + sx, y0 = pn.y0 + sy, x1 = pn.x1 + sx, y1 = pn.y1 + sy;
-          let cut = x0 < m || y0 < m || x1 > w - m || y1 > h - m;
-          for (let k = 0; k < covers.length && !cut; k++) {
-            const c = covers[k];
-            cut = x1 > c[0] - m && x0 < c[2] + m && y1 > c[1] - m && y0 < c[3] + m;
-          }
-          if (cut !== pn.hid) { pn.hid = cut; pn.el.classList.toggle('is-hid', cut); }
-        }
-      }
-      view.tx = sx; view.ty = sy; view.w = w; view.h = h; view.z = z;
-      glView.tx = sx + 1; glView.ty = sy + 1; glView.w = w + 2; glView.h = lay.glH + 2; glView.z = z; glView.dpr = dpr;
-      // (All but hidden this frame: a moment for the drawing to change its quality unseen.)
+      // of the 3D drawing's own, which are whole pixels of the screen's too (World3D.ratio: the screen's ratio
+      // divided by a whole number), and the drawing is never slid by part of one: the screen shows each of its
+      // pixels as drawn, as sharp gliding as at rest, and fine lines never crawl. (A step of one of them is too
+      // small to see, even as the camera settles.) Asked first: travelling, or all but hidden, is a moment for the
+      // drawing to change its quality unseen.
+      const travelling = Math.abs(tx - e.camX) + Math.abs(ty - e.camY) > 0.01;
+      e.camX = tx; e.camY = ty;
+      glView.w = lay.glW || w + 2; glView.h = lay.glH + 2; glView.z = z; glView.dpr = dpr;
       glView.covered = dip > 0.9 || (layered && behind > 0.6) || !shownNow.current;
+      glView.moving = travelling;
+      const grid = w3 ? w3.ratio(glView) : dpr;
+      const sx = Math.round(tx * grid) / grid, sy = Math.round(ty * grid) / grid;
+      if (sx !== view.tx || sy !== view.ty) bd.style.transform = `translate3d(${sx}px, ${sy}px, 0)`;
+      view.tx = sx; view.ty = sy; view.w = w; view.h = h; view.z = z;
+      glView.tx = sx + 1; glView.ty = sy + 1;
+      // (Shown exactly as many of the screen's pixels large as it has pixels, times the screen's pixels to one of
+      // its own: its size as laid out, corrected by what rounding its pixels left over.)
       const fracY = Math.round(e.lift * grid) / grid;
-      if (glCanvas && fracY !== e.slidY) {
-        e.slidY = fracY;
-        glCanvas.style.transform = fracY ? `translate3d(0, ${fracY}px, 0)` : '';
+      const kx = canvasPixels(glView.w, grid) / grid / glView.w, ky = canvasPixels(glView.h, grid) / grid / glView.h;
+      if (glCanvas && (fracY !== e.slidY || kx !== e.slidX || ky !== e.slidK)) {
+        e.slidY = fracY; e.slidX = kx; e.slidK = ky;
+        const scaled = Math.abs(kx - 1) > 1e-9 || Math.abs(ky - 1) > 1e-9 ? ` scale(${kx}, ${ky})` : '';
+        glCanvas.style.transform = fracY || scaled ? `translate3d(0, ${fracY}px, 0)${scaled}` : '';
       }
 
       // Light on the roads, while the page's opening is over the scene: switched on from the yard a moment
@@ -735,38 +787,56 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
       // middle of the two as drawn once they are one.)
       const overX = cab.x + ((box.x - cab.x) / 2) * (1 - gap), overY = cab.y + ((box.y - cab.y) / 2) * (1 - gap);
       const over = iso(overX, overY, 16 + 4 * gap);
-      const tagX = Math.round((over.x + ox) * z * 10) / 10, tagY = Math.round((over.y + oy) * z * 10) / 10;
+      // (On whole pixels of the screen's own, as the board is: the label's words, drawn once, are shown as drawn,
+      // never resampled at a part of a pixel, which would make them pulse between crisp and soft as it moves.)
+      const tagX = Math.round((over.x + ox) * z * dpr) / dpr, tagY = Math.round((over.y + oy) * z * dpr) / dpr;
       if (tag.current && (tagX !== e.tagX || tagY !== e.tagY)) {
         e.tagX = tagX; e.tagY = tagY;
         tag.current.style.transform = `translate(${tagX}px, ${tagY}px)`;
       }
+      // The places' pins: each one cut by what is shown over the scene, by its edges, or by your truck and its
+      // label passing under it, fades; and comes back once clear. (Your rig as a box on the screen for the
+      // tractor and one for the trailer, from their corners at the road and at the roof, and its label's box.)
+      onScreen(cab, CAB_SPAN, sx, sy, z, rigBoxes[0]);
+      onScreen(box, BOX_SPAN, sx, sy, z, rigBoxes[1]);
+      const lb = rigBoxes[2];
+      lb[0] = tagX + ourBox[0] + sx; lb[1] = tagY + ourBox[1] + sy; lb[2] = tagX + ourBox[2] + sx; lb[3] = tagY + ourBox[3] + sy;
+      for (const pn of pins) {
+        const sl = pn.hid ? PIN_SLACK : 0;
+        const x0 = pn.x0 + sx, y0 = pn.y0 + sy, x1 = pn.x1 + sx, y1 = pn.y1 + sy;
+        let cut = x0 < sl || y0 < sl || x1 > w - sl || y1 > h - sl;
+        for (let k = 0; k < covers.length && !cut; k++) {
+          const c = covers[k];
+          cut = x1 > c[0] - sl && x0 < c[2] + sl && y1 > c[1] - sl && y0 < c[3] + sl;
+        }
+        for (let k = 0; k < rigBoxes.length && !cut; k++) {
+          const c = rigBoxes[k];
+          cut = c[2] > c[0] && x1 > c[0] - sl && x0 < c[2] + sl && y1 > c[1] - sl && y0 < c[3] + sl;
+        }
+        if (cut !== pn.hid) { pn.hid = cut; pn.el.classList.toggle('is-hid', cut); }
+      }
       // The depth of field is sharpest where the truck is.
       if (w3) { const ts = iso(cab.x, cab.y, 4); w3.focus(((ts.y + oy) * z + sy) / Math.max(1, lay.glH)); }
-      // What the label says. Pallets are counted on and off one at a time, however the page is scrolled.
-      const pallets = aboardAt(m);
-      if (!e.lively || dip > 0.9 || !dt) e.aboard = pallets;
-      else if (e.aboard !== pallets) {
-        const step = Math.max(COUNT, Math.abs(pallets - e.aboard) * 3) * dt;
-        e.aboard = Math.abs(pallets - e.aboard) <= step ? pallets : e.aboard + Math.sign(pallets - e.aboard) * step;
-      }
-      const says = tagOf(m, pallets > e.aboard ? Math.floor(e.aboard) : Math.ceil(e.aboard));
-      if (label && says !== e.tag) { e.tag = says; label.nodeValue = says; }
       // Your freight, and the forklift that loads and unloads it (miniature.ts: LOAD_JOBS): it works on the scene's
       // own clock while your truck stands there, as many trips as the scroll has it on (and back, scrolled back),
-      // finishing the trip it is on once the truck has gone; parked by the dock the rest of the time. Out of
-      // sight (or the scene still, or cut to), it is simply where the scroll has it.
-      for (const at of ['pickup', 'drop'] as const) {
+      // at a forklift's pace, or quicker (up to RUSH times) when the scroll would have your truck gone before it is
+      // done; your truck waits for it (see the follow above). Should it go all the same, the forklift finishes at
+      // once, so no stack is ever left behind. Out of sight (or the scene still, or cut to), it is simply where the
+      // scroll has it.
+      for (const at of JOB_AT) {
         const job = LOAD_JOBS[at], js = jobs[at];
         const goal = job.trips[tripsAt(m, at)];
-        let to = goal;
-        if (!standsAt(m, at)) {
-          let j = 0;
-          while (j < job.trips.length - 2 && js.t >= job.trips[j + 1]) j++;
-          to = goal >= js.t ? Math.min(goal, js.t > job.trips[j] ? job.trips[j + 1] : js.t) : Math.max(goal, job.trips[j]);
-        }
         const area = FREIGHT[at][1];
         if (!e.lively || dip > 0.9 || js.snap || offScreen(area.x, area.y)) { js.t = goal; js.snap = false; }
-        else js.t = to > js.t ? Math.min(to, js.t + dt) : Math.max(to, js.t - dt);
+        else if (goal !== js.t) {
+          let rate = RUSH;
+          if (standsAt(m, at)) {
+            // (As quick as it must be to be done by the time the scene has passed the dock at its pace now.)
+            const [s0, s1] = JOB_STANDS[at], left = e.v > 0 ? s1 - e.u : e.v < 0 ? e.u - s0 : Infinity;
+            rate = Math.min(RUSH, Math.max(1, Math.abs(goal - js.t) / Math.max(0.15, left / Math.max(1, Math.abs(e.v)))));
+          }
+          js.t = goal > js.t ? Math.min(goal, js.t + dt * rate) : Math.max(goal, js.t - dt * rate);
+        }
         loaderInto(at, js.t, lifter, stackAt);
         traffic.obstacle(at === 'pickup' ? 0 : 1, true, lifter.x, lifter.y, lifter.yaw, -1.7, 4.9, 1.75);
         if (!mv) continue;
@@ -778,6 +848,16 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
           k.show(stackAt[b + 4] > 0);
         });
       }
+      // What the label says: the pallets the forklift has put aboard (or taken off) so far, counted on and off one at
+      // a time.
+      const pallets = aboardOf(m);
+      if (!e.lively || dip > 0.9 || !dt) e.aboard = pallets;
+      else if (e.aboard !== pallets) {
+        const step = Math.max(COUNT, Math.abs(pallets - e.aboard) * 3) * dt;
+        e.aboard = Math.abs(pallets - e.aboard) <= step ? pallets : e.aboard + Math.sign(pallets - e.aboard) * step;
+      }
+      const says = tagOf(m, pallets > e.aboard ? Math.floor(e.aboard) : Math.ceil(e.aboard));
+      if (label && says !== e.tag) { e.tag = says; label.nodeValue = says; }
 
       // Exhaust from the stacks (rig.ts), on the scene's own time.
       let smoking = false;

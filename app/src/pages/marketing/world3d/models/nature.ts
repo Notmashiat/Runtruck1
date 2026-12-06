@@ -335,13 +335,17 @@ export const massif: Drawer = (_tag, boxes, out) => {
     corners[o + 7] = Math.max((rocky - level) * 12, snowy ? (z - snowLine) / 2 : -1);
     corners[o + 8] = (noise(x / 30, y / 30, 7) + up * 0.35 - 0.66) * 12;
   }
-  const lists = new Map<MaterialName, { p: number[]; n: number[] }>();
+  const lists = new Map<MaterialName, { p: number[]; n: number[]; w: number[] }>();
+  // (The meadow's two greens are not cut but blended, over a broad soft band of the deeper green's measure; and
+  // at the mountain's foot the meadow fades into the plain's own colour, unevenly, so no rim shows: scene.ts.)
+  const ramp = (a: number, b: number, t: number) => { const s = Math.min(1, Math.max(0, (t - a) / (b - a))); return s * s * (3 - 2 * s); };
   // A piece of a facet (a convex shape, corners in order), into its material's list as a fan of triangles.
   // (Rock keeps something of its facets' own slopes: it breaks the smooth meadow in crisp faces.)
   const face = new Vector3(), e1 = new Vector3(), e2 = new Vector3();
   const emit = (paint: MaterialName, poly: Float32Array[]) => {
     let list = lists.get(paint);
-    if (!list) { list = { p: [], n: [] }; lists.set(paint, list); }
+    if (!list) { list = { p: [], n: [], w: [] }; lists.set(paint, list); }
+    const green = paint === 'grass';
     const crisp = paint === 'rock' ? 0.7 : 0;
     for (let t = 1; t < poly.length - 1; t++) {
       const tri = [poly[0], poly[t], poly[t + 1]];
@@ -357,6 +361,7 @@ export const massif: Drawer = (_tag, boxes, out) => {
         const m = Math.hypot(fx, fy, fz);
         list.p.push(c[0], c[1], c[2]);
         list.n.push(fx / m, fy / m, fz / m);
+        if (green) list.w.push(ramp(-5, 5, c[8]), 1 - ramp(0.2, 3.4, c[1] + (noise(c[0] / 11, c[2] / 11, 12) - 0.5) * 2.4));
       }
     }
   };
@@ -375,10 +380,10 @@ export const massif: Drawer = (_tag, boxes, out) => {
     }
     return res;
   };
-  const PAINTS: MaterialName[] = ['snow', 'rock', 'hill'];
+  const PAINTS: MaterialName[] = ['snow', 'rock'];
   const paint = (poly: Float32Array[], m: number) => {
     if (poly.length < 3) return;
-    if (m === 3) { emit('grass', poly); return; }
+    if (m === PAINTS.length) { emit('grass', poly); return; }
     let pos = 0;
     for (const c of poly) if (c[6 + m] > 0) pos++;
     if (pos === poly.length) emit(PAINTS[m], poly);
@@ -397,10 +402,11 @@ export const massif: Drawer = (_tag, boxes, out) => {
       paint(t, 0);
     }
   }
-  for (const [paint, { p, n }] of lists) {
+  for (const [paint, { p, n, w }] of lists) {
     const g = new BufferGeometry();
     g.setAttribute('position', new BufferAttribute(new Float32Array(p), 3));
     g.setAttribute('normal', new BufferAttribute(new Float32Array(n), 3));
+    if (w.length) g.setAttribute('meadow', new BufferAttribute(new Float32Array(w), 2));
     out.add(g, m4.identity(), paint);
     g.dispose();
   }
