@@ -26,11 +26,28 @@ const thinPole = (r: number, h: number) => (r < THIN && h > r * 8 ? 128 + Math.r
 const v = new Vector3(), n = new Vector3();
 const nm = new Matrix3();
 
+// A list of numbers that grows, kept as the geometry has them in the end (32-bit floats): a good deal quicker to
+// fill than a plain array, and handed over without being copied number by number.
+class Floats {
+  a = new Float32Array(256);
+  length = 0;
+  room(more: number) {
+    if (this.length + more <= this.a.length) return;
+    const b = new Float32Array(Math.max(this.a.length * 2, this.length + more));
+    b.set(this.a.subarray(0, this.length));
+    this.a = b;
+  }
+  push(x: number) { this.room(1); this.a[this.length++] = x; }
+  push3(x: number, y: number, z: number) { this.room(3); const a = this.a, i = this.length; a[i] = x; a[i + 1] = y; a[i + 2] = z; this.length = i + 3; }
+  // (What it holds: a copy, of its own.)
+  copy() { return this.a.slice(0, this.length); }
+}
+
 export class Shapes {
-  private pos: number[] = [];
-  private nor: number[] = [];
-  private mat: number[] = [];
-  private thin: number[] = [];
+  private pos = new Floats();
+  private nor = new Floats();
+  private mat = new Floats();
+  private thin = new Floats();
   // (A meadow's greens, blended rather than cut: how far its 'grass' goes toward the deeper 'hill' green, and
   // toward the plain's own colour, at each corner, 0..1. Taken from a geometry's own 'meadow' attribute, if it
   // has one; 0 for everything else. Kept only once something has it.)
@@ -76,13 +93,14 @@ export class Shapes {
     if (one !== -1 && pa instanceof Float32Array && na instanceof Float32Array && (!mw || mw.array instanceof Float32Array)) {
       const e = m.elements, k3 = nm.elements, wa = mw ? mw.array : null;
       const pr = part ? part.array : null, ta = tn ? tn.array : null;
+      this.pos.room(p.count * 3); this.nor.room(p.count * 3); this.mat.room(p.count); this.thin.room(p.count);
       for (let i = 0; i < p.count; i++) {
         const x = pa[i * 3], y = pa[i * 3 + 1], z = pa[i * 3 + 2];
-        this.pos.push(e[0] * x + e[4] * y + e[8] * z + e[12], e[1] * x + e[5] * y + e[9] * z + e[13], e[2] * x + e[6] * y + e[10] * z + e[14]);
+        this.pos.push3(e[0] * x + e[4] * y + e[8] * z + e[12], e[1] * x + e[5] * y + e[9] * z + e[13], e[2] * x + e[6] * y + e[10] * z + e[14]);
         const a = na[i * 3], b = na[i * 3 + 1], c = na[i * 3 + 2];
         const nx = k3[0] * a + k3[3] * b + k3[6] * c, ny = k3[1] * a + k3[4] * b + k3[7] * c, nz = k3[2] * a + k3[5] * b + k3[8] * c;
         const l = 1 / (Math.sqrt(nx * nx + ny * ny + nz * nz) || 1);
-        this.nor.push(nx * l, ny * l, nz * l);
+        this.nor.push3(nx * l, ny * l, nz * l);
         this.thin.push(thin);
         if (meadow) meadow.push(wa ? wa[i * 2] : 0, wa ? wa[i * 2 + 1] : 0);
         const mi = one >= 0 ? one : M[list![pr ? Math.round(pr[i]) : 0]];
@@ -91,8 +109,8 @@ export class Shapes {
     } else for (let i = 0; i < p.count; i++) {
       v.fromBufferAttribute(p, i).applyMatrix4(m);
       n.fromBufferAttribute(q, i).applyMatrix3(nm).normalize();
-      this.pos.push(v.x, v.y, v.z);
-      this.nor.push(n.x, n.y, n.z);
+      this.pos.push3(v.x, v.y, v.z);
+      this.nor.push3(n.x, n.y, n.z);
       this.thin.push(thin);
       if (meadow) meadow.push(mw ? mw.getX(i) : 0, mw ? mw.getY(i) : 0);
       if (one >= 0 && !tn && !lift) this.mat.push(one);
@@ -116,7 +134,8 @@ export class Shapes {
   // material's number as a fraction, which the surface's shader reads back (scene.ts).
   tone(from: number, k: number) {
     const f = Math.max(-0.45, Math.min(0.45, k * 10));
-    for (let i = from; i < this.mat.length; i++) this.mat[i] = Math.round(this.mat[i]) + f;
+    const m = this.mat.a;
+    for (let i = from; i < this.mat.length; i++) m[i] = Math.round(m[i]) + f;
   }
 
   // A box in the world's coordinates: from (x, y, z), w along x, d along y, h up. `round`: how round its edges
@@ -162,8 +181,9 @@ export class Shapes {
     other.put(g, m, 'white', 0, true);
     // (Keeps each surface's own material.)
     const at = other.mat.length - this.mat.length;
+    other.mat.a.set(this.mat.a.subarray(0, this.mat.length), at);
+    other.thin.a.set(this.thin.a.subarray(0, this.thin.length), at);
     for (let i = 0; i < this.mat.length; i++) {
-      other.mat[at + i] = this.mat[i]; other.thin[at + i] = this.thin[i];
       if (this.meadow) {
         other.meadow ??= new Array<number>(at * 2).fill(0);
         other.meadow[(at + i) * 2] = this.meadow[i * 2]; other.meadow[(at + i) * 2 + 1] = this.meadow[i * 2 + 1];
@@ -174,11 +194,11 @@ export class Shapes {
 
   geometry(): BufferGeometry {
     const g = new BufferGeometry();
-    g.setAttribute('position', new BufferAttribute(new Float32Array(this.pos), 3));
-    g.setAttribute('normal', new BufferAttribute(new Float32Array(this.nor), 3));
-    g.setAttribute('mat', new BufferAttribute(new Float32Array(this.mat), 1));
-    const at = new Uint8Array(this.thin.length * 2);
-    for (let i = 0; i < this.thin.length; i++) at[i * 2 + 1] = this.thin[i];
+    g.setAttribute('position', new BufferAttribute(this.pos.copy(), 3));
+    g.setAttribute('normal', new BufferAttribute(this.nor.copy(), 3));
+    g.setAttribute('mat', new BufferAttribute(this.mat.copy(), 1));
+    const at = new Uint8Array(this.thin.length * 2), thin = this.thin.a;
+    for (let i = 0; i < this.thin.length; i++) at[i * 2 + 1] = thin[i];
     g.setAttribute('aothin', new BufferAttribute(at, 2, true));
     // (Only where there is a meadow: a mesh without one reads 0, 0, the generic default, never set otherwise.)
     const meadow = this.meadow;

@@ -2,12 +2,13 @@
 // done (the landing page's logo, drawing itself as the world is built behind it) never waits on it.
 //
 // The work asks `due()` as it goes (it costs next to nothing) and, when its moment is up, awaits `next()`: the
-// browser draws its frame, and the work goes on just after. How long a moment is follows the screen: a little
-// over half of one of its frames (as measured while the work goes on), and never more than BUDGET_MOST, so a
-// quick screen (144 a second and more) still gets every one of its frames.
-const BUDGET_MOST = 8;     // ms
-const BUDGET_LEAST = 3;    // ms
-const SHARE = 0.55;        // of a frame
+// browser draws its frame, and the work goes on just after. How long a moment is follows the screen, as
+// measured while the work goes on: it grows a little while every frame comes on time, up to SHARE of one (and
+// never more than BUDGET_MOST), and shrinks at once when one comes late; so a quick screen (144 a second and
+// more) still gets every one of its frames, and the work is done as soon as that allows.
+const BUDGET_MOST = 12;    // ms
+const BUDGET_LEAST = 2;    // ms
+const SHARE = 0.7;         // of a frame
 
 export interface Slices {
   // Whether the work has had its moment (and should await `next`).
@@ -20,7 +21,7 @@ export interface Slices {
 }
 
 export function slices(): Slices {
-  let from = performance.now(), budget = BUDGET_MOST, busy = 0, count = 1, frameWas = 0, beat = Infinity;
+  let from = performance.now(), budget = 4, busy = 0, count = 1, frameWas = 0, beat = Infinity;
   const channel = typeof MessageChannel !== 'undefined' ? new MessageChannel() : null;
   const queued: (() => void)[] = [];
   if (channel) channel.port1.onmessage = () => queued.shift()?.();
@@ -30,15 +31,18 @@ export function slices(): Slices {
     due: () => performance.now() - from >= budget,
     next: () => new Promise<void>((go) => {
       busy += performance.now() - from;
-      if (performance.now() - from > 30) console.info(`3D: long slice ${(performance.now() - from).toFixed(0)} ${(globalThis as unknown as { __s: string }).__s}`);
       count++;
       const after = () => { from = performance.now(); go(); };
       // (A page in a tab not shown is given no frames: the work goes on without them.)
       if (typeof document !== 'undefined' && document.hidden) { soon(after); return; }
       window.requestAnimationFrame((now) => {
-        if (frameWas) beat = Math.min(beat, now - frameWas);
+        const took = frameWas ? now - frameWas : 0;
         frameWas = now;
-        if (beat < 100) budget = Math.max(BUDGET_LEAST, Math.min(BUDGET_MOST, beat * SHARE));
+        if (took) beat = Math.min(beat, took);
+        if (took && beat < 100) {
+          const most = Math.max(BUDGET_LEAST, Math.min(BUDGET_MOST, beat * SHARE));
+          budget = took > beat * 1.5 ? Math.max(BUDGET_LEAST, budget * 0.6) : Math.min(most, budget + 0.5);
+        }
         soon(after);
       });
     }),

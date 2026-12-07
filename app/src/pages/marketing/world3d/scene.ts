@@ -1180,7 +1180,6 @@ ${sh.fragmentShader}`
       const from = out.size;
       const at = performance.now();
       // (A drawer with a great deal to do does it in steps, each a moment of its own.)
-      (globalThis as unknown as { __s: string }).__s = tag.kind;
       const steps = draw?.(tag, boxes, out);
       if (steps) await stepped(steps);
       if (!draw) boxes.forEach((b) => (b.mat === 'beam' ? plain(b, glows, 0) : plain(b, out)));
@@ -1191,14 +1190,12 @@ ${sh.fragmentShader}`
     await breathe();
     console.info('3D: kinds ' + [...PROF].sort((a, b) => b[1][0] - a[1][0]).slice(0, 25).map(([n, [ms, c, v]]) => `${n} ${ms.toFixed(0)}ms x${c} ${(v / 1000).toFixed(0)}k`).join(', '));
     await breathe();
-    (globalThis as unknown as { __s: string }).__s = 'plant';
     const pl = performance.now();
     life.plant((x, y) => tileOf(x, y).built);
     console.info(`3D: plant ${(performance.now() - pl).toFixed(0)}ms`);
     measured('3D: drawers', step);
     await breathe();
     step = performance.now();
-    (globalThis as unknown as { __s: string }).__s = 'loose';
     for (const b of loose) {
       await breathe();
       const t = tileOf(b.x + b.w / 2, b.y + b.d / 2);
@@ -1212,7 +1209,6 @@ ${sh.fragmentShader}`
       const xs = f.points.map((q) => q[0]), ys = f.points.map((q) => q[1]);
       return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
     });
-    (globalThis as unknown as { __s: string }).__s = 'kerbs';
     kerbs(world.flats, rails, (x, y, w, d) => {
       const alongX = w > d;
       let pieces: [number, number, boolean][] = [[alongX ? x : y, alongX ? x + w : y + d, false]];
@@ -1277,7 +1273,6 @@ ${sh.fragmentShader}`
     measured('3D: kerbs', step);
     await breathe();
     step = performance.now();
-    (globalThis as unknown as { __s: string }).__s = 'tiles';
     const hf = heights(world);
     let merging = 0, shading = 0;
     for (const t of tiles.values()) {
