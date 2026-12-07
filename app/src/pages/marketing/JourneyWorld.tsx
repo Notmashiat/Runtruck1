@@ -102,7 +102,11 @@ const SCALE_NEAR = 0.762, SCALE_FAR = 0.52, PHONE_NEAR = 0.72, PHONE_FAR = 0.46;
 function scalesFor(w: number, h: number): { near: number; far: number; ui: number } {
   if (w < 760) return { near: PHONE_NEAR, far: PHONE_FAR, ui: 1 };
   const fit = Math.min(w / DESIGN_W, h / DESIGN_H), k = Math.max(fit, h / TALL_H);
-  return { near: Math.max(PHONE_NEAR, SCALE_NEAR * k), far: Math.max(PHONE_FAR, SCALE_FAR * k), ui: w > 960 ? Math.min(3, Math.max(0.72, fit * UI_AT_DESIGN)) : 1 };
+  // (The page's unit is never under 0.72, for words that read on a small laptop: there the world is drawn as much
+  // larger as the page's words are, so the two keep the same proportions on every desktop window, the opening's
+  // view and the journey's alike.)
+  const asked = fit * UI_AT_DESIGN, ui = w > 960 ? Math.min(3, Math.max(0.72, asked)) : 1, lift = w > 960 ? ui / asked : 1;
+  return { near: Math.max(PHONE_NEAR, SCALE_NEAR * k * lift), far: Math.max(PHONE_FAR, SCALE_FAR * k * lift), ui };
 }
 // The zoom, as the opening scrolls away: where in that scroll (0 at the top of the page, 1 with the opening gone)
 // it begins and ends, eased both ways (it starts a little into the opening's own stretch, and has landed as the
