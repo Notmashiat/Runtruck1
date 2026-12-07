@@ -180,6 +180,109 @@ export function palletLoad(): Rigged {
   return r;
 }
 
+// — the container depot —
+
+// (A pair of wheels on one axle at x, radius `rad`, each tyre from y0 to y1 out from the middle, with its hub
+// and two spokes that show it turn.)
+function axle(r: Rigged, joint: number, x: number, rad: number, y0: number, y1: number) {
+  for (const side of [1, -1]) {
+    r.part(joint, x, rad, SLOT.own, (s) => {
+      s.rod([x, side * y0, rad], [x, side * y1, rad], rad, 'tyre', 14);
+      s.rod([x, side * y1, rad], [x, side * (y1 + 0.05), rad], rad * 0.58, 'metal', 10);
+      s.rod([x, side * (y1 + 0.05), rad], [x, side * (y1 + 0.09), rad], rad * 0.22, 'dark', 6);
+      const y = side > 0 ? y1 + 0.04 : -y1 - 0.07;
+      s.box(x - rad * 0.52, y, rad - 0.06, rad * 1.04, 0.03, 0.12, 'dark');
+      s.box(x - 0.06, y, rad - rad * 0.52, 0.12, 0.03, rad * 1.04, 'dark');
+    });
+  }
+}
+// How big a yard tractor's and its trailer's wheels are, and where a container's middle is on the trailer,
+// behind its kingpin.
+export const YARD_WHEEL = 0.8, TRAILER_BOX = -6.4;
+// A yard tractor, about its fifth wheel (over its back axle), facing +x: a short frame, a one-man cab set to the
+// left (colour a) with glass all round, the engine's hood beside it, its stack, tank and lamps, a beacon on the
+// roof; 7.6 long, 3.9 wide, 5.6 tall.
+export function yardTractor(): Rigged {
+  const r = new Rigged();
+  r.part(JOINT.none, 0, 0, SLOT.own, (s) => {
+    // The frame, the fifth wheel on it, the back lamps, the bumper and the fenders over the front wheels.
+    s.box(-1.9, -0.8, 0.55, 7.4, 1.6, 0.65, 'dark');
+    s.cylinder(0, 0, 1.2, 0.95, 0.15, 'steel', 0.95, 12);
+    s.box(-1.95, -1.1, 0.75, 0.12, 2.2, 0.4, 'steel');
+    for (const y of [-1.05, 0.7]) s.box(-1.98, y, 0.8, 0.05, 0.35, 0.3, 'taillamp');
+    s.box(5.35, -1.95, 0.6, 0.35, 3.9, 0.7, 'steel', 0.08);
+    for (const y of [-1.95, 1.2]) s.box(2.8, y, 1.7, 2.3, 0.75, 0.12, 'dark');
+    // The tank and the step under the cab, the stack behind the hood with its guard, the air tanks.
+    s.rod([1.0, -1.45, 0.95], [2.5, -1.45, 0.95], 0.45, 'steel', 10);
+    s.box(1.3, 1.25, 0.7, 1.2, 0.6, 0.14, 'steel');
+    s.cylinder(2.05, -1.35, 1.2, 0.17, 4.2, 'steel', 0.17, 8);
+    s.cylinder(2.05, -1.35, 3.0, 0.27, 1.5, 'dark', 0.27, 8);
+    s.rod([0.9, 0.5, 1.45], [0.9, 1.5, 1.45], 0.24, 'steel', 8);
+    // The grille and the lamps at the front, the mirrors, the wiper's bar, the seat's back seen through the glass.
+    s.box(5.21, -1.75, 1.45, 0.06, 1.35, 1.2, 'dark');
+    for (const y of [-1.8, 1.35]) s.box(5.36, y, 0.95, 0.36, 0.45, 0.3, 'headlamp');
+    for (const y of [-0.42, 2.02]) { s.box(4.7, y - 0.12, 3.9, 0.1, 0.24, 0.7, 'dark'); }
+    s.box(2.5, -0.05, 5.42, 2.3, 1.7, 0.1, 'dark');
+    s.cylinder(3.3, 0.2, 5.5, 0.17, 0.1, 'dark', 0.17, 6);
+    s.cylinder(3.3, 0.2, 5.6, 0.18, 0.28, 'awning', 0.1, 8);
+  });
+  r.part(JOINT.none, 0, 0, SLOT.a, (s) => {
+    // The cab, and the hood beside it.
+    s.box(2.2, -0.3, 1.2, 2.9, 2.2, 4.2, 'white', 0.28);
+    s.box(2.5, -1.9, 1.2, 2.72, 1.62, 1.75, 'white', 0.22);
+  });
+  // (The glass: a band round the cab's front and sides, and the back window.)
+  r.part(JOINT.none, 0, 0, SLOT.own, (s) => {
+    s.box(2.75, -0.34, 3.35, 2.39, 2.28, 1.55, 'glasscab', 0.1);
+    s.box(2.16, 0.0, 3.45, 0.1, 1.6, 1.3, 'glasscab');
+  });
+  r.part(JOINT.flash, 3.3, 5.72, SLOT.own, (s) => s.cylinder(3.3, 0.2, 5.58, 0.25, 0.4, 'lamp', 0.15, 8));
+  axle(r, JOINT.wheel, 0, YARD_WHEEL, 1.02, 1.9);
+  axle(r, JOINT.wheel, 3.9, YARD_WHEEL, 1.3, 1.9);
+  return r;
+}
+// A yard trailer for a container, about its kingpin, facing +x (it reaches back to -13.2): a skeleton of two
+// long beams, the four bolsters the container sits on with their locking pins, two axles, the landing legs
+// drawn up, the bar and the lamps at its tail. Its deck is DEPOT.deck up (miniature.ts).
+export function yardTrailer(): Rigged {
+  const r = new Rigged();
+  r.part(JOINT.none, 0, 0, SLOT.own, (s) => {
+    for (const y of [-0.95, 0.55]) s.box(-12.9, y, 1.38, 13.8, 0.4, 0.5, 'dark');
+    for (const x of [-12.6, -8.6, -4.6, -0.7]) {
+      s.box(x, -1.95, 1.66, 0.5, 3.9, 0.24, 'steel');
+      for (const y of [-1.93, 1.63]) s.box(x + 0.1, y, 1.9, 0.3, 0.3, 0.1, 'awning');
+    }
+    for (const x of [-11.2, -9.5]) { s.rod([x, -1.1, YARD_WHEEL], [x, 1.1, YARD_WHEEL], 0.16, 'steel', 6); s.box(x - 0.3, -0.95, YARD_WHEEL, 0.6, 1.9, 0.6, 'dark'); }
+    for (const y of [-0.85, 0.55]) { s.box(-3.0, y, 0.5, 0.3, 0.3, 0.9, 'steel'); s.box(-3.15, y - 0.15, 0.42, 0.6, 0.6, 0.1, 'steel'); }
+    s.box(-13.15, -1.9, 0.85, 0.2, 3.8, 0.38, 'steel');
+    for (const y of [-1.85, 1.35]) s.box(-13.18, y, 0.9, 0.05, 0.5, 0.28, 'taillamp');
+    for (const y of [-1.95, 1.9]) s.box(-8.2, y, 1.5, 3.4, 0.05, 0.14, 'sun');
+    for (const x of [-12.2, -8.6]) for (const y of [-1.95, 1.05]) s.box(x, y, 1.72, 0.9, 0.9, 0.06, 'dark');
+  });
+  axle(r, JOINT.wheel, -11.2, YARD_WHEEL, 1.08, 1.95);
+  axle(r, JOINT.wheel, -9.5, YARD_WHEEL, 1.08, 1.95);
+  return r;
+}
+// A gate's barrier, about its post's foot, its arm out along +x when down: the post with its drive's cabinet
+// and a lamp on top, and (turning about the pivot, PIVOT up) the arm in coral and white with a weight at its heel.
+export const BARRIER = { pivot: 1.55, arm: 6.6 };
+export function barrier(): Rigged {
+  const r = new Rigged();
+  r.part(JOINT.none, 0, 0, SLOT.own, (s) => {
+    s.box(-0.42, -0.36, 0, 0.84, 0.72, 1.9, 'white', 0.1);
+    s.box(-0.44, -0.38, 0.25, 0.88, 0.76, 0.3, 'wine');
+    s.cylinder(0, 0, 1.9, 0.16, 0.22, 'awning', 0.1, 8);
+    s.rod([0, -0.4, BARRIER.pivot], [0, 0.44, BARRIER.pivot], 0.14, 'steel', 8);
+  });
+  r.part(JOINT.wheel, 0, BARRIER.pivot, SLOT.own, (s) => {
+    const n = 8, seg = (BARRIER.arm - 0.2) / n;
+    for (let i = 0; i < n; i++) s.box(0.2 + i * seg, 0.4, BARRIER.pivot - 0.1, seg, 0.14, 0.2, i % 2 ? 'white' : 'brand');
+    s.box(-1.1, 0.38, BARRIER.pivot - 0.2, 1.3, 0.18, 0.4, 'dark');
+    s.box(BARRIER.arm - 0.3, 0.37, BARRIER.pivot - 0.14, 0.24, 0.2, 0.28, 'taillamp');
+  });
+  return r;
+}
+
 // — the sky —
 
 // A bird, wings spread 3 across: a body, a head, a tail, and two wings that beat about its back.

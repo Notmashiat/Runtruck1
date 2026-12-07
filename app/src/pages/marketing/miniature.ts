@@ -704,12 +704,15 @@ export const STACK: Box[] = ([{ x: -1.7, y: -1.7, z: 0, w: 3.4, d: 3.4, h: 0.4, 
 export const LOAD_ON_FORKS: Box[] = ([{ x: 1.4, y: -1, z: 0.5, w: 2, d: 2, h: 1.8, mat: 'pallet' }]);
 
 // The container depot across the road from your yard (see buildWorld): its paved ground, x0..x1 by y0..y1; the
-// gantry crane's middle along the lane, xc, and the two rails it stands on; how high its girders' feet are; the
-// lane the yard tractors take under it, and the back lane they come round by; the rows (y) and columns (x) of
-// its stacks, each container 12 long and `wide`; and where the gate's barrier crosses the lane.
+// gantry crane's middle along its rails, xc, and the two rails it stands on (y), which run from rails[0] to
+// rails[1] (x); how high its girders' feet are; the lane the yard tractors take under it, eastward, and the back
+// lane they come round by, with the two ends (x) of the loop they drive; the rows (y) and columns (x) of its
+// stacks, each container 12 long and `wide`; where the gate's barrier crosses the lane; and how high a yard
+// trailer's deck is (a container's foot on it).
 export const DEPOT = {
-  x0: 340, x1: 456, y0: 588, y1: 630, xc: 390, rail: [599, 627], girder: 15, lane: 620.5, back: 594.5,
-  rows: [601.6, 605.9, 610.2], cols: [371.7, 384, 396.3, 408.6, 420.9], wide: 3.95, gate: 375.5,
+  x0: 340, x1: 456, y0: 586, y1: 630, xc: 390, rail: [598.4, 627.2], rails: [372, 436], girder: 17.4, lane: 620.5, back: 594,
+  west: 344.5, east: 452.5,
+  rows: [601.6, 605.9, 610.2], cols: [371.7, 384, 396.3, 408.6, 420.9], wide: 3.95, gate: 367, deck: 1.9,
 };
 // (How many containers high each stack stands, by column and row. The crane's own column, the second, keeps
 // room for the two it moves: one on the ground in the row by the lane, one on top of the middle row.)
@@ -1213,12 +1216,16 @@ export function buildWorld(): World {
   // carry, the barrier's arm) is the world's life: world3d/life.ts. (Nothing here is left to chance: the numbers
   // drawn for the rest of the world stay as they were.)
   flats.push({ kind: 'plaza', points: rect(DEPOT.x0, DEPOT.y0, DEPOT.x1 - DEPOT.x0, DEPOT.y1 - DEPOT.y0, 0.02) });
-  // (The lane's edges and the stop line under the crane, painted; light under the crane and at the gate by night.)
+  // (The two lanes' edges, the stop line at the gate and the bay under the crane, painted; light under the crane
+  // and at the gate by night.)
+  const depotLane = DEPOT.x1 - DEPOT.x0 - 36;
   flats.push(
-    { kind: 'lane', points: rect(DEPOT.x0 + 14, DEPOT.lane - 3.1, DEPOT.x1 - DEPOT.x0 - 28, 0.3) },
-    { kind: 'lane', points: rect(DEPOT.x0 + 14, DEPOT.lane + 2.8, DEPOT.x1 - DEPOT.x0 - 28, 0.3) },
-    { kind: 'lane', points: rect(DEPOT.gate - 0.9, DEPOT.lane - 2.8, 0.5, 5.6) },
-    { kind: 'glow', points: rect(DEPOT.xc - 9, DEPOT.lane - 5, 18, 10, 0.05) }, { kind: 'glow', points: disc(DEPOT.gate, DEPOT.lane, 6) },
+    { kind: 'lane', points: rect(DEPOT.x0 + 18, DEPOT.lane - 3.1, depotLane, 0.3) },
+    { kind: 'lane', points: rect(DEPOT.x0 + 18, DEPOT.lane + 2.8, depotLane, 0.3) },
+    { kind: 'lane', points: rect(DEPOT.x0 + 18, DEPOT.back + 2.8, depotLane, 0.3) },
+    { kind: 'lane', points: rect(DEPOT.gate - 1.6, DEPOT.lane - 2.8, 0.5, 5.6) },
+    { kind: 'lane', points: rect(DEPOT.xc + 6.5, DEPOT.lane - 2.8, 0.4, 5.6) }, { kind: 'lane', points: rect(DEPOT.xc - 6.9, DEPOT.lane - 2.8, 0.4, 5.6) },
+    { kind: 'glow', points: rect(DEPOT.xc - 9, DEPOT.lane - 5, 18, 10, 0.05) }, { kind: 'glow', points: disc(DEPOT.gate, DEPOT.lane + 2, 6) },
   );
   DEPOT.cols.forEach((x, c) => DEPOT.rows.forEach((y, r) => {
     for (let i = 0; i < DEPOT_HIGH[c][r]; i++) {
@@ -1226,11 +1233,11 @@ export function buildWorld(): World {
       add(...tagged({ kind: 'container', x, y, z: i * 4, w: 12, d: DEPOT.wide, h: 4 }, [B(x, y, i * 4, 12, DEPOT.wide, 4, mat)]));
     }
   }));
-  // (The crane: its four legs, for the shade at their feet; the rest of it is drawn from its tag, port.ts.)
+  // (The crane: its four legs, for the shade at their feet, and the gate's cabin by the barrier; the whole of it
+  // is drawn from its tag, whose heading 'y' says it is this one: world3d/models/port.ts.)
   add(...tagged({ kind: 'crane', x: DEPOT.xc, y: (DEPOT.rail[0] + DEPOT.rail[1]) / 2, heading: 'y' }, [
-    ...DEPOT.rail.flatMap((y) => [-1, 1].map((k) => B(DEPOT.xc + k * 7.4 - 0.8, y - 1, 0, 1.6, 2, DEPOT.girder, 'wine'))),
-    // (And the gate's cabin, by the barrier.)
-    B(DEPOT.gate - 2.4, DEPOT.lane - 6.4, 0, 3.2, 2.6, 4.2, 'white', 'roof'),
+    ...DEPOT.rail.flatMap((y) => [-1, 1].map((k) => B(DEPOT.xc + k * 7.4 - 0.8, y - 0.8, 0, 1.6, 1.6, DEPOT.girder, 'wine'))),
+    B(DEPOT.gate - 4.4, DEPOT.lane + 4.2, 0, 3.4, 2.6, 4.4, 'white', 'roof'),
   ]));
 
   // The cold store in Fresno, a reefer at its door, and the farm around it.

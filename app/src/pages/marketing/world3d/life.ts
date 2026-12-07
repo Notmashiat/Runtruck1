@@ -1,7 +1,8 @@
 // The life of the world: everything that moves but the road's vehicles. People who walk with a stride, stand
 // in pairs and talk, wave a truck back; forklifts that fetch a pallet, lift it, carry it and set it down; the
-// port's cranes working a container between the ship and the quay; birds crossing high; and the wind in the
-// trees and the flags.
+// port's cranes working a container between the ship and the quay; the container depot across the road from
+// your yard, where a gantry crane on rails loads and unloads the yard tractors that come round to it through a
+// gate whose barrier lifts for them; birds crossing high; and the wind in the trees and the flags.
 //
 // Nothing here is rebuilt as it moves. Each kind of figure is one small model drawn many times (instancing),
 // its limbs, forks and wheels moved in the vertex shader by a few numbers per instance (models/figures.ts);
@@ -14,12 +15,15 @@ import {
   BoxGeometry, BufferAttribute, BufferGeometry, DoubleSide, InstancedMesh, Matrix4, type Material, MeshBasicMaterial, MeshDepthMaterial,
   type MeshStandardMaterial, type Scene,
 } from 'three';
-import { LOADER_FORKS, type JobAt, type Tag, type World } from '../miniature';
+import { DEPOT, LOADER_FORKS, type JobAt, type Tag, type World } from '../miniature';
 import type { Shapes } from './geometry';
-import { FORKS_FROM, JOINT, Rigged, SLOT, WHEEL_FRONT, WHEEL_REAR, bird, forklift, palletLoad, person } from './models/figures';
-import { CRANE, CRANE_BOX, SPREADER, craneBox, craneSpreader, craneTrolley } from './models/port';
+import {
+  FORKS_FROM, JOINT, Rigged, SLOT, TRAILER_BOX, WHEEL_FRONT, WHEEL_REAR, YARD_WHEEL, barrier, bird, forklift, palletLoad, person,
+  yardTractor, yardTrailer,
+} from './models/figures';
+import { CRANE, CRANE_BOX, DEPOT_BOX, GANTRY, SPREADER, craneBox, craneSpreader, craneTrolley, depotBox } from './models/port';
 import { M, type MaterialName } from './palette';
-import { alongInto, roundPath, smooth, type Heading, type Path, type Place } from './path';
+import { alongInto, distanceTo, roundPath, smooth, type Heading, type Path, type Place } from './path';
 import type { Mover } from './scene';
 
 export interface LifeHost {
@@ -220,6 +224,10 @@ const STANDS: Stand[] = [
   ...pair(444, 660, 1.2, true, 2),
   { at: [414.6, 676.5], yaw: Math.PI, act: 'idle', worker: true, off: 1 },
   { at: [336, 676], yaw: -0.3, act: 'point', worker: true, off: 4 },
+  // The depot: one waving the tractors on to their mark under the crane, two by the gate's cabin, one by the stacks.
+  { at: [DEPOT.xc + 13.6, DEPOT.lane + 4.3], yaw: Math.PI * 0.94, act: 'beckon', worker: true, off: 3 },
+  ...pair(DEPOT.gate + 4.6, DEPOT.lane + 5.3, 0.3, true, 5),
+  { at: [DEPOT.cols[3] + 5, DEPOT.rows[2] + 5.6], yaw: Math.PI / 2, act: 'point', worker: true, off: 2 },
   // Fresno: two by the dock's corner, and one waving your trailer in.
   ...pair(688, 720, -0.5, true, 1),
   { at: [684.5, 731.5], yaw: Math.PI * 0.86, act: 'beckon', worker: true },
@@ -315,7 +323,7 @@ interface CraneJob { x0: number; yc: number; steps: Step[]; length: number; rest
 function craneJobs(world: World): CraneJob[] {
   const jobs: CraneJob[] = [];
   const cranes = new Set<Tag>();
-  for (const b of world.boxes) if (b.tag?.kind === 'crane') cranes.add(b.tag);
+  for (const b of world.boxes) if (b.tag?.kind === 'crane' && b.tag.heading !== 'y') cranes.add(b.tag);
   for (const tag of cranes) {
     const x0 = tag.x, yc = tag.y + CRANE.mid;
     const job: CraneJob = { x0, yc, steps: [], length: 1, rests: [], carries: [], off: jobs.length * 23, at: 0 };
@@ -361,6 +369,81 @@ function craneJobs(world: World): CraneJob[] {
     job.length = t;
   }
   return jobs;
+}
+
+// — the container depot —
+// Two yard tractors, each with a trailer, go round the depot one behind the other: along the lane, through the
+// gate (whose barrier lifts as each draws up, and comes down behind it), to their mark under the gantry crane,
+// then on, round the end of the stacks and back along the far lane. The crane sets a container down on one's
+// trailer and it pulls away laden; next time round the crane lifts it off again and puts it back on the stack,
+// and the tractor leaves light. Two containers go round so, each with its own tractor and its own place on the
+// stacks; after two rounds all is as it began. Nothing appears or vanishes, and nothing is moved but by the
+// crane or on a trailer.
+// (A round takes ROUND seconds; the second tractor comes FOLLOW behind the first; each stands STAND under the
+// crane, and WAIT at the gate, which is GATE_RUN from the crane. The crane's own time starts DEPOT_T0 after the
+// first tractor's, when its spreader hangs empty over the lane.)
+const ROUND = 52, FOLLOW = 22, STAND = 7.6, WAIT = 1.6, GATE_RUN = 8, DEPOT_T0 = 30;
+// (How high the spreader's foot is with a container clear of everything; the trailer's axles behind its kingpin.)
+const DEPOT_CARRY = 13.2, TRAILER_AXLES = 10.35;
+// (A run from a stand to a stand: the share of the way gone at share q of the time, gathering way over the
+// first r of it and losing it over the last, with no jolt.)
+const glide = (q: number, r: number) => {
+  if (q <= 0) return 0;
+  if (q >= 1) return 1;
+  const ramp = (x: number) => (r * (x * x * x - (x * x * x * x) / 2)) / (1 - r);
+  return q < r ? ramp(q / r) : q > 1 - r ? 1 - ramp((1 - q) / r) : (q - r / 2) / (1 - r);
+};
+interface Depot {
+  loop: Path; sC: number; gap: number;
+  // (How far a trailer's heading is off its tractor's, at each of n places round the loop, the first again last.)
+  dev: Float32Array; n: number;
+  steps: Step[]; at: number;
+  // (Where a container rests: 0, 1 its places on the stacks (y, z); 2, 3 on the first and second trailer.)
+  places: [number, number][]; carries: Yard['carries'];
+}
+function depotOf(): Depot {
+  const D = DEPOT, H = DEPOT_BOX.h;
+  const loop = roundPath([{ x: D.west, y: D.lane }, { x: D.east, y: D.lane }, { x: D.east, y: D.back }, { x: D.west, y: D.back }], true, 0, 13);
+  const sC = distanceTo(loop, { x: D.xc - TRAILER_BOX, y: D.lane }), sG = distanceTo(loop, { x: D.gate - 7.7, y: D.lane });
+  // The trailer behind: its axles drawn along by the kingpin, twice round, so that it begins as it ends.
+  const n = Math.ceil(loop.length / 0.25), dev = new Float32Array(n + 1);
+  alongInto(loop, 0, place);
+  let ax = place.x - Math.cos(place.yaw) * TRAILER_AXLES, ay = place.y - Math.sin(place.yaw) * TRAILER_AXLES;
+  for (let lap = 0; lap < 2; lap++) for (let i = 0; i < n; i++) {
+    const s = (i / n) * loop.length;
+    alongInto(loop, s, place);
+    const dx = place.x - ax, dy = place.y - ay, d = Math.hypot(dx, dy) || 1;
+    ax = place.x - (dx / d) * TRAILER_AXLES; ay = place.y - (dy / d) * TRAILER_AXLES;
+    const off = Math.atan2(dy, dx) - place.yaw;
+    // (Dead straight on its mark under the crane, easing to that over the last of the way there.)
+    dev[i] = Math.atan2(Math.sin(off), Math.cos(off)) * (s < sC - 0.5 ? 1 - smooth((s - sC + 14) / 13.5) : smooth((s - sC - 2) / 8));
+  }
+  dev[n] = dev[0];
+  // The crane's work, from the moment its spreader hangs empty over the lane. (A Step's ax, bx: the trolley
+  // along the girders; l0, l1: the spreader's foot.)
+  const steps: Step[] = [], carries: Yard['carries'] = [];
+  const places: [number, number][] = [[D.rows[1] + D.wide / 2, H], [D.rows[2] + D.wide / 2, 0]];
+  const onDeck = D.deck + H, held = [0, 0];
+  let t = 0, y = D.lane, l = DEPOT_CARRY;
+  const seg = (time: number, y1: number, l1: number) => {
+    steps.push({ t0: t, t1: t + time, ax: y, ay: 0, bx: y1, by: 0, yaw0: 0, yaw1: 0, l0: l, l1 });
+    t += time; y = y1; l = l1;
+  };
+  const until = (t1: number) => { if (t1 > t) seg(t1 - t, y, l); };
+  const hoist = (l1: number) => seg(Math.abs(l1 - l) / 3.4 + 0.9, y, l1);
+  const run = (y1: number) => { if (Math.abs(y1 - y) > 0.01) seg(Math.abs(y1 - y) / 5.5 + 1.1, y1, l); };
+  const lock = (p: number) => { held[p] = t; seg(0.7, y, l); hoist(DEPOT_CARRY); };
+  const release = (p: number, to: number) => { carries.push({ p, t0: held[p], t1: t, to }); seg(0.7, y, l); hoist(DEPOT_CARRY); };
+  const stack = (at: number) => { run(places[at][0]); hoist(places[at][1] + H); };
+  const trailer = (when: number) => { run(D.lane); until(when - DEPOT_T0 + 0.3); hoist(onDeck); };
+  // The first tractor comes back laden: its container off, and up onto the stack; then the second's, down by the lane.
+  trailer(ROUND); lock(0); stack(0); release(0, 0);
+  trailer(ROUND + FOLLOW); lock(1); stack(1); release(1, 1);
+  // Then the first comes round light: its container fetched and set on its trailer; and so the second.
+  stack(0); lock(0); trailer(2 * ROUND); release(0, 2);
+  stack(1); lock(1); trailer(2 * ROUND + FOLLOW); release(1, 3);
+  until(2 * ROUND);
+  return { loop, sC, gap: sC - sG, dev, n, steps, at: 0, places, carries };
 }
 
 // — the birds —
@@ -669,14 +752,15 @@ export function createLife(host: LifeHost): Life {
   const craneJob = craneJobs(host.world);
   const rigged = (draw: (s: Shapes) => void, slot: number = SLOT.own) => new Rigged().part(JOINT.none, 0, 0, slot, draw);
   const working = craneJob.filter((j) => j.steps.length);
-  const trolleys = craneJob.length ? cast(rigged(craneTrolley), craneJob.length) : null;
-  const spreaders = craneJob.length ? cast(rigged(craneSpreader), craneJob.length) : null;
-  const ropes = craneJob.length ? cast(rigged((s) => s.cylinder(0, 0, 0, 1, 1, 'dark', 1, 5)), craneJob.length * 4) : null;
+  const trolleys = craneJob.length ? cast(rigged((s) => craneTrolley(s)), craneJob.length) : null;
+  // (One more spreader, and four more ropes, for the depot's gantry: below.)
+  const spreaders = cast(rigged(craneSpreader), craneJob.length + 1);
+  const ropes = cast(rigged((s) => s.cylinder(0, 0, 0, 1, 1, 'dark', 1, 5)), craneJob.length * 4 + 4);
   const boxes = working.length ? cast(rigged(craneBox, SLOT.a), working.length * 2) : null;
   const BOX_PAINT: MaterialName[] = ['container2', 'container1', 'container4', 'container3'];
   if (boxes) { for (let i = 0; i < working.length * 2; i++) dressed(boxes, i, BOX_PAINT[i % BOX_PAINT.length]); boxes.look.needsUpdate = true; }
   const moveCranes = (t: number) => {
-    if (!trolleys || !spreaders || !ropes) return;
+    if (!trolleys) return;
     const heave = heaveAt(t % 3600, SHIP_PHASE), railZ = CRANE.girder + 0.5, rm = ropes.m;
     let w = 0;
     for (let k = 0; k < craneJob.length; k++) {
@@ -710,15 +794,105 @@ export function createLife(host: LifeHost): Life {
       for (let r = 0; r < 4; r++) {
         const o = (k * 4 + r) * 16, [rx, ry] = SPREADER.ropes[r], z1 = foot + SPREADER.head;
         rm[o] = 0.07; rm[o + 1] = 0; rm[o + 2] = 0; rm[o + 3] = 0;
-        rm[o + 4] = sx - tx; rm[o + 5] = railZ - z1; rm[o + 6] = 0; rm[o + 7] = 0;
+        rm[o + 4] = tx - sx; rm[o + 5] = railZ - z1; rm[o + 6] = 0; rm[o + 7] = 0;
         rm[o + 8] = 0; rm[o + 9] = 0; rm[o + 10] = 0.07; rm[o + 11] = 0;
         rm[o + 12] = sx + rx * 0.9; rm[o + 13] = z1; rm[o + 14] = j.yc + ry; rm[o + 15] = 1;
       }
     }
     trolleys.mesh.instanceMatrix.needsUpdate = true;
+    if (boxes) boxes.mesh.instanceMatrix.needsUpdate = true;
+  };
+
+  // — the container depot —
+  const depot = depotOf();
+  const tractors = cast(yardTractor(), 2), trailers = cast(yardTrailer(), 2), gate = cast(barrier(), 1);
+  const gantryTrolley = cast(rigged((s) => craneTrolley(s, GANTRY.clear, DEPOT.girder, GANTRY.drop)), 1);
+  const crates = cast(rigged(depotBox, SLOT.a), 2);
+  dressed(tractors, 0, 'white'); dressed(tractors, 1, 'sun');
+  dressed(crates, 0, 'container2'); dressed(crates, 1, 'container4');
+  for (const c of [tractors, crates]) c.look.needsUpdate = true;
+  const depotShade = new InstancedMesh(shadeGeometry(), shadeMat, 6);
+  depotShade.frustumCulled = false;
+  depotShade.renderOrder = 1;
+  scene.add(depotShade);
+  const depotShadeM = depotShade.instanceMatrix.array as Float32Array;
+  // (Each trailer's kingpin and heading, as last placed: for the container on it.)
+  const hitch = [{ x: 0, y: 0, yaw: 0 }, { x: 0, y: 0, yaw: 0 }];
+  const ROLL_LAP = (depot.loop.length / YARD_WHEEL) % TAU, AT_GATE = ROUND - GATE_RUN - WAIT, GATE_GO = ROUND - GATE_RUN;
+  const gateYaw = -Math.PI / 2, railTop = DEPOT.girder + 0.5;
+  const moveDepot = (t: number) => {
+    const D = DEPOT, Lp = depot.loop.length, far = Lp - depot.gap;
+    let open = 0;
+    for (let k = 0; k < 2; k++) {
+      // Where this tractor is on its round: standing under the crane, on its way round to the gate, waiting
+      // there, or drawing up to the crane.
+      const tt = t - k * FOLLOW, lap = Math.floor(tt / ROUND), u = tt - lap * ROUND;
+      const d = u < STAND ? 0 : u < AT_GATE ? far * glide((u - STAND) / (AT_GATE - STAND), 0.16) : u < GATE_GO ? far : far + depot.gap * glide((u - GATE_GO) / GATE_RUN, 0.3);
+      const s = (depot.sC + d) % Lp;
+      alongInto(depot.loop, s, place);
+      const f = (s / Lp) * depot.n, i0 = Math.min(depot.n - 1, Math.floor(f));
+      const yaw = place.yaw, behind = yaw + depot.dev[i0] + (depot.dev[i0 + 1] - depot.dev[i0]) * (f - i0);
+      const roll = -(((lap & 255) * ROLL_LAP + d / YARD_WHEEL) % TAU);
+      const beat = ((t * 0.9 + k * 0.45) % 1 + 1) % 1, flash = smooth(beat / 0.12) * (1 - smooth((beat - 0.2) / 0.16));
+      put(tractors.m, k, place.x, place.y, 0, yaw);
+      posed(tractors, k, flash, 0, 0, roll);
+      put(trailers.m, k, place.x, place.y, 0, behind);
+      posed(trailers, k, 0, 0, 0, roll);
+      const h = hitch[k];
+      h.x = place.x; h.y = place.y; h.yaw = behind;
+      put(depotShadeM, k, place.x + Math.cos(yaw) * 1.8, place.y + Math.sin(yaw) * 1.8, 0.165, yaw, 4.6, 1, 2.5);
+      put(depotShadeM, 2 + k, place.x - Math.cos(behind) * 8.4, place.y - Math.sin(behind) * 8.4, 0.165, behind, 5.6, 1, 2.4);
+      // (The barrier: up as it draws up to the gate, down once its trailer's tail is through.)
+      open = Math.max(open, smooth((u - AT_GATE + 1.1) / 1.9) * (1 - smooth((u - GATE_GO - 5.3) / 2.1)));
+    }
+    put(gate.m, 0, D.gate, D.lane + 4.45, 0, gateYaw);
+    posed(gate, 0, 0, 0, 0, open * 1.42);
+    // The crane: where its trolley is along the girders and how high its spreader, at this moment of its work.
+    const P = 2 * ROUND, v = (((t - DEPOT_T0) % P) + P) % P, st = depot.steps;
+    if (v < st[depot.at].t0) depot.at = 0;
+    while (depot.at < st.length - 1 && v > st[depot.at].t1) depot.at++;
+    const step = st[depot.at], q = Math.min(1, Math.max(0, (v - step.t0) / (step.t1 - step.t0))), e = smooth(q);
+    const ty = step.ax + (step.bx - step.ax) * e, foot = step.l0 + (step.l1 - step.l0) * e;
+    // (The load hangs back a little as the trolley gathers way, and swings on as it slows: more on a long rope.)
+    const span = step.t1 - step.t0, vel = ((step.bx - step.ax) * 6 * q * (1 - q)) / span, acc = ((step.bx - step.ax) * 6 * (1 - 2 * q)) / (span * span);
+    const sy = ty - Math.max(-0.8, Math.min(0.8, acc * 0.11 + vel * 0.02)) * Math.min(1, (railTop - foot) / 12);
+    put(gantryTrolley.m, 0, D.xc, ty, 0, Math.PI / 2);
+    put(spreaders.m, craneJob.length, D.xc, sy, foot, Math.PI / 2);
+    const rm = ropes.m, z1 = foot + SPREADER.head;
+    for (let r = 0; r < 4; r++) {
+      const o = (craneJob.length * 4 + r) * 16, [rx, ry] = SPREADER.ropes[r];
+      rm[o] = 0.07; rm[o + 1] = 0; rm[o + 2] = 0; rm[o + 3] = 0;
+      rm[o + 4] = 0; rm[o + 5] = railTop - z1; rm[o + 6] = ty - sy; rm[o + 7] = 0;
+      rm[o + 8] = 0; rm[o + 9] = 0; rm[o + 10] = 0.07; rm[o + 11] = 0;
+      rm[o + 12] = D.xc - ry; rm[o + 13] = z1; rm[o + 14] = sy + rx * 0.9; rm[o + 15] = 1;
+    }
+    // The two containers: on the spreader, on a trailer, or on the stack where last set down.
+    for (let p = 0; p < 2; p++) {
+      let rest = 2 + p, held = false;
+      for (const c of depot.carries) {
+        if (c.p !== p) continue;
+        if (v >= c.t0 && v <= c.t1) { held = true; break; }
+        if (v > c.t1) rest = c.to;
+      }
+      let shade = 0, bx = D.xc, by = sy, byaw = 0;
+      if (held) put(crates.m, p, D.xc, sy, foot - DEPOT_BOX.h, 0);
+      else if (rest < 2) {
+        by = depot.places[rest][0];
+        put(crates.m, p, D.xc, by, depot.places[rest][1], 0);
+        shade = depot.places[rest][1] < 1 ? 1 : 0;
+      } else {
+        const h = hitch[rest - 2];
+        bx = h.x + Math.cos(h.yaw) * TRAILER_BOX; by = h.y + Math.sin(h.yaw) * TRAILER_BOX; byaw = h.yaw;
+        put(crates.m, p, bx, by, D.deck, byaw);
+      }
+      put(depotShadeM, 4 + p, bx, by, 0.165, byaw, shade * 6.9, 1, shade * 2.9);
+    }
+    for (const c of [tractors, trailers, gate]) { c.mesh.instanceMatrix.needsUpdate = true; c.pose.needsUpdate = true; }
+    gantryTrolley.mesh.instanceMatrix.needsUpdate = true;
+    crates.mesh.instanceMatrix.needsUpdate = true;
+    depotShade.instanceMatrix.needsUpdate = true;
     spreaders.mesh.instanceMatrix.needsUpdate = true;
     ropes.mesh.instanceMatrix.needsUpdate = true;
-    if (boxes) boxes.mesh.instanceMatrix.needsUpdate = true;
   };
 
   // — the wind —
@@ -812,6 +986,7 @@ export function createLife(host: LifeHost): Life {
       moveLifts(seconds);
       moveBirds(seconds);
       moveCranes(seconds);
+      moveDepot(seconds);
     },
     dispose() {
       for (const m of owned) m.dispose();

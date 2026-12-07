@@ -8,7 +8,7 @@
 // is drawn only with the faces that can be seen (a `shell`): a container's ribs, a railing's posts. Larger
 // parts are whole boxes, so that their shadows are whole too.
 import { BufferAttribute, BufferGeometry, Matrix4, Vector3 } from 'three';
-import type { Heading, Mat } from '../../miniature';
+import { DEPOT, type Heading, type Mat } from '../../miniature';
 import type { Paint, Shapes } from '../geometry';
 import type { MaterialName } from '../palette';
 import { lightOnWater } from '../water';
@@ -277,8 +277,8 @@ const crateOf = (m: Mat): MaterialName => CRATE[m] ?? 'container3';
 
 // A container, w by d by h, from its corner: a steel box with its frame (corner posts, top and bottom rails), the
 // corrugation along its long side and the locking bars on its doors, at the end the camera sees.
-function containerGeometry(w: number, d: number, h: number): BufferGeometry {
-  return once(`container|${w}|${d}|${h}`, () => {
+function containerGeometry(w: number, d: number, h: number, body = true): BufferGeometry {
+  return once(`container|${w}|${d}|${h}|${body}`, () => {
     const f = new Facets();
     const long = w >= d;
     // (In its own terms: u along its length L, v across it, W wide; the seen side is v = W, the seen end u = L.)
@@ -292,7 +292,7 @@ function containerGeometry(w: number, d: number, h: number): BufferGeometry {
     };
     const quad = (p: P3, q: P3, r: P3, s: P3, inside: P3) => f.quad(at(p[0], p[1], p[2]), at(q[0], q[1], q[2]), at(r[0], r[1], r[2]), at(s[0], s[1], s[2]), at(inside[0], inside[1], inside[2]));
     const P = 0.09, POST = 0.32, RAIL = 0.34;
-    f.box(0, 0, 0, w, d, h);
+    if (body) f.box(0, 0, 0, w, d, h);
     // The frame.
     part(L - POST, W - POST, 0, L + P, W + P, h);
     part(0, W - POST, 0, POST, W + P, h, 'uv');
@@ -369,6 +369,8 @@ export const container: Drawer = (_tag, boxes, out) => {
 // the spreader is parked, and how high the trailer's deck is.)
 export const CRANE = { mid: 6, clear: 13.2, girder: 24.2, quay: 18, park: 21, deck: 1.5 };
 export const crane: Drawer = (tag, _boxes, out) => {
+  // (The depot's own, across the road from your yard, is a gantry on rails: below.)
+  if (tag.heading === 'y') { gantry(out); return; }
   const x0 = tag.x, y = tag.y, yc = y + CRANE.mid;
   const S: MaterialName = 'wine';
   const yA = yc - 8.5, yB = yc + 6.5, D = 17;
@@ -442,21 +444,21 @@ export const crane: Drawer = (tag, _boxes, out) => {
 };
 // The trolley, about the middle of the boom's width where it stands along it (x along the boom): a frame across
 // the two girders on its wheels, the hoist's machinery on it, a lamp under it, and the driver's cab hung behind.
-export function craneTrolley(out: Shapes) {
-  const half = CRANE.clear / 2, z = CRANE.girder + 0.5;
-  for (const tx of [-2.6, 1.9]) bevel(out, tx, -half + 0.1, z, 0.7, CRANE.clear - 0.2, 0.8, 'brand', 0.12);
+export function craneTrolley(out: Shapes, clear = CRANE.clear, girder = CRANE.girder, drop = 0) {
+  const half = clear / 2, z = girder + 0.5, house = Math.min(6.8, clear - 3);
+  for (const tx of [-2.6, 1.9]) bevel(out, tx, -half + 0.1, z, 0.7, clear - 0.2, 0.8, 'brand', 0.12);
   for (const s of [-1, 1]) {
     bevel(out, -2.8, s > 0 ? half - 1.2 : -half + 0.1, z - 0.1, 5.6, 1.1, 1.0, 'brand', 0.15);
     for (const wx of [-2.0, 1.4]) out.rod([wx, s * (half - 0.2), z - 0.05], [wx + 0.6, s * (half - 0.2), z - 0.05], 0.3, 'dark', 6);
   }
-  bevel(out, -2.0, -3.4, z + 0.2, 4.0, 6.8, 1.5, 'brand', 0.2);
-  for (const dy of [-2.2, 2.2]) out.rod([-1.4, dy - 0.9, z + 1.2], [-1.4, dy + 0.9, z + 1.2], 0.75, 'steel', 10);
+  bevel(out, -2.0, -house / 2, z + 0.2, 4.0, house, 1.5, 'brand', 0.2);
+  for (const dy of [-house * 0.32, house * 0.32]) out.rod([-1.4, dy - house * 0.13, z + 1.2], [-1.4, dy + house * 0.13, z + 1.2], 0.75, 'steel', 10);
   shell(out, 0.4, -1, z + 1.7, 1.4, 2, 0.5, 'steel');
-  for (const ly of [-2.6, 2.2]) shell(out, -0.3, ly, z - 0.25, 0.6, 0.4, 0.25, 'headlamp');
-  // The cab: hung behind the trolley, glass all round and under the driver's feet.
-  for (const hy of [-1.2, 1.0]) out.box(-5.3, hy, z - 0.3, 2.8, 0.2, 0.3, 'brand');
-  bevel(out, -5.6, -1.5, z - 3.2, 3.0, 3.0, 2.9, 'white', 0.3);
-  shell(out, -5.65, -1.55, z - 2.5, 3.1, 3.1, 1.3, 'glasscab');
+  for (const ly of [-house * 0.38, house * 0.38 - 0.4]) shell(out, -0.3, ly, z - 0.25, 0.6, 0.4, 0.25, 'headlamp');
+  // The cab: hung behind the trolley (lower by `drop`), glass all round and under the driver's feet.
+  for (const hy of [-1.2, 1.0]) out.box(-5.3, hy, z - 0.3 - drop, 2.8, 0.2, 0.3 + drop, 'brand');
+  bevel(out, -5.6, -1.5, z - 3.2 - drop, 3.0, 3.0, 2.9, 'white', 0.3);
+  shell(out, -5.65, -1.55, z - 2.5 - drop, 3.1, 3.1, 1.3, 'glasscab');
 }
 // The spreader, about its middle, its foot (the container's top, when it holds one) at 0: the long frame with
 // its end beams and the four corner guides, and the head block the ropes come down to.
@@ -473,6 +475,86 @@ export function craneSpreader(out: Shapes) {
 export const CRANE_BOX = { w: 3.95, d: 12, h: 4 };
 export function craneBox(out: Shapes) {
   out.add(containerGeometry(CRANE_BOX.w, CRANE_BOX.d, CRANE_BOX.h), m4.makeTranslation(-CRANE_BOX.w / 2, 0, -CRANE_BOX.d / 2), 'white');
+}
+
+// — the depot's gantry —
+
+// The gantry crane of the container depot (miniature.ts: DEPOT): a portal on two rails, astride the rows of
+// stacks and the lane the yard tractors take. Four legs on bogies, a sill along each rail and a beam over each
+// pair of legs, braced; across them two box girders, mint walkways along their tops, the trolley's rails on
+// their inner edges; floodlights under them; a switch house and the cable reel at its foot; the rails it runs
+// on, with their buffers. By the lane, the gate: a cabin with a window all round. What moves (the trolley, the
+// spreader on its ropes, the container, the barrier's arm) is the world's life (life.ts).
+// (How far apart the girders' inner faces are, how far along the rails each leg stands from the middle, and how
+// much lower than a quay crane's the trolley's cab hangs: under the beams over the legs.)
+export const GANTRY = { clear: 8.8, legs: 7.4, drop: 0.9 };
+function gantry(out: Shapes) {
+  const xc = DEPOT.xc, [ya, yb] = DEPOT.rail, G = DEPOT.girder, S: MaterialName = 'wine';
+  // The rails, each on its strip of concrete, with a buffer at each end.
+  for (const ry of [ya, yb]) {
+    const [r0, r1] = DEPOT.rails;
+    out.box(r0, ry - 0.7, 0, r1 - r0, 1.4, 0.1, 'concrete');
+    out.box(r0 + 0.4, ry - 0.14, 0.1, r1 - r0 - 0.8, 0.28, 0.2, 'steel');
+    for (const bx of [r0, r1 - 0.9]) { out.box(bx, ry - 0.5, 0.1, 0.9, 1.0, 1.0, 'awning'); shell(out, bx - 0.02, ry - 0.52, 0.5, 0.94, 1.04, 0.25, 'dark'); }
+  }
+  for (const ry of [ya, yb]) {
+    for (const k of [-1, 1]) {
+      const lx = xc + k * GANTRY.legs;
+      // A leg: its bogie on the rail, and a coral band at its foot.
+      out.box(lx - 1.5, ry - 0.55, 0.32, 3.0, 1.1, 0.95, 'steel');
+      for (const wx of [lx - 0.95, lx + 0.95]) out.rod([wx, ry - 0.6, 0.62], [wx, ry + 0.6, 0.62], 0.5, 'dark', 8);
+      bevel(out, lx - 0.75, ry - 0.8, 1.25, 1.5, 1.6, G - 1.25, S, 0.16);
+      shell(out, lx - 0.83, ry - 0.88, 2.4, 1.66, 1.76, 1.1, 'brand');
+    }
+    // The sill along the rail, the beam over the two legs, a tie below it and the braces up to it.
+    out.box(xc - GANTRY.legs, ry - 0.5, 1.3, GANTRY.legs * 2, 1.0, 1.0, S);
+    bevel(out, xc - GANTRY.legs - 1.3, ry - 0.95, G, GANTRY.legs * 2 + 2.6, 1.9, 2.3, S, 0.2);
+    for (const k of [-1, 1]) out.rod([xc + k * (GANTRY.legs - 0.4), ry, G - 6.2], [xc + k * 1.6, ry, G + 0.3], 0.3, S, 5);
+    out.box(xc - GANTRY.legs + 0.7, ry - 0.3, G - 6.6, GANTRY.legs * 2 - 1.4, 0.6, 0.7, S);
+  }
+  // The two girders across, from beyond one rail to beyond the other, with their walkways' handrails; tied
+  // across at their ends; the trolley's rails along their inner edges.
+  const y0 = ya - 3.2, y1 = yb + 2.6, gx = [xc - GANTRY.clear / 2 - 1.6, xc + GANTRY.clear / 2];
+  for (const g of gx) {
+    bevel(out, g, y0, G, 1.6, y1 - y0, 2.3, { top: 'sun', side: S }, 0.15);
+    out.rod([g + 0.8, y0 + 0.4, G + 3.0], [g + 0.8, y1 - 0.4, G + 3.0], 0.09, 'sun', 4);
+    for (let i = 0; i <= 7; i++) { const py = y0 + 0.4 + ((y1 - y0 - 0.8) * i) / 7; out.rod([g + 0.8, py, G + 2.3], [g + 0.8, py, G + 3.0], 0.07, 'sun', 4); }
+  }
+  for (const g of [gx[0] + 1.5, gx[1] - 0.25]) out.box(g, y0 + 1.2, G + 0.25, 0.35, y1 - y0 - 2.4, 0.2, 'steel');
+  for (const ey of [y0 + 0.2, y1 - 1.0]) shell(out, gx[0] + 1.5, ey, G + 0.4, GANTRY.clear + 0.2, 0.8, 1.2, S);
+  // Lights: a red one on each girder's end over the lane, floodlights under the girders over the lane and the stacks.
+  for (const g of gx) shell(out, g + 0.5, y1 - 0.5, G + 2.3, 0.6, 0.6, 0.5, 'taillamp');
+  for (const fy of [DEPOT.lane - 0.5, DEPOT.rows[1] + 1.5]) for (const g of gx) shell(out, g + 0.35, fy, G - 0.55, 0.9, 1.0, 0.55, 'headlamp');
+  // The switch house on the front sill, the cable reel by it, and the ladder up the leg.
+  bevel(out, xc + 1.2, yb - 0.75, 2.3, 3.4, 1.5, 2.4, { top: 'roofmetal', side: 'white' }, 0.15);
+  pane(out, xc + 1.6, yb + 0.76, 3.3, 1.1, 0, 0.9, 'dark');
+  out.rod([xc - 3.6, yb - 0.5, 3.5], [xc - 3.6, yb + 0.5, 3.5], 1.25, 'steel', 12);
+  out.rod([xc - 3.6, yb - 0.62, 3.5], [xc - 3.6, yb + 0.62, 3.5], 0.5, 'dark', 8);
+  for (const fy of [yb - 0.56, yb + 0.5]) out.rod([xc - 3.6, fy, 3.5], [xc - 3.6, fy + 0.06, 3.5], 1.45, 'sun', 12);
+  const lx = xc + GANTRY.legs + 0.85;
+  for (const ly of [yb - 0.45, yb + 0.35]) out.box(lx, ly, 2.4, 0.1, 0.1, G - 2.4, 'sun');
+  for (let rz = 3.0; rz < G; rz += 0.8) out.box(lx, yb - 0.4, rz, 0.1, 0.8, 0.09, 'sun');
+
+  // The gate: the cabin by the lane (a plinth, a window band all round, an overhanging roof with a lamp under
+  // its eave), a kerb island for the barrier's post, and a bollard at each side of the lane.
+  const cx = DEPOT.gate - 4.4, cy = DEPOT.lane + 4.2;
+  bevel(out, cx - 0.2, cy - 0.2, 0, 3.8, 3.0, 0.3, 'concrete', 0.08);
+  bevel(out, cx, cy, 0.3, 3.4, 2.6, 3.7, 'white', 0.12);
+  shell(out, cx - 0.04, cy - 0.04, 1.9, 3.48, 2.68, 1.3, 'window');
+  for (const px of [cx - 0.06, cx + 1.64, cx + 3.3]) shell(out, px, cy - 0.06, 1.9, 0.16, 2.72, 1.3, 'white');
+  shell(out, cx - 0.06, cy + 1.2, 1.9, 3.52, 0.16, 1.3, 'white');
+  bevel(out, cx - 0.5, cy - 0.5, 4.0, 4.4, 3.6, 0.4, { top: 'roofmetal', side: 'wine' }, 0.12);
+  shell(out, cx + 3.5, cy + 0.9, 3.75, 0.5, 0.8, 0.25, 'headlamp');
+  bevel(out, DEPOT.gate - 0.7, DEPOT.lane + 3.5, 0, 1.4, 1.9, 0.3, 'kerb', 0.1);
+  for (const by of [DEPOT.lane + 3.2, DEPOT.lane - 3.9]) out.cylinder(DEPOT.gate + 1.4, by, 0, 0.22, 1.3, 'awning', 0.22, 8);
+}
+// The container the depot's crane and tractors move: lengthwise along x, about its middle, its foot at 0, seen
+// from every side as it goes round (its frame and its ribs on both sides, its doors at one end).
+export const DEPOT_BOX = { w: 12, d: DEPOT.wide, h: 4 };
+export function depotBox(out: Shapes) {
+  const { w, d, h } = DEPOT_BOX;
+  out.add(containerGeometry(w, d, h), m4.makeTranslation(-w / 2, 0, -d / 2), 'white');
+  out.add(containerGeometry(w, d, h, false), m4.makeRotationY(Math.PI).setPosition(w / 2, 0, d / 2), 'white');
 }
 
 // — the ship —
