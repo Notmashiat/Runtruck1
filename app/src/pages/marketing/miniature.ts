@@ -1021,6 +1021,8 @@ function roadOf(a: Pt, b: Pt): number {
   if (x0 === 300 && x1 === 300 && y1 <= 330) return 3;
   if (x0 >= 700 && x1 <= 790 && y0 >= 570 && y1 <= 740) return 4;
   if (x0 >= 300 && x1 <= 790 && y0 >= 170 && y1 <= 330) return 1;
+  // (And the loop's west side, past the houses and the park: a street as well.)
+  if (x0 === 300 && x1 === 300 && y0 >= 330 && y1 <= 640) return 1;
   return 2;
 }
 // The junctions with traffic lights (a stop line where a road comes in; elsewhere, give-way teeth).
@@ -1347,11 +1349,14 @@ function streetFurniture(paths: [Pt[], boolean][], junctions: Junction[], boxes:
           runs(lo, hi, 4, (s) => {
             if (cross.some((c) => Math.abs(c - s) < HALF + FILLET + 0.5)) return false;
             const p = at(s - 0.5, lc), q = at(s + 0.5, l1);
-            return free(Math.min(p.x, q.x) + 0.01, Math.min(p.y, q.y) + 0.01, Math.max(p.x, q.x) - 0.01, Math.max(p.y, q.y) - 0.01, 2);
+            // (A junction's curved corner does not count: the stretch's own ends keep clear of it, and the
+            // pavement meets the corner's piece edge to edge.)
+            return free(Math.min(p.x, q.x) + 0.01, Math.min(p.y, q.y) + 0.01, Math.max(p.x, q.x) - 0.01, Math.max(p.y, q.y) - 0.01, 6);
           }, (from, to) => {
             walks.push({ a, u, rt, from, to, side });
-            for (let s = from - 0.5; s < to + 0.5; s += 40) {
-              const e = Math.min(to + 0.5, s + 40), p = at(s, l0), q = at(e, l1);
+            const s0 = Math.max(lo, from - 0.5), s1 = Math.min(hi, to + 0.5);
+            for (let s = s0; s < s1; s += 40) {
+              const e = Math.min(s1, s + 40), p = at(s, l0), q = at(e, l1);
               const x0 = Math.min(p.x, q.x), y0 = Math.min(p.y, q.y);
               out.push(...tagged({ kind: 'pavement', x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }, [B(x0, y0, 0, Math.abs(q.x - p.x), Math.abs(q.y - p.y), 0.3, 'ground')]));
             }

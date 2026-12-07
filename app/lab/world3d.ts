@@ -216,7 +216,10 @@ if (q.get('count') === '1') {
   const movers: Record<string, number> = {};
   for (const [k, draw] of Object.entries(VEHICLES)) { const s = new Shapes(); draw(s); movers[k] = s.size; }
   const total = Object.values(byKind).reduce((a, b) => a + b, 0);
-  (window as unknown as { __count: unknown }).__count = { total, byKind, movers };
+  // (What lies flat, by kind: how many pieces, and how many corners they have between them.)
+  const flats: Record<string, [number, number]> = {};
+  for (const f of full.flats) { const e = (flats[f.kind] ??= [0, 0]); e[0]++; e[1] += f.points.length; }
+  (window as unknown as { __count: unknown }).__count = { total, byKind, movers, flats };
 }
 // Frames in a row, for a script (see the top).
 const at = (u: number, tt: number, follow = false) => { lifeAt(tt); truckAt(u, follow); draw(); };

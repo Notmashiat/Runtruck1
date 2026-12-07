@@ -171,7 +171,8 @@ vec3 kyAsphalt( vec3 base, vec2 gp, float gw, vec4 road, vec3 dust ) {
   tone *= 1.0 - smoothstep( 0.66, 0.9, texture2D( uNoise, gp / 29.0 + 0.71 ).g ) * smoothstep( 0.45, 0.7, texture2D( uNoise, gp / 140.0 + 0.3 ).r ) * 0.16;
   float cn = texture2D( uNoise, gp / 61.0 + 0.11 ).r, cm = texture2D( uNoise, gp / 230.0 + 0.5 ).g;
   float cd = abs( cn - 0.5 ) / max( fwidth( cn ), 1e-6 ) * gw;
-  float seal = ( 1.0 - smoothstep( 0.09, 0.09 + gw, cd ) ) * smoothstep( 0.52, 0.62, cm ) * kyThin( 0.24, gw );
+  // (A crack runs a while and stops: never a long line wandering all over.)
+  float seal = ( 1.0 - smoothstep( 0.055, 0.055 + gw, cd ) ) * smoothstep( 0.52, 0.62, cm ) * smoothstep( 0.42, 0.56, texture2D( uNoise, gp / 43.0 + 0.83 ).g ) * kyThin( 0.2, gw ) * 0.8;
   float rubbed = 0.0, dusty = 0.0;
   if ( road.x > 0.5 ) {
     float across, along;
