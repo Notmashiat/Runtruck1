@@ -80,7 +80,9 @@ export const LIVE_PANELS: Record<string, LivePanel> = {
     path: '/app/planner', h: 1128, caption: 'The planner, a truck with nothing booked · live demo',
     label: 'Live demo of Kyngpyn’s planner: a truck with nothing booked',
     script: [
-      { to: { sel: '.rp-connect-btn' }, act: 'press', say: 'Connect a load to the empty truck' },
+      // (Pointed at, not pressed: the demo's data has no booked load near this truck yet, and an empty list is a
+      // poor thing to show. To do: seed a reload where the truck empties, then press and connect it.)
+      { to: { sel: '.rp-connect-btn' }, act: 'point', say: 'The box that connects a load to the empty truck' },
     ],
   },
   delivered: {
