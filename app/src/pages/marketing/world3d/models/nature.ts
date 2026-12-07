@@ -432,11 +432,11 @@ export const massif: Drawer = (_tag, boxes, out) => {
   // lie under the plain), so the facets are not all alike; the ground's height at each, and its normal from the
   // slope of the ground there: one surface, smooth across its facets.
   //
-  // What the ground is, as three smooth measures at every corner, each above 0 where it holds: snow (above the
-  // snow line, where it can lie), rock (where it is steep, steeper low down than high up), and the deeper of
-  // the two greens (in broad patches, more of it higher up). Where a facet's corners disagree, the facet is cut
-  // along the line where the measure is 0 between them, so that snow, rock and meadow meet on smooth lines
-  // across the facets rather than along their edges.
+  // What the ground is, as smooth measures at every corner, each above 0 where it holds: snow (above the snow
+  // line, where it can lie), old snow round it, rock (where it is steep, steeper low down than high up), two
+  // bands of scree round the rock, and the deeper of the two greens (in broad patches, more of it higher up).
+  // Where a facet's corners disagree, the facet is cut along the line where the measure is 0 between them, so
+  // that snow, rock and meadow meet on smooth lines across the facets rather than along their edges.
   // (Worked out on the grid and one more corner all round it, for the slopes at its edge.)
   const G = nx + 3, gp = new Float32Array(G * (ny + 3) * 3);
   for (let j = -1; j <= ny + 1; j++) for (let i = -1; i <= nx + 1; i++) {
