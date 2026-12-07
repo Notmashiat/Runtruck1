@@ -171,7 +171,8 @@ const clothesOf = (i: number, worker: boolean): Clothes => {
 
 type Pt2 = [number, number];
 // Someone walking: to and fro along a way (turning round at its ends after a pause), or round and round it.
-interface Walk { way: Pt2[]; loop?: boolean; speed?: number; pause?: number; off?: number; worker?: boolean }
+// (`z`: how high the ground is that it walks on, as a pier's deck.)
+interface Walk { way: Pt2[]; loop?: boolean; speed?: number; pause?: number; off?: number; worker?: boolean; z?: number }
 // Someone standing: where, facing which way (radians), and what they are doing.
 interface Stand { at: Pt2; yaw: number; act: 'talk' | 'beckon' | 'idle' | 'point'; off?: number; worker?: boolean }
 const W = (way: Pt2[], more: Partial<Walk> = {}): Walk => ({ way, ...more });
@@ -218,10 +219,11 @@ export const WALKS: Walk[] = [
   // Your yard's forecourt, by the office.
   W([[503, 660], [503, 728]], { worker: true, off: 14 }),
   // Along the pier and the quay, at the fair and on the apron.
-  W([[1104, 576], [1160, 576]], { off: 2 }),
-  W([[1158, 577], [1108, 577]], { off: 20 }),
+  // (On the pier's deck, 1.1 up: past the kiosk on the shore side of it, and past the other on the sea side.)
+  W([[1104, 586.9], [1143, 586.9]], { off: 2, z: 1.1 }),
+  W([[1160, 582], [1136, 582]], { off: 20, z: 1.1 }),
   W([[1061, 430], [1061, 346]], { worker: true, off: 9 }),
-  W([[1088, 268], [1088, 330]], { worker: true, off: 4 }),
+  W([[1086.9, 268], [1086.9, 330]], { worker: true, off: 4 }),
   W([[560, -60], [650, -60]], { off: 6 }),
   W([[712, 1062], [760, 1062]], { worker: true, off: 3 }),
 ];
@@ -609,9 +611,9 @@ export function createLife(host: LifeHost): Life {
       const shuffle = turnAbout > 0 && turnAbout < 1 ? Math.sin(turnAbout * Math.PI) : 0;
       const stride = pace + shuffle * 0.35, swing = Math.sin(phase + shuffle * turnAbout * 9);
       const bob = 0.07 * stride * (0.5 - 0.5 * Math.cos(phase * 2)) * w.size;
-      put(people.m, i, place.x, place.y, bob, yaw, w.size);
+      put(people.m, i, place.x, place.y, (w.z ?? 0) + bob, yaw, w.size);
       posed(people, i, LEG_SWING * stride * swing, ARM_SWING * pace * swing, 0.04, 0.04);
-      put(peopleShadeM, i, place.x, place.y, 0.17, yaw, 0.75, 1, 0.75);
+      put(peopleShadeM, i, place.x, place.y, (w.z ?? 0) + 0.17, yaw, 0.75, 1, 0.75);
     }
     for (let k = 0; k < stands.length; k++) {
       const s = stands[k], i = walkers.length + k, u = t + (s.off ?? 0) + k * 1.9, size = 0.95 + hash(k, 8.8, 4) * 0.12;

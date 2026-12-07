@@ -44,10 +44,16 @@ function hidden(px: number, py: number, o: Obb): [number, number, number, number
 // What stands, as the visitor can see it, in a grid for looking up what is near.
 const world = buildWorld();
 const seen = seenArea();
-interface Standing extends Obb { kind: string; x0: number; y0: number; x1: number; y1: number }
+interface Standing extends Obb { kind: string; nature: boolean; grounded: boolean; x0: number; y0: number; x1: number; y1: number }
 const STANDING: Standing[] = world.boxes
   .filter((b) => b.h >= 0.15 && seen.has(b.x - b.y - b.d, b.x + b.y, b.x + b.w - b.y, b.x + b.w + b.y + b.d))
-  .map((b: Box) => ({ ...obb(b.x + b.w / 2, b.y + b.d / 2, 0, b.w / 2, b.d / 2, b.z, b.z + b.h), kind: b.tag?.kind ?? b.mat, x0: b.x, y0: b.y, x1: b.x + b.w, y1: b.y + b.d }));
+  .map((b: Box) => ({ ...obb(b.x + b.w / 2, b.y + b.d / 2, 0, b.w / 2, b.d / 2, b.z, b.z + b.h), kind: b.tag?.kind ?? b.mat, nature: !!b.nature, grounded: false, x0: b.x, y0: b.y, x1: b.x + b.w, y1: b.y + b.d }))
+  .sort((a, b) => a.z0 - b.z0);
+// (What stands on the ground, or on something that does, all the way down: a stack, a roof on its walls. Not what
+// hangs in the air, as a lamp's head or a crane's girder.)
+for (const b of STANDING) {
+  b.grounded = b.z0 <= 0.3 || STANDING.some((u) => u.grounded && Math.abs(u.z1 - b.z0) <= 0.3 && b.cx >= u.x0 && b.cx <= u.x1 && b.cy >= u.y0 && b.cy <= u.y1);
+}
 const CELL = 16, grid = new Map<number, Standing[]>();
 const key = (i: number, j: number) => i * 100003 + j;
 for (const b of STANDING) {
@@ -66,7 +72,7 @@ const where = (b: Standing) => `${b.kind} at ${b.x0.toFixed(1)},${b.y0.toFixed(1
 
 // A mover's box against what stands: real overlaps (more than a twentieth of a unit, heights shared), and
 // looks-like ones (its foot at or under a nearer thing's top edge on at least 3 of 8 points round its base, the
-// edge cutting it below half its height, or under its foot by less than 0.4 of its height and at most a unit:
+// edge cutting it below 0.6 of its height, or under its foot by less than 0.4 of its height and at most a unit:
 // kissing it; not at that thing's side; the thing standing on the ground, above a kerb's height). A way is
 // walked in steps; a looks-like overlap counts where it lasts (`Seems`: how far along the way it has lasted), as
 // when a way runs along the thing's edge: passing behind a thing, crossing its edge, reads as going behind it.
@@ -80,19 +86,19 @@ function clash(m: Mover, out: Map<string, string>, seems?: Seems, step = 0) {
     if (p > 0.05) out.set(`${m.what} through ${where(b)}`, `${p.toFixed(2)} at ${m.cx.toFixed(1)},${m.cy.toFixed(1)}`);
   }
   const H = m.z1 - m.z0;
-  if (!seems || m.z0 > 0.6 || H < 0.8) return;
+  if (!seems || m.z0 > 1.2 || H < 0.8) return;
   const pts: [number, number][] = [];
   for (const a of [-0.85, 0, 0.85]) for (const c of [-0.85, 0, 0.85]) if (a || c) pts.push([m.cx + m.c * a * m.hl - m.s * c * m.hw, m.cy + m.s * a * m.hl + m.c * c * m.hw]);
   const now = new Set<Standing>();
   for (const b of near(m.cx - R, m.cy - R, m.cx + R + 40, m.cy + R + 40)) {
-    if (b.z0 > 0.3 || b.z1 < 0.6 || b.kind === 'pavement') continue;
+    if (!b.grounded || (b.z0 > 0.3 && b.z1 - b.z0 < 1) || b.z1 < m.z0 + 0.6 || b.kind === 'pavement' || b.kind === 'tree' || b.nature) continue;
     let n = 0, top = -Infinity;
     for (const [px, py] of pts) {
       const r = hidden(px, py, b);
       if (!r) continue;
-      const [lo, hi, depth, enter] = r;
+      const [lo, hi] = [r[0] - m.z0, r[1] - m.z0], depth = r[2], enter = r[3];
       if (enter < 0.05 || depth < THIN || lo > 0.3) continue;
-      if (hi > -Math.min(1, H * 0.4) && hi < H * 0.5) { n++; top = Math.max(top, hi); }
+      if (hi > -Math.min(1, H * 0.4) && hi < H * SHOWS) { n++; top = Math.max(top, hi); }
     }
     if (n < 3) continue;
     now.add(b);
@@ -104,8 +110,12 @@ function clash(m: Mover, out: Map<string, string>, seems?: Seems, step = 0) {
   for (const [b, e] of seems) if (!now.has(b)) e.run = 0;
 }
 // (What the camera sees through less deeply than THIN at that point shows no roof to stand on: a pole, a wall,
-// a hedge, a box's side; what stands lower than a kerb hides nothing.)
+// a hedge, a box's side; what stands lower than a kerb hides nothing; nor has a tree's crown or a hill a roof's
+// straight edge; nor a thin slab up on something, which stands for a pitched roof or the eaves round one.)
 const THIN = 1.5;
+// (And it reads as in or on it while most of it shows above that edge: up to 0.6 of its height hidden; a head
+// and shoulders over a thing read as behind it.)
+const SHOWS = 0.6;
 // Looks-like overlaps that lasted LASTS units of a way or more, into `out`.
 const LASTS = 4;
 function lasting(what: string, seems: Seems, out: Map<string, string>) {
@@ -117,9 +127,9 @@ function along(way: { x: number; y: number }[], loop: boolean, radius: number, s
   for (let d = 0; d <= path.length; d += step) at(alongInto(path, d, p));
 }
 // A mover of one size along a way, against what stands.
-function goes(what: string, way: { x: number; y: number }[], loop: boolean, radius: number, size: { hl: number; hw: number; h: number }, out: Map<string, string>) {
+function goes(what: string, way: { x: number; y: number }[], loop: boolean, radius: number, size: { hl: number; hw: number; h: number }, out: Map<string, string>, z = 0) {
   const seems: Seems = new Map();
-  along(way, loop, radius, 0.25, (p) => clash({ ...obb(p.x, p.y, p.yaw, size.hl, size.hw, 0, size.h), what }, out, seems, 0.25));
+  along(way, loop, radius, 0.25, (p) => clash({ ...obb(p.x, p.y, p.yaw, size.hl, size.hw, z, z + size.h), what }, out, seems, 0.25));
   lasting(what, seems, out);
 }
 const pts = (w: readonly (readonly number[])[]) => w.map(([x, y]) => ({ x, y }));
@@ -129,8 +139,13 @@ const report = (m: Map<string, string>) => [...m].map(([k, v]) => `${k}: ${v}`);
 describe('what moves keeps clear of what stands', () => {
   it('people walking, standing, jogging and walking the dog: through nothing, and never seeming to stand on it', () => {
     const out = new Map<string, string>();
-    WALKS.forEach((w, i) => goes(`walker ${i}`, pts(w.way), !!w.loop, 1.6, PERSON, out));
-    STANDS.forEach((s, i) => clash({ ...obb(s.at[0], s.at[1], s.yaw, PERSON.hl, PERSON.hw, 0, PERSON.h), what: `standing ${i}` }, out));
+    WALKS.forEach((w, i) => goes(`walker ${i}`, pts(w.way), !!w.loop, 1.6, PERSON, out, w.z));
+    // (Someone standing stays: a looks-like overlap there lasts.)
+    STANDS.forEach((s, i) => {
+      const seems: Seems = new Map();
+      clash({ ...obb(s.at[0], s.at[1], s.yaw, PERSON.hl, PERSON.hw, 0, PERSON.h), what: `standing ${i}` }, out, seems, LASTS);
+      lasting(`standing ${i}`, seems, out);
+    });
     const jog = Array.from({ length: 16 }, (_, k) => ({ x: JOG.x + Math.cos((k / 16) * Math.PI * 2) * JOG.rx, y: JOG.y + Math.sin((k / 16) * Math.PI * 2) * JOG.ry }));
     goes('jogger', jog, true, 6, PERSON, out);
     goes('dog walker', pts(DOG_WALK), false, 1, PERSON, out);
@@ -182,10 +197,11 @@ describe('what moves keeps clear of what stands', () => {
         clash({ ...obb(o.x, o.y, o.yaw, 4.6, 2.2, 0, 3.5), what: `boat ${i}` }, out);
       }
     });
+    // (A rowing boat 4.9 long, its oars out 5.3 across.)
     for (const r of POND.rings) {
       for (let a = 0; a < Math.PI * 2; a += 0.01) {
         const yaw = Math.atan2(Math.cos(a) * POND.ry, -Math.sin(a) * POND.rx);
-        clash({ ...obb(POND.x + Math.cos(a) * POND.rx * r, POND.y + Math.sin(a) * POND.ry * r, yaw, 2.2, 0.8, 0, 1), what: `rowboat at ${r}` }, out);
+        clash({ ...obb(POND.x + Math.cos(a) * POND.rx * r, POND.y + Math.sin(a) * POND.ry * r, yaw, 2.45, 2.65, 0, 1), what: `rowboat at ${r}` }, out);
       }
     }
     expect(report(out)).toEqual([]);
