@@ -131,7 +131,7 @@ export function useCoupling({ hero, stage, truck, trailer, say, word }: Coupling
       // (Nearly the full width on a phone; less of it on a wider screen, where it would otherwise be huge.)
       const share = st.clientWidth < 720 ? 0.84 : 0.62;
       // (Its cap grows with the screen, as the rest of the page does: landing.css's design unit, --hm-u.)
-      const grown = st.clientWidth < 960 ? 1 : Math.max(1, Math.min(3, Math.min(st.clientWidth / 1440, st.clientHeight / 810)));
+      const grown = st.clientWidth < 960 ? 1 : Math.max(0.72, Math.min(3, Math.min(st.clientWidth / 2268, st.clientHeight / 1276)));
       const u = Math.min((st.clientWidth * share) / LOGO_W, (980 * grown) / LOGO_W, (st.clientHeight * 0.42) / LOGO_H);
       // Centred on the screen (the headline's column is off centre where the chevrons differ in width).
       const lx = st.clientWidth / 2 - (LOGO_W * u) / 2, ly = cy - (LOGO_H * u) / 2;

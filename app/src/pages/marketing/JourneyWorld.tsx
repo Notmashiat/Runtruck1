@@ -136,13 +136,15 @@ const TRAIN_LONG = 110;
 // How big the world is drawn, in screen pixels to one of the drawing's: `far` as the page opens, `near` along the
 // journey. And the page's own unit, CSS px to one of the design's (1 below the two-column layout).
 const DESIGN_W = 1440, DESIGN_H = 810, TALL_H = 1080;
+// (The page's own unit is 1px on the owner's 2560 x 1276 window, as landing.css has it: --hm-u.)
+const UI_AT_DESIGN = 810 / 1276;
 // (On the owner's 2560 x 1276 window these come to 1.2 along the journey and 0.82 as the page opens: the two
 // views they chose.)
 const SCALE_NEAR = 0.762, SCALE_FAR = 0.52, PHONE_NEAR = 0.72, PHONE_FAR = 0.46;
 function scalesFor(w: number, h: number): { near: number; far: number; ui: number } {
   if (w < 760) return { near: PHONE_NEAR, far: PHONE_FAR, ui: 1 };
   const fit = Math.min(w / DESIGN_W, h / DESIGN_H), k = Math.max(fit, h / TALL_H);
-  return { near: Math.max(PHONE_NEAR, SCALE_NEAR * k), far: Math.max(PHONE_FAR, SCALE_FAR * k), ui: w > 960 ? Math.min(3, Math.max(0.75, fit)) : 1 };
+  return { near: Math.max(PHONE_NEAR, SCALE_NEAR * k), far: Math.max(PHONE_FAR, SCALE_FAR * k), ui: w > 960 ? Math.min(3, Math.max(0.72, fit * UI_AT_DESIGN)) : 1 };
 }
 // The zoom, as the opening scrolls away: where in that scroll (0 at the top of the page, 1 with the opening gone)
 // it begins and ends, eased both ways (it starts a little into the opening's own stretch, and has landed as the

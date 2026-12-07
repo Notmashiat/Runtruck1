@@ -963,7 +963,7 @@ const quayDrop = (y: number) => {
 // (leastScale: JourneyWorld.tsx), so no screen ever sees past what is kept. [left, right, up, down]
 export const FRAMES: Record<'near' | 'far', [number, number, number, number][]> = {
   near: [[1300, 2873, 599, 838], [599, 1625, 992, 1385], [853, 853, 1488, 1612]],
-  far: [[1593, 3090, 676, 941], [835, 2288, 1098, 1535], [842, 842, 1540, 1664]],
+  far: [[1593, 3090, 676, 941], [835, 2500, 1098, 1535], [842, 842, 1540, 1664]],
 };
 // The least scale at which a window `w` by `h` px, holding the camera's point at (fx, fy) in it, shows nothing
 // outside the frames of that kind.
