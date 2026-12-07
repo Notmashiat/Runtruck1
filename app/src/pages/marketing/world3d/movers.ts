@@ -2,7 +2,7 @@
 // is each frame (JourneyWorld.tsx). Vehicles are drawn by their kind's drawer where there is one
 // (models/vehicles.ts), and otherwise from the world's own boxes for them (miniature.ts).
 import {
-  CLOUDS, FERRIES, FERRY, FORKLIFT, FORKLIFTS, FREIGHT, LOAD_ON_FORKS, PERSON, STACK, TRAFFIC,
+  CLOUDS, FERRIES, FERRY, FORKLIFTS, FREIGHT, STACK, TRAFFIC,
   TRAIN, WALKERS, CLOUD_HEIGHT, trafficInto, type Box, type Driving, type World,
 } from '../miniature';
 import type { Shapes } from './geometry';
@@ -264,20 +264,22 @@ export function makeMovers(w3: World3D, world: World): Movers {
     },
     show(i, on) { cars[i].show(on); },
   };
-  const forklift = () => w3.mover({ draw: VEHICLES.forklift ?? boxes(FORKLIFT), parts: { load: VEHICLES.forkload ?? boxes(LOAD_ON_FORKS) } });
+  // (The forklifts and the people are the world's own life now: world3d/life.ts draws and moves them. Those
+  // that load your trailer are still placed by the page; the yards' own and the walkers go by themselves.)
+  const life = w3.life;
   return {
     trailer: box.body,
     tractor: cab.body,
     rig, fleet,
-    loaders: { pickup: forklift(), drop: forklift() },
+    loaders: { pickup: life.forklift('pickup'), drop: life.forklift('drop') },
     freight: {
       pickup: FREIGHT.pickup.map(() => w3.mover({ draw: VEHICLES.stack ?? boxes(STACK) })),
       drop: FREIGHT.drop.map(() => w3.mover({ draw: VEHICLES.stack ?? boxes(STACK) })),
     },
     cars: cars.map((c) => c.body),
-    lifts: FORKLIFTS.map(forklift),
-    liftLoads: FORKLIFTS.map(() => w3.mover({ draw: VEHICLES.forkload ?? boxes(LOAD_ON_FORKS), })),
-    people: WALKERS.map(() => w3.mover({ draw: VEHICLES.person ?? boxes(PERSON) })),
+    lifts: FORKLIFTS.map(() => life.idle),
+    liftLoads: FORKLIFTS.map(() => life.idle),
+    people: WALKERS.map(() => life.idle),
     boats: FERRIES.map(() => vehicle('ferry', FERRY)),
     train: vehicle('train', TRAIN),
     // A turbine's rotor: three blades about the hub, turning to face the viewer's way.

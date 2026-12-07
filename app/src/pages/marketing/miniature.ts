@@ -468,7 +468,12 @@ export const FREIGHT: Record<JobAt, Pt[]> = {
 };
 // (A carried stack's middle, ahead of the forklift's own; how high it is lifted; how far it slides into the trailer.)
 export const FORK_REACH = 3.05;
-const FORK_LIFT = 0.15, STOW = 3.6;
+// (How high a stack is carried: just clear of the ground on the way, FORK_CARRY, and raised to the trailer's floor,
+// FORK_DECK, over the last FORK_RAISE units to the trailer's side, as a forklift raises its load coming up to a deck.)
+const FORK_CARRY = 0.42, FORK_DECK = 2.2, FORK_RAISE = 6.5, STOW = 3.6;
+// How high each job's forklift has its forks, as last worked out (loaderInto): what draws the forklift raises its
+// carriage by this (world3d/life.ts), with a stack on it or empty.
+export const LOADER_FORKS: Record<JobAt, number> = { pickup: 0, drop: 0 };
 // (How fast the forklift drives, units a second on average over a move; how long a quarter turn on the spot
 // takes, and lifting, setting down or sliding a stack.)
 const LIFT_SPEED = 9, QUARTER = 0.45, HANDLE = 0.45;
@@ -555,6 +560,10 @@ export function loaderInto(at: JobAt, time: number, o: LoaderPose, stacks: Float
   o.y = st.ay + (st.by - st.ay) * e;
   o.yaw = st.yaw0 + (st.yaw1 - st.yaw0) * e;
   const c = Math.cos(o.yaw), sn = Math.sin(o.yaw);
+  // (How near the trailer's side it is: the forks come up to the trailer's floor over the last of the way there,
+  // and down again backing off, laden or not.)
+  const near = smooth(1 - Math.abs(L.trailer - o.y) / FORK_RAISE);
+  let forks = FORK_DECK * near;
   for (let i = 0; i < job.carry.length; i++) {
     const [from, to] = job.carry[i], b = i * 5;
     if (job.unload ? t >= to : t < from) {
@@ -563,14 +572,16 @@ export function loaderInto(at: JobAt, time: number, o: LoaderPose, stacks: Float
     }
     if (job.unload ? t < from : t >= to) { stacks[b + 4] = 0; continue; }
     // Carried: on the forks, lifted; being lifted (or set down), or sliding into the trailer (or out of it).
-    let reach = FORK_REACH, lift = FORK_LIFT;
+    let reach = FORK_REACH, lift = FORK_CARRY + (FORK_DECK - FORK_CARRY) * near;
     const h = st.stack === i ? k : -1;
-    if (h >= 0 && st.what === 'lift') lift = FORK_LIFT * h;
-    if (h >= 0 && st.what === 'set') lift = FORK_LIFT * (1 - h);
+    if (h >= 0 && st.what === 'lift') lift = FORK_CARRY * smooth(h);
+    if (h >= 0 && st.what === 'set') lift = FORK_CARRY * (1 - smooth(h));
+    forks = lift;
     if (h >= 0 && st.what === 'stow') reach += STOW * h * h;
     if (h >= 0 && st.what === 'unstow') reach += STOW * (1 - h) * (1 - h);
     stacks[b] = o.x + c * reach; stacks[b + 1] = o.y + sn * reach; stacks[b + 2] = o.yaw; stacks[b + 3] = lift; stacks[b + 4] = 1;
   }
+  LOADER_FORKS[at] = forks;
   return o;
 }
 export function freightAt(m: Moment): { pickup: number; drop: number } {
@@ -700,6 +711,22 @@ export const FORKLIFT: Box[] = ([
 // A stack of freight on a pallet, standing on the ground.
 export const STACK: Box[] = ([{ x: -1.7, y: -1.7, z: 0, w: 3.4, d: 3.4, h: 0.4, mat: 'dark' }, { x: -1.5, y: -1.5, z: 0.4, w: 3, d: 3, h: 2, mat: 'pallet' }, { x: -1.5, y: -1.5, z: 2.4, w: 3, d: 3, h: 1.6, mat: 'pallet' }]);
 export const LOAD_ON_FORKS: Box[] = ([{ x: 1.4, y: -1, z: 0.5, w: 2, d: 2, h: 1.8, mat: 'pallet' }]);
+
+// The container depot across the road from your yard (see buildWorld): its paved ground, x0..x1 by y0..y1; the
+// gantry crane's middle along its rails, xc, and the two rails it stands on (y), which run from rails[0] to
+// rails[1] (x); how high its girders' feet are; the lane the yard tractors take under it, eastward, and the back
+// lane they come round by, with the two ends (x) of the loop they drive; the rows (y) and columns (x) of its
+// stacks, each container 12 long and `wide`; where the gate's barrier crosses the lane; and how high a yard
+// trailer's deck is (a container's foot on it).
+export const DEPOT = {
+  x0: 340, x1: 456, y0: 586, y1: 630, xc: 390, rail: [598.4, 627.2], rails: [372, 436], girder: 17.4, lane: 620.5, back: 594,
+  west: 344.5, east: 452.5,
+  rows: [601.6, 605.9, 610.2], cols: [371.7, 384, 396.3, 408.6, 420.9], wide: 3.95, gate: 367, deck: 1.9,
+};
+// (How many containers high each stack stands, by column and row. The crane's own column, the second, keeps
+// room for the two it moves: one on the ground in the row by the lane, one on top of the middle row.)
+const DEPOT_HIGH = [[2, 2, 1], [2, 1, 0], [1, 2, 1], [2, 1, 2], [2, 2, 0]];
+const DEPOT_CRATES: Mat[] = ['wine', 'sun', 'pallet', 'white', 'glass', 'panel', 'wine', 'white'];
 
 // A person in a hi-vis vest.
 export const PERSON: Box[] = ([
@@ -1579,6 +1606,36 @@ export function buildWorld(): World {
   add(...building(452, 664, 46, 34, 12, 20), ...tagged({ kind: 'dock', x: 462, y: 698 }, [B(462, 698, 0, 16, 0.4, 8, 'dark')]));
   add(...tree(322, 720, 0.8), ...tree(490, 724), ...tree(516, 668, 0.9));
 
+  // The container depot across the road from the yard: a paved yard with rows of stacked containers, a gantry
+  // crane on rails spanning them and the lane the yard tractors drive under it, and a gate with a barrier. What
+  // moves there (the crane's trolley and spreader, the two tractors with their trailers, the containers they
+  // carry, the barrier's arm) is the world's life: world3d/life.ts. (Nothing here is left to chance: the numbers
+  // drawn for the rest of the world stay as they were.)
+  flats.push({ kind: 'plaza', points: rect(DEPOT.x0, DEPOT.y0, DEPOT.x1 - DEPOT.x0, DEPOT.y1 - DEPOT.y0, 0.02) });
+  // (The two lanes' edges, the stop line at the gate and the bay under the crane, painted; light under the crane
+  // and at the gate by night.)
+  const depotLane = DEPOT.x1 - DEPOT.x0 - 36;
+  flats.push(
+    { kind: 'lane', points: rect(DEPOT.x0 + 18, DEPOT.lane - 3.1, depotLane, 0.3) },
+    { kind: 'lane', points: rect(DEPOT.x0 + 18, DEPOT.lane + 2.8, depotLane, 0.3) },
+    { kind: 'lane', points: rect(DEPOT.x0 + 18, DEPOT.back + 2.8, depotLane, 0.3) },
+    { kind: 'lane', points: rect(DEPOT.gate - 1.6, DEPOT.lane - 2.8, 0.5, 5.6) },
+    { kind: 'lane', points: rect(DEPOT.xc + 6.5, DEPOT.lane - 2.8, 0.4, 5.6) }, { kind: 'lane', points: rect(DEPOT.xc - 6.9, DEPOT.lane - 2.8, 0.4, 5.6) },
+    { kind: 'glow', points: rect(DEPOT.xc - 9, DEPOT.lane - 5, 18, 10, 0.05) }, { kind: 'glow', points: disc(DEPOT.gate, DEPOT.lane + 2, 6) },
+  );
+  DEPOT.cols.forEach((x, c) => DEPOT.rows.forEach((y, r) => {
+    for (let i = 0; i < DEPOT_HIGH[c][r]; i++) {
+      const mat = DEPOT_CRATES[(c * 5 + r * 3 + i * 7) % DEPOT_CRATES.length];
+      add(...tagged({ kind: 'container', x, y, z: i * 4, w: 12, d: DEPOT.wide, h: 4 }, [B(x, y, i * 4, 12, DEPOT.wide, 4, mat)]));
+    }
+  }));
+  // (The crane: its four legs, for the shade at their feet, and the gate's cabin by the barrier; the whole of it
+  // is drawn from its tag, whose heading 'y' says it is this one: world3d/models/port.ts.)
+  add(...tagged({ kind: 'crane', x: DEPOT.xc, y: (DEPOT.rail[0] + DEPOT.rail[1]) / 2, heading: 'y' }, [
+    ...DEPOT.rail.flatMap((y) => [-1, 1].map((k) => B(DEPOT.xc + k * 7.4 - 0.8, y - 0.8, 0, 1.6, 1.6, DEPOT.girder, 'wine'))),
+    B(DEPOT.gate - 4.4, DEPOT.lane + 4.2, 0, 3.4, 2.6, 4.4, 'white', 'roof'),
+  ]));
+
   // The cold store in Fresno, a reefer at its door, and the farm around it.
   add(...building(636, 652, 48, 50, 14, 20));
   [642, 652, 662, 672].forEach((x) => {
@@ -1747,9 +1804,11 @@ export function buildWorld(): World {
     const high = Math.floor(rand2() * 4);
     for (let i = 0; i < high; i++) add(...tagged({ kind: 'container', x, y, z: i * 4.2, w: 12, d: 5, h: 4.2 }, [B(x, y, i * 4.2, 12, 5, 4.2, pick(CRATES))]));
   }));
-  [244, 288, 384].forEach((y) => add(...tagged({ kind: 'crane', x: 1058, y }, [
-    B(1066, y, 0, 2, 2, 24, 'wine'), B(1084, y, 0, 2, 2, 24, 'wine'), B(1066, y + 10, 0, 2, 2, 24, 'wine'), B(1084, y + 10, 0, 2, 2, 24, 'wine'),
-    B(1058, y + 2, 24, 58, 8, 2.4, 'wine', 'sun'), B(1098, y + 4, 19.6, 5, 4, 4.4, 'white'), B(1072, y + 3, 26.4, 6, 6, 4, 'white', 'roof'),
+  // (Two stand each over a row of the ship's deck cargo, which they work; the third beyond its stern. Their legs
+  // stand wide enough apart for a container to pass between them lengthwise: world3d/models/port.ts.)
+  [256, 295, 384].forEach((y) => add(...tagged({ kind: 'crane', x: 1058, y }, [
+    B(1066, y - 2.5, 0, 2, 2, 24, 'wine'), B(1084, y - 2.5, 0, 2, 2, 24, 'wine'), B(1066, y + 12.5, 0, 2, 2, 24, 'wine'), B(1084, y + 12.5, 0, 2, 2, 24, 'wine'),
+    B(1058, y + 2, 24, 58, 8, 2.4, 'wine', 'sun'), B(1072, y + 3, 26.4, 6, 6, 4, 'white', 'roof'),
   ])));
   add(...building(1014, 296, 28, 22, 10, 20), ...tagged({ kind: 'shed', x: 1056, y: 300 }, [B(1056, 300, 0, 8, 6, 5, 'white', 'roof')]));
   add(...tagged({ kind: 'ship', x: 1096, y: 250, w: 20, d: 112 }, [B(1096, 250, 0, 20, 112, 5, 'dark'), B(1096, 250, 5, 20, 112, 0.8, 'wine'), B(1098, 338, 5.8, 16, 18, 12, 'white'), B(1099, 339, 17.8, 14, 4, 3, 'glass'), B(1103, 348, 17.8, 6, 6, 6, 'wine')]));
