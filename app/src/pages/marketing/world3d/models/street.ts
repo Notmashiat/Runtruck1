@@ -168,7 +168,7 @@ export const guardrail: Drawer = (tag, _boxes, out) => {
 // (`heading`).
 export const delineator: Drawer = (tag, _boxes, out) => {
   const { x, y } = tag, f = DIR[tag.heading ?? 'x'];
-  part(out, x, y, f, -0.12, 0.12, -0.2, 0.2, 0, 1.5, 'sign', 0.04);
+  part(out, x, y, f, -0.12, 0.12, -0.2, 0.2, 0, 1.5, 'sign');
   part(out, x, y, f, -0.14, 0.14, -0.22, 0.22, 0.95, 0.38, 'sighead');
   part(out, x, y, f, 0.12, 0.17, -0.12, 0.12, 1.02, 0.24, 'reflector');
   part(out, x, y, f, -0.17, -0.12, -0.12, 0.12, 1.02, 0.24, 'sign');
