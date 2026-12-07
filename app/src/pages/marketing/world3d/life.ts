@@ -28,6 +28,7 @@ import type { Mover } from './scene';
 import { createAmbient } from './ambient';
 import { createNightFx } from './nightfx';
 import { createStory, type Story } from './story';
+import { createRounds } from './rounds';
 
 export interface LifeHost {
   scene: Scene;
@@ -642,6 +643,19 @@ export function createLife(host: LifeHost): Life {
     peopleShade.instanceMatrix.needsUpdate = true;
   };
 
+  // — the rounds: the farm, the park's joggers and dog walker, the mail van, the drone (rounds.ts) —
+  const rounds = createRounds({
+    scene, lean, put, posed, dressed, cast,
+    shades: (count) => {
+      const mesh = new InstancedMesh(shadeGeometry(), shadeMat, count);
+      mesh.frustumCulled = false;
+      mesh.renderOrder = 1;
+      mesh.instanceMatrix.array.fill(0);
+      scene.add(mesh);
+      return { m: mesh.instanceMatrix.array as Float32Array, done: () => { mesh.instanceMatrix.needsUpdate = true; } };
+    },
+  });
+
   // — forklifts —
   const yards = (lean ? YARDS.slice(0, 2) : YARDS).map((y) => ({ ...yardOf(y.spots, y.off), paint: y.paint }));
   const N_LIFTS = 2 + yards.length;
@@ -994,6 +1008,7 @@ export function createLife(host: LifeHost): Life {
     night.build();
     story.build();
     ambient.build();
+    rounds.plant(tileAt);
     for (const f of FLAGS) {
       const out = tileAt(f.x, f.y), h = f.h ?? 11;
       out.cylinder(f.x, f.y, 0, 0.4, 0.5, 'concrete', 0.3, 8);
@@ -1063,12 +1078,14 @@ export function createLife(host: LifeHost): Life {
       night.update(seconds);
       story.update(seconds);
       ambient.update(seconds);
+      rounds.update(seconds);
     },
     story: story.at,
     dispose() {
       night.dispose();
       story.dispose();
       ambient.dispose();
+      rounds.dispose();
       for (const m of owned) m.dispose();
     },
   };
