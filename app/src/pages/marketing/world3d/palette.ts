@@ -81,6 +81,9 @@ export const MATERIALS = [
   // (Nature: a birch's pale bark; a mountain's scree, where its meadow thins over the rock in two steps; and old
   // snow, greyed with grit, round the edge of a snow cap: so meadow, rock and snow grade into one another.)
   'birch', 'scree', 'scree2', 'firn',
+  // (A mountain's one smooth surface, its colour worked out for each pixel (scene.ts: MAT_ALP): its meadow, the
+  // meadow's deeper green, thin grass over stones, and its rock, a warm light grey; with 'firn' and 'snow'.)
+  'alp', 'alp2', 'talus', 'crag',
 ] as const;
 export type MaterialName = (typeof MATERIALS)[number];
 export const M = Object.fromEntries(MATERIALS.map((m, i) => [m, i])) as Record<MaterialName, number>;
@@ -142,6 +145,7 @@ const DAY: Theme = {
     curtainsky: { albedo: '#86b4ae', rough: 0.05, spec: 2.4 },
     golamp: { albedo: '#5dffb4', glow: '#3dffa2', strength: 1.2, rough: 0.3 },
     birch: { albedo: '#e6e2d8', rough: 0.85 }, scree: { albedo: '#b9cfac' }, scree2: { albedo: '#b9c1ac' }, firn: { albedo: '#dcdbd5' },
+    alp: { albedo: '#c4e2b4', rough: 1, spec: 0.25 }, alp2: { albedo: '#a6cf9c' }, talus: { albedo: '#c9cfb6' }, crag: { albedo: '#d0c9bc' },
   },
 };
 
@@ -200,6 +204,7 @@ const NIGHT: Theme = {
     curtainsky: { albedo: '#14282a', glow: '#ffc372', strength: 0.76, rough: 0.1, spec: 1.8 },
     golamp: { albedo: '#5dffb4', glow: '#3dffa2', strength: 1.8, rough: 0.3 },
     birch: { albedo: '#7f8784', rough: 0.85 }, scree: { albedo: '#324b43' }, scree2: { albedo: '#3c4e4a' }, firn: { albedo: '#7a8589' },
+    alp: { albedo: '#2f5045', rough: 1, spec: 0.25 }, alp2: { albedo: '#26463b' }, talus: { albedo: '#41564f' }, crag: { albedo: '#5d6967' },
   },
 };
 

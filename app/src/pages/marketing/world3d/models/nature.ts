@@ -415,145 +415,70 @@ export const orchard: Drawer = (tag, _boxes, out) => {
 
 // — mountains —
 
-// A mountain: one smooth surface over all its ground (terrain.ts says how high it is everywhere), shaded
-// smoothly from facet to facet, rising out of the plain a little inside the edge of its ground (so the road
-// round its foot stays clear and nothing of it lies in the plain's own height). Its slopes are meadow in two
-// greens, in broad patches; where they are steep, rock shows through, more of it the higher it is; the very top
-// is under snow. A few boulders lie about its foot and on its rock. (Its tag is the lowest tier's corner; its
-// boxes are its tiers, lowest first; the trees on it are things of their own, standing where terrain.ts says
-// the ground is.)
-const CELL = 2.6;
+// A mountain: one smooth surface over all its ground (terrain.ts says how high it is everywhere), its corners
+// shared between its facets and its normals the ground's own, so it shades as one smooth surface; rising out of
+// the plain a little inside the edge of its ground (so the road round its foot stays clear and nothing of it lies
+// in the plain's own height). What it is made of (meadow in two greens, thin grass over stones, rock, old snow,
+// snow) is worked out for every pixel as it is drawn (scene.ts: MAT_ALP), from smooth measures kept at each
+// corner: how high it is (meadow, x: altitude, 0 at the plain, 1 some fifty units up), how far its foot has faded
+// into the plain (meadow, y), and whether it lies in a hollow or on a ridge (its tone: + hollow, - ridge); its
+// steepness the shader reads from its normal. So snow, rock and meadow meet on soft, broken lines that follow the
+// ground and never a facet's edge. A few boulders lie about its foot and on its steeper ground. (Its tag is the
+// lowest tier's corner; its boxes are its tiers, lowest first; the trees on it are things of their own, standing
+// where terrain.ts says the ground is.)
+const CELL = 1.45, ALTITUDE = 50;
 export const massif: Drawer = (_tag, boxes, out) => {
   const land = terrainOf([...boxes].sort((a, b) => a.z - b.z).map(({ x, y, w, d }) => ({ x, y, w, d })));
   const foot = land.tiers[0];
   const nx = Math.max(2, Math.round(foot.w / CELL)), ny = Math.max(2, Math.round(foot.d / CELL));
   const cx = foot.w / nx, cy = foot.d / ny;
-  // The corners of the grid, each moved a little off its square's corner (all but those round the edge, which
-  // lie under the plain), so the facets are not all alike; the ground's height at each, and its normal from the
-  // slope of the ground there: one surface, smooth across its facets.
-  //
-  // What the ground is, as smooth measures at every corner, each above 0 where it holds: snow (above the snow
-  // line, where it can lie), old snow round it, rock (where it is steep, steeper low down than high up), two
-  // bands of scree round the rock, and the deeper of the two greens (in broad patches, more of it higher up).
-  // Where a facet's corners disagree, the facet is cut along the line where the measure is 0 between them, so
-  // that snow, rock and meadow meet on smooth lines across the facets rather than along their edges.
-  // (Worked out on the grid and one more corner all round it, for the slopes at its edge.)
-  const G = nx + 3, gp = new Float32Array(G * (ny + 3) * 3);
-  for (let j = -1; j <= ny + 1; j++) for (let i = -1; i <= nx + 1; i++) {
-    const inner = i > 0 && j > 0 && i < nx && j < ny, o = ((j + 1) * G + i + 1) * 3;
-    const x = foot.x + (i + (inner ? (hash(i, j, 1) - 0.5) * 0.6 : 0)) * cx, y = foot.y + (j + (inner ? (hash(i, j, 2) - 0.5) * 0.6 : 0)) * cy;
-    gp[o] = x; gp[o + 1] = heightAt(land, x, y); gp[o + 2] = y;
-  }
-  const V = 12; // a corner: where (3), its normal (3), its six measures
-  const corners = new Float32Array((nx + 1) * (ny + 1) * V);
-  let top = 0;
+  // The ground's height on the grid and one more corner all round it (for the slopes at its edge).
+  const G = nx + 3, H = new Float32Array(G * (ny + 3));
+  for (let j = -1; j <= ny + 1; j++) for (let i = -1; i <= nx + 1; i++) H[(j + 1) * G + i + 1] = heightAt(land, foot.x + i * cx, foot.y + j * cy);
+  const hAt = (i: number, j: number) => H[(Math.min(ny + 1, Math.max(-1, j)) + 1) * G + Math.min(nx + 1, Math.max(-1, i)) + 1];
+  const count = (nx + 1) * (ny + 1);
+  const pos = new Float32Array(count * 3), nor = new Float32Array(count * 3), mw = new Float32Array(count * 2), tone = new Float32Array(count);
+  // (Whether a point lies in a hollow or on a ridge: how far the ground round it, a few units off, is above or
+  // below it.)
+  const R = Math.max(2, Math.round(4.5 / CELL));
   for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) {
-    const c = ((j + 1) * G + i + 1) * 3, l0 = c - 3, r0 = c + 3, d0 = c - G * 3, u0 = c + G * 3;
-    const gx = (gp[r0 + 1] - gp[l0 + 1]) / (gp[r0] - gp[l0]), gy = (gp[u0 + 1] - gp[d0 + 1]) / (gp[u0 + 2] - gp[d0 + 2]);
-    const l = Math.sqrt(gx * gx + 1 + gy * gy), o = (j * (nx + 1) + i) * V, z = gp[c + 1];
-    corners[o] = gp[c]; corners[o + 1] = z; corners[o + 2] = gp[c + 2];
-    corners[o + 3] = -gx / l; corners[o + 4] = 1 / l; corners[o + 5] = -gy / l;
-    if (z > top) top = z;
+    const v = j * (nx + 1) + i, x = foot.x + i * cx, y = foot.y + j * cy, z = hAt(i, j);
+    const gx = (hAt(i + 1, j) - hAt(i - 1, j)) / (2 * cx), gy = (hAt(i, j + 1) - hAt(i, j - 1)) / (2 * cy);
+    const l = Math.sqrt(gx * gx + 1 + gy * gy);
+    pos[v * 3] = x; pos[v * 3 + 1] = z; pos[v * 3 + 2] = y;
+    nor[v * 3] = -gx / l; nor[v * 3 + 1] = 1 / l; nor[v * 3 + 2] = -gy / l;
+    const ring = (hAt(i + R, j) + hAt(i - R, j) + hAt(i, j + R) + hAt(i, j - R)) * 0.5
+      + (hAt(i + R, j + R) + hAt(i - R, j - R) + hAt(i + R, j - R) + hAt(i - R, j + R)) * 0.25;
+    const cav = Math.max(0, z) > 0 ? ring / 3 - z : 0;
+    tone[v] = Math.max(-0.45, Math.min(0.45, cav * 0.16));
+    mw[v * 2] = Math.min(1, Math.max(0, z) / ALTITUDE);
+    // (Its foot fades into the plain unevenly, so no rim shows: scene.ts.)
+    const f = Math.min(1, Math.max(0, (z + (noise(x / 11, y / 11, 12) - 0.5) * 2.4 - 0.2) / 3.2));
+    mw[v * 2 + 1] = 1 - f * f * (3 - 2 * f);
   }
-  const snowy = top > 28;
-  for (let o = 0; o < corners.length; o += V) {
-    const x = corners[o], z = corners[o + 1], y = corners[o + 2], level = corners[o + 4], up = z / top;
-    const snowLine = top * 0.8 + (noise(x / 9, y / 9, 5) - 0.5) * 7;
-    const rocky = 0.4 + 0.32 * up + (noise(x / 9, y / 9, 6) - 0.5) * (0.1 + 0.2 * up) + (snowy && z > snowLine - 4 ? 0.06 : 0);
-    // (Each edge wanders on a finer scale too, so rock breaks through the meadow in ragged outcrops and the snow
-    // ends in tongues down the gullies, never along a ruled line.)
-    const fine = (noise(x / 6, y / 6, 14) - 0.5) * 3.6;
-    const snow = snowy ? Math.min((z - snowLine) / 2 + fine * 0.5, (level - 0.5) * 12) : -9;
-    const rock = Math.max((rocky - level) * 12 + fine, snowy ? (z - snowLine) / 2 : -9);
-    corners[o + 6] = snow;
-    // Between snow and rock, a band of old snow greyed with grit; between rock and meadow, two of scree, the grass
-    // thinning over the stones: so each grades into the next in steps too small to read as edges.
-    corners[o + 7] = snowy ? snow + 1.3 + (noise(x / 6, y / 6, 16) - 0.5) * 0.8 : -9;
-    corners[o + 8] = rock;
-    corners[o + 9] = rock + 1.1 + (noise(x / 7, y / 7, 17) - 0.5) * 0.9;
-    corners[o + 10] = rock + 2.3 + (noise(x / 8, y / 8, 18) - 0.5) * 1.4;
-    corners[o + 11] = (noise(x / 30, y / 30, 7) + up * 0.35 - 0.66) * 12;
-  }
-  const lists = new Map<MaterialName, { p: number[]; n: number[]; w: number[] }>();
-  // (The meadow's two greens are not cut but blended, over a broad soft band of the deeper green's measure; and
-  // at the mountain's foot the meadow fades into the plain's own colour, unevenly, so no rim shows: scene.ts.)
-  const ramp = (a: number, b: number, t: number) => { const s = Math.min(1, Math.max(0, (t - a) / (b - a))); return s * s * (3 - 2 * s); };
-  // A piece of a facet (a convex shape, corners in order), into its material's list as a fan of triangles.
-  const face = new Vector3(), e1 = new Vector3(), e2 = new Vector3();
-  const emit = (paint: MaterialName, poly: Float32Array[]) => {
-    let list = lists.get(paint);
-    if (!list) { list = { p: [], n: [], w: [] }; lists.set(paint, list); }
-    const green = paint === 'grass';
-    // (Rock keeps a little of its facets' own slopes, so it reads as stone, not as a cloth over the hill.)
-    const crisp = paint === 'rock' ? 0.08 : 0;
-    for (let t = 1; t < poly.length - 1; t++) {
-      const tri = [poly[0], poly[t], poly[t + 1]];
-      if (crisp) {
-        e1.set(tri[1][0] - tri[0][0], tri[1][1] - tri[0][1], tri[1][2] - tri[0][2]);
-        e2.set(tri[2][0] - tri[0][0], tri[2][1] - tri[0][1], tri[2][2] - tri[0][2]);
-        face.crossVectors(e1, e2).normalize();
-        if (!(face.y > 0)) face.set(0, 1, 0);
-      }
-      for (const c of tri) {
-        const l = Math.sqrt(c[3] * c[3] + c[4] * c[4] + c[5] * c[5]);
-        const fx = (c[3] / l) * (1 - crisp) + face.x * crisp, fy = (c[4] / l) * (1 - crisp) + face.y * crisp, fz = (c[5] / l) * (1 - crisp) + face.z * crisp;
-        const m = Math.sqrt(fx * fx + fy * fy + fz * fz);
-        list.p.push(c[0], c[1], c[2]);
-        list.n.push(fx / m, fy / m, fz / m);
-        if (green) list.w.push(ramp(-5, 5, c[11]), 1 - ramp(0.2, 3.4, c[1] + (noise(c[0] / 11, c[2] / 11, 12) - 0.5) * 2.4));
-      }
-    }
-  };
-  // The part of a shape where measure `m` is above 0 (or, `above` false, not), cut along the line where it is 0.
-  const part = (poly: Float32Array[], m: number, above: boolean): Float32Array[] => {
-    const res: Float32Array[] = [];
-    for (let i = 0; i < poly.length; i++) {
-      const a = poly[i], b = poly[(i + 1) % poly.length];
-      const ina = a[6 + m] > 0 === above, inb = b[6 + m] > 0 === above;
-      if (ina) res.push(a);
-      if (ina !== inb) {
-        const t = a[6 + m] / (a[6 + m] - b[6 + m]), c = new Float32Array(V);
-        for (let k = 0; k < V; k++) c[k] = a[k] + (b[k] - a[k]) * t;
-        res.push(c);
-      }
-    }
-    return res;
-  };
-  const PAINTS: MaterialName[] = ['snow', 'firn', 'rock', 'scree2', 'scree'];
-  const paint = (poly: Float32Array[], m: number) => {
-    if (poly.length < 3) return;
-    if (m === PAINTS.length) { emit('grass', poly); return; }
-    let pos = 0;
-    for (const c of poly) if (c[6 + m] > 0) pos++;
-    if (pos === poly.length) emit(PAINTS[m], poly);
-    else if (pos === 0) paint(poly, m + 1);
-    else { emit(PAINTS[m], part(poly, m, true)); paint(part(poly, m, false), m + 1); }
-  };
-  const views = Array.from({ length: (nx + 1) * (ny + 1) }, (_, k) => corners.subarray(k * V, (k + 1) * V));
-  const at = (i: number, j: number) => views[j * (nx + 1) + i];
+  const index: number[] = [];
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
-    const a = at(i, j), b = at(i + 1, j), c = at(i + 1, j + 1), d = at(i, j + 1);
-    // (Each square of the grid cut along whichever diagonal follows the ground better; facing up.)
-    const tris = Math.abs(a[1] - c[1]) <= Math.abs(b[1] - d[1]) ? [[a, c, b], [a, d, c]] : [[a, d, b], [b, d, c]];
-    for (const t of tris) {
-      // (Nothing wholly under the plain: it would never show.)
-      if (t[0][1] < 0 && t[1][1] < 0 && t[2][1] < 0) continue;
-      paint(t, 0);
-    }
+    const a = j * (nx + 1) + i, b = a + 1, d = a + nx + 1, c = d + 1;
+    const za = pos[a * 3 + 1], zb = pos[b * 3 + 1], zc = pos[c * 3 + 1], zd = pos[d * 3 + 1];
+    // (Nothing wholly under the plain: it would never show.)
+    if (za < 0 && zb < 0 && zc < 0 && zd < 0) continue;
+    // (Each square cut along whichever diagonal follows the ground better; facing up.)
+    if (Math.abs(za - zc) <= Math.abs(zb - zd)) index.push(a, c, b, a, d, c);
+    else index.push(a, d, b, b, d, c);
   }
-  for (const [paint, { p, n, w }] of lists) {
-    const g = new BufferGeometry();
-    g.setAttribute('position', new BufferAttribute(new Float32Array(p), 3));
-    g.setAttribute('normal', new BufferAttribute(new Float32Array(n), 3));
-    if (w.length) g.setAttribute('meadow', new BufferAttribute(new Float32Array(w), 2));
-    out.add(g, m4.identity(), paint);
-    g.dispose();
-  }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(pos, 3));
+  g.setAttribute('normal', new BufferAttribute(nor, 3));
+  g.setAttribute('meadow', new BufferAttribute(mw, 2));
+  g.setAttribute('tone', new BufferAttribute(tone, 1));
+  g.setIndex(index);
+  out.smooth(g, m4.identity(), 'alp');
+  g.dispose();
   // Boulders (terrain.ts says where they lie), each sunk into the slope so that no side of it stands off the
   // ground.
   const stones = shapesOf('stone');
   for (const { x, y, z, r, steep, shape, yaw } of bouldersOf(land)) {
-    put(out, pick(stones, shape), ['rock'], x, y, z + r * (0.15 - steep * 0.5), r, r * 0.85, r * 0.75, yaw);
+    put(out, pick(stones, shape), ['crag'], x, y, z + r * (0.15 - steep * 0.5), r, r * 0.85, r * 0.75, yaw);
   }
 };
 

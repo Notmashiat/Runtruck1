@@ -675,6 +675,9 @@ export function createWorld3D(canvas: HTMLCanvasElement, world: World, opts: { d
     uCloudShade: { value: 0 },
     uCloudMap: { value: cloudShape() },
     uExposure: { value: 1 },
+    // A mountain's light in its shade (MAT_ALP): the sky's and the sunlit ground's light filling it, and the least
+    // share of the sun its own shadow leaves it (so its shaded side keeps its form and colour, never black).
+    uAlpFill: { value: new Vector4(0.14, 0.16, 0.19, 0.4) },
     // The shadow's quality (quality.ts): the grid's reads on a side, whether its edge widens with distance, a
     // shadow pixel in world units, and the shadow's depth to a world unit; and the edge's widths (palette.ts).
     uShadowQ: { value: new Vector4(4, 1, 0.2, 1 / 1599) },
@@ -691,7 +694,7 @@ export function createWorld3D(canvas: HTMLCanvasElement, world: World, opts: { d
     uNature: { value: 1 },
   };
   // (Material numbers the shaders single out, by name, so that the palette's order can grow.)
-  const defines = (['glass', 'window', 'wheat', 'soil', 'pasture', 'grass', 'hill', 'asphalt', 'tarmac2', 'lane', 'ground', 'plaza', 'sand', 'solar', 'wear', 'pave', 'iron', 'paint2', 'kerb', 'sig1r', 'bush', 'flower'] as const)
+  const defines = (['glass', 'window', 'wheat', 'soil', 'pasture', 'grass', 'hill', 'asphalt', 'tarmac2', 'lane', 'ground', 'plaza', 'sand', 'solar', 'wear', 'pave', 'iron', 'paint2', 'kerb', 'sig1r', 'bush', 'flower', 'alp', 'alp2', 'talus', 'crag', 'firn', 'snow'] as const)
     .map((k) => `#define MAT_${k.toUpperCase()} ${M[k]}`).join('\n');
   // The sun's shadow, sampled on a grid (4 by 4, or 3 by 3), each sample filtered by the graphics card: a soft
   // edge with no grain, the same at every pixel. (three.js's own turns its few samples about at random from
@@ -780,6 +783,7 @@ uniform vec2 uAo;
 uniform float uAoK;
 uniform float uFade;
 uniform float uExposure;
+uniform vec4 uAlpFill;
 uniform vec4 uShadowQ;
 uniform vec3 uPenumbra;
 uniform vec4 uCloud[ CLOUD_SLOTS ];
@@ -826,7 +830,7 @@ ${sh.fragmentShader}`
   // (How far a mountain's foot has faded into the plain: there it is lit as the plain is, see below.)
   float plainK = 0.0;
   #ifdef STATIC
-  if ( mi == MAT_GRASS ) plainK = vMeadow.y;
+  if ( mi == MAT_ALP ) plainK = vMeadow.y;
   #endif
   // (Walls are a little darker near the ground, as where light cannot reach under a wall's foot.)
   float footShade = mix( uAo.x, 1.0, smoothstep( 0.0, uAo.y, vWorld.y ) );
@@ -852,6 +856,9 @@ ${sh.fragmentShader}`
   }
   // The shade baked into the corners and creases (ao.ts).
   groundShade = mix( 1.0 - vCorner * uAoK, 1.0, plainK );
+  // (A boulder on a mountain: the world's boxes there are the mountain's tiers, blocks over its slopes; only a
+  // little of their shade.)
+  if ( mi == MAT_CRAG ) groundShade = 1.0 - 0.25 * vCorner * uAoK;
   // A kerb is laid in stones, a joint between them every three units along it (which way it runs rides on its
   // material's number, as a thing's own tone does: see kerbs), and a pavement in slabs.
   if ( mi == MAT_KERB || mi == MAT_PAVE ) {
@@ -869,15 +876,40 @@ ${sh.fragmentShader}`
       }
     }
   }
-  // A mountain's meadow: its greens blended, not cut, the deeper one in broad soft patches; and at its foot it
-  // fades into the plain's own colour, as the ground has it (the same faint patches), so no rim shows. (And into
-  // the plain's light: its surface faces up there, as the plain's does, and keeps none of the slope's shade, so the
-  // faded foot is never the plain's colour in shadow, a grey skirt round the mountain.)
-  if ( mi == MAT_GRASS && vMeadow.x + vMeadow.y > 0.002 ) {
-    vec3 meadow = mix( uAlbedo[ MAT_GRASS ], uAlbedo[ MAT_HILL ], vMeadow.x );
+  // A mountain (models/nature.ts): one smooth surface whose colour is worked out here, for each pixel, from
+  // smooth measures: how high it is (vMeadow.x), how steep (its normal), whether it lies in a hollow or on a ridge
+  // (its tone: + hollow), broad patterns over it and finer ones that break up every edge (those fading out where
+  // they would be finer than the pixels, so nothing shimmers as the camera moves). Meadow in two greens, the
+  // deeper one in broad soft patches and up the gullies; where it is steep and high, the grass thins over stones
+  // and rock shows, a warm light grey, more of it on the ridges; near the top, snow lies in the hollows and on
+  // what is not too steep, old snow round its edge. Every change a soft, broken blend, never a line. And at its
+  // foot it fades into the plain's own colour, as the ground has it (the same faint patches), so no rim shows.
+  if ( mi == MAT_ALP ) {
+    vec2 gp = vWorld.xz;
+    float gw = max( fwidth( gp.x ), fwidth( gp.y ) );
+    float up = vMeadow.x;
+    float cav = clamp( ( vMat - float( mi ) ) / 0.45, -1.0, 1.0 );
+    float steep = 1.0 - clamp( normalize( vNormalW ).y, 0.0, 1.0 );
+    float b1 = texture2D( uNoise, gp / 190.0 + 0.21 ).r - 0.5;
+    float b2 = texture2D( uNoise, gp / 95.0 + 0.57 ).g - 0.5;
+    float f1 = ( kyNoise( gp * 0.42 + 1.3 ) - 0.5 ) * kySeen( 2.4, gw );
+    float f2 = ( kyNoise( gp * 1.25 + 7.1 ) - 0.5 ) * kySeen( 0.8, gw );
+    float brk = b2 * 0.7 + f1 * 0.55 + f2 * 0.3;
+    float rk = steep * 2.0 + up * 0.55 - cav * 0.32 + b1 * 0.5 + brk * 0.4 - 1.3;
+    float talus = smoothstep( -0.3, -0.02, rk ), rock = smoothstep( -0.1, 0.22, rk );
+    float sn = up * 1.3 + cav * 0.3 - steep * 0.75 + b1 * 0.2 + brk * 0.16 - 0.98;
+    float firn = smoothstep( -0.1, 0.0, sn ), snow = smoothstep( -0.025, 0.07, sn );
+    float deep = smoothstep( -0.2, 0.3, b1 * 1.3 + b2 * 0.5 + up * 0.3 + cav * 0.3 - 0.12 );
+    vec3 col = mix( uAlbedo[ MAT_ALP ], uAlbedo[ MAT_ALP2 ], deep ) * ( 1.0 + f1 * 0.07 + f2 * 0.05 );
+    col = mix( col, uAlbedo[ MAT_TALUS ] * ( 1.0 + f2 * 0.08 ), talus );
+    col = mix( col, uAlbedo[ MAT_CRAG ] * ( 1.0 + brk * 0.16 - cav * 0.05 ), rock );
+    col = mix( col, uAlbedo[ MAT_FIRN ], firn );
+    col = mix( col, uAlbedo[ MAT_SNOW ], snow );
     float n = texture2D( uNoise, vWorld.xz / 260.0 ).r * 0.62 + texture2D( uNoise, vWorld.xz / 70.0 ).g * 0.38 - 0.5;
     vec3 plain = uAlbedo[ MAT_GROUND ] * ( 1.0 + n * 0.09 ) * mix( vec3( 1.0 ), vec3( 1.012, 1.006, 0.985 ), clamp( n * 2.0 + 0.5, 0.0, 1.0 ) );
-    diffuseColor.rgb *= mix( meadow, plain, vMeadow.y ) / max( uAlbedo[ MAT_GRASS ], vec3( 1e-4 ) );
+    diffuseColor.rgb = mix( col, plain, vMeadow.y );
+    // (Its own shade: a little in its hollows, none from the world's boxes, whose blocks its tiers are.)
+    groundShade = 1.0 - 0.16 * max( cav, 0.0 ) * ( 1.0 - plainK );
   }
   #endif
   #ifdef GROUND
@@ -970,6 +1002,18 @@ ${sh.fragmentShader}`
   // Clouds take some of the sun; the shade at the foot of things takes from the light all round and a little
   // from the sun's.
   float sunLeft = uCloudShade > 0.0 ? cloudLight( vWorld.xz ) : 1.0;
+  #if defined( STATIC ) && NUM_DIR_LIGHTS > 0
+  if ( mi == MAT_ALP ) {
+    // A mountain's shaded side: its own shadow (and a tree's) takes no more than its share of the sun (uAlpFill.w
+    // is what is left), and the sky and the sunlit ground fill it with a soft, cool light, more on what faces
+    // sideways, so that it keeps its form and colour.
+    float nl = max( dot( normal, directionalLights[ 0 ].direction ), 0.0 );
+    vec3 open = directionalLights[ 0 ].color * nl * BRDF_Lambert( material.diffuseColor );
+    reflectedLight.directDiffuse = max( reflectedLight.directDiffuse, open * uAlpFill.w );
+    float side = 1.0 - clamp( normalize( vNormalW ).y, 0.0, 1.0 );
+    reflectedLight.indirectDiffuse += material.diffuseColor * uAlpFill.rgb * ( 0.7 + 0.6 * side ) * ( 1.0 - plainK );
+  }
+  #endif
   reflectedLight.directDiffuse *= sunLeft * mix( 1.0, groundShade, 0.6 );
   reflectedLight.directSpecular *= sunLeft * groundShade;
   reflectedLight.indirectDiffuse *= groundShade;
@@ -1497,6 +1541,7 @@ ${sh.fragmentShader}`
     shared.uCloudShade.value = theme.cloudShade;
     shared.uExposure.value = theme.exposure;
     shared.uAoK.value = theme.ao;
+    if (dark) shared.uAlpFill.value.set(0.05, 0.08, 0.1, 0.45); else shared.uAlpFill.value.set(0.13, 0.15, 0.18, 0.42);
     shared.uPenumbra.value.set(...theme.penumbra);
     groundShared.uContact.value.set(theme.contact, theme.contact * 0.85);
     for (const c of contacts) c.mat.opacity = theme.contact * c.fade;
