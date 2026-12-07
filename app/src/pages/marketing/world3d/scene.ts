@@ -624,7 +624,7 @@ float thinRadius( float code, out bool rod ) {
 // The world is built a little at a time (`slices`, lib/slices.ts: between the screen's frames, so that the page's
 // own animation, the logo's intro, goes on smoothly meanwhile), or all at once without. Building takes a while
 // either way: the promise is the world once it is built (null where the browser cannot draw in 3D).
-export async function createWorld3D(canvas: HTMLCanvasElement, world: World, opts: { dark: boolean; lean: boolean; quality?: string; slices?: Slices }): Promise<World3D | null> {
+export async function createWorld3D(canvas: HTMLCanvasElement, world: World, opts: { dark: boolean; lean: boolean; quality?: string; slices?: Slices; after?: Promise<void> }): Promise<World3D | null> {
   const began = performance.now();
   const slices = opts.slices;
   // (A moment for the page, if this one is up.)
@@ -1842,6 +1842,12 @@ ${sh.fragmentShader}`
       const sending = performance.now();
       await upload();
       measured('3D: sent to the card', sending);
+      if (gone) return;
+      // (The programs, the shadow's frame and the picture's passes are made in long moments the graphics card
+      // takes as it will: not while the page's opening is still drawing its logo, which they would hold up. They
+      // wait for `after`, kept once it is whole.)
+      if (opts.after) await opts.after;
+      await idle();
       if (gone) return;
       await precompile();
     } catch {
