@@ -31,6 +31,7 @@ import {
 import { DECK, RAIL_Y, SIGNAL_JUNCTIONS, thinnedOnLean, type Box, type Heading, type Patch, type Tag, type World } from '../miniature';
 import { bakeCorners, heights } from './ao';
 import { measured } from '../../../lib/marks';
+import type { Slices } from '../../../lib/slices';
 import { dress, dressFlat, openEdges, type Stamp } from './dressing';
 import { Shapes, THIN } from './geometry';
 import { createLife, type Life } from './life';
@@ -430,7 +431,8 @@ function groundNoise(): DataTexture {
 // it). Each footprint is stamped already soft, its shade fading out with the distance from its edge, the wider
 // the taller it is; where two meet, the deeper wins. (Only the cells near something are touched, so it costs
 // little however big the texture.) `rect` maps the world's (x, y) to the texture: (x0, y0, 1/span, 1/span).
-function bakeGround(world: World, things: Map<Tag, Box[]>, loose: Box[], n: number): { tex: DataTexture; rect: Vector4 } {
+// (A step at a time: a generator, yielding between them. See createWorld3D.)
+function* bakeGround(world: World, things: Map<Tag, Box[]>, loose: Box[], n: number): Generator<void, { tex: DataTexture; rect: Vector4 }, void> {
   const xs = world.ground.map((p) => p[0]), ys = world.ground.map((p) => p[1]);
   const x0 = Math.min(...xs), y0 = Math.min(...ys);
   const span = Math.max(Math.max(...xs) - x0, Math.max(...ys) - y0);
@@ -480,7 +482,10 @@ function bakeGround(world: World, things: Map<Tag, Box[]>, loose: Box[], n: numb
   };
   const dressing: Stamp = (channel, ax, ay, bx, by, v, soft, round = 0) => stamp(channel, ax, ay, bx, by, v, soft, round, 1);
   for (const p of world.flats) dressFlat(p, dressing);
+  yield;
+  let made = 0;
   for (const [tag, boxes] of things) {
+    if (++made % 64 === 0) yield;
     dress(tag, boxes, dressing);
     if (tag.kind === 'tree' || tag.kind === 'pine' || tag.kind === 'orchard') {
       // (Under a tree, the shade of its crown, soft and round.)
@@ -496,6 +501,7 @@ function bakeGround(world: World, things: Map<Tag, Box[]>, loose: Box[], n: numb
       continue;
     } else boxes.forEach(foot);
   }
+  yield;
   loose.forEach(foot);
   const tex = new DataTexture(data, n, n, RGBAFormat, UnsignedByteType);
   tex.magFilter = tex.minFilter = LinearFilter;
@@ -615,8 +621,22 @@ float thinRadius( float code, out bool rod ) {
   return ( c < 127.5 ? ( c - 1.0 ) / 126.0 : ( c - 128.0 ) / 127.0 ) * ${THIN.toFixed(3)};
 }`;
 
-export function createWorld3D(canvas: HTMLCanvasElement, world: World, opts: { dark: boolean; lean: boolean; quality?: string }): World3D | null {
+//
+// The world is built a little at a time (`slices`, lib/slices.ts: between the screen's frames, so that the page's
+// own animation, the logo's intro, goes on smoothly meanwhile), or all at once without. Building takes a while
+// either way: the promise is the world once it is built (null where the browser cannot draw in 3D).
+export async function createWorld3D(canvas: HTMLCanvasElement, world: World, opts: { dark: boolean; lean: boolean; quality?: string; slices?: Slices }): Promise<World3D | null> {
   const began = performance.now();
+  const slices = opts.slices;
+  // (A moment for the page, if this one is up.)
+  const breathe = () => (slices?.due() ? slices.next() : undefined);
+  // (Work done in steps, a generator's: a moment for the page between them, as it is due.)
+  const stepped = async <T>(steps: Generator<void, T, void>): Promise<T> => {
+    for (let r = steps.next(); ; r = steps.next()) {
+      if (r.done) return r.value;
+      await breathe();
+    }
+  };
   let renderer: WebGLRenderer;
   try {
     // (No anti-aliasing of the canvas's own: the picture is drawn, anti-aliased, into a layer of its own, post.ts.)
@@ -1107,16 +1127,18 @@ ${sh.fragmentShader}`
   const builtDepth = depthOf({ value: 1 }), wildDither = { value: 1 }, wildDepth = depthOf(wildDither);
 
   measured('3D: setup', began);
+  await breathe();
   let step = performance.now();
   // — the world's life (life.ts): made here, so that the wind is in the standing world's surfaces from the first —
   const contacts: { mat: MeshBasicMaterial; fade: number }[] = [];
-  const life = createLife({
-    scene, world, lean,
+  const life = await createLife({
+    scene, world, lean, breathe,
     surface: () => surface(1, 'mover'),
     shade: (mat) => { contacts.push({ mat, fade: 1 }); },
   });
   for (const m of [builtDepth, wildDepth]) life.wind(m);
   measured('3D: life', step);
+  await breathe();
 
   // — the world, built once —
   const built = surface(1, 'static'), wild = surface(1, 'static');
@@ -1151,21 +1173,34 @@ ${sh.fragmentShader}`
     };
     const glows = new Shapes();
     for (const [tag, boxes] of things) {
+      await breathe();
       const t = tileOf(tag.x, tag.y);
       const out = boxes[0].nature ? t.wild : t.built;
       const draw = DRAWERS[tag.kind];
       const from = out.size;
       const at = performance.now();
-      if (draw) draw(tag, boxes, out);
-      else boxes.forEach((b) => (b.mat === 'beam' ? plain(b, glows, 0) : plain(b, out)));
+      // (A drawer with a great deal to do does it in steps, each a moment of its own.)
+      (globalThis as unknown as { __s: string }).__s = tag.kind;
+      const steps = draw?.(tag, boxes, out);
+      if (steps) await stepped(steps);
+      if (!draw) boxes.forEach((b) => (b.mat === 'beam' ? plain(b, glows, 0) : plain(b, out)));
       life.grown(tag, out, from);
+      if (performance.now() - at > 25) console.info(`3D: long ${tag.kind} ${(performance.now() - at).toFixed(0)}ms`);
       const k = PROF.get(tag.kind) ?? [0, 0, 0]; k[0] += performance.now() - at; k[1]++; k[2] += out.size - from; PROF.set(tag.kind, k);
     }
+    await breathe();
     console.info('3D: kinds ' + [...PROF].sort((a, b) => b[1][0] - a[1][0]).slice(0, 25).map(([n, [ms, c, v]]) => `${n} ${ms.toFixed(0)}ms x${c} ${(v / 1000).toFixed(0)}k`).join(', '));
+    await breathe();
+    (globalThis as unknown as { __s: string }).__s = 'plant';
+    const pl = performance.now();
     life.plant((x, y) => tileOf(x, y).built);
+    console.info(`3D: plant ${(performance.now() - pl).toFixed(0)}ms`);
     measured('3D: drawers', step);
+    await breathe();
     step = performance.now();
+    (globalThis as unknown as { __s: string }).__s = 'loose';
     for (const b of loose) {
+      await breathe();
       const t = tileOf(b.x + b.w / 2, b.y + b.d / 2);
       if (b.mat === 'beam') plain(b, glows, 0);
       else plain(b, b.nature ? t.wild : t.built);
@@ -1177,6 +1212,7 @@ ${sh.fragmentShader}`
       const xs = f.points.map((q) => q[0]), ys = f.points.map((q) => q[1]);
       return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
     });
+    (globalThis as unknown as { __s: string }).__s = 'kerbs';
     kerbs(world.flats, rails, (x, y, w, d) => {
       const alongX = w > d;
       let pieces: [number, number, boolean][] = [[alongX ? x : y, alongX ? x + w : y + d, false]];
@@ -1239,12 +1275,15 @@ ${sh.fragmentShader}`
       }
     });
     measured('3D: kerbs', step);
+    await breathe();
     step = performance.now();
+    (globalThis as unknown as { __s: string }).__s = 'tiles';
     const hf = heights(world);
     let merging = 0, shading = 0;
     for (const t of tiles.values()) {
       for (const [shapes, mat, isWild] of [[t.built, built, false], [t.wild, wild, true]] as const) {
         if (!shapes.size) continue;
+        await breathe();
         let at = performance.now();
         const mesh = new Mesh(shapes.geometry(), mat);
         life.sway(shapes, mesh.geometry);
@@ -1269,9 +1308,11 @@ ${sh.fragmentShader}`
     }
     console.info(`3D: ${tiles.size} tiles merged in ${merging.toFixed(0)} ms, their corners shaded in ${shading.toFixed(0)} ms`);
     measured('3D: tiles merged & shaded', step);
+    await breathe();
     step = performance.now();
-    const baked = bakeGround(world, things, loose, lean ? 1024 : 1536);
+    const baked = await stepped(bakeGround(world, things, loose, lean ? 1024 : 1536));
     measured('3D: ground map', step);
+    await breathe();
     step = performance.now();
     groundShared.uAoMap.value = baked.tex;
     groundShared.uAoRect.value.copy(baked.rect);
@@ -1328,7 +1369,9 @@ ${sh.fragmentShader}`
     // that lies on it (by far more than the depth buffer can tell apart, even where its triangles are long and
     // thin), and never under the water, which meets it at the shores, under their sand.
     const level = (ps: [number, number][]) => ps.map(([x, y]): [number, number, number] => [x, y, -0.03]);
+    await breathe();
     flat({ kind: 'ground', points: level(world.land.outline), holes: world.land.holes.map(level) }, groundAt);
+    await breathe();
     // (A pool of light is brightest at its middle and fades to nothing at its edge, round (or oval, as the patch
     // is wide and deep): drawn as a fan from its middle, each point carrying where it is in the pool (`local`, its
     // middle 0, its edge 1 across), from which the light is worked out at each pixel. So a square patch makes a
@@ -1336,6 +1379,7 @@ ${sh.fragmentShader}`
     const pools: number[] = [], poolLocal: number[] = [], poolMat: number[] = [];
     const water = { pos: [] as number[], mats: [] as number[] };
     for (const p of world.flats) {
+      await breathe();
       if (p.kind === 'shadow') continue;
       if (p.kind === 'water') { flat(p, water); continue; }
       if (p.kind !== 'glow' && p.kind !== 'flood') { flat(p, groundAt); continue; }
@@ -1370,6 +1414,7 @@ ${sh.fragmentShader}`
     scene.add(groundMesh);
     // The water: a surface of its own (water.ts), told where its beaches are (where the sand meets it) and what
     // stands in it (a hull, a pile, a buoy: whatever stands on the water's level, its footprint).
+    await breathe();
     if (water.pos.length) {
       const inside = (poly: [number, number, number][], x: number, y: number) => {
         let c = false;
@@ -1449,6 +1494,7 @@ ${sh.fragmentShader}`
   };
 
   measured('3D: ground & water', step);
+  await breathe();
   step = performance.now();
   // — what moves —
   const movers: Group[] = [];
@@ -1535,6 +1581,7 @@ ${sh.fragmentShader}`
     for (; k < CLOUD_SLOTS; k++) clouds[k].set(0, 0, 0, 0);
   };
 
+  await breathe();
   // — puffs of smoke —
   const puffs = makeSmoke();
   scene.add(puffs.mesh);
@@ -1574,6 +1621,7 @@ ${sh.fragmentShader}`
   applyTier(true);
   fadeShadow(-1);
 
+  await breathe();
   // — day and night —
   let theme: Theme = THEMES.day;
   const setTheme = (dark: boolean) => {
@@ -1618,6 +1666,7 @@ ${sh.fragmentShader}`
   };
   setTheme(opts.dark);
 
+  await breathe();
   // — traffic lights —
   // Each junction's lights answer to what comes: the way with a vehicle coming up to it has green, the way across
   // it red (a vehicle is anything that moves along a road toward the junction, your truck too; whatever is on the
@@ -1677,6 +1726,7 @@ ${sh.fragmentShader}`
     }
   };
 
+  await breathe();
   // — nature, behind the page's opening —
   // Nature fades in (see-through until whole, its nearest surface only: see wildDepthFirst), and its shadow with
   // it, thinly at first (see depthOf).

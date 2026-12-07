@@ -16,6 +16,7 @@ import {
 } from './miniature';
 import { makeRoadLights } from './roadLights';
 import { measured, moment, phase } from '../../lib/marks';
+import { slices } from '../../lib/slices';
 import { LiveScreens } from './live/LiveScreens';
 import type { Movers } from './world3d/movers';
 import { createDocks } from './world3d/docks';
@@ -327,10 +328,11 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
     const glView: View3D = { tx: 0, ty: 0, w: 0, h: 0, z: 1, ox, oy, dpr: 1, seconds: 0 };
     // (What was last drawn, so that a still scene is not drawn again.)
     const drawn = { tx: NaN, ty: NaN, w: 0, h: 0, z: 0, dpr: 0 };
-    let stale = true, drawnClock = -1, firstDraw = true;
+    // (Nothing is drawn until every program the world needs is made: see build.)
+    let stale = true, drawnClock = -1, firstDraw = true, drawable = false;
     const isDark = () => document.documentElement.dataset.theme === 'dark';
     const draw = () => {
-      if (!w3 || !glView.w) return;
+      if (!w3 || !glView.w || !drawable) return;
       glView.seconds = 1000 + e.clock;
       drawnClock = e.clock;
       if (firstDraw) { firstDraw = false; phase('world: first frame', () => w3?.render(glView)); } else w3.render(glView);
@@ -338,33 +340,50 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
       stale = false;
     };
     const glCanvas = gl.current;
+    // Built a little at a time (lib/slices.ts), between the frames of the logo's intro, which goes on smoothly
+    // meanwhile. Then its programs are made, off the page's thread where the graphics card can (KHR_parallel_
+    // shader_compile), and only then is it first drawn: a first frame drawn sooner would make them all at once,
+    // holding up the page.
+    let builds = 0;
     const build = () => {
       if (!glCanvas) { setReady(true); return; }
-      const asked = performance.now();
-      import('./world3d').then(({ createWorld3D, makeMovers }) => {
+      const asked = performance.now(), mine = ++builds, still = () => !gone && builds === mine;
+      drawable = false;
+      import('./world3d').then(async ({ createWorld3D, makeMovers }) => {
         measured('world: 3D code fetched', asked);
-        if (gone) return;
-        w3 = phase('world: 3D built', () => createWorld3D(glCanvas, world, { dark: isDark(), lean: leanDevice() }));
-        if (w3) {
-          const w = w3;
-          mv = phase('world: movers', () => makeMovers(w, world));
-          phase('world: docks', () => docks.build(w));
+        if (!still()) return;
+        const building = performance.now(), work = slices();
+        const made = await createWorld3D(glCanvas, world, { dark: isDark(), lean: leanDevice(), slices: work });
+        measured('world: 3D built', building);
+        if (!still()) { made?.dispose(); return; }
+        w3 = made;
+        if (made) {
+          mv = phase('world: movers', () => makeMovers(made, world));
+          if (work.due()) await work.next();
+          if (!still()) return;
+          phase('world: docks', () => docks.build(made));
+          console.info(`3D: built in ${work.count} moments, ${work.busy.toFixed(0)} ms of work`);
           mv.night(isDark());
-          exhaust = new Exhaust(w3.smoke);
-          w3.nature(e.wild < 0 ? 1 : e.wild);
+          exhaust = new Exhaust(made.smoke);
+          made.nature(e.wild < 0 ? 1 : e.wild);
           mv.rig.show(true);
           carShown.fill(-1);
           trainShown = -1;
           // (The world is shown once every program it can need is made, so none is made while it moves; or
           // after a while anyway.)
-          const made = w3, show = () => { window.clearTimeout(waited); if (!gone && w3 === made) setReady(true); };
+          const show = () => {
+            window.clearTimeout(waited);
+            if (!still() || w3 !== made || drawable) return;
+            drawable = true;
+            stale = true;
+            poke();
+            if (frame) draw(); else start();
+            setReady(true);
+          };
           const waited = window.setTimeout(show, 3000);
           const compiling = performance.now();
           void made.ready.then(() => { measured('world: programs compiled', compiling); show(); });
-        } else setReady(true);
-        stale = true;
-        poke();
-        if (frame) draw(); else start();
+        } else { setReady(true); poke(); if (!frame) start(); }
       }, () => { if (!gone) setReady(true); });
     };
     build();

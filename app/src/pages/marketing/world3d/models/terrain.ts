@@ -176,17 +176,20 @@ function seeded(seed: number) {
 export interface Boulder { x: number; y: number; z: number; r: number; steep: number; shape: number; yaw: number }
 export const groveAt = (x: number, y: number) => noise(x / 22, y / 22, 9);
 export function bouldersOf(t: Terrain): Boulder[] {
-  const foot = t.tiers[0], out: Boulder[] = [];
+  return [...boulders(t)].filter((b): b is Boulder => b !== null);
+}
+// (The same one place at a time, null where none lies: so that whoever draws them can take a moment between.)
+export function* boulders(t: Terrain): Generator<Boulder | null, void, void> {
+  const foot = t.tiers[0];
   const rand = seeded(Math.round(foot.x * 31 + foot.y * 17));
   const many = Math.round((foot.w * foot.d) / 260);
   for (let i = 0; i < many; i++) {
     const x = foot.x + rand() * foot.w, y = foot.y + rand() * foot.d, r = 0.8 + rand() * 1.3, roll = rand(), shape = rand(), yaw = rand() * 6;
     const edge = inFrom(t, x, y);
-    if (edge < 2.5 + r || groveAt(x, y) > 0.3) continue;
+    if (edge < 2.5 + r || groveAt(x, y) > 0.3) { yield null; continue; }
     const z = heightAt(t, x, y), { steep } = slopeAt(t, x, y);
     const atFoot = edge < 16, onRock = steep > 0.55 && z < t.top * 0.7;
-    if (!(atFoot ? roll < 0.5 : onRock && roll < 0.6) || steep > 1.1) continue;
-    out.push({ x, y, z: Math.max(0, z), r, steep, shape, yaw });
+    if (!(atFoot ? roll < 0.5 : onRock && roll < 0.6) || steep > 1.1) { yield null; continue; }
+    yield { x, y, z: Math.max(0, z), r, steep, shape, yaw };
   }
-  return out;
 }

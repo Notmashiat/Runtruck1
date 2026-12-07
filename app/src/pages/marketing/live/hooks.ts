@@ -2,6 +2,7 @@
 // code fetched once, which of its pages are drawn, the glass for this
 // browser, and what "Try it" does.
 import { useEffect, useState, useSyncExternalStore, type KeyboardEvent, type RefObject } from 'react';
+import { cardName } from '../../../lib/card';
 import { useOutOfTabOrder } from './tabOrder';
 
 type LiveModule = typeof import('./LiveApp');
@@ -54,17 +55,21 @@ export function drawnFor(panel: number, from: number, len: number, one: boolean)
 // quality governor tells its 'lean' tier, world3d/quality.ts startTier): then
 // the glass is tinted instead of blurred, as on phones, since a blur over the
 // moving world costs such a card dearly. Asked once, of a small context of
-// its own (the world's canvas is never touched), when the page is quiet.
+// its own (the world's canvas is never touched), when the page is quiet; or,
+// once the world has asked its own drawing (lib/card.ts), that answer.
 let leanCard: boolean | null = null;
+const SOFTWARE = /swiftshader|llvmpipe|software|basic render/i;
 export function softwareCard(): boolean {
   if (leanCard !== null) return leanCard;
+  const known = cardName();
+  if (known !== null) return (leanCard = SOFTWARE.test(known));
   leanCard = false;
   try {
     const gl = document.createElement('canvas').getContext('webgl');
     if (gl) {
       const info = gl.getExtension('WEBGL_debug_renderer_info');
       const card = String((info && gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) ?? gl.getParameter(gl.RENDERER) ?? '');
-      leanCard = /swiftshader|llvmpipe|software|basic render/i.test(card);
+      leanCard = SOFTWARE.test(card);
       gl.getExtension('WEBGL_lose_context')?.loseContext();
     }
   } catch {

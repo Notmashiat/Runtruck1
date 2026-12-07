@@ -13,7 +13,7 @@ import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Shapes } from '../geometry';
 import type { MaterialName } from '../palette';
 import type { Drawer } from './common';
-import { bouldersOf, heightAt, noise, terrainOf } from './terrain';
+import { boulders, heightAt, noise, terrainOf } from './terrain';
 
 // A number from 0 to 1 that depends only on a place (and which of several numbers is wanted there).
 const hash = (x: number, y: number, k = 0) => {
@@ -443,14 +443,18 @@ export const orchard: Drawer = (tag, _boxes, out) => {
 // lowest tier's corner; its boxes are its tiers, lowest first; the trees on it are things of their own, standing
 // where terrain.ts says the ground is.)
 const CELL = 1.45, ALTITUDE = 50;
-export const massif: Drawer = (_tag, boxes, out) => {
+export const massif: Drawer = function* (_tag, boxes, out) {
   const land = terrainOf([...boxes].sort((a, b) => a.z - b.z).map(({ x, y, w, d }) => ({ x, y, w, d })));
   const foot = land.tiers[0];
   const nx = Math.max(2, Math.round(foot.w / CELL)), ny = Math.max(2, Math.round(foot.d / CELL));
   const cx = foot.w / nx, cy = foot.d / ny;
   // The ground's height on the grid and one more corner all round it (for the slopes at its edge).
   const G = nx + 3, H = new Float32Array(G * (ny + 3));
-  for (let j = -1; j <= ny + 1; j++) for (let i = -1; i <= nx + 1; i++) H[(j + 1) * G + i + 1] = heightAt(land, foot.x + i * cx, foot.y + j * cy);
+  // (A great many points: a step at a time, a row each.)
+  for (let j = -1; j <= ny + 1; j++) {
+    for (let i = -1; i <= nx + 1; i++) H[(j + 1) * G + i + 1] = heightAt(land, foot.x + i * cx, foot.y + j * cy);
+    yield;
+  }
   const hAt = (i: number, j: number) => H[(Math.min(ny + 1, Math.max(-1, j)) + 1) * G + Math.min(nx + 1, Math.max(-1, i)) + 1];
   const count = (nx + 1) * (ny + 1);
   const pos = new Float32Array(count * 3), nor = new Float32Array(count * 3), mw = new Float32Array(count * 2), tone = new Float32Array(count);
@@ -473,6 +477,7 @@ export const massif: Drawer = (_tag, boxes, out) => {
     const f = Math.min(1, Math.max(0, z / (2.2 + noise(x / 11, y / 11, 12) * 2.6)));
     mw[v * 2 + 1] = 1 - f * f * (3 - 2 * f);
   }
+  yield;
   const index: number[] = [];
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
     const a = j * (nx + 1) + i, b = a + 1, d = a + nx + 1, c = d + 1;
@@ -489,12 +494,18 @@ export const massif: Drawer = (_tag, boxes, out) => {
   g.setAttribute('meadow', new BufferAttribute(mw, 2));
   g.setAttribute('tone', new BufferAttribute(tone, 1));
   g.setIndex(index);
+  yield;
   out.smooth(g, m4.identity(), 'alp');
   g.dispose();
+  yield;
   // Boulders (terrain.ts says where they lie), each sunk into the slope so that no side of it stands off the
   // ground.
   const stones = shapesOf('stone');
-  for (const { x, y, z, r, steep, shape, yaw } of bouldersOf(land)) {
+  let asked = 0;
+  for (const b of boulders(land)) {
+    if (++asked % 24 === 0) yield;
+    if (!b) continue;
+    const { x, y, z, r, steep, shape, yaw } = b;
     put(out, pick(stones, shape), ['crag'], x, y, z + r * (0.15 - steep * 0.5), r, r * 0.85, r * 0.75, yaw);
   }
 };

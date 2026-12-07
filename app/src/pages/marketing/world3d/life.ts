@@ -38,6 +38,8 @@ export interface LifeHost {
   surface(): MeshStandardMaterial;
   // The soft shade under what moves: its material is kept as dark as the theme has it.
   shade(mat: MeshBasicMaterial): void;
+  // A moment for the page between one part and the next, if it is due (lib/slices.ts; scene.ts: breathe).
+  breathe?(): Promise<void> | undefined;
 }
 export interface Life {
   // The wind, for a surface (or a shadow's) of the standing world: its vertices that say so sway.
@@ -477,12 +479,16 @@ const place: Place = { x: 0, y: 0, yaw: 0 };
 const UNIT_BOX = new BoxGeometry(1, 1, 1);
 const scaleM = new Matrix4();
 
-export function createLife(host: LifeHost): Life {
+export async function createLife(host: LifeHost): Promise<Life> {
   const { scene, lean } = host;
   // (Light in the air by night (nightfx.ts), and what happens at each step of the journey and about it (story.ts).)
+  const breathe = () => host.breathe?.();
   const night = createNightFx(scene, lean);
+  await breathe();
   const story = createStory(host, lean);
+  await breathe();
   const ambient = createAmbient(scene, lean);
+  await breathe();
   const windT = { value: 0 };
   const owned: Material[] = [];
 
@@ -558,6 +564,7 @@ export function createLife(host: LifeHost): Life {
   host.shade(shadeMat);
   owned.push(shadeMat);
 
+  await breathe();
   // — people —
   const walks = lean ? WALKS.filter((_, i) => i % 2 === 0) : WALKS;
   const stands = lean ? STANDS.filter((s) => s.act !== 'idle' && s.act !== 'point') : STANDS;
@@ -643,6 +650,7 @@ export function createLife(host: LifeHost): Life {
     peopleShade.instanceMatrix.needsUpdate = true;
   };
 
+  await breathe();
   // — the rounds: the farm, the park's joggers and dog walker, the mail van, the drone (rounds.ts) —
   const rounds = createRounds({
     scene, lean, put, posed, dressed, cast,
@@ -656,6 +664,7 @@ export function createLife(host: LifeHost): Life {
     },
   });
 
+  await breathe();
   // — forklifts —
   const yards = (lean ? YARDS.slice(0, 2) : YARDS).map((y) => ({ ...yardOf(y.spots, y.off), paint: y.paint }));
   const N_LIFTS = 2 + yards.length;
@@ -737,6 +746,7 @@ export function createLife(host: LifeHost): Life {
   });
   const idle: Mover = { place() {}, fade() {}, show() {}, part() {}, scale() {}, spin() {} };
 
+  await breathe();
   // — birds —
   const flocks = lean ? [] : FLOCKS;
   const N_BIRDS = flocks.reduce((n, f) => n + f.n, 0);
@@ -772,6 +782,7 @@ export function createLife(host: LifeHost): Life {
     birds.pose.needsUpdate = true;
   };
 
+  await breathe();
   // — the port's cranes —
   const craneJob = craneJobs(host.world);
   const rigged = (draw: (s: Shapes) => void, slot: number = SLOT.own) => new Rigged().part(JOINT.none, 0, 0, slot, draw);
@@ -827,6 +838,7 @@ export function createLife(host: LifeHost): Life {
     if (boxes) boxes.mesh.instanceMatrix.needsUpdate = true;
   };
 
+  await breathe();
   // — the park: rowing boats on the pond, and a kite over the lawn —
   // Two rowing boats go slowly round the pond (miniature.ts: the park's pond, about (400, 410)), each surging
   // forward with its rower's stroke and easing between strokes, rocking a little; on the lawn east of it a child
@@ -884,6 +896,7 @@ export function createLife(host: LifeHost): Life {
     }
   };
 
+  await breathe();
   // — the container depot —
   const depot = depotOf();
   const tractors = cast(yardTractor(), 2), trailers = cast(yardTrailer(), 2), gate = cast(barrier(), 1);
@@ -976,6 +989,7 @@ export function createLife(host: LifeHost): Life {
     ropes.mesh.instanceMatrix.needsUpdate = true;
   };
 
+  await breathe();
   // — the wind —
   const wind = (m: Material) => {
     const base = m.onBeforeCompile;

@@ -30,6 +30,7 @@ export function slices(): Slices {
     due: () => performance.now() - from >= budget,
     next: () => new Promise<void>((go) => {
       busy += performance.now() - from;
+      if (performance.now() - from > 30) console.info(`3D: long slice ${(performance.now() - from).toFixed(0)} ${(globalThis as unknown as { __s: string }).__s}`);
       count++;
       const after = () => { from = performance.now(); go(); };
       // (A page in a tab not shown is given no frames: the work goes on without them.)
