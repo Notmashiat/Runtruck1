@@ -181,16 +181,41 @@ const pair = (out: Shapes, x: number, r: number, inner: number, outer: number, s
   wheel(out, x, r, -inner, -outer, small);
 };
 
-// A band, a seam or a lamp along both sides of a body: a plate on each side, 0.1 thick, its outer face `wide`/2 out
-// (a little proud of the body's side), from its corner (x, z), `w` long and `h` tall. Never one solid through the
-// body: faces buried inside a closed body, metres behind its walls, show through at their edges as stray pixels
-// that twinkle as the camera moves (on every graphics card a little, on some a lot).
+// A band, a seam or a lamp along both sides of a body: on each side one face, `wide`/2 out (a little proud of the
+// body's side), from its corner (x, z), `w` long and `h` tall. Never one solid through the body: faces buried inside
+// a closed body, metres behind its walls, show through at their edges as stray pixels that twinkle as the camera
+// moves (on every graphics card a little, on some a lot). (Two that cross are given widths a little apart, so
+// that they never lie in one plane.)
+const sideFace = (s: number) => once(`side${s}`, () => {
+  const g = new BufferGeometry();
+  const a = [-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0];
+  const b = [-0.5, -0.5, 0, 0.5, 0.5, 0, 0.5, -0.5, 0, -0.5, -0.5, 0, -0.5, 0.5, 0, 0.5, 0.5, 0];
+  g.setAttribute('position', new BufferAttribute(new Float32Array(s > 0 ? a : b), 3));
+  g.setAttribute('normal', new BufferAttribute(new Float32Array(Array.from({ length: 6 }, () => [0, 0, s]).flat()), 3));
+  return g;
+});
+const FACE_R = sideFace(1), FACE_L = sideFace(-1);
 function sides(out: Shapes, x: number, z: number, w: number, wide: number, h: number, paint: Paint) {
-  for (const s of [-1, 1]) box(out, x, s > 0 ? wide / 2 - 0.1 : -wide / 2, z, w, 0.1, h, paint);
+  put(out, FACE_R, x + w / 2, wide / 2, z + h / 2, paint, w, 1, h);
+  put(out, FACE_L, x + w / 2, -wide / 2, z + h / 2, paint, w, 1, h);
 }
-// (The same for a shape of a side view, `pts` going round in (x, z).)
+// (The same for a shape of a side view, `pts` going round in (x, z), bulging nowhere inward.)
 function sidePlates(out: Shapes, pts: number[], wide: number, paint: Paint) {
-  for (const s of [-1, 1]) put(out, prism(pts, 0.1, 0), 0, s * (wide / 2 - 0.05), 0, paint);
+  for (const s of [-1, 1]) {
+    const g = once(`poly${s}|${pts.join(',')}`, () => {
+      const g = new BufferGeometry(), pos: number[] = [], nor: number[] = [];
+      for (let i = 2; i + 3 < pts.length; i += 2) {
+        const tri = [pts[0], pts[1], pts[i], pts[i + 1], pts[i + 2], pts[i + 3]];
+        // (Wound so that its front is the side it faces.)
+        const area = (tri[2] - tri[0]) * (tri[5] - tri[1]) - (tri[4] - tri[0]) * (tri[3] - tri[1]);
+        for (const k of area * s > 0 ? [0, 1, 2] : [0, 2, 1]) { pos.push(tri[k * 2], tri[k * 2 + 1], 0); nor.push(0, 0, s); }
+      }
+      g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
+      g.setAttribute('normal', new BufferAttribute(new Float32Array(nor), 3));
+      return g;
+    });
+    out.add(g, m4.makeTranslation(0, 0, (s * wide) / 2), paint);
+  }
 }
 
 // The brand's mark (components/Logo.tsx): two chevrons, the large one pointing back and the small one forward,
@@ -198,14 +223,17 @@ function sidePlates(out: Shapes, pts: number[], wide: number, paint: Paint) {
 // (see sides), nothing of it inside the body.
 const MARK_LARGE = [75.5, 10.5, 10.5, 75.5, 75.5, 140.5];
 const MARK_SMALL = [83.5, 41.5, 117.5, 75.5, 83.5, 109.5];
-function mark(out: Shapes, x: number, z: number, h: number, wide: number, large: MaterialName, small: MaterialName) {
+function mark(out: Shapes, x: number, z: number, h: number, wide: number, large: MaterialName, small: MaterialName, solid = false) {
   const s = h / 151, stroke = 21 * s;
   for (const [pts, paint] of [[MARK_LARGE, large], [MARK_SMALL, small]] as const) {
     for (let i = 0; i + 3 < pts.length; i += 2) {
       const ax = x + (pts[i] - 64) * s, az = z + (75.5 - pts[i + 1]) * s;
       const bx = x + (pts[i + 2] - 64) * s, bz = z + (75.5 - pts[i + 3]) * s;
-      const l = Math.hypot(bx - ax, bz - az) + stroke;
-      for (const sd of [-1, 1]) put(out, UNIT, (ax + bx) / 2, sd * (wide / 2 - 0.05), (az + bz) / 2, paint, l, 0.1, stroke, Math.atan2(bz - az, bx - ax));
+      const l = Math.hypot(bx - ax, bz - az) + stroke, tip = Math.atan2(bz - az, bx - ax);
+      for (const sd of [-1, 1]) {
+        if (solid) put(out, UNIT, (ax + bx) / 2, sd * (wide / 2 - 0.05), (az + bz) / 2, paint, l, 0.1, stroke, tip);
+        else put(out, sd > 0 ? FACE_R : FACE_L, (ax + bx) / 2, (sd * wide) / 2, (az + bz) / 2, paint, l, 1, stroke, tip);
+      }
     }
   }
 }
@@ -214,7 +242,7 @@ function mark(out: Shapes, x: number, z: number, h: number, wide: number, large:
 // across y, then moved into place by `m` (the 3D drawing's coordinates).
 export function brandMark(out: Shapes, m: Matrix4, h: number, large: MaterialName, small: MaterialName, thick = 0.1) {
   const s = new Shapes();
-  mark(s, 0, 0, h, thick, large, small);
+  mark(s, 0, 0, h, thick, large, small, true);
   s.into(out, m);
 }
 
@@ -413,14 +441,17 @@ function tank(out: Shapes, x: number, y: number, z: number, r: number, l: number
 // it, and a groove between its two tyres. Each is made about its own axle (the lathe's), its outer face at
 // +`w`/2, and laid on the vehicle (`fixed`) or turned by the scene as it rolls (`rolling`, movers.ts).
 export interface WheelKind { r: number; w: number; dish: 'out' | 'in'; twin?: boolean; flat?: boolean; holes: number; rim: MaterialName }
-const WHEEL_SIDES = 18;
-function wheelParts(k: WheelKind, sides: number): [BufferGeometry, MaterialName][] {
+// (How many sides a wheel's tyre is turned with, and its bright work inside it: a big wheel seen close needs more to
+// read as round than a car's, a few pixels across.)
+const roundness = (k: WheelKind): [number, number] => (k.r > 0.9 ? [16, 12] : k.r > 0.7 ? [14, 10] : [12, 8]);
+function wheelParts(k: WheelKind): [BufferGeometry, MaterialName][] {
   const { r, w } = k, h = w / 2, s = Math.min(0.2 * r, 0.3 * w), rim = 0.6 * r, id = `${r},${w},${k.dish},${k.twin ? 1 : 0}`;
-  // The tyre: its tread (with the groove between a pair), its shoulder, its sidewall.
+  const [sides, inner] = roundness(k);
+  // The tyre: its tread (with the groove between a pair), its shoulder (one bevel, shaded round), its sidewall.
   const tread = k.twin ? [r, -h, r, -0.07, r - 0.24, 0, r, 0.07] : [r, -h];
-  const tyre = lathe(`tyre${id}`, [...tread, r, h - s, r - s * 0.3, h - s * 0.3, r - s, h, rim + 0.03, h - 0.02], sides, k.twin ? [4, 5, 6] : [1, 2, 3]);
+  const tyre = lathe(`tyre${id}`, [...tread, r, h - s, r - s, h, rim + 0.03, h - 0.02], sides, k.twin ? [4, 5] : [1, 2]);
   // (And its back, never seen from outside: closed so that nothing shows through it.)
-  const back = lathe(`back${id}`, [0, -h, r, -h], Math.min(sides, 10));
+  const back = lathe(`back${id}`, [0, -h, r, -h], inner);
   const lip = [rim + 0.03, h - 0.02, rim - 0.05, h + 0.02];
   const u = r / 0.95;
   const disc = k.dish === 'out'
@@ -428,10 +459,12 @@ function wheelParts(k: WheelKind, sides: number): [BufferGeometry, MaterialName]
     : [rim - 0.1, h - 0.3 * Math.min(1, w), 0.27 * r, h - 0.25 * Math.min(1, w)];
   const hubTo = k.dish === 'out' ? h + (k.flat ? 0.07 : 0.28 * u) : h + 0.02;
   const on = (f: number): [number, number] => [disc[0] + (disc[2] - disc[0]) * f, disc[1] + (disc[3] - disc[1]) * f];
-  const metal = lathe(`rim${id}`, [...lip, ...(k.dish === 'in' ? [disc[0], disc[1]] : []), disc[2], disc[3], 0.24 * r, disc[3], 0.2 * r, hubTo, 0, hubTo + 0.03], sides);
+  const metal = lathe(`rim${id}`, [...lip, ...(k.dish === 'in' ? [disc[0], disc[1]] : []), disc[2], disc[3], 0.2 * r, hubTo, 0, hubTo + 0.03], inner);
   const holes = patches(`hole${id}`, ...on(0.1), ...on(0.74), k.holes, 0.6, 0.012);
-  const nuts = lathe(`nuts${id}`, [0.34 * r, disc[3] + 0.015, 0.25 * r, disc[3] + 0.025], Math.min(sides, 10));
-  return [[tyre, 'tyre'], [back, 'tyre'], [metal, k.rim], [holes, 'rubber'], [nuts, 'steel']];
+  const parts: [BufferGeometry, MaterialName][] = [[tyre, 'tyre'], [back, 'tyre'], [metal, k.rim], [holes, 'rubber']];
+  // (A ring of wheel nuts, on a wheel big enough to show them.)
+  if (r > 0.7) parts.push([lathe(`nuts${id}`, [0.34 * r, disc[3] + 0.015, 0.25 * r, disc[3] + 0.025], inner), 'steel']);
+  return parts;
 }
 // A wheel standing on the vehicle, its axle at x, `z` up, its outer face at y = `outer` (on the side that is).
 function fixedWheel(out: Shapes, k: WheelKind, x: number, outer: number, z = k.r) {
@@ -444,7 +477,7 @@ function fixedWheel(out: Shapes, k: WheelKind, x: number, outer: number, z = k.r
   }
   turn.setFromAxisAngle(X, (s * Math.PI) / 2);
   m4.compose(at.set(x, z, outer - s * (k.w / 2)), turn, size.set(1, 1, 1));
-  for (const [g, paint] of wheelParts(k, WHEEL_SIDES)) out.add(g, m4, paint);
+  for (const [g, paint] of wheelParts(k)) out.add(g, m4, paint);
 }
 // A wheel (or, with `track`, an axle's two: their outer faces `track` either side of its middle) for the scene to
 // roll: about its own axle, which lies along the drawing's x, the outer face toward +x.
@@ -452,7 +485,7 @@ export function rollingWheel(out: Shapes, k: WheelKind, track = 0) {
   for (const s of track ? [1, -1] : [1]) {
     turn.setFromAxisAngle(Z, (-s * Math.PI) / 2);
     m4.compose(at.set(track ? s * (track - k.w / 2) : 0, 0, 0), turn, size.set(1, 1, 1));
-    for (const [g, paint] of wheelParts(k, WHEEL_SIDES)) out.add(g, m4, paint);
+    for (const [g, paint] of wheelParts(k)) out.add(g, m4, paint);
   }
 }
 // Where a rolling wheel is, on a body that leaves it out (the scene rolls it there): a dark core inside it, which
@@ -569,7 +602,7 @@ function tractor(out: Shapes, lamps: Lamps = LIT, c: Livery = YOURS, rolling = f
   sides(out, 1.5, 2.9, 4.95, 5.26, 0.42, c.band);
   sides(out, 1.5, 3.42, 4.95, 5.26, 0.13, c.line);
   // The doors: their seams, a bright handle, the grab rail behind each, and the sleeper's own seam.
-  for (const x of [3.56, 6.2]) sides(out, x, 2.6, 0.05, 5.26, x > 5 ? 2.2 : 4.6, 'dark');
+  for (const x of [3.56, 6.2]) sides(out, x, 2.6, 0.05, 5.275, x > 5 ? 2.2 : 4.6, 'dark');
   if (fine) {
     sides(out, 3.56, 7.2, 2.1, 5.26, 0.05, 'dark');
     sides(out, 3.75, 4.5, 0.42, 5.32, 0.1, 'chrome');
@@ -657,7 +690,7 @@ function trailer(out: Shapes, lamps: Lamps = LIT, back = -9.65, c: Livery = YOUR
     // The tape along the bottom rail: red and white by turns.
     for (let x = x0 + 0.5, i = 0; x < 7.0; x += 0.62, i++) sides(out, x, 2.24, 0.56, 5.26, 0.2, i % 2 ? 'sign' : 'taillamp');
   }
-  sides(out, x0 + 0.35, 3.2, len - 0.75, 5.22, 0.14, c.line);
+  sides(out, x0 + 0.35, 3.2, len - 0.75, 5.235, 0.14, c.line);
   mark(out, mid - 0.4, 5.75, 4.6, 5.24, c.large, c.small);
   // Marker lamps along the bottom rail, and at the top corners.
   for (const k of [0.04, 0.5, 0.955]) sides(out, x0 + k * len - 0.14, 2.42, 0.28, 5.3, 0.16, k > 0.9 ? lamps.tail : lamps.marker);
@@ -684,13 +717,35 @@ function trailer(out: Shapes, lamps: Lamps = LIT, back = -9.65, c: Livery = YOUR
   lofted(out, [{ x: 7.55, hw: 2.0, z0: 4.2, z1: 8.4, r: 0.55, rb: 0.3 }, { x: 8.0, hw: 2.0, z0: 4.2, z1: 8.4, r: 0.55, rb: 0.3, soft: true }, { x: 8.2, hw: 1.84, z0: 4.36, z1: 8.24, r: 0.45, rb: 0.24 }], 'white');
   front(out, 8.21, -1.4, 6.3, 2.8, 1.6, 'dark');
   if (fine) {
-    for (let z = 6.42; z < 7.85; z += 0.26) front(out, 8.23, -1.4, z, 2.8, 0.1, 'steel');
+    // (Slats either side of the condenser's fan, in its bright ring behind a guard of two bars.)
+    for (const s of [-1, 1]) for (let z = 6.42; z < 7.85; z += 0.26) front(out, 8.23, s > 0 ? 0.95 : -1.4, z, 0.45, 0.1, 'steel');
+    turn.setFromAxisAngle(Z, -Math.PI / 2);
+    out.add(lathe('fanring', [0.86, -0.02, 0.86, 0.07, 0.74, 0.07], 14), m4.compose(at.set(FAN_AT[0], FAN_AT[2], FAN_AT[1]), turn, size.set(1, 1, 1)), 'chrome');
+    if (!rolling) { const f = new Shapes(); reeferFan(f); f.into(out, new Matrix4().makeTranslation(FAN_AT[0] + 0.03, FAN_AT[2], FAN_AT[1])); }
+    front(out, 8.29, -0.76, FAN_AT[2] - 0.035, 1.52, 0.07, 'steel');
+    front(out, 8.29, -0.035, FAN_AT[2] - 0.76, 0.07, 1.52, 'steel');
     front(out, 8.21, -0.02, 4.55, 0.04, 1.6, 'dark');
     for (const s of [-1, 1]) front(out, 8.21, s * 1.5 - 0.02, 4.55, 0.04, 1.6, 'dark');
     front(out, 8.21, -1.5, 6.14, 3.0, 0.04, 'dark');
     front(out, 8.215, 1.0, 5.6, 0.3, 0.2, 'sun');
     tank(out, 4.6, 1.5, 1.6, 0.5, 1.6, 'metal');
   }
+}
+
+// The reefer's fan, about its hub facing +x (the scene spins it: movers.ts): five broad blades and a hub.
+const FAN_AT: [number, number, number] = [8.22, 0, 7.1];
+const FAN = once('fan', () => {
+  const sk = new Skin(), n: V3 = [1, 0, 0];
+  const p = (r: number, a: number, x = 0): V3 => [x, r * Math.cos(a), r * Math.sin(a)];
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2;
+    sk.quad(p(0.14, a - 0.5), p(0.7, a - 0.36), p(0.7, a + 0.3), p(0.14, a + 0.2), n, n, n, n);
+  }
+  for (let i = 0; i < 8; i++) sk.tri([0.02, 0, 0], p(0.2, (i / 8) * Math.PI * 2, 0.02), p(0.2, ((i + 1) / 8) * Math.PI * 2, 0.02), n, n, n);
+  return sk.geometry();
+});
+function reeferFan(out: Shapes) {
+  out.add(FAN, m4.identity(), 'steel');
 }
 
 // Your truck as one: the trailer moved back by RIG_MID - HITCH, the tractor forward by RIG_MID (miniature.ts:
@@ -797,9 +852,9 @@ function van(out: Shapes, body: MaterialName, band: MaterialName, lamps: Lamps =
   sidePlates(out, [1.2, 2.3, 3.0, 2.3, 2.26, 3.5, 1.2, 3.5], 3.22, 'glasscab');
   sides(out, -3.25, 1.0, 6.6, 3.22, 0.2, 'rubber');
   sides(out, -3.25, 2.05, 4.2, 3.22, 0.34, band);
-  sides(out, 1.0, 1.25, 0.05, 3.22, 2.3, 'dark');
+  sides(out, 1.0, 1.25, 0.05, 3.235, 2.3, 'dark');
   if (fine) {
-    sides(out, -1.4, 1.25, 0.05, 3.22, 2.3, 'dark');
+    sides(out, -1.4, 1.25, 0.05, 3.235, 2.3, 'dark');
     sides(out, -1.4, 3.5, 2.4, 3.22, 0.06, 'dark');
     for (const s of [-1, 1]) bevelled(out, 2.86, s * 1.76, 2.4, 0.2, 0.34, 0.5, 'dark', 0.07);
     box(out, -3.53, -0.03, 1.0, 0.05, 0.06, 2.7, 'dark');
@@ -852,7 +907,7 @@ function boxTruck(out: Shapes, lamps: Lamps = LIT, rolling = false) {
   front(out, 5.01, -0.95, 1.5, 1.9, 0.8, 'dark');
   if (fine) {
     for (const z of [1.66, 1.86, 2.06]) front(out, 5.02, -0.95, z, 1.9, 0.06, 'metal');
-    for (const s of [-1, 1]) { bevelled(out, 4.7, s * 2.12, 3.0, 0.2, 0.3, 0.9, 'dark', 0.07); sides(out, 3.2, 1.3, 0.05, 3.92, 2.9, 'dark'); }
+    for (const s of [-1, 1]) { bevelled(out, 4.7, s * 2.12, 3.0, 0.2, 0.3, 0.9, 'dark', 0.07); sides(out, 3.2, 1.3, 0.05, 3.935, 2.9, 'dark'); }
     put(out, UNIT, 3.0, 0, 4.9, 'wine', 1.7, 3.3, 0.1, -0.5);
   }
   bevelled(out, 4.72, 0, 0.6, 0.34, 3.9, 0.6, 'metal', 0.12);
@@ -1076,6 +1131,8 @@ export interface Axle { x: number; track: number; kind: WheelKind; steers?: bool
 export interface Rolling {
   body: (out: Shapes) => void;
   axles: Axle[];
+  // (Something on it that spins by itself: where its hub is, and its shape about that, facing +x.)
+  fan?: { at: [number, number, number]; draw: (out: Shapes) => void };
   lamps: { brake: (out: Shapes) => void; left: (out: Shapes) => void; right: (out: Shapes) => void };
 }
 const lampsOf = (brake: (out: Shapes) => void, signal: (out: Shapes, s: number) => void): Rolling['lamps'] =>
@@ -1095,6 +1152,7 @@ export const ROLLING: Record<string, Rolling> = {
     body: (out) => trailer(out, LIT, -9.65, YOURS, true),
     axles: [{ x: -9.65 + 4.6, track: RIG_TRACK - 0.02, kind: TWIN_WHEEL }, { x: -9.65 + 2.4, track: RIG_TRACK - 0.02, kind: TWIN_WHEEL }],
     lamps: lampsOf((out) => trailerBrake(out), (out, s) => trailerSignal(out, s)),
+    fan: { at: [FAN_AT[0] + 0.03, FAN_AT[1], FAN_AT[2]], draw: reeferFan },
   },
   traffic0: { body: (out) => car(out, 'white', LIT, 'saloon', true), axles: carAxles, lamps: lampsOf(carBrake, carSignal) },
   traffic1: { body: (out) => van(out, 'sun', 'white', LIT, true), axles: vanAxles, lamps: lampsOf(vanBrake, vanSignal) },
@@ -1106,6 +1164,18 @@ export const ROLLING: Record<string, Rolling> = {
   },
   traffic4: { body: (out) => car(out, 'sun', LIT, 'estate', true), axles: carAxles, lamps: lampsOf(carBrake, carSignal) },
   traffic5: { body: (out) => van(out, 'white', 'wine', LIT, true), axles: vanAxles, lamps: lampsOf(vanBrake, vanSignal) },
+};
+
+// The traffic drawn plainly (a phone's: movers.ts): as the parked models are, lighter, their wheels on them, their
+// lamps lit.
+const plainly = (draw: (out: Shapes) => void) => (out: Shapes) => { fine = false; try { draw(out); } finally { fine = true; } };
+export const PLAIN_TRAFFIC: Record<string, (out: Shapes) => void> = {
+  traffic0: plainly((out) => car(out, 'white')),
+  traffic1: plainly((out) => van(out, 'sun', 'white')),
+  traffic2: plainly((out) => car(out, 'wine', LIT, 'hatch')),
+  traffic3: plainly((out) => boxTruck(out)),
+  traffic4: plainly((out) => car(out, 'sun', LIT, 'estate')),
+  traffic5: plainly((out) => van(out, 'white', 'wine')),
 };
 
 // — parked, standing in the world —
