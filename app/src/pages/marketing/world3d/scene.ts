@@ -897,7 +897,7 @@ ${sh.fragmentShader}`
     float brk = b2 * 0.7 + f1 * 0.55 + f2 * 0.3;
     float rk = steep * 2.0 + up * 0.55 - cav * 0.32 + b1 * 0.5 + brk * 0.4 - 1.3;
     float talus = smoothstep( -0.3, -0.02, rk ), rock = smoothstep( -0.1, 0.22, rk );
-    float sn = up * 1.3 + cav * 0.3 - steep * 0.75 + b1 * 0.2 + brk * 0.16 - 0.98;
+    float sn = up * 1.3 + cav * 0.35 - steep * 0.75 + b1 * 0.2 + brk * 0.28 - 0.98;
     float firn = smoothstep( -0.1, 0.0, sn ), snow = smoothstep( -0.025, 0.07, sn );
     float deep = smoothstep( -0.2, 0.3, b1 * 1.3 + b2 * 0.5 + up * 0.3 + cav * 0.3 - 0.12 );
     vec3 col = mix( uAlbedo[ MAT_ALP ], uAlbedo[ MAT_ALP2 ], deep ) * ( 1.0 + f1 * 0.07 + f2 * 0.05 );

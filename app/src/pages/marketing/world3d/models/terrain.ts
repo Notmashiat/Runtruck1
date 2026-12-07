@@ -85,7 +85,8 @@ function levelAt(t: Terrain, x: number, y: number): number {
     if (si < 0) { next = si; break; }
     k = i; s = si;
   }
-  if (k === n - 1 && next === -1) return n - 1 + Math.min(1, s / t.gaps[n - 1]);
+  // (On the top tier, rounding off to its crest: no fold along the line down its middle.)
+  if (k === n - 1 && next === -1) { const f = 1 - Math.min(1, s / t.gaps[n - 1]); return n - f * f; }
   return k + s / Math.max(1e-3, s - next);
 }
 
@@ -101,7 +102,7 @@ const RY = Array.from({ length: RING }, (_, i) => Math.sin((i / RING) * Math.PI 
 // track, and how far out from the crest. Two ways of counting the way round, one starting at each end of the
 // crest, so that where one comes back to its start the other has all the say.)
 const ROUND_R = 20;
-function aroundOf(t: Terrain, x: number, y: number): [number, number, number, number] {
+function aroundOf(t: Terrain, x: number, y: number): [number, number, number, number, number] {
   const ax = t.along ? y - t.cy : x - t.cx, ay = t.along ? x - t.cx : y - t.cy;
   const c = Math.max(-t.half, Math.min(t.half, ax)), qx = ax - c, out = Math.hypot(qx, ay);
   const phi = Math.atan2(ay, qx);   // -pi..pi; 0 off the crest's far end
@@ -109,22 +110,26 @@ function aroundOf(t: Terrain, x: number, y: number): [number, number, number, nu
   // second count starts at the near end.)
   const a = (phi < 0 ? phi + Math.PI * 2 : phi) * ROUND_R + (ay >= 0 ? t.half - c : 3 * t.half + c);
   const b = (phi + Math.PI) * ROUND_R + (ay >= 0 ? 3 * t.half - c : t.half + c);
-  return [a, b, Math.cos(phi / 2) ** 2, out];
+  return [a, b, Math.cos(phi / 2) ** 2, out, c];
 }
 
 export function heightAt(t: Terrain, x: number, y: number): number {
   const edge = footOf(t, x, y);
   if (edge <= 0) return -SINK;
   const n = t.tiers.length;
-  const [ra, rb, wb, out] = aroundOf(t, x, y);
+  const [ra, rb, wb, out, along] = aroundOf(t, x, y);
   let level = levelAt(t, x, y) * 2;
   for (let i = 0; i < RING; i++) level += levelAt(t, x + RX[i], y + RY[i]);
   level /= RING + 2;
   // Shoulders: some sides of the mountain broad and full, others drawn in.
-  const shoulder = (noise(ra / 46, 3.7, 31) - 0.5) * (1 - wb) + (noise(rb / 46, 8.1, 33) - 0.5) * wb;
-  const u = Math.min(1, (level / n) * (1 + shoulder * 0.5 * Math.min(1, level)));
+  // (Neither these nor the ridges below on the crest itself, where its two sides' counts meet.)
+  const crest = smooth(0, 8, out);
+  const shoulder = ((noise(ra / 46, 3.7, 31) - 0.5) * (1 - wb) + (noise(rb / 46, 8.1, 33) - 0.5) * wb) * crest;
+  const u0 = Math.min(1, level / n), u = u0 + shoulder * 0.9 * u0 * (1 - u0);
   const ease = u * u * (3 - 2 * u);
   let h = t.height * Math.pow(ease, 1.15);
+  // (A long crest rises to a summit and dips to saddles along its length, not one level line.)
+  h *= 1 + (noise(along / 17 + 4.2, 1.9, 35) - 0.55) * 0.3 * u * u * u;
   // (The foot: whatever else the surface does, it comes up out of the plain gently.)
   const foot = smooth(0, 14, edge);
   // Ridges and valleys running down the flanks: a pattern stretched along the way down, its crests rounded and
@@ -132,12 +137,12 @@ export function heightAt(t: Terrain, x: number, y: number): number {
   const warp = (noise(x / 21, y / 21, 22) - 0.5) * 1.2;
   const fold = (r: number, k: number) => {
     const v = noise(r / 15 + warp, out / 30 + warp * 0.5, k);
-    const crest = 1 - Math.abs(v * 2 - 1);
-    return (v - 0.5) * 1.1 + (crest * crest - 0.33) * 0.5;
+    const top = 1 - Math.abs(v * 2 - 1);
+    return (v - 0.5) * 1.1 + (top * top - 0.33) * 0.5;
   };
   const folds = fold(ra, 21) * (1 - wb) + fold(rb, 23) * wb;
-  const flank = smooth(0.06, 0.4, u) * (1 - smooth(0.7, 1, u) * 0.8);
-  h += folds * 6.5 * flank * (t.height / 46);
+  const flank = smooth(0.06, 0.4, u) * (1 - smooth(0.7, 1, u) * 0.8) * crest;
+  h += folds * 8 * flank * (t.height / 46);
   // Broad swells and hollows across the slopes; none at the foot.
   h += ((noise(x / 37, y / 37, 3) - 0.5) * 5 + (noise(x / 15, y / 15, 4) - 0.5) * 1.2) * Math.min(1, u * 3) * (1 - u * 0.5);
   return Math.max(0, h * foot) - SINK;
