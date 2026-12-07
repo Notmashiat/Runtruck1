@@ -136,7 +136,9 @@ const TRAIN_LONG = 110;
 // How big the world is drawn, in screen pixels to one of the drawing's: `far` as the page opens, `near` along the
 // journey. And the page's own unit, CSS px to one of the design's (1 below the two-column layout).
 const DESIGN_W = 1440, DESIGN_H = 810, TALL_H = 1080;
-const SCALE_NEAR = 1.3, SCALE_FAR = 0.7, PHONE_NEAR = 0.72, PHONE_FAR = 0.46;
+// (On the owner's 2560 x 1276 window these come to 1.2 along the journey and 0.82 as the page opens: the two
+// views they chose.)
+const SCALE_NEAR = 0.762, SCALE_FAR = 0.52, PHONE_NEAR = 0.72, PHONE_FAR = 0.46;
 function scalesFor(w: number, h: number): { near: number; far: number; ui: number } {
   if (w < 760) return { near: PHONE_NEAR, far: PHONE_FAR, ui: 1 };
   const fit = Math.min(w / DESIGN_W, h / DESIGN_H), k = Math.max(fit, h / TALL_H);
