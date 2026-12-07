@@ -1390,6 +1390,8 @@ ${sh.fragmentShader}`
     scene.environmentIntensity = theme.ambient;
     renderer.setClearColor(theme.paper);
     for (const o of scene.children) if (o.userData.glow) o.visible = dark;
+    // (For what the world's life draws by day and by night alike, but not the same: life.ts, story.ts.)
+    scene.userData.dark = dark;
     // (Smoke is lit as the world is: by night, darker than the ground under it, never as if lit from within.)
     // (By night a pale wisp, a little lighter than the dark ground under it.)
     puffs.colour.set(theme.looks.smoke?.albedo ?? '#cccccc').multiplyScalar(dark ? 0.55 : 1);
