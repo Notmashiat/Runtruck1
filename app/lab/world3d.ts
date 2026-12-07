@@ -5,6 +5,7 @@
 //   x, y     the world point in the middle of the picture (miniature.ts coordinates)   default: your yard
 //   zoom     the page's scale (the page uses 0.46 on a phone, 0.6 to 0.82 on a computer)  default 1.6
 //   theme    light | dark                                                               default light
+//   paid     seconds since the journey reached Paid (the customer's tower celebrates: world3d/story.ts)
 //   t        the world's clock, in seconds (where the traffic, train... are)            default 20
 //   truck    a moment of the journey, in its units (miniature.ts: journeyAt), to show your truck at
 //   room     1: an empty showroom: every kind of vehicle in a row on bare ground, nothing else (turn: all turned
@@ -105,6 +106,9 @@ const truckAt = (u: number, follow: boolean) => {
   const m = journeyAt(u);
   poseRig(OUR_LANE, m.tractor, m.trailer, m.coupled, pose);
   mv.rig.show(true);
+  // (paid=s: the journey brought to Paid `s` seconds before the picture: world3d/story.ts.)
+  if (q.has('paid')) { w3.life.update(view.seconds! - num('paid', 0)); w3.life.story(0, pose.tractor.x, pose.tractor.y); }
+  w3.life.story(u, pose.tractor.x, pose.tractor.y);
   mv.rig.drive(OUR_LANE, m.tractor, m.trailer, m.coupled, pose, stepped);
   stepped = 0;
   if (follow) {

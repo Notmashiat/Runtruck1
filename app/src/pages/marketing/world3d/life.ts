@@ -25,6 +25,8 @@ import { CRANE, CRANE_BOX, DEPOT_BOX, GANTRY, SPREADER, craneBox, craneSpreader,
 import { M, type MaterialName } from './palette';
 import { alongInto, distanceTo, roundPath, smooth, type Heading, type Path, type Place } from './path';
 import type { Mover } from './scene';
+import { createNightFx } from './nightfx';
+import { createStory, type Story } from './story';
 
 export interface LifeHost {
   scene: Scene;
@@ -49,6 +51,8 @@ export interface Life {
   // What the page still places but life now moves itself (the yard's forklifts, the walkers): nothing.
   idle: Mover;
   update(seconds: number): void;
+  // Where the journey is (the page's moment, miniature.ts), for what happens at its steps (story.ts).
+  story: Story['at'];
   dispose(): void;
 }
 
@@ -472,6 +476,9 @@ const scaleM = new Matrix4();
 
 export function createLife(host: LifeHost): Life {
   const { scene, lean } = host;
+  // (Light in the air by night (nightfx.ts), and what happens at each step of the journey and about it (story.ts).)
+  const night = createNightFx(scene, lean);
+  const story = createStory(host, lean);
   const windT = { value: 0 };
   const owned: Material[] = [];
 
@@ -914,6 +921,7 @@ export function createLife(host: LifeHost): Life {
   };
   const grown = (tag: Tag, out: Shapes, from: number) => {
     const k = tag.kind;
+    night.note(tag);
     if (k === 'tree') note(out, from, tag.z ?? 0, 0, tag.h === 0 ? 0.3 : 1, hash(tag.x, tag.y, 77));
     else if (k === 'pine') note(out, from, tag.z ?? 0, 0, 0.6, hash(tag.x, tag.y, 77));
     else if (k === 'orchard') note(out, from, 0, 0, 0.5, hash(tag.x, tag.y, 77));
@@ -922,6 +930,8 @@ export function createLife(host: LifeHost): Life {
   };
   const flagCloth = new Matrix4();
   const plant = (tileAt: (x: number, y: number) => Shapes) => {
+    night.build();
+    story.build();
     for (const f of FLAGS) {
       const out = tileAt(f.x, f.y), h = f.h ?? 11;
       out.cylinder(f.x, f.y, 0, 0.4, 0.5, 'concrete', 0.3, 8);
@@ -987,8 +997,13 @@ export function createLife(host: LifeHost): Life {
       moveBirds(seconds);
       moveCranes(seconds);
       moveDepot(seconds);
+      night.update(seconds);
+      story.update(seconds);
     },
+    story: story.at,
     dispose() {
+      night.dispose();
+      story.dispose();
       for (const m of owned) m.dispose();
     },
   };
