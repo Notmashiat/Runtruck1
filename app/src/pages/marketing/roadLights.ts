@@ -9,26 +9,26 @@
 // It is one canvas the size of the scene, drawn each frame in the scene's own place: every strand is a line
 // along a road in the world's units, put on screen by the camera. A straight stretch of a strand is one
 // stroke whose gradient holds every pulse on it, so a frame is a few hundred strokes.
-import { ROADS, iso, type Box, type Pt } from './miniature';
+import { ROADS, iso, type Pt } from './miniature';
 
 // The strands on one side of a road: how far from its centre line (the lanes are 3 either side of it), how
 // fast their pulses run (the world's units a second), how long a pulse's tail is, how far apart pulses come,
 // and how bright the strand is.
 const STRANDS = [
-  { off: 1.3, speed: 44, tail: 80, apart: 250, lit: 0.6 },
-  { off: 2.0, speed: 66, tail: 130, apart: 330, lit: 0.95 },
-  { off: 2.7, speed: 53, tail: 64, apart: 205, lit: 0.7 },
+  { off: 1.3, speed: 44, tail: 80, apart: 250, lit: 0.7 },
+  { off: 2.0, speed: 66, tail: 130, apart: 330, lit: 1 },
+  { off: 2.7, speed: 53, tail: 64, apart: 205, lit: 0.8 },
   { off: 3.4, speed: 80, tail: 150, apart: 410, lit: 1 },
-  { off: 4.1, speed: 59, tail: 96, apart: 290, lit: 0.65 },
-  { off: 4.8, speed: 72, tail: 116, apart: 365, lit: 0.5 },
+  { off: 4.1, speed: 59, tail: 96, apart: 290, lit: 0.75 },
+  { off: 4.8, speed: 72, tail: 116, apart: 365, lit: 0.6 },
 ];
 // A strand's own faint light, all along it, as a share of a pulse's head.
-const GLOW = 0.14;
+const GLOW = 0.2;
 // How a strand is stroked ([width in the world's units, strength]): the fine line itself with a little glow
 // close round it; and, for two strands of each bundle only (the haze is too soft to tell six apart, and a
 // third of the strokes), the bloom, wide and faint, then nearer.
-const FINE: [number, number][] = [[1.1, 0.16], [0.36, 0.95]];
-const BLOOM: [number, number][] = [[9, 0.066], [5, 0.12], [2.4, 0.225]];
+const FINE: [number, number][] = [[1.1, 0.21], [0.36, 1]];
+const BLOOM: [number, number][] = [[9, 0.082], [5, 0.15], [2.4, 0.28]];
 // By day the lines are ink, not light: there is no adding up, so they are laid on a little stronger.
 const BY_DAY = 1.25;
 // The two colours, by night (light, added up) and by day (ink on the page's paper); and how far a pulse's
@@ -42,7 +42,7 @@ const BEND = 6;
 // A road that ends: its light fades over this far (the world's units).
 const FADE = 18;
 
-interface Strand { pts: Pt[]; at: number[]; hues: (0 | 1)[]; loop: boolean; passes: [number, number][]; lean: boolean; speed: number; tail: number; apart: number; lit: number; phase: number; hidden: number[] }
+interface Strand { pts: Pt[]; at: number[]; hues: (0 | 1)[]; loop: boolean; passes: [number, number][]; lean: boolean; speed: number; tail: number; apart: number; lit: number; phase: number }
 
 // — where the light runs —
 //
@@ -51,7 +51,9 @@ interface Strand { pts: Pt[]; at: number[]; hues: (0 | 1)[]; loop: boolean; pass
 // there is a road to the right, else goes straight on, else turns left. Followed that way, every side of
 // every road belongs to one line of light that never crosses another: at a junction a bundle either runs
 // straight through or bends round the corner into the road that joins. (A bundle drawn along each road by
-// itself, as these once were, crosses the bundles of the road it meets.)
+// itself, as these once were, crosses the bundles of the road it meets.) Where a road ends, the light does
+// what that driver would: it turns round and comes back down the other side. So no line of light ever ends:
+// each goes round and round, and there is nowhere along a road that it stops short or fades to nothing.
 //
 // Headings: 0 east (+x), 1 south (+y), 2 west, 3 north. A right turn is the next heading on.
 const STEP: Pt[] = [{ x: 1, y: 0 }, { x: 0, y: 1 }, { x: -1, y: 0 }, { x: 0, y: -1 }];
@@ -88,7 +90,8 @@ export function kerbs(roads: { points: Pt[]; loop: boolean }[]): Kerb[] {
   nodes.forEach((n, from) => n.out.forEach((to, h) => {
     if (!to) return;
     const there = nodes.get(to)!;
-    const turn = [(h + 1) % 4, h, (h + 3) % 4].find((t) => there.out[t]);
+    // (Right, else straight on, else left, else back the way it came: the road's end.)
+    const turn = [(h + 1) % 4, h, (h + 3) % 4, (h + 2) % 4].find((t) => there.out[t]);
     if (turn === undefined) return;
     next.set(step(from, h), step(to, turn));
     fed.add(step(to, turn));
@@ -100,8 +103,11 @@ export function kerbs(roads: { points: Pt[]; loop: boolean }[]): Kerb[] {
     while (at && !done.has(at)) {
       done.add(at);
       const [from, h] = at.split('|');
-      // (Stretches on the same heading run on as one.)
-      if (headings[headings.length - 1] !== Number(h)) { points.push(nodes.get(from)!.at); headings.push(Number(h)); }
+      // (Stretches on the same heading run on as one. Turning back at a road's end is two left turns with
+      // nothing between them: across the road's end, then back down it.)
+      const before = headings[headings.length - 1];
+      if (before === (Number(h) + 2) % 4) { points.push(nodes.get(from)!.at); headings.push((Number(h) + 1) % 4); }
+      if (before !== Number(h)) { points.push(nodes.get(from)!.at); headings.push(Number(h)); }
       const to = nodes.get(from)!.out[Number(h)]!;
       at = next.get(at);
       if (!at) points.push(nodes.get(to)!.at);
@@ -110,6 +116,8 @@ export function kerbs(roads: { points: Pt[]; loop: boolean }[]): Kerb[] {
     if (loop) {
       // (Round a loop, a first stretch that carries on from the last is part of it.)
       if (headings.length > 1 && headings[0] === headings[headings.length - 1]) { points.shift(); headings.shift(); }
+      // (And one that began at a road's end turns back there to close.)
+      if (headings[headings.length - 1] === (headings[0] + 2) % 4) { points.push(points[0]); headings.push((headings[0] + 1) % 4); }
       points.push(points[0]);
     }
     out.push({ points, headings, loop });
@@ -120,14 +128,21 @@ export function kerbs(roads: { points: Pt[]; loop: boolean }[]): Kerb[] {
   return out;
 }
 
-// A kerb's line moved `d` to the right of the way it runs (a corner moves both ways).
+// A kerb's line moved `d` to the right of the way it runs (a corner moves both ways). Where it turns back at a
+// road's end, the turn is made TURN_BACK short of the end: within the road, not out over what lies past it.
+const TURN_BACK = 5.4;
 export function beside(kerb: Kerb, d: number): Pt[] {
   const right = (h: number) => STEP[(h + 1) % 4];
   const n = kerb.headings.length;
+  const nothing = (i: number) => { const a = kerb.points[i], b = kerb.points[i + 1]; return !!a && !!b && a.x === b.x && a.y === b.y; };
   return kerb.points.map((p, i) => {
-    const before = right(kerb.headings[i > 0 ? i - 1 : kerb.loop ? n - 1 : 0]), after = right(kerb.headings[i < n ? i : kerb.loop ? 0 : n - 1]);
+    const hb = i > 0 ? i - 1 : kerb.loop ? n - 1 : 0, ha = i < n ? i : kerb.loop ? 0 : n - 1;
+    const before = right(kerb.headings[hb]), after = right(kerb.headings[ha]);
     const same = before.x === after.x && before.y === after.y;
-    return { x: p.x + d * (same ? before.x : before.x + after.x), y: p.y + d * (same ? before.y : before.y + after.y) };
+    // (The two corners of a turn back: the stretch across the road's end, of no length, after or before.)
+    const on = nothing(ha) && !same ? STEP[kerb.headings[hb]] : nothing(hb) && !same ? STEP[(kerb.headings[ha] + 2) % 4] : null;
+    const back = on ? TURN_BACK : 0;
+    return { x: p.x + d * (same ? before.x : before.x + after.x) - (on ? on.x * back : 0), y: p.y + d * (same ? before.y : before.y + after.y) - (on ? on.y * back : 0) };
   });
 }
 
@@ -144,68 +159,15 @@ function strands(): Strand[] {
       const length = at[at.length - 1];
       // (Round a loop a whole number of pulses fit, so none appears from nowhere where it closes.)
       const apart = kerb.loop ? length / Math.max(1, Math.round(length / s.apart)) : s.apart;
-      out.push({ pts, at, hues, loop: kerb.loop, passes: k === 1 || k === 4 ? [...BLOOM, ...FINE] : FINE, lean: k === 1 || k === 3 || k === 4, speed: s.speed, tail: s.tail, apart, lit: s.lit, phase: ((r * 97 + k * 61) % 360) / 360 * apart, hidden: [] });
+      out.push({ pts, at, hues, loop: kerb.loop, passes: k === 1 || k === 4 ? [...BLOOM, ...FINE] : FINE, lean: k === 1 || k === 3 || k === 4, speed: s.speed, tail: s.tail, apart, lit: s.lit, phase: ((r * 97 + k * 61) % 360) / 360 * apart });
     });
   });
   return out;
 }
 
-// — what stands in front of the light —
-//
-// The light lies on the road, and a building standing between the road and the viewer hides it. The view never
-// turns (the camera only travels), so what hides what is worked out once: a point on the road is hidden when the
-// line from it toward the viewer (+x, +y, +z, as world3d/ looks) passes through a building. The stretches of
-// each strand that are hidden are kept (`hidden`: from, to, from, to... along it) and left undrawn.
-// `occluders`: the boxes that can hide it, six numbers each (x0, y0, z0, x1, y1, z1); see occludersOf.
-const LIFT = 0.2;   // (the light's height over the road, as it is drawn)
-export function occludersOf(boxes: Box[]): Float32Array {
-  const keep = boxes.filter((b) => !b.nature && b.h >= 1 && b.z + b.h > 1 && Math.min(b.w, b.d) >= 0.8 && b.mat !== 'beam' && b.mat !== 'glass' && b.tag?.kind !== 'railway' && b.tag?.kind !== 'lamp');
-  const out = new Float32Array(keep.length * 6);
-  keep.forEach((b, i) => out.set([b.x, b.y, b.z, b.x + b.w, b.y + b.d, b.z + b.h], i * 6));
-  return out;
-}
-function hide(lines: Strand[], occ: Float32Array) {
-  const CELL = 8;
-  const grid = new Map<number, number[]>();
-  const cellKey = (cx: number, cy: number) => cx * 100003 + cy;
-  for (let i = 0; i < occ.length; i += 6) {
-    // (A box can hide a point below and before it, as far as it is tall.)
-    const reach = occ[i + 5] - LIFT;
-    const x0 = Math.floor((occ[i] - reach) / CELL), x1 = Math.floor(occ[i + 3] / CELL);
-    const y0 = Math.floor((occ[i + 1] - reach) / CELL), y1 = Math.floor(occ[i + 4] / CELL);
-    for (let cx = x0; cx <= x1; cx++) for (let cy = y0; cy <= y1; cy++) {
-      const k = cellKey(cx, cy);
-      const l = grid.get(k);
-      if (l) l.push(i); else grid.set(k, [i]);
-    }
-  }
-  const hidden = (x: number, y: number) => {
-    const l = grid.get(cellKey(Math.floor(x / CELL), Math.floor(y / CELL)));
-    if (!l) return false;
-    for (const i of l) {
-      const t0 = Math.max(0, occ[i] - x, occ[i + 1] - y, occ[i + 2] - LIFT);
-      const t1 = Math.min(occ[i + 3] - x, occ[i + 4] - y, occ[i + 5] - LIFT);
-      if (t1 > t0) return true;
-    }
-    return false;
-  };
-  const STEP = 0.5;
-  for (const line of lines) {
-    const out: number[] = [];
-    let from = -1;
-    for (let i = 1; i < line.pts.length; i++) {
-      const p = line.pts[i - 1], q = line.pts[i], d0 = line.at[i - 1], span = line.at[i] - d0;
-      for (let d = 0; d < span; d += STEP) {
-        const at = d0 + d, f = d / span;
-        const h = hidden(p.x + (q.x - p.x) * f, p.y + (q.y - p.y) * f);
-        if (h && from < 0) from = at - STEP / 2;
-        else if (!h && from >= 0) { out.push(from, at - STEP / 2); from = -1; }
-      }
-    }
-    if (from >= 0) out.push(from, line.at[line.at.length - 1]);
-    line.hidden = out;
-  }
-}
+// Nothing hides the light: it is laid over the whole scene, buildings, posts and trees too, the way a long
+// exposure's trails are the brightest thing in the picture. (For a while what stood between a road and the
+// viewer cut the light where it stood: every post and roof left a gap in a trail.)
 
 // Where the scene is on screen: the board's place (px), its scale, the stage's size, the drawing's origin, and
 // how many of the screen's pixels there are to one of the page's (two at most).
@@ -216,8 +178,6 @@ export interface LightState { view: LightView; strength: number; dark: boolean; 
 
 type Canvas = HTMLCanvasElement | OffscreenCanvas;
 type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
-
-const isHidden = (line: Strand, d: number) => { for (let k = 0; k < line.hidden.length; k += 2) if (d >= line.hidden[k] - 1 && d <= line.hidden[k + 1] + 1) return true; return false; };
 
 // One frame of them. `seconds`: the time the pulses run by. `spread`: 0 to 1, how far the light has spread
 // from where it is switched on (1: everywhere). `lean`: for a device that is struggling, half the strands
@@ -283,21 +243,8 @@ function paint(canvas: Canvas, ctx: Ctx, lines: Strand[], state: LightState, sec
         for (const d of turns) shade.addColorStop(Math.min(1, Math.max(0, (d - s0) / (s1 - s0))), inkAt(d, i - 1));
         ctx.strokeStyle = shade;
         ctx.beginPath();
-        // (Only what no building stands in front of.)
-        let pen = s0;
-        const piece = (p: number, q: number) => {
-          if (q - p < 0.05) return;
-          const u = (p - s0) / (s1 - s0), v = (q - s0) / (s1 - s0);
-          ctx.moveTo(a.x + (b.x - a.x) * u, a.y + (b.y - a.y) * u);
-          ctx.lineTo(a.x + (b.x - a.x) * v, a.y + (b.y - a.y) * v);
-        };
-        const hid = line.hidden;
-        for (let k = 0; k < hid.length; k += 2) {
-          if (hid[k + 1] <= pen || hid[k] >= s1) continue;
-          piece(pen, Math.min(s1, hid[k]));
-          pen = Math.max(pen, hid[k + 1]);
-        }
-        piece(pen, s1);
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
         for (const [wide, strong] of passes) {
           ctx.lineWidth = Math.max(0.75, wide * 5 * view.z);
           ctx.globalAlpha = Math.min(1, strength * strong * (dark ? 1 : BY_DAY));
@@ -305,7 +252,7 @@ function paint(canvas: Canvas, ctx: Ctx, lines: Strand[], state: LightState, sec
         }
       }
       // The bend into the next stretch.
-      if (cornerAfter && !isHidden(line, d1)) {
+      if (cornerAfter) {
         const q = line.pts[i === last ? 1 : i + 1];
         const next = Math.abs(q.x - p1.x) + Math.abs(q.y - p1.y);
         if (next <= 0) continue;
@@ -345,20 +292,22 @@ function paint(canvas: Canvas, ctx: Ctx, lines: Strand[], state: LightState, sec
 // How long after they are switched on the light sets out, and how long it takes to spread (ms).
 const AFTER = 500;
 const SPREAD = 2600;
-// Frames slower than SLOW seconds, for PATIENCE seconds on end, and they are drawn lean from then on.
+// Frames slower than SLOW seconds, for PATIENCE seconds on end, and they are drawn lean: half the strands, no
+// bloom. That can be a moment's trouble (the page still loading), so after RELIEF seconds of quick frames they
+// are drawn in full again; a device that then slows a second time is a slow device, and they stay lean.
 const SLOW = 0.03;
 const PATIENCE = 1.5;
+const RELIEF = 4;
 
 // The lights, running by themselves: given a canvas and a way to be called each frame, they keep their own
 // time and draw themselves for as long as there is anything to see. Whoever owns them only says where the
 // scene is and how strong they are (`set`), and when to switch them on (`switchOn`; `still`: all at once
 // and without moving, for reduced motion).
-export function lightsEngine(canvas: Canvas, eachFrame: (run: (now: number) => void) => number, cancelFrame: (id: number) => void, occluders?: Float32Array) {
+export function lightsEngine(canvas: Canvas, eachFrame: (run: (now: number) => void) => number, cancelFrame: (id: number) => void) {
   const ctx = canvas.getContext('2d') as Ctx | null;
   const lines = strands();
-  if (occluders) hide(lines, occluders);
   let state: LightState | null = null;
-  let onAt = -1, still = false, lean = false, slow = 0, clock = 0, last = 0, frame = 0, drawn = false, warmed = false;
+  let onAt = -1, still = false, lean = false, slow = 0, quick = 0, leaned = 0, clock = 0, last = 0, frame = 0, drawn = false, warmed = false;
   // How fast their time runs (1: as usual; 0: at rest), eased from one pace to another; and whether anything
   // has changed since they were last drawn (at rest and unchanged, they need no drawing).
   let rate = 1, rateFrom = 1, rateTo = 1, rateAt = 0, rateOver = 0, fresh = true;
@@ -391,7 +340,9 @@ export function lightsEngine(canvas: Canvas, eachFrame: (run: (now: number) => v
     }
     if (!still) clock += dt * rate;
     slow = dt > SLOW ? slow + dt : 0;
-    if (slow > PATIENCE) lean = true;
+    quick = dt > SLOW ? 0 : quick + dt;
+    if (slow > PATIENCE && !lean) { lean = true; leaned++; }
+    else if (lean && leaned < 2 && quick > RELIEF) lean = false;
     if (on > 0 && (fresh || rate > 0 || on < 1)) { paint(canvas, ctx, lines, state, clock, state.strength, still ? 1 : on * on * (3 - 2 * on), lean); drawn = true; fresh = false; }
     // (Still, they need drawing again only when something about them changes.)
     if (!still || on < 1) frame = eachFrame(tick);
@@ -418,7 +369,7 @@ const same = (a: LightState | null, b: LightState) => a !== null && a.strength =
 // hold them up. Elsewhere they run on the page's own thread. A canvas can be handed over only once, so
 // asking again for the same canvas (as React does in development) gives the same lights back.
 const made = new WeakMap<HTMLCanvasElement, { lights: RoadLights; ending: number }>();
-export function makeRoadLights(el: HTMLCanvasElement, boxes: Box[] = []): RoadLights {
+export function makeRoadLights(el: HTMLCanvasElement): RoadLights {
   const had = made.get(el);
   if (had) { window.clearTimeout(had.ending); return had.lights; }
   let sent: LightState | null = null;
@@ -426,12 +377,11 @@ export function makeRoadLights(el: HTMLCanvasElement, boxes: Box[] = []): RoadLi
   if (typeof Worker !== 'undefined' && typeof el.transferControlToOffscreen === 'function') {
     const worker = new Worker(new URL('./roadLights.worker.ts', import.meta.url), { type: 'module' });
     const canvas = el.transferControlToOffscreen();
-    const occluders = occludersOf(boxes);
-    worker.postMessage({ type: 'canvas', canvas, occluders }, [canvas, occluders.buffer]);
+    worker.postMessage({ type: 'canvas', canvas }, [canvas]);
     post = (m) => worker.postMessage(m);
     end = () => worker.terminate();
   } else {
-    const engine = lightsEngine(el, (run) => window.requestAnimationFrame(run), (id) => window.cancelAnimationFrame(id), occludersOf(boxes));
+    const engine = lightsEngine(el, (run) => window.requestAnimationFrame(run), (id) => window.cancelAnimationFrame(id));
     post = (m) => { const msg = m as { type: string; state: LightState; still: boolean; to: number; over: number }; if (msg.type === 'set') engine.set(msg.state); else if (msg.type === 'on') engine.switchOn(msg.still); else if (msg.type === 'pace') engine.pace(msg.to, msg.over); };
     end = () => engine.stop();
   }

@@ -392,7 +392,7 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
       pin.style.left = `${-Math.round((pin.offsetWidth * k) / 2) / k}px`;
     });
     if (pin) centred.observe(pin);
-    const lights = lightsEl.current ? makeRoadLights(lightsEl.current, world.boxes) : null;
+    const lights = lightsEl.current ? makeRoadLights(lightsEl.current) : null;
     // When a change between day and night is over, everything picks up again.
     let wasChanging = false;
     const aside = new MutationObserver(() => {

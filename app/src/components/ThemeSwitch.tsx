@@ -1,10 +1,23 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
-import { faMoon, faSun } from '@fortawesome/free-regular-svg-icons';
 import { wantsDark } from '../lib/applySettings';
 import { useSettings } from '../lib/settingsStore';
 import { inkSwitch, warmInk } from '../lib/inkTransition';
-import { Fa } from './Fa';
+
+// The switch's two signs, drawn for it: a round sun with eight even rays and a plain crescent moon, solid, on
+// a 24-unit square so that both sit dead centre and stay clean when they are ten pixels across. (They are
+// sized and coloured like text: 1em, the current colour.)
+const RAYS = [0, 45, 90, 135, 180, 225, 270, 315];
+const Sign = ({ children }: { children: ReactNode }) => (
+  <svg className="ui-theme-sign" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="currentColor" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round">{children}</svg>
+);
+const Sun = () => (
+  <Sign>
+    <circle cx="12" cy="12" r="4.4" stroke="none" />
+    {RAYS.map((deg) => <line key={deg} x1="12" y1="2.3" x2="12" y2="4.5" strokeWidth="2.2" transform={`rotate(${deg} 12 12)`} />)}
+  </Sign>
+);
+const Moon = () => <Sign><path d="M20.1 14.8A9 9 0 1 1 9.2 3.9a8.2 8.2 0 0 0 10.9 10.9z" strokeWidth="1.4" /></Sign>;
 
 // The light / dark switch itself: a sun and a moon, a knob that slides to
 // the one in use. Each switch floods the page with the other theme like ink
@@ -26,11 +39,11 @@ export function ThemeToggle({ dark, flip, className = '' }: { dark: boolean; fli
         inkSwitch(button.current ?? { x: 0, y: window.innerHeight }, () => flushSync(flip));
       }}
     >
-      <span className="ui-theme-icon is-sun" aria-hidden="true"><Fa icon={faSun} /></span>
-      <span className="ui-theme-icon is-moon" aria-hidden="true"><Fa icon={faMoon} /></span>
+      <span className="ui-theme-icon is-sun" aria-hidden="true"><Sun /></span>
+      <span className="ui-theme-icon is-moon" aria-hidden="true"><Moon /></span>
       <span className="ui-theme-knob" aria-hidden="true">
-        <span className="ui-theme-knob-face is-sun"><Fa icon={faSun} /></span>
-        <span className="ui-theme-knob-face is-moon"><Fa icon={faMoon} /></span>
+        <span className="ui-theme-knob-face is-sun"><Sun /></span>
+        <span className="ui-theme-knob-face is-moon"><Moon /></span>
       </span>
     </button>
   );

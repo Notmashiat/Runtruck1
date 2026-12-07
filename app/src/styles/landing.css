@@ -494,10 +494,12 @@ html:has(.hm) { scroll-padding-top: 96px; scrollbar-color: var(--hm-doc-muted) v
   .hm-btn { min-height: calc(48 * var(--hm-u)); }
   .hm-logo { height: calc(26 * var(--hm-u)); }
   .hm-nav-act .hm-btn { min-height: calc(44 * var(--hm-u)); }
-  .hm .hm-theme { --ts-w: calc(60 * var(--hm-u)); --ts-h: calc(32 * var(--hm-u)); padding: 0 calc(9 * var(--hm-u)); font-size: calc(13 * var(--hm-u)); }
-  .hm .hm-theme .ui-theme-knob { top: calc(2 * var(--hm-u) - 1px); left: calc(2 * var(--hm-u) - 1px); width: calc(26 * var(--hm-u)); height: calc(26 * var(--hm-u)); }
-  .hm .hm-theme.is-dark .ui-theme-knob { transform: translateX(calc(28 * var(--hm-u))); }
-  .hm .hm-theme .ui-theme-knob-face { font-size: calc(13 * var(--hm-u)); }
+  .hm .hm-theme { --ts-w: calc(60 * var(--hm-u)); --ts-h: calc(32 * var(--hm-u)); --ts-gap: calc(3 * var(--hm-u) - 1px); font-size: calc(14 * var(--hm-u)); }
+  /* (Its measures in whole pixels, the two long ones even: then the knob, its slide and the signs all land on
+     whole pixels too, and nothing about the switch is soft or a pixel off to one side on any monitor.) */
+  @supports (width: round(1.5px, 1px)) {
+    .hm .hm-theme { --ts-w: round(calc(60 * var(--hm-u)), 2px); --ts-h: round(calc(32 * var(--hm-u)), 2px); --ts-gap: max(1px, round(calc(3 * var(--hm-u) - 1px), 1px)); font-size: round(calc(14 * var(--hm-u)), 2px); }
+  }
   .hm-top { bottom: calc(var(--hm-space-lg) + 116 * var(--hm-u)); width: calc(52 * var(--hm-u)); height: calc(52 * var(--hm-u)); }
   .hm-hero-in { grid-template-columns: auto minmax(0, calc(640 * var(--hm-u))) auto; }
   .hm-truck { height: min(62svh, calc(560 * var(--hm-u))); }

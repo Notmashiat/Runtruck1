@@ -155,33 +155,51 @@ describe('the journey, as the scroll carries it', () => {
 
 describe('the light on the roads', () => {
   const P = (x: number, y: number) => ({ x, y });
-  it('follows the kerbs of a T: round each corner of it, and straight along its far side', () => {
+  // (A line's corners, as text; twice over when it goes round, so that any run of them can be looked for.)
+  const corners = (k: { points: { x: number; y: number }[]; loop: boolean }) => { const one = (k.loop ? k.points.slice(0, -1) : k.points).map((p) => `${p.x},${p.y}`).join(' '); return k.loop ? `${one} ${one}` : one; };
+
+  it('follows the kerbs of a T: round each corner of it, straight along its far side, and back at each end', () => {
     // A road east to west, and a side road south from its middle.
     const lines = kerbs([{ points: [P(0, 0), P(100, 0)], loop: false }, { points: [P(50, 0), P(50, 60)], loop: false }]);
-    const drawn = lines.map((k) => k.points.map((p) => `${p.x},${p.y}`).join(' ')).sort();
-    expect(drawn).toEqual(['0,0 50,0 50,60', '100,0 0,0', '50,60 50,0 100,0']);
-    expect(lines.every((k) => !k.loop)).toBe(true);
+    // One line of light, going round for ever: nowhere does it end.
+    expect(lines).toHaveLength(1);
+    expect(lines[0].loop).toBe(true);
+    const drawn = corners(lines[0]);
+    for (const run of ['0,0 50,0 50,60', '50,60 50,0 100,0', '100,0 0,0']) expect(drawn).toContain(run);
+    // At a road's end it turns back: across the end (a stretch of no length), and down the other side.
+    for (const end of ['50,60', '100,0', '0,0']) expect(drawn).toContain(`${end} ${end}`);
   });
 
   it('turns right at a crossing, each way, and goes round a block', () => {
     const cross = kerbs([{ points: [P(0, 50), P(100, 50)], loop: false }, { points: [P(50, 0), P(50, 100)], loop: false }]);
-    expect(cross).toHaveLength(4);
-    cross.forEach((k) => { expect(k.points).toHaveLength(3); expect(k.points[1]).toEqual(P(50, 50)); expect((k.headings[0] + 1) % 4).toBe(k.headings[1]); });
+    expect(cross).toHaveLength(1);
+    expect(cross[0].loop).toBe(true);
+    const drawn = corners(cross[0]);
+    for (const run of ['0,50 50,50 50,100', '50,100 50,50 100,50', '100,50 50,50 50,0', '50,0 50,50 0,50']) expect(drawn).toContain(run);
     const block = kerbs([{ points: [P(0, 0), P(10, 0), P(10, 10), P(0, 10)], loop: true }]);
     expect(block).toHaveLength(2);
     block.forEach((k) => { expect(k.loop).toBe(true); expect(k.headings).toHaveLength(4); expect(k.points[4]).toEqual(k.points[0]); });
   });
 
   it('runs beside its kerb at a set distance, to the right of the way it goes, round corners too', () => {
-    const [k] = kerbs([{ points: [P(0, 0), P(100, 0), P(100, 60)], loop: false }]).filter((x) => x.headings[0] === 0);
-    const line = beside(k, 3);
+    const [k] = kerbs([{ points: [P(0, 0), P(100, 0), P(100, 60)], loop: false }]);
+    const line = beside(k, 3).map((p) => `${Math.round(p.x * 10) / 10},${Math.round(p.y * 10) / 10}`).join(' ');
     // Heading east, the right is south; then heading south, the right is west: the corner is inside the turn.
-    expect(line).toEqual([P(0, 3), P(97, 3), P(97, 60)]);
+    // Back north the right is east, and the corner is outside it.
+    expect(`${line} ${line}`).toContain('97,3 97,57.6 103,57.6 103,-3');
+    // Where it turns back, it does so short of the road's end, within the road: 2.4 short, 3 either side.
+    expect(line).toContain('103,-3 2.4,-3 2.4,3');
     const block = kerbs([{ points: [P(0, 0), P(10, 0), P(10, 10), P(0, 10)], loop: true }]).map((x) => beside(x, 1));
     // One of a block's two kerbs is inside it all the way round, the other outside.
     const inside = (pts: { x: number; y: number }[]) => pts.every((p) => p.x > 0 && p.x < 10 && p.y > 0 && p.y < 10);
     const outside = (pts: { x: number; y: number }[]) => pts.every((p) => p.x < 0 || p.x > 10 || p.y < 0 || p.y > 10);
     expect([inside(block[0]) && outside(block[1]), inside(block[1]) && outside(block[0])]).toContain(true);
+  });
+
+  it('never ends: every line of light in the world goes round, so there is no gap or fade along any road', () => {
+    const lines = kerbs(ROADS);
+    expect(lines.length).toBeGreaterThan(0);
+    lines.forEach((k) => { expect(k.loop).toBe(true); expect(k.points[k.points.length - 1]).toEqual(k.points[0]); });
   });
 
   it('takes in every road of the world, each side of each once, and no two lines of it cross', () => {

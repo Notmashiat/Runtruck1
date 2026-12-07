@@ -1026,6 +1026,25 @@ export const RELEASES: Release[] = [
       },
     ],
   },
+  {
+    id: '1.70',
+    date: '2026-12-07',
+    title: 'The light on the roads runs unbroken and a little brighter, and small things are put right',
+    changes: [
+      {
+        id: 'lights-unbroken', kind: 'Fixed', section: 'Website', title: 'The light on the roads has no gaps, and is a little brighter (live for every company)',
+        details: 'Behind the page’s opening, the trails of light along the roads were cut wherever a building, a signal post or a sign stood in front of the road, and faded to nothing where a road ended. The light is now laid over everything, so every trail runs whole; where a road ends it turns round and comes back down the other side, so no trail stops anywhere. The trails are a little brighter, by night and by day. If the page was busy for a moment while loading, the light could stay thinned out for the rest of the visit; it now comes back in full.',
+      },
+      {
+        id: 'theme-switch-clean', kind: 'Fixed', section: 'Website', title: 'The day and night switch sits straight, with a clean sun and moon (live for every company)',
+        details: 'On the website the switch’s knob sat a pixel high and to the left in its pill, and the sun looked like a cog. The knob is now exactly centred at every window size, the switch is drawn on whole pixels so nothing about it is soft, and the sun and the moon are redrawn: a round sun with eight even rays and a plain crescent. The same switch in the app’s sidebar has the new sun and moon too.',
+      },
+      {
+        id: 'world-small-fixes', kind: 'Fixed', section: 'Website', title: 'Your truck’s headlights when backing, and the trucks in the container yard (live for every company)',
+        details: 'By night your truck’s headlight beams could point sideways while it backed up to a dock; they now always point where the cab faces. In the container yard, a truck driving behind the tall stacks looked as if it stood inside them; its lane is further back, with ground showing between.',
+      },
+    ],
+  },
 ];
 
 export const releaseIndex = (id: string) => RELEASES.findIndex((r) => r.id === id);
