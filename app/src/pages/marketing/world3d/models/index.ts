@@ -1,6 +1,7 @@
 // Which drawer draws each kind of thing (anything without one is drawn from its boxes as they are).
 import type { TagKind } from '../../miniature';
-import { building, canopy, house, lamp, tent } from './buildings';
+import { building, canopy, lamp, tent } from './buildings';
+import { house } from './houses';
 import type { Drawer } from './common';
 import { massif, orchard, pine, tree } from './nature';
 import { buoy, container, crane, duck, hut, lighthouse, liner, parasol, pier, plane, sailboat, ship, tug, turbine, wheel } from './port';

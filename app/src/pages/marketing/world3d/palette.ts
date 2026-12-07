@@ -55,6 +55,16 @@ export const MATERIALS = [
   // (An office's room with its lights off: its glass as the rest by day, dark by night. A machine's hi-vis paint
   // that does not shine by night, as a vest's does.)
   'glassoff', 'plant',
+  // (Houses: the shadow line between a wall's boards; brick and its joints; roof tiles and the line under each
+  // course; slate; and three more paints for their walls.)
+  'clap', 'brick', 'brickline', 'tile', 'tileline', 'slate', 'wallmint', 'wallsand', 'wallpeach',
+  // (A dock's roller door, dark in its white frame; an office's blind, drawn part way down behind the glass.)
+  'shutter', 'blind',
+  // (A warehouse's roof: a dark membrane. A house's roof in the brand's teal: matt, as tiles are, where the
+  // paint 'wine' would mirror the sun.)
+  'roofdeck', 'roofteal',
+  // (A room with its lamps on, seen through an office's glass: warm by day, glowing by night.)
+  'roomlit',
 ] as const;
 export type MaterialName = (typeof MATERIALS)[number];
 export const M = Object.fromEntries(MATERIALS.map((m, i) => [m, i])) as Record<MaterialName, number>;
@@ -93,6 +103,12 @@ const DAY: Theme = {
     leaf3: { albedo: '#8fcb94' }, leaf4: { albedo: '#3e8a72' },
     barn: { albedo: '#9d4e3e', rough: 0.9 }, flood: { albedo: '#000000' },
     glassoff: { albedo: '#5f7f80', rough: 0.25, spec: 1.5 }, plant: { albedo: '#e9d34a' },
+    clap: { albedo: '#cdc8bc' }, brick: { albedo: '#d9ae8c', rough: 0.9 }, brickline: { albedo: '#bd8f6e', rough: 0.9 },
+    tile: { albedo: '#d68f6c', rough: 0.85 }, tileline: { albedo: '#aa6649', rough: 0.9 }, slate: { albedo: '#3c5c60', rough: 0.95, spec: 0.5 },
+    wallmint: { albedo: '#cde6d6' }, wallsand: { albedo: '#f0dcb6' }, wallpeach: { albedo: '#f4ccb4' },
+    shutter: { albedo: '#465655', rough: 0.6 }, blind: { albedo: '#e9e2d0', rough: 0.9, spec: 0.4 },
+    roofdeck: { albedo: '#7b8886', rough: 0.9 }, roofteal: { albedo: '#1a6862', rough: 0.95, spec: 0.5 },
+    roomlit: { albedo: '#c9b98c', glow: '#ffd9a0', strength: 0.22, rough: 0.3, spec: 1.3 },
   },
 };
 
@@ -131,6 +147,12 @@ const NIGHT: Theme = {
     leaf3: { albedo: '#4a8560' }, leaf4: { albedo: '#245a4b' },
     barn: { albedo: '#4c2f2a', rough: 0.9 }, flood: { albedo: '#000000', glow: '#e4efe6', strength: 0.3 },
     glassoff: { albedo: '#22302f', glow: '#9fd4ff', strength: 0.08, rough: 0.15, spec: 1.7 }, plant: { albedo: '#8f8236' },
+    clap: { albedo: '#4a5757' }, brick: { albedo: '#6c5b50', rough: 0.9 }, brickline: { albedo: '#57483f', rough: 0.9 },
+    tile: { albedo: '#a85a40', rough: 0.85 }, tileline: { albedo: '#7c4230', rough: 0.9 }, slate: { albedo: '#27474b', rough: 0.95, spec: 0.5 },
+    wallmint: { albedo: '#587068' }, wallsand: { albedo: '#6f6c5e' }, wallpeach: { albedo: '#7a655c' },
+    shutter: { albedo: '#232e2e', rough: 0.6 }, blind: { albedo: '#3b4444', glow: '#ffcf8a', strength: 0.5, rough: 0.9, spec: 0.4 },
+    roofdeck: { albedo: '#263130', rough: 0.9 }, roofteal: { albedo: '#1f635d', rough: 0.95, spec: 0.5 },
+    roomlit: { albedo: '#1b2a2c', glow: '#ffd08a', strength: 1.45, rough: 0.3, spec: 1.3 },
   },
 };
 
