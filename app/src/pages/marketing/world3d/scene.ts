@@ -311,11 +311,13 @@ vec3 kyEarth( vec2 gp, float gw, float worn, float lush ) {
   #endif
   g *= 1.0 + grain;
   // Faint paths where people walk: a thread of trodden ground winding across the open land, here and there.
+  #ifndef LEAN
   float pn = texture2D( uNoise, gp / 97.0 + vec2( 0.53, 0.29 ) ).g;
   float pd = abs( pn - 0.5 ) / max( fwidth( pn ), 1e-6 ) * gw;
   float path = ( 1.0 - smoothstep( 0.2, 1.5 + gw, pd + ( kyNoise( gp * 0.6 ) - 0.5 ) * 0.6 ) ) * smoothstep( 0.56, 0.7, texture2D( uNoise, gp / 420.0 + 0.71 ).r ) * ( 1.0 - lush );
   path *= 0.6 + 0.4 * kyNoise( gp * 0.35 + 2.0 );
   g = mix( g, mix( g, uAlbedo[ MAT_SAND ], 0.6 ) * ( 1.0 + grain ), path * 0.3 );
+  #endif
   // Worn ground: gravel and dust, its edge ragged; at its strongest, trodden earth (a cart's tracks).
   float wv = worn + ( texture2D( uNoise, gp / 9.0 + 0.3 ).g - 0.5 ) * 0.42 + ( kyNoise( gp * 0.6 ) - 0.5 ) * 0.22;
   float gravel = smoothstep( 0.22, 0.56, wv );
@@ -332,8 +334,10 @@ vec3 kyEarth( vec2 gp, float gw, float worn, float lush ) {
   g = mix( g, grass, tufts * ( 0.5 + 0.4 * clump ) );
   float bed = smoothstep( 0.66, 0.84, lv );
   vec3 bush = mix( uAlbedo[ MAT_BUSH ], uAlbedo[ MAT_GRASS ], 0.35 + 0.4 * clump ) * ( 0.9 + 0.2 * kyNoise( gp * 1.4 + 3.0 ) );
+  #ifndef LEAN
   float flower = smoothstep( 0.76, 0.9, kyNoise( gp * 2.6 + 11.0 ) ) * kySeen( 0.5, gw );
   bush = mix( bush, uAlbedo[ MAT_FLOWER ], flower * 0.7 );
+  #endif
   g = mix( g, bush, bed * 0.85 );
   return g;
 }
