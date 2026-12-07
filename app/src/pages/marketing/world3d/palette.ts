@@ -189,7 +189,7 @@ const NIGHT: Theme = {
     curtain: { albedo: '#14282a', glow: '#ffc372', strength: 1.05, rough: 0.1, spec: 1.8 }, curtainoff: { albedo: '#101f21', glow: '#8fc4e8', strength: 0.05, rough: 0.08, spec: 1.9 },
     spandrel: { albedo: '#0d1819', rough: 0.3, spec: 1.2 }, mullion: { albedo: '#0b1313', rough: 0.4, spec: 1.0 },
     stone: { albedo: '#5f5c50', rough: 0.85 }, lobby: { albedo: '#2a3a36', glow: '#ffd596', strength: 1.5, rough: 0.12, spec: 1.5 },
-    aviation: { albedo: '#ff4a30', glow: '#ff2a14', strength: 7, rough: 0.3 }, interior: { albedo: '#5a4a34', glow: '#ffcf86', strength: 1.5 },
+    aviation: { albedo: '#c8301f', glow: '#ff1e0a', strength: 2.6, rough: 0.3 }, interior: { albedo: '#5a4a34', glow: '#ffcf86', strength: 1.5 },
     curtainsky: { albedo: '#14282a', glow: '#ffc372', strength: 1.05, rough: 0.1, spec: 1.8 },
   },
 };

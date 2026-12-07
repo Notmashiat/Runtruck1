@@ -208,12 +208,23 @@ function plant(out: Shapes, q: Quads, x: number, y: number, w: number, d: number
   out.rod([x + w - 3.0, y + d - 2.6, z + 3.6], [x + w - 1.2, y + d - 0.8, z + 3.6], 0.1, 'steel', 6);
   out.rod([x + w - 1.2, y + d - 0.8, z + 3.6], [x + w - 1.2, y + d - 0.8, z + 2.6], 0.03, 'steel', 3);
   if (mast) {
-    const mx = px + pw * 0.6, my = py + pd * 0.5, mz = z + 3.0;
-    out.cylinder(mx, my, mz, 0.32, 13, 'steel', 0.1, 6);
-    for (const h of [4, 8]) out.cylinder(mx, my, mz + h, 0.6, 0.12, 'steel', 0.6, 6);
-    out.cylinder(mx, my, mz + 13, 0.28, 0.5, 'aviation', 0.2, 8);
-    out.cylinder(mx, my, mz + 6, 0.24, 0.4, 'aviation', 0.24, 8);
-    for (const [dx, dy] of [[-2.4, -1.8], [2.4, -1.8], [0, 2.6]]) out.rod([mx, my, mz + 9], [mx + dx, my + dy, mz], 0.025, 'steel', 3);
+    // The mast: banded white and coral, tapering, on a stepped foot; its stays; a red lamp at its tip and one
+    // half way up; and a red lamp at each seen corner of the parapet.
+    const mx = px + pw * 0.6, my = py + pd * 0.5, mz = z + 3.0, MH = 15;
+    out.box(mx - 0.9, my - 0.9, mz, 1.8, 1.8, 0.6, 'steel');
+    for (let k = 0; k < 5; k++) {
+      const z0 = mz + 0.6 + (k * (MH - 0.6)) / 5, z1 = mz + 0.6 + ((k + 1) * (MH - 0.6)) / 5;
+      const r0 = 0.5 - k * 0.07, r1 = 0.5 - (k + 1) * 0.07;
+      out.cylinder(mx, my, z0, r0, z1 - z0, k % 2 ? 'awning' : 'white', r1, 6);
+    }
+    out.cylinder(mx, my, mz + 7, 0.75, 0.14, 'steel', 0.75, 6);
+    out.blob(mx, my, mz + MH + 0.45, 0.55, 0.55, 0.55, 'aviation');
+    out.blob(mx, my, mz + 7.4, 0.3, 0.3, 0.3, 'aviation');
+    for (const [dx, dy] of [[-2.6, -2.0], [2.6, -2.0], [0, 2.8]]) out.rod([mx, my, mz + 10], [mx + dx, my + dy, mz], 0.025, 'steel', 3);
+    for (const [cx, cy] of [[x + w - 0.5, y + d - 0.5], [x + 0.5, y + d - 0.5], [x + w - 0.5, y + 0.5]]) {
+      out.rod([cx, cy, z + 1.3], [cx, cy, z + 2.1], 0.06, 'steel', 4);
+      out.blob(cx, cy, z + 2.3, 0.4, 0.4, 0.4, 'aviation');
+    }
     // Dishes on the plant room.
     out.cylinder(px + 1.6, py + 1.6, z + 3, 0.12, 1.0, 'steel', 0.12, 5);
     out.blob(px + 1.6, py + 1.6, z + 4.2, 0.9, 0.9, 0.9, 'white', 1);
