@@ -15,7 +15,7 @@
 // tractor without its dust, two cows, the mail van and its carrier; no joggers, dog walker or drone.
 import { DynamicDrawUsage, Float32BufferAttribute, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, NormalBlending, ShaderMaterial, Color, type Scene } from 'three';
 import type { Shapes } from './geometry';
-import { JOINT, Rigged, SLOT, person } from './models/figures';
+import { FARM_REAR, JOINT, Rigged, SLOT, VAN_WHEEL, farmTractor, mailVan, person } from './models/figures';
 import type { MaterialName } from './palette';
 import { alongInto, roundPath, smooth, type Path, type Place } from './path';
 
@@ -42,55 +42,7 @@ export interface Kit {
 
 // — models —
 
-// A farm tractor, about 6 long with its plough: the bonnet and the cab in the brand's teal, a white roof, glass
-// all round, the big rear wheels and the small front ones (turning: JOINT.wheel the rear, wheel2 the front), the
-// exhaust stack, and on its three-point hitch a three-furrow plough of steel discs. The farmer sits in the cab.
-const TRACTOR_REAR = 1.2;
-function tractorModel(): Rigged {
-  const r = new Rigged();
-  r.part(JOINT.none, 0, 0, SLOT.own, (s) => {
-    s.box(-1.3, -0.75, 0.9, 4.2, 1.5, 0.5, 'dark', 0.1);                         // the chassis
-    s.box(0.9, -0.62, 1.3, 2.2, 1.24, 1.25, 'wine', 0.28);                       // the bonnet
-    s.box(2.95, -0.55, 1.35, 0.22, 1.1, 0.95, 'dark', 0.05);                     // the grille
-    for (const y of [-0.42, 0.3]) s.box(3.0, y, 2.05, 0.14, 0.14, 0.14, 'headlamp');
-    s.box(-1.25, -0.95, 1.3, 2.2, 1.9, 0.5, 'wine', 0.12);                      // the cab's floor and mudguards
-    for (const y of [-1.25, 0.85]) s.box(-1.6, y, 2.3, 2.0, 0.42, 0.18, 'wine', 0.06); // the rear wheels' guards
-    s.box(-1.2, -0.85, 1.8, 2.0, 1.7, 2.1, 'glasscab', 0.05);                    // the cab's glass
-    for (const [x, y] of [[-1.2, -0.85], [0.7, -0.85], [-1.2, 0.75], [0.7, 0.75]] as Pt2[]) s.box(x, y, 1.8, 0.1, 0.1, 2.15, 'dark');
-    s.box(-1.35, -0.98, 3.9, 2.3, 1.96, 0.25, 'white', 0.1);                     // the roof
-    s.box(-0.2, -0.15, 4.15, 0.3, 0.3, 0.16, 'signal');                         // the beacon
-    s.cylinder(1.9, 0.45, 2.5, 0.09, 1.9, 'dark', 0.08, 6);                      // the exhaust
-    // The farmer: a cap and a shirt behind the glass.
-    s.box(-0.65, -0.3, 2.2, 0.6, 0.6, 0.9, 'sun', 0.1);
-    s.blob(-0.4, 0, 3.3, 0.26, 0.26, 0.28, 'skin', 1);
-    s.box(-0.65, -0.28, 3.45, 0.56, 0.56, 0.16, 'wine', 0.05);
-    // The hitch and the plough: a frame, three angled discs under it, and a gauge wheel.
-    s.box(-2.3, -0.12, 1.0, 1.1, 0.24, 0.24, 'steel');
-    s.box(-4.6, -1.05, 1.0, 2.4, 0.3, 0.3, 'wine', 0.05);
-    s.rod([-4.6, -1.0, 1.15], [-2.3, 0.0, 1.15], 0.13, 'wine', 6);
-    for (let k = 0; k < 3; k++) {
-      const x = -2.6 - k * 0.8, y = -0.2 - k * 0.38;
-      s.rod([x, y, 1.1], [x + 0.25, y, 0.45], 0.08, 'steel', 6);
-      s.cylinder(x + 0.25, y, 0.08, 0.42, 0.12, 'chrome', 0.42, 10);
-    }
-  });
-  const wheel = (joint: number, x: number, rad: number, ys: number[], wide: number) => {
-    for (const y of ys) {
-      r.part(joint, x, rad, SLOT.own, (s) => {
-        s.rod([x, y, rad], [x, y + wide, rad], rad, 'tyre', 12);
-        s.rod([x, y - 0.02, rad], [x, y + wide + 0.02, rad], rad * 0.55, 'sun', 8);
-        // (Lugs on the tread, so the wheel is seen to turn.)
-        for (let k = 0; k < 8; k++) {
-          const a = (k / 8) * TAU;
-          s.box(x + Math.cos(a) * rad - 0.09, y - 0.03, rad + Math.sin(a) * rad - 0.09, 0.18, wide + 0.06, 0.18, 'tyre');
-        }
-      });
-    }
-  };
-  wheel(JOINT.wheel, -0.6, TRACTOR_REAR, [-1.35, 0.75], 0.6);
-  wheel(JOINT.wheel2, 2.2, 0.68, [-1.0, 0.62], 0.38);
-  return r;
-}
+const TRACTOR_REAR = FARM_REAR;
 
 // A cow, about 3.4 long: a deep body (colour a) with patches, four legs that walk (JOINT.legL / legR), a head on
 // its neck that drops to graze and lifts to look (JOINT.armL: pose w), and a tail that swishes (JOINT.armR: z).
@@ -142,46 +94,6 @@ function dogModel(): Rigged {
   });
   for (const [x, y, j] of [[0.42, -0.2, JOINT.legL], [0.42, 0.08, JOINT.legR], [-0.55, -0.2, JOINT.legR], [-0.55, 0.08, JOINT.legL]] as [number, number, number][]) {
     r.part(j, x + 0.06, 0.66, SLOT.a, (s) => s.box(x, y, 0, 0.13, 0.12, 0.7, 'white'));
-  }
-  return r;
-}
-
-// The mail van, about 5.4 long: a tall white body with a teal band and a mint line along it, a dark windscreen
-// and cab windows, its sliding side door, bumpers, lamps, and four wheels (JOINT.wheel). Its amber hazard lamps
-// (JOINT.flash) blink while it stands.
-const VAN_WHEEL = 0.5;
-function vanModel(): Rigged {
-  const r = new Rigged();
-  r.part(JOINT.none, 0, 0, SLOT.own, (s) => {
-    s.box(-2.7, -1.05, 0.55, 5.0, 2.1, 2.45, 'white', 0.25);
-    s.box(1.6, -1.0, 0.55, 1.15, 2.0, 1.15, 'white', 0.35);                     // the nose
-    s.box(1.85, -0.95, 1.55, 0.55, 1.9, 0.95, 'glasscab', 0.12);                // the windscreen
-    s.box(1.0, -1.07, 1.65, 0.8, 2.14, 0.75, 'glasscab', 0.05);                 // the cab's side windows
-    s.box(-2.72, -1.07, 1.0, 5.0, 2.14, 0.38, 'wine');                           // the band
-    s.box(-2.72, -1.07, 1.42, 3.6, 2.14, 0.1, 'sun');                            // the line
-    s.box(-0.9, -1.08, 0.62, 1.5, 0.05, 2.2, 'clap');                            // the side door's seams
-    s.box(-0.88, -1.1, 0.64, 1.46, 0.05, 2.16, 'white');
-    s.box(-0.3, -1.14, 1.5, 0.3, 0.06, 0.08, 'dark');                            // its handle
-    s.box(2.6, -1.0, 0.5, 0.3, 2.0, 0.35, 'dark', 0.1);                          // the bumpers
-    s.box(-2.85, -1.0, 0.5, 0.3, 2.0, 0.35, 'dark', 0.1);
-    for (const y of [-0.85, 0.6]) {
-      s.box(2.7, y, 1.15, 0.08, 0.25, 0.2, 'headlamp');
-      s.box(-2.8, y, 1.3, 0.08, 0.25, 0.45, 'taillamp');
-    }
-    for (const y of [-1.25, 1.05]) s.box(1.55, y, 1.85, 0.25, 0.2, 0.3, 'dark'); // the mirrors
-  });
-  for (const x of [1.75, -1.75]) {
-    r.part(JOINT.wheel, x, VAN_WHEEL, SLOT.own, (s) => {
-      for (const y of [-1.02, 0.72]) {
-        s.rod([x, y, VAN_WHEEL], [x, y + 0.3, VAN_WHEEL], VAN_WHEEL, 'tyre', 10);
-        s.rod([x, y - 0.02, VAN_WHEEL], [x, y + 0.32, VAN_WHEEL], 0.24, 'chrome', 6);
-        s.box(x - 0.06, y - 0.03, VAN_WHEEL + 0.15, 0.12, 0.36, 0.12, 'steel');
-      }
-    });
-  }
-  // (Hazard lamps at the four corners, amber.)
-  for (const [x, y] of [[2.62, -1.0], [2.62, 0.82], [-2.8, -1.0], [-2.8, 0.82]] as Pt2[]) {
-    r.part(JOINT.flash, x, 1.0, SLOT.own, (s) => s.box(x, y, 0.9, 0.2, 0.2, 0.2, 'signal'));
   }
   return r;
 }
@@ -326,7 +238,7 @@ export function createRounds(kit: Kit): Rounds {
   const dark = { value: 0 };
 
   // — the farm —
-  const tractor = kit.cast(tractorModel(), 1);
+  const tractor = kit.cast(farmTractor(), 1);
   const plough: Path = roundPath([{ x: PLOUGH.x0, y: PLOUGH.y0 }, { x: PLOUGH.x0, y: PLOUGH.y1 }, { x: PLOUGH.x1, y: PLOUGH.y1 }, { x: PLOUGH.x1, y: PLOUGH.y0 }], true, 0, 2.9);
   const tractorAt = (t: number, out: Place) => {
     // (Slower round the headland turns: its speed eases down into them and up out of them.)
@@ -366,7 +278,7 @@ export function createRounds(kit: Kit): Rounds {
   const walkWay = roundPath(DOG_WALK.map(([x, y]) => ({ x, y })), false, 0, 1);
 
   // — the mail van —
-  const van = kit.cast(vanModel(), 1);
+  const van = kit.cast(mailVan(), 1);
   const vanWay = roundPath(VAN_LOOP.map(([x, y]) => ({ x, y })), true, 0, 2.4);
   // (Each stop's distance along the loop.)
   const stopAt = MAIL.map((s) => (s.box[1] < 520 ? 291.4 - s.x : (291.4 - 119.8) + 32 + (s.x - 119.8)));

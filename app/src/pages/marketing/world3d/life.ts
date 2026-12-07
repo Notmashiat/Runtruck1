@@ -889,7 +889,7 @@ export function createLife(host: LifeHost): Life {
   const tractors = cast(yardTractor(), 2), trailers = cast(yardTrailer(), 2), gate = cast(barrier(), 1);
   const gantryTrolley = cast(rigged((s) => craneTrolley(s, GANTRY.clear, DEPOT.girder, GANTRY.drop)), 1);
   const crates = cast(rigged(depotBox, SLOT.a), 2);
-  dressed(tractors, 0, 'white'); dressed(tractors, 1, 'sun');
+  dressed(tractors, 0, 'white'); dressed(tractors, 1, 'sand');
   dressed(crates, 0, 'container2'); dressed(crates, 1, 'container4');
   for (const c of [tractors, crates]) c.look.needsUpdate = true;
   const depotShade = new InstancedMesh(shadeGeometry(), shadeMat, 6);
@@ -921,8 +921,8 @@ export function createLife(host: LifeHost): Life {
       posed(trailers, k, 0, 0, 0, roll);
       const h = hitch[k];
       h.x = place.x; h.y = place.y; h.yaw = behind;
-      put(depotShadeM, k, place.x + Math.cos(yaw) * 1.8, place.y + Math.sin(yaw) * 1.8, 0.165, yaw, 4.6, 1, 2.5);
-      put(depotShadeM, 2 + k, place.x - Math.cos(behind) * 8.4, place.y - Math.sin(behind) * 8.4, 0.165, behind, 5.6, 1, 2.4);
+      put(depotShadeM, k, place.x + Math.cos(yaw) * 2.4, place.y + Math.sin(yaw) * 2.4, 0.165, yaw, 4.6, 1, 2.45);
+      put(depotShadeM, 2 + k, place.x - Math.cos(behind) * 6.6, place.y - Math.sin(behind) * 6.6, 0.165, behind, 6.9, 1, 2.35);
       // (The barrier: up as it draws up to the gate, down once its trailer's tail is through.)
       open = Math.max(open, smooth((u - AT_GATE + 1.1) / 1.9) * (1 - smooth((u - GATE_GO - 5.3) / 2.1)));
     }
