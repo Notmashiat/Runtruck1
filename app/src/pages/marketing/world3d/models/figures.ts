@@ -4,8 +4,10 @@
 // turns on its axle without any geometry being rebuilt.
 //
 // A model is drawn about its own middle, facing +x, in the world's coordinates (x forward, y to its left, z up).
-import { BufferAttribute, type BufferGeometry, InstancedBufferAttribute } from 'three';
+import { BoxGeometry, BufferAttribute, type BufferGeometry, InstancedBufferAttribute, Matrix4, Quaternion, Vector3 } from 'three';
 import { Shapes } from '../geometry';
+import type { MaterialName } from '../palette';
+import { arch, loft, wheelParts, type WheelKind } from './vehicles';
 
 // Which joint moves a part (the puppet's shader, life.ts, reads these numbers).
 export const JOINT = {
@@ -182,85 +184,188 @@ export function palletLoad(): Rigged {
 
 // — the container depot —
 
-// (A pair of wheels on one axle at x, radius `rad`, each tyre from y0 to y1 out from the middle, with its hub
-// and two spokes that show it turn.)
-function axle(r: Rigged, joint: number, x: number, rad: number, y0: number, y1: number) {
-  for (const side of [1, -1]) {
-    r.part(joint, x, rad, SLOT.own, (s) => {
-      s.rod([x, side * y0, rad], [x, side * y1, rad], rad, 'tyre', 14);
-      s.rod([x, side * y1, rad], [x, side * (y1 + 0.05), rad], rad * 0.58, 'metal', 10);
-      s.rod([x, side * (y1 + 0.05), rad], [x, side * (y1 + 0.09), rad], rad * 0.22, 'dark', 6);
-      const y = side > 0 ? y1 + 0.04 : -y1 - 0.07;
-      s.box(x - rad * 0.52, y, rad - 0.06, rad * 1.04, 0.03, 0.12, 'dark');
-      s.box(x - 0.06, y, rad - rad * 0.52, 0.12, 0.03, rad * 1.04, 'dark');
-    });
-  }
+// (A wheel as the journey's own trucks have it (vehicles.ts): a tyre with its shoulder and sidewall on a rim
+// with its dish, hand holes and nuts; its axle at x, `k.r` up, its outer face at y = `outer`.)
+const turnQ = new Quaternion(), atV = new Vector3(), sizeV = new Vector3(), ONE = new Vector3(1, 1, 1);
+const ACROSS = new Vector3(1, 0, 0), SIDEWAYS = new Vector3(0, 0, 1), UNIT = new BoxGeometry(1, 1, 1);
+function wheelOn(s: Shapes, k: WheelKind, x: number, outer: number) {
+  const sg = Math.sign(outer);
+  const m = new Matrix4().compose(atV.set(x, k.r, outer - (sg * k.w) / 2), turnQ.setFromAxisAngle(ACROSS, (sg * Math.PI) / 2), ONE);
+  for (const [g, paint] of wheelParts(k)) s.add(g, m, paint);
 }
-// How big a yard tractor's and its trailer's wheels are, and where a container's middle is on the trailer,
-// behind its kingpin.
-export const YARD_WHEEL = 0.8, TRAILER_BOX = -6.4;
-// A yard tractor, about its fifth wheel (over its back axle), facing +x: a short frame, a one-man cab set to the
-// left (colour a) with glass all round, the engine's hood beside it, its stack, tank and lamps, a beacon on the
-// roof; 7.6 long, 3.9 wide, 5.6 tall.
+// (A thin plate lying on a sloping face of a side view, from (ax, az) to (bx, bz), its outside to the right of
+// that way; its middle at y, `width` across, short of each end by `inset`, t thick: a windscreen, a ramp.)
+function plate(s: Shapes, ax: number, az: number, bx: number, bz: number, y: number, width: number, inset: number, t: number, paint: MaterialName) {
+  const dx = bx - ax, dz = bz - az, l = Math.hypot(dx, dz), nx = dz / l, nz = -dx / l;
+  const m = new Matrix4().compose(atV.set((ax + bx) / 2 + (nx * t) / 2, (az + bz) / 2 + (nz * t) / 2, y), turnQ.setFromAxisAngle(SIDEWAYS, Math.atan2(dz, dx)), sizeV.set(l - 2 * inset, t, width));
+  s.add(UNIT, m, paint);
+}
+// (A mudguard's strip bent over a wheel at x, its middle at y: see vehicles.ts's arch.)
+function guard(s: Shapes, x: number, y: number, r0: number, r1: number, a0: number, a1: number, w: number, paint: MaterialName) {
+  s.add(arch(x, YARD_WHEEL, r0, r1, a0, a1, w, 10), new Matrix4().makeTranslation(0, 0, y), paint);
+}
+
+// How big a yard tractor's and its trailer's wheels are (both roll by it), and where a container's middle is on
+// the trailer, behind its kingpin.
+export const YARD_WHEEL = 0.85, TRAILER_BOX = -6.4;
+const YARD_STEER: WheelKind = { r: YARD_WHEEL, w: 0.62, dish: 'out', holes: 5, rim: 'metal' };
+const YARD_TWIN: WheelKind = { r: YARD_WHEEL, w: 0.9, dish: 'in', twin: true, holes: 5, rim: 'metal' };
+// A yard tractor, about its fifth wheel (over its drive axle), facing +x: a cab-over day cab (colour a) on the
+// steer axle, its raked windscreen, doors with their windows, mirrors on arms, a sun visor and a beacon; the
+// grille, the lamps in the skirt and the bumper; behind the cab the chassis's two rails, the fifth wheel on its
+// mount with its ramps, the fuel tank and the battery box, the stack and the air intake, the air lines; twin
+// tyres at the back under flat guards, mud flaps, the lamp bar. 8.2 long (-1.66 to 6.56), 4.2 wide, 7.3 tall.
 export function yardTractor(): Rigged {
   const r = new Rigged();
-  r.part(JOINT.none, 0, 0, SLOT.own, (s) => {
-    // The frame, the fifth wheel on it, the back lamps, the bumper and the fenders over the front wheels.
-    s.box(-1.9, -0.8, 0.55, 7.4, 1.6, 0.65, 'dark');
-    s.cylinder(0, 0, 1.2, 0.95, 0.15, 'steel', 0.95, 12);
-    s.box(-1.95, -1.1, 0.75, 0.12, 2.2, 0.4, 'steel');
-    for (const y of [-1.05, 0.7]) s.box(-1.98, y, 0.8, 0.05, 0.35, 0.3, 'taillamp');
-    s.box(5.35, -1.95, 0.6, 0.35, 3.9, 0.7, 'steel', 0.08);
-    for (const y of [-1.95, 1.2]) s.box(2.8, y, 1.7, 2.3, 0.75, 0.12, 'dark');
-    // The tank and the step under the cab, the stack behind the hood with its guard, the air tanks.
-    s.rod([1.0, -1.45, 0.95], [2.5, -1.45, 0.95], 0.45, 'steel', 10);
-    s.box(1.3, 1.25, 0.7, 1.2, 0.6, 0.14, 'steel');
-    s.cylinder(2.05, -1.35, 1.2, 0.17, 4.2, 'steel', 0.17, 8);
-    s.cylinder(2.05, -1.35, 3.0, 0.27, 1.5, 'dark', 0.27, 8);
-    s.rod([0.9, 0.5, 1.45], [0.9, 1.5, 1.45], 0.24, 'steel', 8);
-    // The grille and the lamps at the front, the mirrors, the wiper's bar, the seat's back seen through the glass.
-    s.box(5.21, -1.75, 1.45, 0.06, 1.35, 1.2, 'dark');
-    for (const y of [-1.8, 1.35]) s.box(5.36, y, 0.95, 0.36, 0.45, 0.3, 'headlamp');
-    for (const y of [-0.42, 2.02]) { s.box(4.7, y - 0.12, 3.9, 0.1, 0.24, 0.7, 'dark'); }
-    s.box(2.5, -0.05, 5.42, 2.3, 1.7, 0.1, 'dark');
-    s.cylinder(3.3, 0.2, 5.5, 0.17, 0.1, 'dark', 0.17, 6);
-    s.cylinder(3.3, 0.2, 5.6, 0.18, 0.28, 'awning', 0.1, 8);
-  });
+  const FRONT = 4.5;
   r.part(JOINT.none, 0, 0, SLOT.a, (s) => {
-    // The cab, and the hood beside it.
-    s.box(2.2, -0.3, 1.2, 2.9, 2.2, 4.2, 'white', 0.28);
-    s.box(2.5, -1.9, 1.2, 2.72, 1.62, 1.75, 'white', 0.22);
+    // The cab: one smooth skin from its back wall over the roof to the windscreen, the skirt under its nose,
+    // the guards over the steering wheels.
+    s.add(loft([
+      { x: 2.9, hw: 1.98, z0: 1.9, z1: 6.22, r: 0.32, rb: 0.1 },
+      { x: 3.06, hw: 2.08, z0: 1.9, z1: 6.44, r: 0.46, rb: 0.12, soft: true },
+      { x: 5.72, hw: 2.08, z0: 1.9, z1: 6.44, r: 0.46, rb: 0.12, soft: true },
+      { x: 6.08, hw: 2.08, z0: 1.9, z1: 6.16, r: 0.4, rb: 0.12 },
+      { x: 6.3, hw: 2.04, z0: 1.9, z1: 3.62, r: 0.3, rb: 0.12 },
+    ]), new Matrix4(), 'white');
+    s.box(5.55, -2.02, 1.3, 0.73, 4.04, 0.68, 'white', 0.1);
+    for (const sg of [1, -1]) guard(s, FRONT, sg * 1.68, 0.97, 1.06, -4, 184, 0.7, 'white');
   });
-  // (The glass: a band round the cab's front and sides, and the back window.)
   r.part(JOINT.none, 0, 0, SLOT.own, (s) => {
-    s.box(2.75, -0.34, 3.35, 2.39, 2.28, 1.55, 'glasscab', 0.1);
-    s.box(2.16, 0.0, 3.45, 0.1, 1.6, 1.3, 'glasscab');
+    // Glass: the windscreen in its rubber, the doors' windows in theirs, the small back window.
+    plate(s, 6.3, 3.62, 6.08, 6.16, 0, 3.72, 0.12, 0.05, 'rubber');
+    plate(s, 6.3, 3.62, 6.08, 6.16, 0, 3.5, 0.22, 0.08, 'glasscab');
+    for (const sg of [1, -1]) {
+      s.box(3.98, sg > 0 ? 2.07 : -2.1, 3.78, 2.04, 0.03, 2.14, 'rubber');
+      s.box(4.04, sg > 0 ? 2.07 : -2.13, 3.84, 1.92, 0.06, 2.02, 'glasscab');
+      // The door's seam, its handle, a band in the fleet's teal under the window.
+      s.box(3.9, sg > 0 ? 2.074 : -2.104, 1.98, 0.04, 0.03, 4.0, 'dark');
+      s.box(4.12, sg > 0 ? 2.08 : -2.13, 3.48, 0.34, 0.05, 0.09, 'steel');
+      s.box(3.08, sg > 0 ? 2.072 : -2.102, 3.12, 2.9, 0.03, 0.24, 'wine');
+      // The mirror on its two arms, out ahead of the door.
+      for (const z of [4.45, 5.5]) s.rod([6.0, sg * 2.04, z], [6.38, sg * 2.56, z], 0.04, 'dark', 4);
+      s.box(6.3, sg > 0 ? 2.5 : -2.7, 4.25, 0.18, 0.2, 1.4, 'dark', 0.07);
+      // The steps up to the door behind the steering wheel, their treads bright.
+      s.box(2.96, sg > 0 ? 1.46 : -2.04, 0.72, 0.46, 0.58, 1.22, 'dark', 0.05);
+      for (const z of [0.98, 1.44]) s.box(2.93, sg > 0 ? 1.52 : -2.07, z, 0.52, 0.55, 0.06, 'steel');
+      // The lamps in the skirt, each with its turn signal outside it.
+      s.box(6.27, sg > 0 ? 1.02 : -1.72, 1.5, 0.06, 0.7, 0.34, 'headlamp');
+      s.box(6.27, sg > 0 ? 1.74 : -1.96, 1.5, 0.06, 0.22, 0.34, 'awning');
+    }
+    s.box(2.86, -0.8, 4.4, 0.06, 1.6, 1.05, 'glasscab');
+    // The sun visor over the windscreen, the beacon's foot and its amber dome on the roof.
+    s.box(5.96, -1.96, 6.1, 0.48, 3.92, 0.1, 'dark', 0.04);
+    s.cylinder(4.3, 0, 6.42, 0.17, 0.1, 'dark', 0.17, 8);
+    s.cylinder(4.3, 0, 6.5, 0.18, 0.28, 'awning', 0.1, 8);
+    // The grille under the windscreen: a dark panel with bright bars across it; the bumper.
+    s.box(6.29, -1.25, 2.12, 0.04, 2.5, 1.3, 'dark');
+    for (let k = 0; k < 4; k++) s.box(6.31, -1.25, 2.26 + k * 0.3, 0.04, 2.5, 0.08, 'steel');
+    s.box(6.1, -2.04, 0.78, 0.44, 4.08, 0.6, 'dark', 0.12);
+    s.box(6.52, -0.5, 0.9, 0.04, 1.0, 0.36, 'steel');
+    // Under the cab, between the guards: the engine's dark bulk.
+    s.box(3.0, -1.3, 0.72, 2.6, 2.6, 1.22, 'dark');
+    // The chassis: two rails, two members across, the fifth wheel's mount, the plate with its throat, its ramps.
+    for (const y of [-0.85, 0.5]) s.box(-1.52, y, 0.72, 7.2, 0.35, 0.5, 'dark');
+    for (const x of [-1.3, 1.7]) s.box(x, -0.5, 0.8, 0.26, 1.0, 0.34, 'dark');
+    s.box(-0.92, -0.98, 1.14, 1.84, 1.96, 0.13, 'dark');
+    s.cylinder(0, 0, 1.25, 1.02, 0.2, 'steel', 1.02, 16);
+    s.box(-1.04, -0.16, 1.4, 0.86, 0.32, 0.068, 'dark');
+    for (const sg of [1, -1]) plate(s, -1.58, 0.98, -0.94, 1.36, sg * 0.62, 0.34, 0, 0.06, 'steel');
+    // The fuel tank on its straps; the battery box with its lid; the stack in its heat shield; the air intake.
+    s.rod([1.12, -1.5, 1.06], [2.78, -1.5, 1.06], 0.5, 'steel', 14);
+    for (const x of [1.4, 2.5]) s.rod([x, -1.5, 1.06], [x + 0.1, -1.5, 1.06], 0.515, 'dark', 14);
+    s.box(1.12, 0.95, 0.62, 1.62, 0.98, 0.8, 'dark', 0.08);
+    s.box(1.1, 0.93, 1.42, 1.66, 1.02, 0.06, 'steel');
+    s.cylinder(2.55, 1.62, 1.3, 0.14, 5.95, 'steel', 0.14, 10);
+    s.cylinder(2.55, 1.62, 3.6, 0.2, 1.7, 'chrome', 0.2, 10);
+    s.cylinder(2.55, 1.62, 7.25, 0.16, 0.06, 'dark', 0.16, 10);
+    s.rod([2.55, 1.62, 1.4], [2.55, 0.85, 1.0], 0.12, 'steel', 6);
+    s.cylinder(2.5, -1.55, 1.5, 0.3, 4.5, 'dark', 0.3, 12);
+    s.cylinder(2.5, -1.55, 6.0, 0.34, 0.2, 'steel', 0.3, 12);
+    // The air lines, down from the cab's back to the trailer's nose.
+    s.rod([2.86, 0.28, 3.3], [0.55, 0.28, 1.95], 0.05, 'brand', 5);
+    s.rod([2.86, -0.18, 3.3], [0.55, -0.18, 1.95], 0.05, 'wine', 5);
+    // The drive wheels' flat guards with their lips, the mud flaps under their back lips, the lamp bar.
+    for (const sg of [1, -1]) {
+      const y = sg > 0 ? 1.04 : -2.08;
+      s.box(-1.06, y, 1.72, 2.12, 1.04, 0.05, 'dark');
+      for (const x of [-1.06, 1.01]) s.box(x, y, 1.42, 0.05, 1.04, 0.32, 'dark');
+      s.box(-1.06, sg > 0 ? 1.1 : -2.0, 0.28, 0.05, 0.9, 1.16, 'rubber');
+      s.box(-1.66, sg > 0 ? 1.15 : -1.57, 0.8, 0.04, 0.42, 0.24, 'taillamp');
+      s.box(-1.66, sg > 0 ? 0.88 : -1.12, 0.8, 0.04, 0.24, 0.24, 'awning');
+    }
+    s.box(-1.62, -1.75, 0.72, 0.14, 3.5, 0.38, 'dark');
   });
-  r.part(JOINT.flash, 3.3, 5.72, SLOT.own, (s) => s.cylinder(3.3, 0.2, 5.58, 0.25, 0.4, 'lamp', 0.15, 8));
-  axle(r, JOINT.wheel, 0, YARD_WHEEL, 1.02, 1.9);
-  axle(r, JOINT.wheel, 3.9, YARD_WHEEL, 1.3, 1.9);
+  r.part(JOINT.flash, 4.3, 6.62, SLOT.own, (s) => s.cylinder(4.3, 0, 6.48, 0.25, 0.4, 'lamp', 0.15, 8));
+  for (const sg of [1, -1]) {
+    r.part(JOINT.wheel, FRONT, YARD_WHEEL, SLOT.own, (s) => wheelOn(s, YARD_STEER, FRONT, sg * 1.98));
+    r.part(JOINT.wheel, 0, YARD_WHEEL, SLOT.own, (s) => wheelOn(s, YARD_TWIN, 0, sg * 2.02));
+  }
   return r;
 }
-// A yard trailer for a container, about its kingpin, facing +x (it reaches back to -13.2): a skeleton of two
-// long beams, the four bolsters the container sits on with their locking pins, two axles, the landing legs
-// drawn up, the bar and the lamps at its tail. Its deck is DEPOT.deck up (miniature.ts).
+// A container chassis, about its kingpin, facing +x (it reaches back to -12.75): two I-beams from the gooseneck
+// on the tractor's fifth wheel to the tail, a bolster across at each end with its twist locks (where a
+// container's corners sit, its deck DEPOT.deck up: miniature.ts), the landing legs drawn up, the tandem bogie on
+// its springs with twin tyres under flat guards, mud flaps, and the tail's bar with its lamps.
+const CHASSIS_TWIN: WheelKind = { r: YARD_WHEEL, w: 0.86, dish: 'in', twin: true, holes: 5, rim: 'metal' };
+export const CHASSIS_AXLES = [-9.4, -11.3];
 export function yardTrailer(): Rigged {
   const r = new Rigged();
   r.part(JOINT.none, 0, 0, SLOT.own, (s) => {
-    for (const y of [-0.95, 0.55]) s.box(-12.9, y, 1.38, 13.8, 0.4, 0.5, 'dark');
-    for (const x of [-12.6, -8.6, -4.6, -0.7]) {
-      s.box(x, -1.95, 1.66, 0.5, 3.9, 0.24, 'steel');
-      for (const y of [-1.93, 1.63]) s.box(x + 0.1, y, 1.9, 0.3, 0.3, 0.1, 'awning');
+    const Z0 = 1.47, Z1 = 1.82;
+    for (const sg of [1, -1]) {
+      const y = sg * 0.66;
+      s.box(-12.55, y - 0.05, Z0, 12.85, 0.1, Z1 - Z0, 'dark');
+      s.box(-12.55, y - 0.17, Z1 - 0.06, 12.85, 0.34, 0.06, 'dark');
+      s.box(-12.55, y - 0.17, Z0, 12.85, 0.34, 0.06, 'dark');
     }
-    for (const x of [-11.2, -9.5]) { s.rod([x, -1.1, YARD_WHEEL], [x, 1.1, YARD_WHEEL], 0.16, 'steel', 6); s.box(x - 0.3, -0.95, YARD_WHEEL, 0.6, 1.9, 0.6, 'dark'); }
-    for (const y of [-0.85, 0.55]) { s.box(-3.0, y, 0.5, 0.3, 0.3, 0.9, 'steel'); s.box(-3.15, y - 0.15, 0.42, 0.6, 0.6, 0.1, 'steel'); }
-    s.box(-13.15, -1.9, 0.85, 0.2, 3.8, 0.38, 'steel');
-    for (const y of [-1.85, 1.35]) s.box(-13.18, y, 0.9, 0.05, 0.5, 0.28, 'taillamp');
-    for (const y of [-1.95, 1.9]) s.box(-8.2, y, 1.5, 3.4, 0.05, 0.14, 'sun');
-    for (const x of [-12.2, -8.6]) for (const y of [-1.95, 1.05]) s.box(x, y, 1.72, 0.9, 0.9, 0.06, 'dark');
+    // The gooseneck's plate on the fifth wheel and its nose; members across between the beams.
+    s.box(-0.95, -0.83, Z0, 1.25, 1.66, 0.1, 'dark');
+    s.box(0.2, -0.83, Z0, 0.1, 1.66, Z1 - Z0, 'dark');
+    for (const x of [-3.4, -6.4, -8.4, -12.2]) s.box(x, -0.62, 1.54, 0.2, 1.24, 0.24, 'dark');
+    // The bolsters at each end, the twist locks at their corners (in the container's corners when it is on).
+    for (const x of [-0.72, -12.5]) {
+      s.box(x, -1.975, 1.8, 0.4, 3.95, 0.095, 'dark');
+      for (const sg of [1, -1]) s.box(x === -0.72 ? -0.6 : -12.38, sg > 0 ? 1.72 : -1.92, 1.895, 0.18, 0.2, 0.07, 'awning');
+    }
+    // The landing legs, drawn up: two legs on their feet, braced, the gearbox and its crank.
+    for (const sg of [1, -1]) {
+      const y = sg * 0.66;
+      s.box(-2.82, y - 0.12, 0.84, 0.24, 0.24, Z0 - 0.84, 'steel');
+      s.box(-2.78, y - 0.08, 0.42, 0.16, 0.16, 0.5, 'metal');
+      s.box(-2.98, y - 0.24, 0.32, 0.56, 0.48, 0.1, 'dark');
+      s.rod([-2.7, y, 0.98], [-1.7, y, Z0], 0.05, 'steel', 4);
+    }
+    s.rod([-2.7, -0.62, 1.02], [-2.7, 0.62, 1.02], 0.06, 'steel', 5);
+    s.box(-2.86, -0.98, 1.08, 0.32, 0.22, 0.32, 'dark');
+    s.rod([-2.7, -0.98, 1.2], [-2.7, -1.3, 1.2], 0.04, 'dark', 4);
+    s.rod([-2.7, -1.3, 1.2], [-2.7, -1.3, 0.85], 0.04, 'dark', 4);
+    // The bogie: the springs under the beams on their hangers, the axles' seats, the flat guards over the
+    // tyres, the mud flaps behind them.
+    const [a0, a1] = CHASSIS_AXLES;
+    for (const sg of [1, -1]) {
+      const y = sg * 0.66;
+      s.box(a1 - 0.6, y - 0.14, 1.12, a0 - a1 + 1.2, 0.28, 0.12, 'steel');
+      for (const x of [a1 - 0.7, (a0 + a1) / 2 - 0.08, a0 + 0.55]) s.box(x, y - 0.12, 1.12, 0.16, 0.24, Z0 - 1.12, 'dark');
+      for (const x of CHASSIS_AXLES) s.box(x - 0.16, y - 0.13, 0.86, 0.32, 0.26, 0.28, 'dark');
+      const gy = sg > 0 ? 1.06 : -1.97;
+      s.box(a1 - 0.95, gy, 1.72, a0 - a1 + 1.9, 0.91, 0.05, 'dark');
+      for (const x of [a1 - 0.95, a0 + 0.9]) s.box(x, gy, 1.44, 0.05, 0.91, 0.3, 'dark');
+      s.box(a1 - 0.98, sg > 0 ? 1.1 : -1.94, 0.3, 0.05, 0.84, 1.16, 'rubber');
+    }
+    for (const x of CHASSIS_AXLES) s.rod([x, -1.1, YARD_WHEEL], [x, 1.1, YARD_WHEEL], 0.1, 'dark', 6);
+    // The tail: the bar under it on its hangers, and the lamp bar with its tail lamps and turn signals.
+    s.box(-12.74, -1.62, 0.78, 0.16, 3.24, 0.28, 'dark');
+    for (const sg of [1, -1]) s.box(-12.7, sg * 0.66 - 0.06, 0.95, 0.12, 0.12, Z0 - 0.95, 'dark');
+    s.box(-12.62, -1.92, 1.2, 0.1, 3.84, 0.4, 'dark');
+    for (const sg of [1, -1]) {
+      s.box(-12.65, sg > 0 ? 1.2 : -1.8, 1.27, 0.04, 0.6, 0.26, 'taillamp');
+      s.box(-12.65, sg > 0 ? 0.88 : -1.12, 1.27, 0.04, 0.24, 0.26, 'awning');
+    }
   });
-  axle(r, JOINT.wheel, -11.2, YARD_WHEEL, 1.08, 1.95);
-  axle(r, JOINT.wheel, -9.5, YARD_WHEEL, 1.08, 1.95);
+  for (const x of CHASSIS_AXLES) for (const sg of [1, -1]) {
+    r.part(JOINT.wheel, x, YARD_WHEEL, SLOT.own, (s) => wheelOn(s, CHASSIS_TWIN, x, sg * 1.95));
+  }
   return r;
 }
 // A gate's barrier, about its post's foot, its arm out along +x when down: the post with its drive's cabinet

@@ -68,7 +68,7 @@ const hubOf = () => (fine ? capped(8) : capped(6));
 // A side view (corners (x, z) going round, anticlockwise as seen from +y), made solid `depth` deep across y
 // about y = 0, its edges bevelled by `r`. The bevel is cut into the shape, so it keeps the size it is given: a
 // cab, a bonnet, a car's body, a locomotive.
-function prism(pts: number[], depth: number, r: number): BufferGeometry {
+export function prism(pts: number[], depth: number, r: number): BufferGeometry {
   return once(`p${pts.join(',')}|${depth}|${r}`, () => {
     const s = new Shape();
     s.moveTo(pts[0], pts[1]);
@@ -289,8 +289,8 @@ class Skin {
 // r if not given). The skin runs from each station to the next (a taper, a slope: a bonnet, a raked windscreen);
 // two stations at the same x make a step. `soft`: the skin bends smoothly through this station rather than
 // creasing there. Closed at both ends.
-interface Ring { x: number; hw: number; z0: number; z1: number; r: number; rb?: number; y?: number; soft?: boolean }
-function loft(rings: Ring[], seg = 3, caps = 3): BufferGeometry {
+export interface Ring { x: number; hw: number; z0: number; z1: number; r: number; rb?: number; y?: number; soft?: boolean }
+export function loft(rings: Ring[], seg = 3, caps = 3): BufferGeometry {
   const key = `loft${seg}|${caps}|${rings.map((g) => `${g.x},${g.hw},${g.z0},${g.z1},${g.r},${g.rb ?? ''},${g.y ?? ''},${g.soft ? 1 : 0}`).join(';')}`;
   return once(key, () => {
     const sk = new Skin();
@@ -401,7 +401,7 @@ function patches(key: string, r0: number, a0: number, r1: number, a1: number, co
 
 // A strip bent round an axle across the vehicle at (cx, cz): from radius r0 out to r1, from angle a0 round to a1
 // (degrees, 0 pointing forward and 90 up), `w` wide about y = 0, in `n` steps: a mudguard over a wheel.
-function arch(cx: number, cz: number, r0: number, r1: number, a0: number, a1: number, w: number, n: number): BufferGeometry {
+export function arch(cx: number, cz: number, r0: number, r1: number, a0: number, a1: number, w: number, n: number): BufferGeometry {
   return once(`arch${cx},${cz},${r0},${r1},${a0},${a1},${w},${n}`, () => {
     const sk = new Skin();
     const h = w / 2, L: V3 = [0, -1, 0], R: V3 = [0, 1, 0];
@@ -444,7 +444,7 @@ export interface WheelKind { r: number; w: number; dish: 'out' | 'in'; twin?: bo
 // (How many sides a wheel's tyre is turned with, and its bright work inside it: a big wheel seen close needs more to
 // read as round than a car's, a few pixels across.)
 const roundness = (k: WheelKind): [number, number] => (k.r > 0.9 ? [16, 12] : k.r > 0.7 ? [14, 10] : [12, 8]);
-function wheelParts(k: WheelKind): [BufferGeometry, MaterialName][] {
+export function wheelParts(k: WheelKind): [BufferGeometry, MaterialName][] {
   const { r, w } = k, h = w / 2, s = Math.min(0.2 * r, 0.3 * w), rim = 0.6 * r, id = `${r},${w},${k.dish},${k.twin ? 1 : 0}`;
   const [sides, inner] = roundness(k);
   // The tyre: its tread (with the groove between a pair), its shoulder (one bevel, shaded round), its sidewall.
