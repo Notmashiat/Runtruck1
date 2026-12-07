@@ -23,8 +23,15 @@ describe('the pointer’s arithmetic', () => {
     expect(scrollFor(0, 800, 1950, 40, 1000)).toBe(1000);
     expect(scrollFor(500, 800, 10, 40, 2000)).toBe(0);
     // Across, on a phone: a control past the right edge is brought in (a narrower margin).
-    expect(scrollFor(0, 477, 800, 90, 435, 16)).toBe(429);
+    // (6 px short of the end: it goes to the end.)
+    expect(scrollFor(0, 477, 800, 90, 435, 16)).toBe(435);
     expect(scrollFor(0, 477, 100, 90, 435, 16)).toBeNull();
+    // A few px in from the top it stays at the top (no first row half cut), when the control still shows there.
+    expect(scrollFor(0, 500, 450, 32, 2000, 24)).toBeNull();
+    expect(scrollFor(0, 500, 460, 32, 2000, 24)).toBeNull();
+    expect(scrollFor(200, 500, 30, 32, 2000, 24)).toBe(0);
+    // But not when that would leave it below the view.
+    expect(scrollFor(0, 500, 490, 32, 2000, 24)).toBe(46);
   });
 });
 

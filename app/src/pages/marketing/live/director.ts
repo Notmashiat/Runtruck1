@@ -27,8 +27,30 @@ export function aimAt(r: { left: number; top: number; width: number; height: num
 export function scrollFor(viewTop: number, viewH: number, top: number, height: number, limit: number, margin = 48): number | null {
   if (top >= viewTop + margin && top + height <= viewTop + viewH - margin) return null;
   const want = top < viewTop + margin || height > viewH - 2 * margin ? top - margin : top + height - viewH + margin;
-  const next = Math.round(Math.max(0, Math.min(limit, want)));
+  let next = Math.round(Math.max(0, Math.min(limit, want)));
+  // (Close to either end, it goes all the way, when what is wanted still shows there: never a view stopped a
+  // few px into the page, its first row (a header, a switch) half cut by the panel's rounded edge.)
+  if (next > 0 && next < 2 * margin && top + height <= viewH) next = 0;
+  else if (next < limit && limit - next < 2 * margin && top >= limit) next = limit;
   return next === viewTop ? null : next;
+}
+
+// The top (less a small gap) of the first of the page's rows, down to three levels in, that starts at or
+// after `from` in the view's scrolled px; or null.
+export function rowAfter(page: HTMLElement, view: HTMLElement, k: number, from: number): number | null {
+  const vt = view.getBoundingClientRect().top;
+  let best: number | null = null;
+  const walk = (el: Element, depth: number) => {
+    for (const c of Array.from(el.children)) {
+      const r = c.getBoundingClientRect();
+      if (r.height <= 0) continue;
+      const top = Math.round((r.top - vt) / k + view.scrollTop) - 8;
+      if (top >= from && (best === null || top < best)) best = top;
+      if (depth < 3) walk(c, depth + 1);
+    }
+  };
+  walk(page, 0);
+  return best;
 }
 
 // Resolves after `ms`, or rejects when the signal aborts.
@@ -99,18 +121,28 @@ export async function play(script: Move[], s: Stage, signal: AbortSignal): Promi
       unmark();
       // In view first.
       const k = s.scale() || 1;
-      const vr = s.view.getBoundingClientRect();
+      // (In a popup that scrolls (a sheet or dialog on a short panel), the popup is what scrolls: it stands
+      // over the page, which scrolling would not move it in.)
+      const pop = el.closest<HTMLElement>('.rp-sheet, dialog');
+      const box = pop && s.scaled.contains(pop) && pop.scrollHeight > pop.clientHeight + 1 ? pop : s.view;
+      const vr = box.getBoundingClientRect();
       const er = el.getBoundingClientRect();
       // (What must be in view: where it is pressed, or the head of what is pointed at.)
-      const top = (er.top - vr.top) / k + s.view.scrollTop;
+      const top = (er.top - vr.top) / k + box.scrollTop;
       const h = er.height / k;
       const [bandTop, band] = move.act === 'press' ? [top + h / 2 - 16, 32] : [top, Math.min(h, 120)];
-      const to = scrollFor(s.view.scrollTop, s.view.clientHeight, bandTop, band, s.view.scrollHeight - s.view.clientHeight, 24);
+      let to = scrollFor(box.scrollTop, box.clientHeight, bandTop, band, box.scrollHeight - box.clientHeight, 24);
+      // (Stopped a little way into the page, short of its end: on to the next row's top instead, so the first
+      // row (the page's bar, its switches) is not left half cut by the panel's rounded edge.)
+      if (to !== null && to > 0 && to < 96 && box === s.view) {
+        const edge = rowAfter(s.page, box, k, to);
+        if (edge !== null && edge - to < 72 && bandTop >= edge + 8 && bandTop + band <= edge + box.clientHeight - 8) to = edge;
+      }
       // (Across too: on a phone the panel shows a part of the page's width.)
-      const left = (er.left - vr.left) / k + s.view.scrollLeft;
-      const across = scrollFor(s.view.scrollLeft, s.view.clientWidth, left, Math.min(er.width / k, s.view.clientWidth / 2), s.view.scrollWidth - s.view.clientWidth, 16);
+      const left = (er.left - vr.left) / k + box.scrollLeft;
+      const across = box !== s.view ? null : scrollFor(box.scrollLeft, box.clientWidth, left, Math.min(er.width / k, box.clientWidth / 2), box.scrollWidth - box.clientWidth, 16);
       if (to !== null || across !== null) {
-        s.view.scrollTo({ top: to ?? s.view.scrollTop, left: across ?? s.view.scrollLeft, behavior: s.reduced ? 'instant' : 'smooth' });
+        box.scrollTo({ top: to ?? box.scrollTop, left: across ?? box.scrollLeft, behavior: s.reduced ? 'instant' : 'smooth' });
         await wait(s.reduced ? 0 : 450, signal);
       }
       // Where it is now, in the scaled box's design px.

@@ -323,7 +323,9 @@ export function LiveSlot({ spec, on, reduced, replay, onPlaying }: SlotProps) {
         return;
       }
       const top = (anchor.getBoundingClientRect().top - v.getBoundingClientRect().top) / k.current + v.scrollTop;
-      v.scrollTop = Math.max(0, top - (spec.pad ?? 0));
+      // (Not a few px in: the page's first row would be half cut by the panel's rounded edge.)
+      const want = top - (spec.pad ?? 0);
+      v.scrollTop = want < 40 ? 0 : want;
       // (A moment more for what the page draws after it opens.)
       t = window.setTimeout(() => setPlaced(true), 150);
     };

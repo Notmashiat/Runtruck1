@@ -98,7 +98,13 @@
 .lv-scaled dialog[open] { position: fixed; inset: 0; margin: auto; z-index: 5; max-height: calc(100% - 32px); }
 /* What the app sizes from the window (100vw) is sized from the demo's box instead: within the transformed box,
    100% is the demo's width (912 design px), 100vw the real window's. */
-.lv-scaled .rp-sheet { width: min(980px, calc(100% - 32px)); max-height: calc(100% - 40px); overflow-y: auto; overscroll-behavior: contain; }
+.lv-scaled .rp-sheet { width: min(980px, calc(100% - 32px)); bottom: 24px; max-height: calc(100% - 48px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+/* (On a short panel (a phone) the sheet scrolls: what runs on below its edge fades out there, never a line of
+   words sliced through, and the card's own rounded bottom edge always shows.) */
+.lv-scaled .rp-sheet::after {
+  content: ""; position: sticky; bottom: 0; display: block; height: 28px; margin: -10px -20px -18px;
+  background: linear-gradient(to bottom, transparent, var(--ui-card) 70%); pointer-events: none;
+}
 /* And what the app lays out by the window's width is laid out for the demo's (912 design px at most, narrower
    than any of these): no summary column or key hints beside a dialog's form, two fields to a row, not four. */
 .lv-scaled :is(.nl-sum, .nl-keys) { display: none; }
