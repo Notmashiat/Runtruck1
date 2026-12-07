@@ -1,4 +1,4 @@
-import { useDeferredValue, useMemo, useRef, useState, useSyncExternalStore, type FocusEvent, type ReactNode } from 'react';
+import { useDeferredValue, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type FocusEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import {
   faAddressCard, faArrowRight, faArrowUpRightFromSquare, faBuilding, faCalendarDays, faCheck, faChevronDown, faCircleCheck, faCircleExclamation,
@@ -65,7 +65,12 @@ export function InvoiceDialog({ invoice, loadIds, onClose }: { invoice?: Invoice
   const { loads, invoices, saveInvoice, deleteInvoice } = useAppShell();
   const { ref, closeNow } = useModal(onClose);
   const scrollRef = useRef<HTMLElement>(null);
-  const wide = useSyncExternalStore(subscribeWide, isWide, () => true);
+  // (In the website's live demo the app is drawn in a box narrower than that, whatever the window: there the
+  // preview is the last section, as on a narrow screen.)
+  const wideWindow = useSyncExternalStore(subscribeWide, isWide, () => true);
+  const [inDemo, setInDemo] = useState(false);
+  useLayoutEffect(() => { setInDemo(Boolean(ref.current?.closest('[data-live-app]'))); }, [ref]);
+  const wide = wideWindow && !inDemo;
   const queue = useMemo(() => billableLoads(loads, invoices.filter((i) => i.id !== invoice?.id)), [loads, invoices, invoice?.id]);
   const [start] = useState<InvoiceRecord>(() =>
     invoice ? JSON.parse(JSON.stringify(invoice)) : draftForLoads(queue.filter((l) => loadIds?.includes(l.id)), nextInvoiceId(invoices)),
