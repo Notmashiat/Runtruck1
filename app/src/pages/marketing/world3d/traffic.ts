@@ -100,16 +100,20 @@ export class Traffic {
     for (let i = 0; i < n; i++) {
       this.blocked[i] = -1;
       if (!this.at[i].shown) continue;
-      let held = false, under = false;
-      for (let k = 0; k < rigBoxes && !held; k++) held = meets(against[i], this.rig[k]);
-      for (let k = 0; k < this.other.length && !held; k++) held = this.otherOn[k] && meets(this.close[i], this.other[k]);
+      // (Your rig, scrolled, never waits: a vehicle already where it is or is about to sweep gets out of its way;
+      // only one not yet in its path waits for it. Held up by anything else, it waits all the same.)
+      let held = false, byRig = false, under = false;
       for (let k = 0; k < rigBoxes && !under; k++) under = meets(this.now[i], this.rig[k]);
+      // (Standing, it sweeps nothing: then one already beside it waits, as it would for anything else.)
+      for (let k = 0; k < rigBoxes && !byRig && (!under || parked); k++) byRig = meets(against[i], this.rig[k]);
+      for (let k = 0; k < this.other.length && !held; k++) held = this.otherOn[k] && meets(this.close[i], this.other[k]);
       // (The train: wait for it short of the line; on the line already, get over it.)
       let onLine = false, near = false;
       for (const t of this.tracks) if (meets(this.now[i], t)) { onLine = true; near ||= meets(this.train, t); }
       if (onLine) under ||= near;
       else held ||= meets(this.ahead[i], this.train);
-      this.fleeing[i] = under && !held ? 1 : 0;
+      this.fleeing[i] = under && !held && !byRig ? 1 : 0;
+      held ||= byRig;
       if (held) { this.blocked[i] = n; continue; }
       const p = this.at[i], c = Math.cos(p.yaw), s = Math.sin(p.yaw);
       for (let j = 0; j < n; j++) {

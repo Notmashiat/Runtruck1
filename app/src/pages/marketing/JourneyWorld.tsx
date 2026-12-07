@@ -1001,7 +1001,8 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
           const on = 9 + Math.max(0, e.v) * 0.5, back = 9 + Math.max(0, -e.v) * 0.5;
           for (let k = 1; k < rigs.length; k++) {
             const f = k <= 2 ? (on * k) / 2 : (-back * (k - 2)) / 2;
-            poseRig(OUR_LANE, m.tractor + f, m.trailer, m.coupled, rigs[k]);
+            // (A trailer hooked up goes with it, and sweeps the inside of a bend as it will then.)
+            poseRig(OUR_LANE, m.tractor + f, m.coupled ? m.trailer + f : m.trailer, m.coupled, rigs[k]);
           }
         }
         traffic.step(c, e.lively ? dt : 0, rigs, parked);
