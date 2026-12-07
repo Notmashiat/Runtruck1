@@ -22,11 +22,11 @@
 // unevenness. A cloud is no geometry at all, only its shadow, worked out where it falls (one sample of a small
 // texture per cloud). How much of this a frame asks for is the quality governor's (quality.ts).
 import {
-  AdditiveBlending, BufferAttribute, BufferGeometry, Color, DataTexture, DirectionalLight, DoubleSide, Group,
+  AdditiveBlending, BackSide, BufferAttribute, BufferGeometry, Color, DataTexture, DirectionalLight, DoubleSide, FrontSide, Group, InstancedMesh,
   HemisphereLight, LinearFilter, LinearSRGBColorSpace, Matrix4, Mesh, MeshBasicMaterial, MeshDepthMaterial, MeshStandardMaterial,
   NoToneMapping, Object3D, OrthographicCamera, PCFShadowMap, RedFormat, RepeatWrapping,
-  RGBAFormat, RGFormat, Scene, ShaderChunk, ShapeUtils, UnsignedByteType, Vector2, Vector3, Vector4, WebGLRenderer,
-  type Material, type Texture,
+  RGBAFormat, RGFormat, Scene, ShaderChunk, ShapeUtils, UnsignedByteType, Vector2, Vector3, Vector4, WebGLRenderer, WebGLRenderTarget,
+  type Material, type Side, type Texture,
 } from 'three';
 import { DECK, RAIL_Y, SIGNAL_JUNCTIONS, thinnedOnLean, type Box, type Heading, type Patch, type Tag, type World } from '../miniature';
 import { bakeCorners, heights } from './ao';
@@ -125,7 +125,6 @@ const SUN_Z = SUN.clone();
 const SUN_X = new Vector3(0, 1, 0).cross(SUN_Z).normalize();
 const SUN_Y = SUN_Z.clone().cross(SUN_X).normalize();
 const TILE = 128;
-const PROF = new Map<string, number[]>();
 const HEADING_YAW: Record<Heading, number> = { x: 0, y: Math.PI / 2, '-x': Math.PI, '-y': -Math.PI / 2 };
 // How many clouds' shadows the surfaces can show at once.
 const CLOUD_SLOTS = 6;
@@ -1178,21 +1177,15 @@ ${sh.fragmentShader}`
       const out = boxes[0].nature ? t.wild : t.built;
       const draw = DRAWERS[tag.kind];
       const from = out.size;
-      const at = performance.now();
       // (A drawer with a great deal to do does it in steps, each a moment of its own.)
       const steps = draw?.(tag, boxes, out);
       if (steps) await stepped(steps);
       if (!draw) boxes.forEach((b) => (b.mat === 'beam' ? plain(b, glows, 0) : plain(b, out)));
       life.grown(tag, out, from);
-      if (performance.now() - at > 25) console.info(`3D: long ${tag.kind} ${(performance.now() - at).toFixed(0)}ms`);
-      const k = PROF.get(tag.kind) ?? [0, 0, 0]; k[0] += performance.now() - at; k[1]++; k[2] += out.size - from; PROF.set(tag.kind, k);
     }
     await breathe();
-    console.info('3D: kinds ' + [...PROF].sort((a, b) => b[1][0] - a[1][0]).slice(0, 25).map(([n, [ms, c, v]]) => `${n} ${ms.toFixed(0)}ms x${c} ${(v / 1000).toFixed(0)}k`).join(', '));
     await breathe();
-    const pl = performance.now();
     life.plant((x, y) => tileOf(x, y).built);
-    console.info(`3D: plant ${(performance.now() - pl).toFixed(0)}ms`);
     measured('3D: drawers', step);
     await breathe();
     step = performance.now();
@@ -1274,18 +1267,13 @@ ${sh.fragmentShader}`
     await breathe();
     step = performance.now();
     const hf = heights(world);
-    let merging = 0, shading = 0;
     for (const t of tiles.values()) {
       for (const [shapes, mat, isWild] of [[t.built, built, false], [t.wild, wild, true]] as const) {
         if (!shapes.size) continue;
         await breathe();
-        let at = performance.now();
         const mesh = new Mesh(shapes.geometry(), mat);
         life.sway(shapes, mesh.geometry);
-        merging += performance.now() - at;
-        at = performance.now();
         bakeCorners(mesh.geometry, hf, isWild);
-        shading += performance.now() - at;
         mesh.castShadow = true;
         mesh.receiveShadow = true;
         mesh.customDepthMaterial = isWild ? wildDepth : builtDepth;
@@ -1301,7 +1289,6 @@ ${sh.fragmentShader}`
         }
       }
     }
-    console.info(`3D: ${tiles.size} tiles merged in ${merging.toFixed(0)} ms, their corners shaded in ${shading.toFixed(0)} ms`);
     measured('3D: tiles merged & shaded', step);
     await breathe();
     step = performance.now();
@@ -1749,14 +1736,46 @@ ${sh.fragmentShader}`
     const w = window as Window & { requestIdleCallback?: (f: () => void, o?: { timeout: number }) => number };
     if (w.requestIdleCallback) w.requestIdleCallback(() => done(), { timeout: 300 }); else window.setTimeout(done, 30);
   });
+  // (The shadow's programs, which compileAsync does not make: each caster's depth material as the shadow's pass
+  // draws it (three's WebGLShadowMap: its side turned, under the same lights, no sky), asked for the same way.
+  // One round for each side a depth material is drawn with: the same material serves both, in turn.)
+  const FLIP: Record<number, Side> = { [FrontSide]: BackSide, [BackSide]: FrontSide, [DoubleSide]: DoubleSide };
+  const shadowPrograms = async () => {
+    const lit = new Scene();
+    lit.add(hemi.clone(), sun.clone());
+    const plainDepth = new MeshDepthMaterial();
+    const bySide = new Map<Side, Mesh[]>();
+    scene.traverseVisible((o) => {
+      if (!(o instanceof Mesh) || !o.castShadow || Array.isArray(o.material)) return;
+      const m = o.material as Material, depth = (o.customDepthMaterial as Material | undefined) ?? plainDepth;
+      const side = m.shadowSide ?? FLIP[m.side];
+      const proxy = o instanceof InstancedMesh ? new InstancedMesh(o.geometry, depth, o.count) : new Mesh(o.geometry, depth);
+      if (o instanceof InstancedMesh && o.instanceColor) (proxy as InstancedMesh).instanceColor = o.instanceColor;
+      const list = bySide.get(side);
+      if (list) list.push(proxy); else bySide.set(side, [proxy]);
+    });
+    for (const [side, proxies] of bySide) {
+      const round = new Group();
+      for (const p of proxies) { (p.material as Material).side = side; round.add(p); }
+      renderer.setRenderTarget(post.main);
+      await renderer.compileAsync(round, camera, lit);
+      if (gone) break;
+    }
+    plainDepth.dispose();
+  };
   const precompile = async () => {
+    const sky = performance.now();
     skyOf(!opts.dark);
+    measured('3D: the other sky', sky);
     renderer.setRenderTarget(post.main);
     const was = fading.map((m) => m.transparent);
     for (const through of [true, false]) {
       for (const m of fading) { m.transparent = through; m.needsUpdate = true; }
       for (const m of natureFirst) m.visible = through;
-      await renderer.compileAsync(scene, camera);
+      const asking = performance.now();
+      const compiled = renderer.compileAsync(scene, camera);
+      measured('3D: programs asked for', asking);
+      await compiled;
       if (gone) return;
       renderer.setRenderTarget(post.main);
     }
@@ -1766,16 +1785,59 @@ ${sh.fragmentShader}`
     // compileAsync makes no shadow programs, so one frame is drawn here with nature casting, under the same light
     // as every frame after the first, and its program is made now.)
     for (const m of natureMeshes) { m.visible = true; m.castShadow = true; }
+    const casting = performance.now();
+    await shadowPrograms();
+    measured('3D: the shadow\'s programs', casting);
+    if (gone) return;
     renderer.setRenderTarget(post.main);
+    const shadows = performance.now();
     renderer.render(scene, camera);
+    measured('3D: a frame for the shadows', shadows);
     for (const m of natureMeshes) { m.visible = natureNow > 0.001; m.castShadow = natureNow > 0.02; }
+    const passes = performance.now();
     post.compile();
+    measured('3D: the picture\'s passes', passes);
     renderer.setRenderTarget(null);
+  };
+  // (And before that, everything there is to draw sent to the graphics card, a little at a time: each geometry
+  // drawn once, by the plainest program, into a pixel nobody sees. Else the first frame sends it all at once.)
+  const upload = async () => {
+    const plain = new Scene(), target = new WebGLRenderTarget(1, 1, { depthBuffer: false });
+    plain.overrideMaterial = new MeshBasicMaterial();
+    const sent = new Set<BufferGeometry>();
+    const meshes: Mesh[] = [];
+    scene.traverse((o) => { if (o instanceof Mesh && !sent.has(o.geometry)) { sent.add(o.geometry); meshes.push(o); } });
+    let corners = 0;
+    const flush = () => {
+      renderer.setRenderTarget(target);
+      renderer.render(plain, camera);
+      plain.clear();
+      corners = 0;
+    };
+    for (const m of meshes) {
+      const proxy = new Mesh(m.geometry);
+      proxy.frustumCulled = false;
+      plain.add(proxy);
+      corners += m.geometry.getAttribute('position')?.count ?? 0;
+      if (corners > 40000) {
+        flush();
+        if (gone) break;
+        await (slices?.next() ?? undefined);
+      }
+    }
+    if (!gone && plain.children.length) flush();
+    renderer.setRenderTarget(null);
+    target.dispose();
+    plain.overrideMaterial.dispose();
   };
   const ready = (async () => {
     await idle();
     if (gone) return;
     try {
+      const sending = performance.now();
+      await upload();
+      measured('3D: sent to the card', sending);
+      if (gone) return;
       await precompile();
     } catch {
       // (The drawing was lost meanwhile: the page builds the world again when it is given back.)

@@ -362,7 +362,7 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
           if (work.due()) await work.next();
           if (!still()) return;
           phase('world: docks', () => docks.build(made));
-          console.info(`3D: built in ${work.count} moments, ${work.busy.toFixed(0)} ms of work`);
+          performance.mark('world: built', { detail: { moments: work.count, busy: Math.round(work.busy) } });
           mv.night(isDark());
           exhaust = new Exhaust(made.smoke);
           made.nature(e.wild < 0 ? 1 : e.wild);
