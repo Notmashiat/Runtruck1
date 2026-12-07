@@ -106,7 +106,9 @@
 :root { --hm-u: 1px; }
 @media (min-width: 60.01rem) {
   :root {
-    --hm-u: clamp(0.75px, min(100vw / 1440, 100vh / 810), 3px);
+    /* (One px of the design as the owner's 2560 x 1276 window shows it, where it is 1px: 2268 x 1276 is that
+       window's 16:9. Never under 0.72px: words stay readable on a small laptop.) */
+    --hm-u: clamp(0.72px, min(100vw / 2268, 100vh / 1276), 3px);
     --hm-space-3xs: calc(2 * var(--hm-u)); --hm-space-2xs: calc(4 * var(--hm-u)); --hm-space-xs: calc(8 * var(--hm-u)); --hm-space-sm: calc(12 * var(--hm-u)); --hm-space-md: calc(16 * var(--hm-u)); --hm-space-lg: calc(24 * var(--hm-u)); --hm-space-xl: calc(40 * var(--hm-u)); --hm-space-2xl: calc(64 * var(--hm-u)); --hm-space-3xl: calc(96 * var(--hm-u)); --hm-space-4xl: calc(144 * var(--hm-u));
     --hm-text-xs: calc(13 * var(--hm-u)); --hm-text-sm: calc(14 * var(--hm-u)); --hm-text-md: calc(16 * var(--hm-u)); --hm-text-lg: calc(20 * var(--hm-u)); --hm-text-xl: calc(25 * var(--hm-u)); --hm-text-2xl: calc(31.25 * var(--hm-u)); --hm-text-3xl: calc(39.06 * var(--hm-u));
     /* (What the fluid sizes come to at 1440 px wide.) */

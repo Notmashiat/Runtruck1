@@ -962,8 +962,8 @@ const quayDrop = (y: number) => {
 // held upright). A window that would show more than any of them is shown the world a little larger instead
 // (leastScale: JourneyWorld.tsx), so no screen ever sees past what is kept. [left, right, up, down]
 export const FRAMES: Record<'near' | 'far', [number, number, number, number][]> = {
-  near: [[760, 1680, 350, 490], [350, 950, 580, 810], [550, 550, 960, 1040]],
-  far: [[1320, 2560, 560, 780], [620, 1700, 1030, 1440], [810, 810, 1480, 1600]],
+  near: [[1300, 2873, 599, 838], [599, 1625, 992, 1385], [853, 853, 1488, 1612]],
+  far: [[1593, 3090, 676, 941], [835, 2500, 1098, 1535], [842, 842, 1540, 1664]],
 };
 // The least scale at which a window `w` by `h` px, holding the camera's point at (fx, fy) in it, shows nothing
 // outside the frames of that kind.
@@ -1792,6 +1792,13 @@ export function buildWorld(whole = false): World {
   add(...building(366, 194, 24, 26, 46, 7), ...building(420, 190, 20, 20, 28, 7), ...building(496, 254, 18, 18, 22, 7));
   flats.push({ kind: 'plaza', points: rect(408, 252, 52, 44) });
   add(...tree(452, 300, 0.8), ...tree(412, 302, 0.8), ...tree(350, 300, 0.7));
+  // By night the lobbies' and the shops' light spilling out on the pavement at their feet (world3d/models/
+  // towers.ts): a pool in front of each lobby's door, and one before each shop along the seen faces.
+  for (const [x, y, w, d, shops] of [[420, 262, 26, 26, 0], [456, 268, 22, 22, 0], [470, 196, 24, 24, 0], [366, 194, 24, 26, 0], [358, 270, 24, 22, 1], [420, 190, 20, 20, 1], [496, 254, 18, 18, 1]] as const) {
+    if (!shops) { flats.push({ kind: 'glow', points: rect(x + w / 2 - 6, y + d - 0.5, 12, 6, 0.05) }); continue; }
+    for (let u = x + 1; u + 6 <= x + w; u += 8.5) flats.push({ kind: 'glow', points: rect(u, y + d - 0.5, 7, 4.5, 0.05) });
+    for (let u = y + 1; u + 6 <= y + d; u += 8.5) flats.push({ kind: 'glow', points: rect(x + w - 0.5, u, 4.5, 7, 0.05) });
+  }
 
   // The suburb west of the highway.
   // Six rows of plots, each row along a paved lane that runs out to the pavement by the highway; every plot a
