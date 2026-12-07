@@ -127,8 +127,8 @@ const CUT = 0.22;
 const RACE = CRUISE * 6;
 // The most the truck's speed changes in a second (units a second, a second): it pulls away, it does not leap.
 const PULL = 900;
-// Before the page changes between day and night, everything in the scene comes to rest, over this long (ms):
-// the ink sets off from a still picture of the page, and what was moving would be caught mid-step in it.
+// Before the page changes between day and night, the scene comes to rest over this long (ms) (not the light on
+// the roads, which never stops): the ink sets off from a still picture of the page, and what was moving would be caught mid-step in it.
 // Afterwards it picks up again, over this long.
 const TO_REST = 160;
 const FROM_REST = 800;
@@ -401,19 +401,18 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
     aside.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
     lightsOn.current = lights ? () => { poke(); lights.switchOn(!e.lively); } : null;
     if (shownNow.current) lightsOn.current?.();
-    // Asked for a change of theme, the scene comes to rest first, the light on the roads with it, and says
-    // how long that takes; the ink waits that long. (If no change then comes, it picks up again by itself.)
+    // Asked for a change of theme, the scene comes to rest first and says how long that takes; the ink waits
+    // that long. (If no change then comes, it picks up again by itself.) The light on the roads never stops: it
+    // keeps its own time on its own thread, through the ink and after it.
     let restGuard = 0;
     const wake = () => {
       window.clearTimeout(restGuard);
       if (!e.resting) return;
       e.resting = false;
-      lights?.pace(1, FROM_REST);
     };
     inkPrelude(() => {
       if (!e.visible || !e.lively) return 0;
       e.resting = true;
-      lights?.pace(0, TO_REST);
       window.clearTimeout(restGuard);
       restGuard = window.setTimeout(() => { if (!wasChanging) wake(); }, TO_REST + 1200);
       return TO_REST;
@@ -603,7 +602,7 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
       // so nothing leaps when it goes on.
       const changing = document.documentElement.classList;
       if (changing.contains('ink-prep') || changing.contains('ink-run')) {
-        // (The light on the roads keeps its own time, and has been brought to rest: it is only told its colours.)
+        // (The light on the roads keeps its own time and runs on: it is only told its colours.)
         e.last = now;
         e.pace = 0;
         tellLights(true);
