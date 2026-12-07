@@ -10,7 +10,7 @@
 // - LiveSlot is one page: its own router in memory (IsolatedRouter), drawn
 //   at the app's width and scaled to the panel, cropped to the part in view
 //   (panels.ts), with the pointer that shows what is pressed (director.ts).
-import { Suspense, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type CSSProperties, type ReactNode } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { AppShellProvider, useAppShell } from '../../../context/AppShellContext';
 import { ErrorBoundary } from '../../../components/ErrorBoundary';
@@ -18,13 +18,25 @@ import { TabbedSection } from '../../../components/TabbedSection';
 import { LOAD_TAG, billingByLoad, normalizeLoad, stageOf, type LoadStage, type LoadStatus } from '../../../data/loads';
 import type { InvoiceRecord } from '../../../data/invoicing';
 import { todayIso } from '../../../lib/clock';
-import { lazyNamed as page } from '../../../lib/lazyPage';
 import { enterSandbox, leaveSandbox } from '../../../lib/sandbox';
 import { IsolatedRouter } from './IsolatedRouter';
 import { DEMO_LOAD, FRESH, reconcile } from './link';
 import { play } from './director';
 import { findTarget, type LivePanel } from './panels';
 
+// A page of the demo, fetched when it is first drawn. Not the app's own
+// loader (lib/lazyPage.ts), which reloads the whole page when a download
+// fails (right for the app, wrong for the website): here it tries once more
+// after a moment, then gives up quietly (the slot's error boundary shows an
+// empty pane), and the website stays as it is.
+type ComponentKeys<M> = { [K in keyof M]: M[K] extends ComponentType<never> ? K : never }[keyof M];
+type PropsOf<C> = C extends ComponentType<infer P> ? P : never;
+export function retryOnce<M>(load: () => Promise<M>, after = 1500): Promise<M> {
+  return load().catch(() => new Promise<void>((r) => { window.setTimeout(r, after); }).then(load));
+}
+function page<M, K extends ComponentKeys<M>>(load: () => Promise<M>, name: K) {
+  return lazy(() => retryOnce(load).then((m) => ({ default: m[name] as ComponentType<PropsOf<M[K]>> })));
+}
 
 const DashboardPage = page(() => import('../../app/DashboardPage'), 'DashboardPage');
 const LoadsPage = page(() => import('../../app/LoadsPage'), 'LoadsPage');
@@ -195,6 +207,39 @@ export interface SlotProps {
   onPlaying?: (playing: boolean) => void;
 }
 
+// Where the keyboard was put by the app inside the demo, not by the visitor
+// (a dialog's first field, a message box): back where it was. The visitor's
+// own clicks inside it keep the focus they give (typing in the demo works);
+// trying the demo with the keyboard ("Try it") lets everything in.
+function useFocusKept(scaled: React.RefObject<HTMLDivElement | null>, ready: boolean) {
+  useEffect(() => {
+    const s = scaled.current;
+    if (!s) return undefined;
+    let touched = 0;
+    let tabbed = 0;
+    const onPointer = (e: PointerEvent) => { if (e.isTrusted) touched = Date.now(); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Tab' && !e.shiftKey) tabbed = Date.now(); };
+    const onFocus = (e: FocusEvent) => {
+      if (s.closest('[data-live-trying]') || Date.now() - touched < 1500) return;
+      const into = e.target as HTMLElement;
+      const from = e.relatedTarget;
+      const tryBtn = s.closest('figure')?.querySelector<HTMLElement>('.lv-try');
+      // Tabbed in (something the browser counts as focusable on its own): on to "Try it".
+      if (Date.now() - tabbed < 200 && tryBtn) { into.setAttribute('tabindex', '-1'); tryBtn.focus({ preventScroll: true }); return; }
+      if (from instanceof HTMLElement && !s.contains(from)) from.focus({ preventScroll: true });
+      else into.blur();
+    };
+    s.addEventListener('pointerdown', onPointer, true);
+    document.addEventListener('keydown', onKey, true);
+    s.addEventListener('focusin', onFocus, true);
+    return () => {
+      s.removeEventListener('pointerdown', onPointer, true);
+      document.removeEventListener('keydown', onKey, true);
+      s.removeEventListener('focusin', onFocus, true);
+    };
+  }, [scaled, ready]);
+}
+
 export function LiveSlot({ spec, on, reduced, replay, onPlaying }: SlotProps) {
   const box = useRef<HTMLDivElement>(null);
   const scaled = useRef<HTMLDivElement>(null);
@@ -206,6 +251,16 @@ export function LiveSlot({ spec, on, reduced, replay, onPlaying }: SlotProps) {
   const [said, setSaid] = useState('');
   // The page is drawn and its part in view placed: the pointer may start.
   const [placed, setPlaced] = useState(false);
+  // Replay starts from the panel's page as it first was: its router (what is
+  // open, scrolled, chosen on the page) is drawn afresh.
+  const [gen, setGen] = useState(0);
+  const lastReplay = useRef(replay);
+  useEffect(() => {
+    if (replay === lastReplay.current) return;
+    lastReplay.current = replay;
+    if (on && replay > 0) { setPlaced(false); setGen((g) => g + 1); }
+  }, [replay, on]);
+  useFocusKept(scaled, size.k > 0);
 
   // Scale to the panel: measured when its size changes, never per frame.
   useLayoutEffect(() => {
@@ -247,7 +302,7 @@ export function LiveSlot({ spec, on, reduced, replay, onPlaying }: SlotProps) {
     };
     place();
     return () => window.clearTimeout(t);
-  }, [spec, size.k]);
+  }, [spec, size.k, gen]);
 
   // The pointer's script, when the panel comes in (and again on Replay).
   useEffect(() => {
@@ -276,7 +331,7 @@ export function LiveSlot({ spec, on, reduced, replay, onPlaying }: SlotProps) {
       s.removeEventListener('keydown', mine, true);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [on, placed, spec, reduced, replay]);
+  }, [on, placed, spec, reduced, gen]);
 
   // Links inside the demo stay inside it: a click with a modifier would open the real app.
   const keepIn = (e: React.MouseEvent) => {
@@ -289,7 +344,7 @@ export function LiveSlot({ spec, on, reduced, replay, onPlaying }: SlotProps) {
       {size.k > 0 && (
         <div className="lv-scaled" ref={scaled} style={{ width: size.w, height: size.h, transform: `scale(${size.k})`, '--lv-w': `${DESIGN_W}px` } as CSSProperties}>
           <div className="lv-view" ref={view}>
-            <IsolatedRouter path={spec.path}>
+            <IsolatedRouter key={gen} path={spec.path}>
               <div className="ui-main lv-page" ref={pageEl} data-live-app="">
                 <ErrorBoundary where="Live demo" resetKey={spec.path}>
                   <Suspense fallback={<div className="lv-wait" aria-hidden="true" />}>

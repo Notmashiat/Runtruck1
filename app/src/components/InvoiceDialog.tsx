@@ -76,6 +76,8 @@ export function InvoiceDialog({ invoice, loadIds, onClose }: { invoice?: Invoice
   const [submitted, setSubmitted] = useState(false);
   const [confirm, setConfirm] = useState<null | 'discard' | 'delete'>(null);
   const [emailing, setEmailing] = useState<InvoiceRecord | null>(null);
+  // Where the email form opens: the page's body (in the website's live demo, the demo's own page).
+  const [emailHost, setEmailHost] = useState<Element>(() => document.body);
   const [current, setCurrent] = useState<InvSection>('customer');
 
   const isNew = !invoice;
@@ -213,7 +215,7 @@ export function InvoiceDialog({ invoice, loadIds, onClose }: { invoice?: Invoice
     const done = finalize();
     saveInvoice(done);
     toast(issuedAlready ? `Invoice ${done.id} saved.` : `Invoice ${done.id} created for ${done.customer}.`);
-    if (thenEmail) setEmailing(done);
+    if (thenEmail) { setEmailHost(ref.current?.closest('[data-live-app]') ?? document.body); setEmailing(done); }
     else closeNow();
   };
   const saveDraft = () => {
@@ -696,8 +698,9 @@ export function InvoiceDialog({ invoice, loadIds, onClose }: { invoice?: Invoice
         />
       )}
 
-      {/* Outside the popup's styles: the email form keeps the app's own look. */}
-      {emailing && createPortal(<EmailInvoiceDialog invoice={emailing} onClose={() => { setEmailing(null); closeNow(); }} />, document.body)}
+      {/* Outside the popup's styles: the email form keeps the app's own look.
+          (In the website's live demo, inside the demo's page: it stays in the demo.) */}
+      {emailing && createPortal(<EmailInvoiceDialog invoice={emailing} onClose={() => { setEmailing(null); closeNow(); }} />, emailHost)}
     </dialog>
   );
 }

@@ -38,10 +38,14 @@ export function Choice<T extends string>({ options, value, onChange }: { options
 // Open a popup. As a modal, except in the website's live demo (inside an
 // element marked data-live-app), where the page is a small picture among
 // others: there it opens in place, over that picture only, and the website
-// around it stays usable.
+// around it stays usable. There it also leaves the keyboard where it was
+// (the website's), unless the visitor is trying the demo with the keyboard
+// (its frame marked data-live-trying).
 export function openDialog(el: HTMLDialogElement) {
-  if (el.closest('[data-live-app]')) el.show();
-  else el.showModal();
+  if (!el.closest('[data-live-app]')) { el.showModal(); return; }
+  const had = document.activeElement;
+  el.show();
+  if (!el.closest('[data-live-trying]') && had instanceof HTMLElement && had !== document.body && !el.contains(had)) had.focus({ preventScroll: true });
 }
 
 // A native <dialog> opened as a modal on mount. `closeNow` closes it and tells

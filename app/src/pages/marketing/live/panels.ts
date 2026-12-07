@@ -45,7 +45,7 @@ export const LIVE_PANELS: Record<string, LivePanel> = {
     path: '/app/planner', h: 1128, caption: 'The planner, every truck’s week · live demo',
     label: 'Live demo of Kyngpyn’s planner: every truck’s week',
     script: [
-      { to: { sel: '.rp-barx[aria-label^="T-114: Fresno"]' }, act: 'press', say: 'Open the Fresno to Reno load on truck T-114' },
+      { to: { sel: '.rp-barx[aria-label^="T-114: Fresno"]' }, act: 'press', say: 'Open the Fresno to Reno load on truck T-114', unless: { sel: '.rp-sheet' } },
     ],
   },
   dock: {
@@ -88,21 +88,21 @@ export const LIVE_PANELS: Record<string, LivePanel> = {
     label: 'Live demo of Kyngpyn’s Accounting: delivered loads not yet invoiced',
     script: [
       { to: { sel: 'tr', text: LOAD }, act: 'point', say: `Load ${LOAD}, delivered` },
-      { to: { sel: 'tr button.ui-btn', text: 'New invoice' }, act: 'press', say: 'Make its invoice' },
+      { to: { sel: 'tr button.ui-btn', text: 'New invoice' }, act: 'press', say: 'Make its invoice', unless: { sel: 'dialog[open]' } },
     ],
   },
   invoiced: {
     path: '/app/accounting/invoiced', h: 736, caption: 'Accounting, open invoices · live demo',
     label: 'Live demo of Kyngpyn’s Accounting: open invoices',
     script: [
-      { to: { sel: 'tr.is-clickable', text: LOAD }, act: 'press', say: `Open the invoice for load ${LOAD}` },
+      { to: { sel: 'tr.is-clickable', text: LOAD }, act: 'press', say: `Open the invoice for load ${LOAD}`, unless: { sel: 'tr.is-open', text: LOAD } },
     ],
   },
   paid: {
     path: '/app/hr/payroll', h: 909, caption: 'Payroll, pay runs and drivers · live demo',
     label: 'Live demo of Kyngpyn’s Payroll: pay runs and drivers',
     script: [
-      { to: { sel: 'tr.is-clickable' }, act: 'press', say: 'Open the latest pay run' },
+      { to: { sel: 'tr.is-clickable' }, act: 'press', say: 'Open the latest pay run', unless: { sel: 'tr.is-open' } },
     ],
   },
   dashboard: {
