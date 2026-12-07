@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { LiveBoundary } from './LiveBoundary';
 import { LIVE_PANELS } from './panels';
-import { setDashDrawn, useLeanGlass, useLiveModule, useTryIt } from './LiveScreens';
+import { setDashDrawn, useLeanGlass, useLiveModule, useTryIt } from './hooks';
 import './live.css';
 
 const spec = LIVE_PANELS.dashboard;

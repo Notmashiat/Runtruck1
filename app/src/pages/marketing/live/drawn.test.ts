@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { drawnFor } from './LiveScreens';
+import { drawnFor } from './hooks';
 import { hideFromTab, restoreTab } from './tabOrder';
 
 describe('which pages of the demo are drawn', () => {

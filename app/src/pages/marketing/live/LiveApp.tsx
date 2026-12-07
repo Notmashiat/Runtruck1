@@ -31,7 +31,7 @@ import { findTarget, type LivePanel } from './panels';
 // empty pane), and the website stays as it is.
 type ComponentKeys<M> = { [K in keyof M]: M[K] extends ComponentType<never> ? K : never }[keyof M];
 type PropsOf<C> = C extends ComponentType<infer P> ? P : never;
-export function retryOnce<M>(load: () => Promise<M>, after = 1500): Promise<M> {
+function retryOnce<M>(load: () => Promise<M>, after = 1500): Promise<M> {
   return load().catch(() => new Promise<void>((r) => { window.setTimeout(r, after); }).then(load));
 }
 function page<M, K extends ComponentKeys<M>>(load: () => Promise<M>, name: K) {
