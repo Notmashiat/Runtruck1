@@ -142,7 +142,10 @@ class Mesher {
     const lobeTone = lobes.map(() => (rand() - 0.5) * 0.36);
     const q = new Vector3();
     // How far outside the surface a point is (less than 0: inside).
-    const field = (x: number, y: number, z: number) => {
+    // (`fine`: how much of the finest ripple to take. The corners sample the normal; with 162 of them that ripple
+    // or 252 it is finer than they are apart, so its normals alias into blotches: they leave it out below detail 5.)
+    const fineN = detail > 4 ? 1 : 0;
+    const field = (x: number, y: number, z: number, fine = 1) => {
       let d = 1e9;
       for (const [c, r] of lobes) {
         const dx = x - c.x, dy = y - c.y, dz = z - c.z, e = Math.sqrt(dx * dx + dy * dy + dz * dz) - r;
@@ -153,7 +156,7 @@ class Mesher {
       // (Clumps of leaves: two broad ripples that show in the outline, and a fine one that only the light shows.)
       const ripple = Math.sin(x * 3.1 + ph[0]) * Math.sin(y * 3.7 + ph[1]) * Math.sin(z * 3.3 + ph[2]) * 0.65
         + Math.sin(x * 6.3 + ph[3]) * Math.sin(y * 5.9 + ph[4]) * Math.sin(z * 6.7 + ph[5]) * 0.35
-        + Math.sin(x * 11.3 + ph[1]) * Math.sin(y * 10.7 + ph[2]) * Math.sin(z * 11.9 + ph[0]) * 0.22;
+        + (fine ? Math.sin(x * 11.3 + ph[1]) * Math.sin(y * 10.7 + ph[2]) * Math.sin(z * 11.9 + ph[0]) * 0.22 * fine : 0);
       return Math.max(d + ripple * clump, floor - y);
     };
     const ball = mergeVertices(new IcosahedronGeometry(1, detail).deleteAttribute('normal').deleteAttribute('uv'));
@@ -171,14 +174,17 @@ class Mesher {
         if (field(mid.x + dir.x * m, mid.y + dir.y * m, mid.z + dir.z * m) > 0) b = m; else a = m;
       }
       q.copy(mid).addScaledVector(dir, (a + b) / 2);
-      const f0 = field(q.x, q.y, q.z);
-      nrm.set(field(q.x + E, q.y, q.z) - f0, field(q.x, q.y + E, q.z) - f0, field(q.x, q.y, q.z + E) - f0).normalize();
+      const f0 = field(q.x, q.y, q.z, fineN);
+      nrm.set(field(q.x + E, q.y, q.z, fineN) - f0, field(q.x, q.y + E, q.z, fineN) - f0, field(q.x, q.y, q.z + E, fineN) - f0).normalize();
       if (!(nrm.dot(dir) > 0.05)) nrm.copy(dir);
-      // Lighter toward the top and where it faces the sky, deeper beneath; each lobe a shade its own.
-      let near = 0, best = 1e9;
-      lobes.forEach(([c, r], k) => { const e = q.distanceTo(c) - r; if (e < best) { best = e; near = k; } });
+      // Lighter toward the top and where it faces the sky, deeper beneath; each lobe a shade its own, blended
+      // softly into its neighbours' (never a jump between two corners that lie on different lobes).
+      let best = 1e9;
+      for (const [c, r] of lobes) best = Math.min(best, q.distanceTo(c) - r);
+      let lt = 0, lw = 0;
+      lobes.forEach(([c, r], k) => { const wk = Math.exp(-(q.distanceTo(c) - r - best) / (soft * 0.6)); lt += wk * lobeTone[k]; lw += wk; });
       const up = (q.y - lo) / Math.max(0.01, hi - lo);
-      const tone = toneK * (0.2 * nrm.y + 0.3 * (up - 0.5) + lobeTone[near]);
+      const tone = toneK * (0.2 * nrm.y + 0.3 * (up - 0.5) + lt / lw);
       this.vert(q, part, tone, nrm);
     }
     for (let i = 0; i < bi.count; i += 3) this.tri(first + bi.getX(i), first + bi.getX(i + 1), first + bi.getX(i + 2), mid);
@@ -245,12 +251,12 @@ function make(kind: Kind, rand: () => number, seed: number): BufferGeometry {
     const lobes = cluster(rand, 4.7, 1.75, 5, 1.45, 1.15, 0.55, 1.0);
     trunk(m, 0.34, 4.6);
     limbs(m, 2.9, 0.34, ends(lobes, 3));
-    m.body(lobes, 3, 0.55, 0.12, 3.25, 1, seed);
+    m.body(lobes, crown, 0.55, 0.12, 3.25, 1, seed);
   } else if (kind === 'maple') {
     const lobes = cluster(rand, 4.4, 1.45, 6, 1.8, 1.1, 0.4, 0.95);
     trunk(m, 0.3, 4.2);
     limbs(m, 2.6, 0.3, ends(lobes, 4));
-    m.body(lobes, 3, 0.5, 0.12, 3.3, 1, seed);
+    m.body(lobes, crown, 0.5, 0.12, 3.3, 1, seed);
   } else if (kind === 'poplar') {
     const lobes: Lobes = [];
     const n = 5;
@@ -260,17 +266,17 @@ function make(kind: Kind, rand: () => number, seed: number): BufferGeometry {
     }
     lobes.unshift([P(0, 5.2, 0), 1.3]);
     trunk(m, 0.28, 6.5, 6);
-    m.body(lobes, 3, 0.9, 0.07, 2.7, 1, seed);
+    m.body(lobes, crown, 0.9, 0.07, 2.7, 1, seed);
   } else if (kind === 'birch') {
     const lobes = cluster(rand, 5.2, 1.1, 4, 1.15, 0.95, 0.85, 0.8);
     trunk(m, 0.2, 5.8, 6);
     limbs(m, 3.6, 0.22, ends(lobes, 2));
-    m.body(lobes, 3, 0.45, 0.12, 3.9, 1, seed);
+    m.body(lobes, crown, 0.45, 0.12, 3.9, 1, seed);
   } else if (kind === 'orchard') {
     const lobes = cluster(rand, 3.15, 1.45, 4, 1.05, 1.0, 0.25, 0.85);
     trunk(m, 0.26, 3.0, 6);
     limbs(m, 1.7, 0.26, ends(lobes, 3));
-    m.body(lobes, 3, 0.8, 0.06, 2.25, 1, seed);
+    m.body(lobes, crown, 0.8, 0.06, 2.25, 1, seed);
   } else if (kind === 'bush') {
     const lobes = cluster(rand, 0.45, 0.85, 3, 0.75, 0.62, 0.15, 0);
     m.body(lobes, 2, 0.6, 0.07, -0.25, 1, seed, 0.8);
@@ -316,6 +322,16 @@ function make(kind: Kind, rand: () => number, seed: number): BufferGeometry {
 // (The shared shapes, made once when first wanted: several of each kind, so that neighbours differ.)
 const VARIANTS = 2;
 const kit = new Map<Kind, BufferGeometry[]>();
+// How finely a broad-leaved crown is made: 162 corners (detail 3) on phones, 252 (detail 4) elsewhere, where
+// close up the fewer corners showed as facets in the outline and the light.
+let crown = 4;
+export function natureDetail(fine: boolean) {
+  const d = fine ? 4 : 3;
+  if (d === crown) return;
+  crown = d;
+  for (const list of kit.values()) for (const g of list) g.dispose();
+  kit.clear();
+}
 function shapesOf(kind: Kind): BufferGeometry[] {
   let list = kit.get(kind);
   if (!list) {

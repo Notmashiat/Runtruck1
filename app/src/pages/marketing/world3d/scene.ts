@@ -35,6 +35,7 @@ import { Shapes, THIN } from './geometry';
 import { createLife, type Life } from './life';
 import { DRAWERS } from './models';
 import { plain } from './models/common';
+import { natureDetail } from './models/nature';
 import { MATERIAL_COUNT, M, MATERIALS, THEMES, type Theme } from './palette';
 import { Post } from './post';
 import { Governor, pixelRatio, samplesAt, type Tier, type TierName } from './quality';
@@ -621,6 +622,7 @@ export function createWorld3D(canvas: HTMLCanvasElement, world: World, opts: { d
     return null;
   }
   const lean = opts.lean;
+  natureDetail(!lean);
   renderer.toneMapping = NoToneMapping;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = PCFShadowMap;
