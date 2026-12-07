@@ -322,10 +322,16 @@ vec3 kyEarth( vec2 gp, float gw, float worn, float lush ) {
   float wv = worn + ( texture2D( uNoise, gp / 9.0 + 0.3 ).g - 0.5 ) * 0.42 + ( kyNoise( gp * 0.6 ) - 0.5 ) * 0.22;
   float gravel = smoothstep( 0.22, 0.56, wv );
   float pebbles = ( kyNoise( gp * 5.7 + 2.0 ) - 0.5 ) * 0.16 * kySeen( 0.2, gw ) + ( kyNoise( gp * 2.1 + 9.0 ) - 0.5 ) * 0.08 * kySeen( 0.5, gw );
-  vec3 grit = mix( uAlbedo[ MAT_PLAZA ], uAlbedo[ MAT_SAND ], 0.08 + 0.14 * n3 ) * ( 1.02 + pebbles );
+  // (Gravel and trodden earth never come out lighter than the ground they lie on: by day they are darker
+  // anyway, and at night the palette's plaza and sand are lighter than its earth, which made worn patches glow.)
+  const vec3 LUM = vec3( 0.2126, 0.7152, 0.0722 );
+  float gl = dot( g, LUM );
+  vec3 grit = mix( uAlbedo[ MAT_PLAZA ], uAlbedo[ MAT_SAND ], 0.08 + 0.14 * n3 );
+  grit *= min( 1.0, gl * 0.97 / max( dot( grit, LUM ), 1e-4 ) ) * ( 1.02 + pebbles );
   g = mix( g, grit, gravel * 0.8 );
   float earth = smoothstep( 0.8, 0.97, worn + ( kyNoise( gp * 1.1 + 6.0 ) - 0.5 ) * 0.12 );
-  g = mix( g, uAlbedo[ MAT_SOIL ] * ( 0.94 + 0.1 * n3 + pebbles * 0.6 ), earth * 0.55 );
+  vec3 soil = uAlbedo[ MAT_SOIL ] * min( 1.0, gl * 0.94 / max( dot( uAlbedo[ MAT_SOIL ], LUM ), 1e-4 ) );
+  g = mix( g, soil * ( 0.94 + 0.1 * n3 + pebbles * 0.6 ), earth * 0.55 );
   // Grown over: grass tufts and weeds, and at their thickest, a bed of bushes with a few flowers in it.
   float lv = lush + ( texture2D( uNoise, gp / 7.0 + 0.77 ).r - 0.5 ) * 0.5 + ( kyNoise( gp * 0.9 + 5.0 ) - 0.5 ) * 0.3;
   float tufts = smoothstep( 0.3, 0.6, lv );
