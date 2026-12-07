@@ -149,7 +149,7 @@ function lobby(out: Shapes, q: Quads, x: number, y: number, w: number, d: number
     for (let i = 0; i <= cols; i++) {
       const u = f.u0 + 0.6 + (i * (len - 0.6)) / cols;
       if (f === F && Math.abs(u - (x + w * 0.5)) < 3) continue;
-      fb(out, f, u - 0.4, 0.8, z0, lh, -0.8, 0, 'stone', 0.1);
+      if (f.along === 'x') q.box('stone', u - 0.4, f.plane - 0.8, z0, 0.8, 0.8, lh); else q.box('stone', f.plane - 0.8, u - 0.4, z0, 0.8, 0.8, lh);
     }
   }
   // The soffit: the floors above seen from under, pale, with a line of lights in it.
@@ -321,22 +321,26 @@ function shopfront(out: Shapes, q: Quads, f: Face, u0: number, u1: number, sh: n
   // The opening: its back wall lit, a floor, shelves along the back, a counter.
   fb(out, f, u0, len, 0, 0.2, -IN, 0, 'concrete');
   q.plate('interior', f.along, f.plane, u0, u1, 0.2, sh - 1.0, -IN);
-  for (let s = 0; s < 3; s++) {
-    const z = 0.7 + s * 0.75;
-    fb(out, f, u0 + 0.3, len - 0.6, z, 0.08, -IN + 0.02, -IN + 0.45, 'white');
-    for (let u = u0 + 0.5; u < u1 - 0.6; u += 0.55 + hash(u, z) * 0.3) fb(out, f, u, 0.32, z + 0.08, 0.3 + hash(z, u) * 0.2, -IN + 0.06, -IN + 0.36, (['awning', 'sun', 'wine', 'sand', 'white'] as MaterialName[])[Math.floor(hash(u * 3, z + k) * 5)]);
+  const P = f.plane;
+  const bx = (m: MaterialName, u: number, w: number, z: number, h: number, a: number, b: number, top: MaterialName = m) => {
+    if (f.along === 'x') q.box(m, u, P + a, z, w, b - a, h, top); else q.box(m, P + a, u, z, b - a, w, h, top);
+  };
+  for (let s = 0; s < 2; s++) {
+    const z = 0.9 + s * 0.95;
+    bx('white', u0 + 0.3, len - 0.6, z, 0.08, -IN + 0.02, -IN + 0.45);
+    for (let u = u0 + 0.5; u < u1 - 0.7; u += 0.75 + hash(u, z) * 0.4) bx((['awning', 'sun', 'wine', 'sand', 'white'] as MaterialName[])[Math.floor(hash(u * 3, z + k) * 5)], u, 0.4, z + 0.08, 0.3 + hash(z, u) * 0.25, -IN + 0.06, -IN + 0.36);
   }
-  fb(out, f, u0 + len * 0.55, len * 0.3, 0.2, 1.0, -IN + 0.5, -IN + 1.0, { top: 'white', side: c });
+  bx(c, u0 + len * 0.55, len * 0.3, 0.2, 1.0, -IN + 0.5, -IN + 1.0, 'white');
   // The frame: a stall riser under the glass, mullions, the door's frame; its glass only in the transom.
-  fb(out, f, u0, len, 0.2, 0.5, -0.12, 0.05, 'mullion');
-  for (const u of [u0, u0 + len * 0.4, u1 - 0.14]) fb(out, f, u, 0.14, 0.2, sh - 1.0, -0.14, 0.04, 'mullion');
-  fb(out, f, u0, len, sh - 1.5, 0.12, -0.14, 0.04, 'mullion');
+  bx('mullion', u0, len, 0.2, 0.5, -0.12, 0.05);
+  for (const u of [u0, u0 + len * 0.4, u1 - 0.14]) bx('mullion', u, 0.14, 0.2, sh - 1.2, -0.14, 0.04);
+  bx('mullion', u0, len, sh - 1.5, 0.12, -0.14, 0.04);
   q.plate('lobby', f.along, f.plane, u0 + 0.14, u1 - 0.14, sh - 1.38, sh - 1.0, -0.06);
   // The signboard, over the opening: a panel in the shop's colour, a raised shape on it (a disc and a bar).
   fb(out, f, u0 - 0.1, len + 0.2, sh - 1.0, 1.0, 0, 0.12, c === 'stone' ? 'wine' : c);
   const mid = u0 + len * 0.5;
-  fb(out, f, mid - 1.8, 0.7, sh - 0.85, 0.7, 0.12, 0.2, 'white', 0.12);
-  fb(out, f, mid - 0.9, 2.6, sh - 0.65, 0.3, 0.12, 0.18, 'white');
+  bx('white', mid - 1.8, 0.7, sh - 0.85, 0.7, 0.12, 0.2);
+  bx('white', mid - 0.9, 2.6, sh - 0.65, 0.3, 0.12, 0.18);
   // The awning: a striped canvas falling from the board, its valance hanging at its edge.
   const reach = 1.7, zt = sh - 1.05, zb = zt - 1.0, stripes = Math.max(4, Math.round(len / 0.7));
   for (let s = 0; s < stripes; s++) {
@@ -409,21 +413,21 @@ function midrise(out: Shapes, x: number, y: number, w: number, d: number, h: num
         const balcony = o.balconies && (i + k) % 2 === 0 && i > 0 && i < bays - 1;
         const wz0 = balcony ? zf + 0.05 : zf + 0.85, wz1 = zf + fl - 0.55;
         // (The reveal: the window set back in the wall's depth, its frame dark.)
-        fb(out, f, a, b - a, wz0, wz1 - wz0, -0.3, 0.02, 'steel');
+        q.plate('steel', f.along, f.plane, a, b, wz0, wz1, 0.02);
         pane(out, f, a + 0.1, b - 0.1, wz0 + 0.08, wz1 - 0.08, 0.04, roomGlass(seed + k * 11 + i * 3 + f.plane, false), hash(i + seed, k) * 2 - 1);
         q.plate('mullion', f.along, f.plane, (a + b) / 2 - 0.05, (a + b) / 2 + 0.05, wz0, wz1, 0.06);
         if (balcony) {
           // The balcony: a slab out from the wall, a glass balustrade with its rail, and a plant pot.
-          fb(out, f, a - 0.4, b - a + 0.8, zf - 0.1, 0.22, 0, 1.4, { top: 'deck', side: 'white' });
-          q.plate('metal', f.along, f.plane + 1.38, a - 0.4, b + 0.4, zf + 0.12, zf + 1.1, 0);
-          if (f.along === 'x') { q.box('steel', a - 0.4, f.plane + 1.3, zf + 1.1, b - a + 0.8, 0.1, 0.07); q.box('metal', a - 0.45, f.plane, zf + 0.12, 0.05, 1.4, 0.98); }
-          else { q.box('steel', f.plane + 1.3, a - 0.4, zf + 1.1, 0.1, b - a + 0.8, 0.07); q.box('metal', f.plane, a - 0.45, zf + 0.12, 1.4, 0.05, 0.98); }
+          if (f.along === 'x') q.box('white', a - 0.4, f.plane, zf - 0.1, b - a + 0.8, 1.4, 0.22, 'deck'); else q.box('white', f.plane, a - 0.4, zf - 0.1, 1.4, b - a + 0.8, 0.22, 'deck');
+          q.plate('canvas', f.along, f.plane + 1.38, a - 0.4, b + 0.4, zf + 0.12, zf + 1.1, 0);
+          if (f.along === 'x') { q.box('steel', a - 0.4, f.plane + 1.3, zf + 1.1, b - a + 0.8, 0.1, 0.07); q.box('canvas', a - 0.45, f.plane, zf + 0.12, 0.05, 1.4, 0.98); }
+          else { q.box('steel', f.plane + 1.3, a - 0.4, zf + 1.1, 0.1, b - a + 0.8, 0.07); q.box('canvas', f.plane, a - 0.45, zf + 0.12, 1.4, 0.05, 0.98); }
           if (hash(i, k + seed) > 0.5) {
             const [px, py] = f.along === 'x' ? [a + 0.3, f.plane + 0.7] : [f.plane + 0.7, a + 0.3];
-            out.cylinder(px, py, zf + 0.12, 0.22, 0.4, 'stone', 0.28, 6);
-            out.blob(px, py, zf + 0.8, 0.4, 0.4, 0.45, hash(k, i) > 0.5 ? 'leaf' : 'leaf2');
+            q.box('stone', px - 0.22, py - 0.22, zf + 0.12, 0.44, 0.44, 0.4);
+            q.tip(hash(k, i) > 0.5 ? 'leaf' : 'leaf2', px, py, zf + 0.5, 0.36, 0.7);
           }
-        } else fb(out, f, a - 0.1, b - a + 0.2, wz0 - 0.18, 0.18, 0, 0.18, 'white');
+        } else if (f.along === 'x') q.box('white', a - 0.1, f.plane, wz0 - 0.18, b - a + 0.2, 0.18, 0.18); else q.box('white', f.plane, a - 0.1, wz0 - 0.18, 0.18, b - a + 0.2, 0.18);
       }
     }
     // The cornice.
@@ -463,8 +467,14 @@ function midrise(out: Shapes, x: number, y: number, w: number, d: number, h: num
       out.rod([ax, ay, 0.8], [bx, by, 0.8], 0.04, 'steel', 3);
       if (k % 2 === 0) {
         const m: MaterialName = k ? 'wine' : 'awning';
-        if (g.along === 'x') { out.rod([uu + 0.15, ay - 0.5, 0.35], [uu + 0.15, by + 0.5, 0.35], 0.33, 'tyre', 8); out.rod([uu + 0.15, ay - 0.2, 0.7], [uu + 0.15, by + 0.2, 0.75], 0.05, m, 3); }
-        else { out.rod([ax - 0.5, uu + 0.15, 0.35], [bx + 0.5, uu + 0.15, 0.35], 0.33, 'tyre', 8); out.rod([ax - 0.2, uu + 0.15, 0.7], [bx + 0.2, uu + 0.15, 0.75], 0.05, m, 3); }
+        // (A bike: two wheels, thin discs on edge, and its frame between them in a colour.)
+        const P = (a: number, o: number, z: number): [number, number, number] => g.along === 'x' ? [uu + 0.15 + a, g.plane + o, z] : [g.plane + o, uu + 0.15 + a, z];
+        for (const o of [1.85, 3.35]) out.rod(P(-0.03, o, 0.36), P(0.03, o, 0.36), 0.36, 'tyre', 8);
+        out.rod(P(0, 1.85, 0.4), P(0, 2.6, 0.75), 0.04, m, 3);
+        out.rod(P(0, 2.6, 0.75), P(0, 3.35, 0.4), 0.04, m, 3);
+        out.rod(P(0, 2.6, 0.75), P(0, 2.7, 0.95), 0.04, 'dark', 3);
+        out.rod(P(0, 1.95, 0.95), P(0, 1.85, 0.4), 0.04, m, 3);
+        out.rod(P(-0.3, 1.95, 0.98), P(0.3, 1.95, 0.98), 0.03, 'dark', 3);
       }
     }
   }
