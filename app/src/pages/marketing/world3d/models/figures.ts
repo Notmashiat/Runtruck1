@@ -84,6 +84,8 @@ export function person(): Rigged {
 
 // How far ahead of a forklift's middle its forks begin, and how big its wheels are (life.ts turns them).
 export const FORKS_FROM = 1.32, WHEEL_FRONT = 0.62, WHEEL_REAR = 0.5;
+const LIFT_FRONT: WheelKind = { r: WHEEL_FRONT, w: 0.44, dish: 'out', holes: 5, rim: 'metal' };
+const LIFT_REAR: WheelKind = { r: WHEEL_REAR, w: 0.4, dish: 'out', flat: true, holes: 5, rim: 'metal' };
 // A forklift, about 4.5 long without its forks: the body (colour a) on its wheels, the counterweight with the
 // gas bottle across it, the seat and the driver in a hi-vis vest and a hard hat, the overhead guard on four
 // posts with its roof bars, work lamps and the beacon, the mast with its cross members and tilt rams; and, riding
@@ -91,8 +93,13 @@ export const FORKS_FROM = 1.32, WHEEL_FRONT = 0.62, WHEEL_REAR = 0.5;
 export function forklift(): Rigged {
   const r = new Rigged();
   r.part(JOINT.none, 0, 0, SLOT.a, (s) => {
-    s.box(-1.25, -1.0, 0.5, 2.15, 2.0, 1.1, 'white', 0.18);
-    s.box(0.25, -0.8, 1.5, 0.6, 1.6, 0.5, 'white', 0.12);
+    s.add(loft([
+      { x: -1.25, hw: 0.98, z0: 0.5, z1: 1.52, r: 0.2, rb: 0.1 },
+      { x: -1.1, hw: 1.0, z0: 0.5, z1: 1.6, r: 0.26, rb: 0.1, soft: true },
+      { x: 0.25, hw: 1.0, z0: 0.5, z1: 1.6, r: 0.26, rb: 0.1, soft: true },
+      { x: 0.9, hw: 0.94, z0: 0.5, z1: 1.36, r: 0.22, rb: 0.1 },
+    ]), new Matrix4(), 'white');
+    s.box(0.2, -0.8, 1.5, 0.6, 1.6, 0.5, 'white', 0.14);
   });
   r.part(JOINT.none, 0, 0, SLOT.own, (s) => {
     // The counterweight, rounded, with the gas bottle on its brackets.
@@ -147,20 +154,17 @@ export function forklift(): Rigged {
       s.box(FORKS_FROM - 0.02, y, 0.05, 0.13, 0.28, 0.72, 'steel');
     }
   });
-  // The wheels: two large in front, two small behind (they steer), each with a hub and two spokes that show it turn.
-  const wheel = (joint: number, x: number, rad: number, y0: number, y1: number) => {
-    for (const side of [1, -1]) {
-      r.part(joint, x, rad, SLOT.own, (s) => {
-        s.rod([x, side * y0, rad], [x, side * y1, rad], rad, 'tyre', 12);
-        s.rod([x, side * y1, rad], [x, side * (y1 + 0.04), rad], rad * 0.56, 'metal', 8);
-        const y = side > 0 ? y1 + 0.03 : -y1 - 0.06;
-        s.box(x - rad * 0.5, y, rad - 0.05, rad, 0.03, 0.1, 'dark');
-        s.box(x - 0.05, y, rad - rad * 0.5, 0.1, 0.03, rad, 'dark');
-      });
+  // The wheels: two large in front, two small behind (they steer), each in its dark arch on the body's side.
+  r.part(JOINT.none, 0, 0, SLOT.own, (s) => {
+    for (const sg of [1, -1]) {
+      archOn(s, 0.45, WHEEL_FRONT, 0.72, sg * 1.005);
+      archOn(s, -1.35, WHEEL_REAR, 0.6, sg * 1.06);
     }
-  };
-  wheel(JOINT.wheel, 0.45, WHEEL_FRONT, 0.66, 1.1);
-  wheel(JOINT.wheel2, -1.35, WHEEL_REAR, 0.6, 1.02);
+  });
+  for (const sg of [1, -1]) {
+    r.part(JOINT.wheel, 0.45, WHEEL_FRONT, SLOT.own, (s) => wheelOn(s, LIFT_FRONT, 0.45, sg * 1.12));
+    r.part(JOINT.wheel2, -1.35, WHEEL_REAR, SLOT.own, (s) => wheelOn(s, LIFT_REAR, -1.35, sg * 1.12));
+  }
   return r;
 }
 
