@@ -9,8 +9,8 @@
 //
 // Two draws and a shadow's quad; none of it on a phone but the ring.
 import {
-  Color, DoubleSide, Float32BufferAttribute, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, MeshBasicMaterial,
-  NormalBlending, PlaneGeometry, RingGeometry, ShaderMaterial,
+  BufferGeometry, Color, DoubleSide, Float32BufferAttribute, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, MeshBasicMaterial,
+  NormalBlending, PlaneGeometry, RingGeometry, ShaderMaterial, Vector3,
 } from 'three';
 import { stopAt } from '../miniature';
 import type { LifeHost } from './life';
@@ -22,7 +22,9 @@ const PAPERS = 260;
 const BURST = 12, RING = 2.8;
 // (A plane's shadow comes over every PLANE_EVERY seconds and takes PLANE_RUN to cross.)
 const PLANE_EVERY = 34, PLANE_RUN = 7.5;
-const PAID = 6;
+const INVOICED = 5, PAID = 6;
+// (The invoice's flight from your truck to the customer's crown, seconds; the dots of its trail.)
+const FLIGHT = 3.6, TRAIL = 28;
 
 export interface Story {
   // The page's moment (units along the journey, miniature.ts) and where your tractor is.
@@ -37,6 +39,8 @@ export function createStory(host: LifeHost, lean: boolean): Story {
   const owned: { dispose(): void }[] = [];
   let now = 0, stop = -1, paidAt = -1e9, truckX = NaN, truckY = 0;
   const burstT = { value: 99 };
+  let sentAt = -1e9;
+  const flightT = { value: 99 }, from = { value: new Vector3() }, dimU = { value: 1 };
 
   // — the paper —
   let paper: Mesh | null = null;
@@ -106,6 +110,107 @@ export function createStory(host: LifeHost, lean: boolean): Story {
     return m;
   };
 
+
+  // — Invoiced: the invoice, folded as a paper plane, flies from your truck up to the customer's crown —
+  // (Its path: up from the cab in a rising curve, swinging out and round, and in at the crown's top; worked out
+  // the same for the plane and the dots of its trail, behind it on the same path.)
+  const PATH = /* glsl */`
+    uniform float uF;
+    uniform vec3 uFrom;
+    vec3 flightAt( float k ) {
+      k = clamp( k, 0.0, 1.0 );
+      vec3 a = uFrom + vec3( 0.0, 6.0, 0.0 ), c = vec3( ${CROWN.x.toFixed(1)}, ${(CROWN.z + 2).toFixed(1)}, ${CROWN.y.toFixed(1)} );
+      vec3 m = mix( a, c, 0.5 ) + vec3( 18.0, 34.0, 10.0 );
+      vec3 p = mix( mix( a, m, k ), mix( m, c, k ), k );
+      // (A wide easy swing out to the side and back, as a paper plane flies.)
+      vec3 side = normalize( cross( c - a, vec3( 0.0, 1.0, 0.0 ) ) );
+      return p + side * sin( k * 3.14159 ) * 12.0 + vec3( 0.0, sin( k * 9.42 ) * 1.2 * ( 1.0 - k ), 0.0 );
+    }`;
+  const flightK = /* glsl */`float ease( float t ) { return t < 0.5 ? 2.0 * t * t : 1.0 - pow( -2.0 * t + 2.0, 2.0 ) / 2.0; }`;
+  const planeKMat = new ShaderMaterial({
+    side: DoubleSide,
+    uniforms: { uF: flightT, uFrom: from, uDim: dimU },
+    vertexShader: /* glsl */`
+      ${PATH}
+      ${flightK}
+      attribute float aShade;
+      varying float vShade;
+      void main() {
+        float k = ease( uF / ${FLIGHT.toFixed(1)} );
+        vec3 p = flightAt( k ), q = flightAt( k + 0.01 );
+        vec3 f = normalize( q - p + vec3( 0.0001, 0.0, 0.0 ) );
+        vec3 r = normalize( cross( f, vec3( 0.0, 1.0, 0.0 ) ) );
+        float bank = 0.5 * sin( k * 6.2832 );
+        vec3 u = cross( r, f );
+        vec3 r2 = r * cos( bank ) + u * sin( bank ), u2 = u * cos( bank ) - r * sin( bank );
+        // (Grown from nothing as it leaves the cab; gone into the crown as it arrives.)
+        float size = 3.4 * smoothstep( 0.0, 0.08, k ) * ( 1.0 - smoothstep( 0.93, 1.0, k ) );
+        vec3 w = p + ( f * position.x + r2 * position.z + u2 * position.y ) * size;
+        vShade = aShade;
+        gl_Position = projectionMatrix * viewMatrix * vec4( w, 1.0 );
+      }`,
+    fragmentShader: /* glsl */`
+      uniform float uDim;
+      varying float vShade;
+      void main() { gl_FragColor = vec4( mix( vec3( 0.5, 0.86, 0.72 ), vec3( 1.0, 0.99, 0.96 ), vShade ) * uDim, 1.0 ); }`,
+  });
+  owned.push(planeKMat);
+  const makeInvoice = () => {
+    const g = new BufferGeometry();
+    // (A dart: two wings folded up from a keel, nose forward (+x).)
+    const P = [1, 0, 0], L = [-0.9, 0.18, -0.75], R = [-0.9, 0.18, 0.75], K = [-0.9, -0.28, 0], C = [-0.9, 0.05, 0];
+    const tri = [P, L, C, P, C, R, P, K, C];
+    g.setAttribute('position', new Float32BufferAttribute(tri.flat(), 3));
+    g.setAttribute('aShade', new Float32BufferAttribute([1, 1, 0.8, 1, 0.8, 1, 0, 0, 0], 1));
+    owned.push(g);
+    const m = new Mesh(g, planeKMat);
+    m.frustumCulled = false;
+    m.visible = false;
+    return m;
+  };
+  const trailMat = new ShaderMaterial({
+    transparent: true, depthWrite: false, blending: NormalBlending,
+    uniforms: { uF: flightT, uFrom: from, uDim: dimU },
+    vertexShader: /* glsl */`
+      ${PATH}
+      ${flightK}
+      attribute float aI;
+      varying vec2 vXy;
+      varying float vA;
+      void main() {
+        float t = uF - aI * 0.045;
+        float k = ease( clamp( t / ${FLIGHT.toFixed(1)}, 0.0, 1.0 ) );
+        vXy = position.xy;
+        vA = ( 1.0 - aI / ${TRAIL.toFixed(1)} ) * step( 0.0, t ) * ( 1.0 - smoothstep( ${FLIGHT.toFixed(1)}, ${(FLIGHT + 0.8).toFixed(1)}, uF ) ) * smoothstep( 0.0, 0.05, k );
+        vec4 p = viewMatrix * vec4( flightAt( k ), 1.0 );
+        p.xy += position.xy * ( 0.75 - 0.018 * aI );
+        gl_Position = projectionMatrix * p;
+      }`,
+    fragmentShader: /* glsl */`
+      uniform float uDim;
+      varying vec2 vXy;
+      varying float vA;
+      void main() {
+        float r = length( vXy );
+        if ( r >= 1.0 ) discard;
+        gl_FragColor = vec4( mix( vec3( 0.36, 0.8, 0.62 ), vec3( 0.55, 1.0, 0.8 ), 1.0 - uDim ), ( 1.0 - r * r ) * vA * 0.85 );
+      }`,
+  });
+  owned.push(trailMat);
+  const makeTrail = () => {
+    const g = new InstancedBufferGeometry();
+    g.setAttribute('position', new Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
+    g.setAttribute('aI', new InstancedBufferAttribute(new Float32Array(Array.from({ length: TRAIL }, (_, i) => i)), 1));
+    g.instanceCount = TRAIL;
+    owned.push(g);
+    const m = new Mesh(g, trailMat);
+    m.frustumCulled = false;
+    m.visible = false;
+    m.renderOrder = 4;
+    return m;
+  };
+  let invoice: Mesh | null = null, trail: Mesh | null = null;
+
   // — the crown's ring of light —
   const ringMat = new MeshBasicMaterial({ color: '#7fe6bd', transparent: true, depthWrite: false, side: DoubleSide, blending: NormalBlending, toneMapped: false });
   owned.push(ringMat);
@@ -155,11 +260,15 @@ export function createStory(host: LifeHost, lean: boolean): Story {
       const s = stopAt(units);
       // (The moment it is paid: once each time the journey comes to it from before.)
       if (s === PAID && stop !== PAID && stop >= 0) paidAt = now;
+      // (Sent the moment it is invoiced, from where your truck is then.)
+      if (s === INVOICED && stop !== INVOICED && stop >= 0 && Number.isFinite(x)) { sentAt = now; from.value.set(x, 0, y); }
       stop = s;
       truckX = x; truckY = y;
     },
     build() {
       if (!lean) { paper = makePaper(); scene.add(paper); }
+      invoice = makeInvoice(); trail = makeTrail();
+      scene.add(invoice, trail);
       for (let i = 0; i < 2; i++) {
         const r = new Mesh(ringGeo, ringMat);
         r.position.set(CROWN.x, CROWN.z - 3.5, CROWN.y);
@@ -173,6 +282,11 @@ export function createStory(host: LifeHost, lean: boolean): Story {
     update(seconds) {
       now = seconds;
       const dark = scene.userData.dark === true;
+      // — Invoiced —
+      const f = seconds - sentAt;
+      flightT.value = f;
+      dimU.value = dark ? 0.6 : 1;
+      if (invoice && trail) { invoice.visible = f >= 0 && f < FLIGHT; trail.visible = !lean && f >= 0 && f < FLIGHT + 0.8; }
       // — Paid —
       const t = seconds - paidAt;
       burstT.value = t;

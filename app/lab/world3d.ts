@@ -6,6 +6,7 @@
 //   zoom     the page's scale (the page uses 0.46 on a phone, 0.6 to 0.82 on a computer)  default 1.6
 //   theme    light | dark                                                               default light
 //   paid     seconds since the journey reached Paid (the customer's tower celebrates: world3d/story.ts)
+//   sent     seconds since it reached Invoiced (the invoice flies from the truck to the tower; give truck= in that step)
 //   t        the world's clock, in seconds (where the traffic, train... are)            default 20
 //   truck    a moment of the journey, in its units (miniature.ts: journeyAt), to show your truck at
 //   room     1: an empty showroom: every kind of vehicle in a row on bare ground, nothing else (turn: all turned
@@ -38,6 +39,7 @@
 import {
   buildWorld, iso, journeyAt, trafficInto, shuttleInto, forkLoadAt, trainAt, cloudAt, TRAFFIC, FORKLIFTS, WALKERS, FERRIES, CLOUDS,
   RAIL_Y, FREIGHT, OUR_LANE, TRAFFIC_AXLES, deckPose, loaderInto, type World, type Driving, type Shuttling,
+  STOP_AT,
 } from '../src/pages/marketing/miniature';
 import { Exhaust, poseRig, rigPose } from '../src/pages/marketing/world3d/rig';
 import { createWorld3D, makeMovers } from '../src/pages/marketing/world3d';
@@ -107,7 +109,7 @@ const truckAt = (u: number, follow: boolean) => {
   poseRig(OUR_LANE, m.tractor, m.trailer, m.coupled, pose);
   mv.rig.show(true);
   // (paid=s: the journey brought to Paid `s` seconds before the picture: world3d/story.ts.)
-  if (q.has('paid')) { w3.life.update(view.seconds! - num('paid', 0)); w3.life.story(0, pose.tractor.x, pose.tractor.y); }
+  if (q.has('paid') || q.has('sent')) { w3.life.update(view.seconds! - num(q.has('paid') ? 'paid' : 'sent', 0)); w3.life.story(0, pose.tractor.x, pose.tractor.y); if (q.has('sent')) w3.life.story(STOP_AT[5] + 1, pose.tractor.x, pose.tractor.y); }
   w3.life.story(u, pose.tractor.x, pose.tractor.y);
   mv.rig.drive(OUR_LANE, m.tractor, m.trailer, m.coupled, pose, stepped);
   stepped = 0;
@@ -175,7 +177,7 @@ if (room) {
   lifeAt(t);
   (['pickup', 'drop'] as const).forEach((at) => mv.freight[at].forEach((k, i) => { k.place(FREIGHT[at][i].x, FREIGHT[at][i].y, 0); k.show(true); }));
   if (q.has('jobt')) jobsAt(num('jobt', 0));
-  truckAt(num('truck', 0), q.get('follow') === '1');
+  truckAt(num('truck', q.has('sent') ? STOP_AT[5] : 0), q.get('follow') === '1');
 }
 
 w3.nature(num('nature', 1));

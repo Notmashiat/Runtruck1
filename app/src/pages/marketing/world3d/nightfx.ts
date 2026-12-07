@@ -7,10 +7,14 @@ import {
   ShaderMaterial, type Scene,
 } from 'three';
 import type { Tag } from '../miniature';
+import { BARE, FLIP, planOf } from './models/houseplans';
 
 // A cone of light: its apex (the lamp) at (x, y, z), its foot's middle on the ground at (fx, fy), `r` across
 // there, how strong, and how warm (1: a lamp's sodium yellow; 0: a floodlight's cool white).
 interface Cone { x: number; y: number; z: number; fx: number; fy: number; r: number; k: number; warm: number }
+// A pool of light on the ground: its middle, its half-sizes along x and y, how strong and how warm, and a seed
+// (a house's windows: put on and out slowly, now and then, over minutes).
+interface Pool { x: number; y: number; rx: number; ry: number; k: number; warm: number; blink: number }
 interface Halo { x: number; y: number; z: number; size: number; k: number; warm: number; fly: number }
 
 const SEGMENTS = 22;
@@ -27,13 +31,15 @@ export interface NightFx {
 }
 
 export function createNightFx(scene: Scene, lean: boolean): NightFx {
-  const cones: Cone[] = [], halos: Halo[] = [];
+  const cones: Cone[] = [], halos: Halo[] = [], pools: Pool[] = [];
+  const pool = (x: number, y: number, rx: number, ry: number, k: number, warm: number, blink = 0) => pools.push({ x, y, rx, ry, k, warm, blink });
   const owned: { dispose(): void }[] = [];
   const time = { value: 0 };
   let lamps = 0;
 
   const lamp = (x: number, y: number, z: number, r: number, k: number, warm: number, haloSize: number, fx = x, fy = y) => {
     cones.push({ x, y, z, fx, fy, r, k, warm });
+    pool(fx, fy, r * 1.6, r * 1.6, 0.9 * k, warm);
     halos.push({ x, y, z: z - 0.1, size: haloSize, k: 0.9 * k, warm, fly: 0 });
   };
 
@@ -57,6 +63,26 @@ export function createNightFx(scene: Scene, lean: boolean): NightFx {
         for (const [u, v] of [[0.3, 0.33], [0.7, 0.33], [0.3, 0.72], [0.7, 0.72]]) lamp(tag.x + w * u, tag.y + d * v, z, 6.8, 0.75, 0.15, 3.4);
         break;
       }
+      case 'building': {
+        // Light from the lit windows spilling onto the pavement before the two faces the camera sees.
+        const w = tag.w ?? 20, d = tag.d ?? 20;
+        pool(tag.x + w / 2, tag.y + d + 2.6, w * 0.55, 4.2, 0.55, 1);
+        pool(tag.x + w + 2.6, tag.y + d / 2, 4.2, d * 0.55, 0.55, 1);
+        break;
+      }
+      case 'house': {
+        // Warm light from the front windows on the garden, and from the side's; one house in four with its
+        // lights going out and on again now and then.
+        const flags = tag.s ?? BARE, seed = tag.every ?? 0;
+        const b = planOf(tag.w ?? 0, (flags & FLIP) !== 0, (flags & BARE) !== 0, seed).blocks[0];
+        const blink = seed % 4 === 1 ? 1 + (seed % 13) : 0;
+        pool(tag.x + b.u + b.w / 2, tag.y + b.v + b.d + 1.8, b.w * 0.55, 2.8, 0.5, 1, blink);
+        pool(tag.x + b.u + b.w + 1.6, tag.y + b.v + b.d / 2, 2.4, b.d * 0.45, 0.32, 1, blink);
+        break;
+      }
+      case 'shelter':
+        pool(tag.x, tag.y, 4.5, 4.5, 0.7, 0.4);
+        break;
       case 'floodlight':
         lamp(tag.x, tag.y, 22.5, 16, 0.7, 0.2, 6);
         break;
@@ -191,9 +217,64 @@ export function createNightFx(scene: Scene, lean: boolean): NightFx {
     return mesh;
   };
 
+  // — the pools: soft light on the ground, each its own flat quad just over it —
+  const poolMesh = () => {
+    const g = new InstancedBufferGeometry();
+    g.setAttribute('position', new Float32BufferAttribute([-1, 0, -1, 1, 0, -1, 1, 0, 1, -1, 0, -1, 1, 0, 1, -1, 0, 1], 3));
+    const a = new Float32Array(pools.length * 4), b = new Float32Array(pools.length * 4);
+    pools.forEach((p, i) => {
+      a.set([p.x, p.y, p.rx, p.ry], i * 4);
+      b.set([p.k, p.warm, p.blink, 0], i * 4);
+    });
+    g.setAttribute('iA', new InstancedBufferAttribute(a, 4));
+    g.setAttribute('iB', new InstancedBufferAttribute(b, 4));
+    g.instanceCount = pools.length;
+    const m = new ShaderMaterial({
+      transparent: true, depthWrite: false, blending: AdditiveBlending, toneMapped: false,
+      polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
+      uniforms: { uTime: time, uWarm: { value: new Color('#ffb35c') }, uCool: { value: new Color('#cfe8ff') } },
+      vertexShader: /* glsl */`
+        uniform float uTime;
+        attribute vec4 iA;
+        attribute vec4 iB;
+        varying vec2 vXy;
+        varying vec3 vLook;
+        void main() {
+          vXy = position.xz;
+          float on = 1.0;
+          if ( iB.z > 0.0 ) {
+            // (Off for a while every few minutes, faded out and in over some seconds: someone gone to bed, or back.)
+            float c = fract( uTime / ( 140.0 + 23.0 * iB.z ) + iB.z * 0.37 );
+            on = 1.0 - smoothstep( 0.55, 0.6, c ) * ( 1.0 - smoothstep( 0.85, 0.9, c ) );
+          }
+          vLook = vec3( iB.x * on, iB.y, 0.0 );
+          vec3 p = vec3( iA.x + position.x * iA.z, 0.45, iA.y + position.z * iA.w );
+          gl_Position = projectionMatrix * viewMatrix * vec4( p, 1.0 );
+        }`,
+      fragmentShader: /* glsl */`
+        uniform vec3 uWarm;
+        uniform vec3 uCool;
+        varying vec2 vXy;
+        varying vec3 vLook;
+        void main() {
+          float r = length( vXy );
+          if ( r >= 1.0 ) discard;
+          float f = exp( -r * r * 3.2 ) * ( 1.0 - r * r );
+          gl_FragColor = vec4( mix( uCool, uWarm, vLook.y ) * f * vLook.x * 0.85, 1.0 );
+        }`,
+    });
+    const mesh = new Mesh(g, m);
+    mesh.frustumCulled = false;
+    mesh.renderOrder = 2;
+    mesh.userData.glow = true;
+    owned.push(g, m);
+    return mesh;
+  };
+
   return {
     note,
     build() {
+      if (pools.length) scene.add(poolMesh());
       if (cones.length && !lean) scene.add(coneMesh());
       if (halos.length) scene.add(haloMesh());
     },
