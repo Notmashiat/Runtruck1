@@ -96,6 +96,27 @@
 }
 @media (max-width: 60rem) { :root { --hm-gutter: 24px; --hm-section-gap-s: 80px; --hm-section-gap: 96px; --hm-section-gap-l: 120px; } }
 @media (max-width: 40rem) { :root { --hm-gutter: 16px; --hm-section-gap-s: 56px; --hm-section-gap: 72px; --hm-section-gap-l: 96px; --hm-gap-columns: 16px; } }
+/* One design for every monitor. On a computer (the two-column layout) the page is drawn for a window 1440 by 810
+   and shown larger or smaller with the window, like a picture: --hm-u is one px of that design on this screen
+   (the window's width over 1440, or its height over 810 where that is less: a window wider than 16:9 keeps the
+   design to its middle). Every size below is that many of it, so a 1280 by 720 laptop, 1920 by 1080 and 2560 by
+   1440 show the same page, never a closer crop of it. The world behind is scaled by the same rule
+   (pages/marketing/JourneyWorld.tsx: scalesFor). It stops shrinking at three quarters (words must stay readable
+   in a small window) and growing at three times. Phones and tablets keep their own layout, in px. */
+:root { --hm-u: 1px; }
+@media (min-width: 60.01rem) {
+  :root {
+    --hm-u: clamp(0.75px, min(100vw / 1440, 100vh / 810), 3px);
+    --hm-space-3xs: calc(2 * var(--hm-u)); --hm-space-2xs: calc(4 * var(--hm-u)); --hm-space-xs: calc(8 * var(--hm-u)); --hm-space-sm: calc(12 * var(--hm-u)); --hm-space-md: calc(16 * var(--hm-u)); --hm-space-lg: calc(24 * var(--hm-u)); --hm-space-xl: calc(40 * var(--hm-u)); --hm-space-2xl: calc(64 * var(--hm-u)); --hm-space-3xl: calc(96 * var(--hm-u)); --hm-space-4xl: calc(144 * var(--hm-u));
+    --hm-text-xs: calc(13 * var(--hm-u)); --hm-text-sm: calc(14 * var(--hm-u)); --hm-text-md: calc(16 * var(--hm-u)); --hm-text-lg: calc(20 * var(--hm-u)); --hm-text-xl: calc(25 * var(--hm-u)); --hm-text-2xl: calc(31.25 * var(--hm-u)); --hm-text-3xl: calc(39.06 * var(--hm-u));
+    /* (What the fluid sizes come to at 1440 px wide.) */
+    --hm-text-display-s: calc(60 * var(--hm-u)); --hm-text-display: calc(67.84 * var(--hm-u));
+    --hm-text-section: calc(52 * var(--hm-u)); --hm-text-title: calc(24.8 * var(--hm-u)); --hm-text-lead: calc(20.24 * var(--hm-u));
+    --hm-container: calc(1440 * var(--hm-u)); --hm-gutter: calc(64 * var(--hm-u)); --hm-gap-columns: calc(32 * var(--hm-u)); --hm-section-gap-s: calc(120 * var(--hm-u)); --hm-section-gap: calc(144 * var(--hm-u)); --hm-section-gap-l: calc(176 * var(--hm-u));
+    --hm-radius-card: calc(20 * var(--hm-u)); --hm-radius-shot: calc(14 * var(--hm-u));
+    --hm-nav-h: calc(64 * var(--hm-u));
+  }
+}
 
 /* — the base the Floor decides, scoped — */
 html:has(.hm), html:has(.hm) body { overflow-x: clip; background: var(--hm-doc-paper); color-scheme: light; }
@@ -365,7 +386,7 @@ html:has(.hm) { scroll-padding-top: 96px; scrollbar-color: var(--hm-doc-muted) v
 .jw-card .jw-soon { font-size: var(--hm-text-sm); padding: var(--hm-space-xs) var(--hm-space-sm); border: 1px dashed var(--hm-color-rule); border-radius: var(--hm-radius-sm, 10px); }
 .jw-soon b { display: inline-block; margin-right: 0.4em; color: var(--hm-color-field); font-weight: 600; }
 .jw-hero { width: min(600px, 100%); max-width: none; gap: var(--hm-space-lg); }
-@media (min-width: 60.01rem) { .jw-hero { width: 600px; } }
+@media (min-width: 60.01rem) { .jw-hero { width: calc(600 * var(--hm-u)); } }
 .jw-hero h2 { color: var(--hm-color-field); }
 
 .jw-screens { grid-area: screen; display: grid; align-self: center; }
@@ -495,6 +516,33 @@ html:has(.hm) { scroll-padding-top: 96px; scrollbar-color: var(--hm-doc-muted) v
   .jw-steps span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .jw-steps button { padding: 0; width: 44px; justify-content: center; }
   .jw-steps { width: 100%; justify-content: space-between; }
+}
+
+/* On a computer, the sizes above that are given in px or by the window's width, as so many of the design's own
+   px instead (--hm-u, at the top): the bar, the opening and How it works are one design, larger or smaller with
+   the monitor. (At 1440 px wide each is what it was.) */
+@media (min-width: 60.01rem) {
+  .hm-btn { min-height: calc(48 * var(--hm-u)); }
+  .hm-logo { height: calc(26 * var(--hm-u)); }
+  .hm-nav-act .hm-btn { min-height: calc(44 * var(--hm-u)); }
+  .hm .hm-theme { --ts-w: calc(60 * var(--hm-u)); --ts-h: calc(32 * var(--hm-u)); padding: 0 calc(9 * var(--hm-u)); font-size: calc(13 * var(--hm-u)); }
+  .hm .hm-theme .ui-theme-knob { top: calc(2 * var(--hm-u) - 1px); left: calc(2 * var(--hm-u) - 1px); width: calc(26 * var(--hm-u)); height: calc(26 * var(--hm-u)); }
+  .hm .hm-theme.is-dark .ui-theme-knob { transform: translateX(calc(28 * var(--hm-u))); }
+  .hm .hm-theme .ui-theme-knob-face { font-size: calc(13 * var(--hm-u)); }
+  .hm-top { bottom: calc(var(--hm-space-lg) + 116 * var(--hm-u)); width: calc(52 * var(--hm-u)); height: calc(52 * var(--hm-u)); }
+  .hm-hero-in { grid-template-columns: auto minmax(0, calc(640 * var(--hm-u))) auto; }
+  .hm-truck { height: min(62svh, calc(560 * var(--hm-u))); }
+  .hm-trailer { height: calc(min(62svh, calc(560 * var(--hm-u))) * 89 / 151); }
+  .hm .hm-hero-word { width: calc(432 * var(--hm-u)); }
+  .hm-hero h1 { font-size: calc(77.76 * var(--hm-u)); }
+  .jw-card { max-width: calc(520 * var(--hm-u)); }
+  .jw-card h2 { font-size: calc(39.04 * var(--hm-u)); }
+  .jw-card .jw-soon { border-radius: calc(10 * var(--hm-u)); }
+  .jw-steps button, .jw-acts .hm-btn { min-height: calc(44 * var(--hm-u)); }
+  .jw-next { min-width: calc(192 * var(--hm-u)); }
+  .jw-next::after { border-width: calc(3 * var(--hm-u)); }
+  .jw-spot { border-radius: calc(10 * var(--hm-u)); outline-width: calc(3 * var(--hm-u)); outline-offset: calc(2 * var(--hm-u)); }
+  .jw-pointer { font-size: calc(22 * var(--hm-u)); }
 }
 
 /* — the product — */

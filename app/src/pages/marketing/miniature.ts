@@ -400,6 +400,16 @@ export function cameraAt(units: number): number {
   }
   return sum / weight;
 }
+// How far out the camera may be at a moment of the journey (1: all the way out, as the page opens; 0: in): out
+// only where the page opens, with your truck at home, and less the further down the road the camera is (by
+// FAR_REACH units of it, not at all). So the world seen from far off is only ever the world about home.
+const FAR_REACH = 60;
+let cameraHome = NaN;
+export function farShare(units: number): number {
+  if (cameraHome !== cameraHome) cameraHome = cameraAt(0);
+  const t = Math.min(1, Math.abs(cameraAt(units) - cameraHome) / FAR_REACH);
+  return 1 - t * t * (3 - 2 * t);
+}
 export function journeyAt(units: number): Moment {
   const u = Math.min(UNITS, Math.max(0, units));
   const ph = phaseAt(u);
@@ -937,17 +947,19 @@ export function seenArea(): Seen {
   const cu = (u: number) => Math.min(nu - 1, Math.max(0, Math.floor((u - VIEW.u0) / SEEN_CELL)));
   const cv = (v: number) => Math.min(nv - 1, Math.max(0, Math.floor((v - VIEW.v0) / SEEN_CELL)));
   const p: Place = { x: 0, y: 0, yaw: 0 };
-  const stamp = (units: number, frames: [number, number, number, number][]) => {
+  // (The frames at a moment of the journey: the near ones, or, as far out as the camera may be there, the far
+  // ones and every one between: a frame grows by equal ratios as the camera goes out.)
+  const stamp = (units: number) => {
     alongInto(OUR_LANE, Math.min(ROUTE_LENGTH, Math.max(0, cameraAt(units))), p);
-    const u = p.x - p.y, v = p.x + p.y;
-    for (const [l, r, t, b] of frames) {
-      const a0 = cu(u - l / (COS * UNIT) - SEEN_MARGIN), a1 = cu(u + r / (COS * UNIT) + SEEN_MARGIN);
-      const b0 = cv(v - t / (UNIT / 2) - SEEN_MARGIN), b1 = cv(v + b / (UNIT / 2) + SEEN_MARGIN);
+    const u = p.x - p.y, v = p.x + p.y, out = farShare(units);
+    FRAMES.near.forEach((near, k) => {
+      const far = FRAMES.far[k], at = (i: number) => near[i] * (far[i] / near[i]) ** out;
+      const a0 = cu(u - at(0) / (COS * UNIT) - SEEN_MARGIN), a1 = cu(u + at(1) / (COS * UNIT) + SEEN_MARGIN);
+      const b0 = cv(v - at(2) / (UNIT / 2) - SEEN_MARGIN), b1 = cv(v + at(3) / (UNIT / 2) + SEEN_MARGIN);
       for (let j = b0; j <= b1; j++) grid.fill(1, j * nu + a0, j * nu + a1 + 1);
-    }
+    });
   };
-  stamp(0, FRAMES.far);
-  for (let units = 0; units <= UNITS + 8; units += 8) stamp(units, FRAMES.near);
+  for (let units = 0; units <= UNITS + 8; units += 4) stamp(units);
   let a0 = nu, a1 = -1, b0 = nv, b1 = -1, cells = 0;
   for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) if (grid[j * nu + i]) { cells++; a0 = Math.min(a0, i); a1 = Math.max(a1, i); b0 = Math.min(b0, j); b1 = Math.max(b1, j); }
   seenWas = {
