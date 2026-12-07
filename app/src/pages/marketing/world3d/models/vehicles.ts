@@ -724,11 +724,17 @@ function trailer(out: Shapes, lamps: Lamps = LIT, back = -9.65, c: Livery = YOUR
   // in the sill, the markers over the doors, and the guard below with its tape.
   box(out, back + 0.1, -2.56, 2.14, 0.16, 5.12, 6.5, 'steel');
   for (const s of [-1, 1]) {
-    box(out, back + 0.04, s > 0 ? 0.03 : -2.33, 2.86, 0.1, 2.3, 5.5, 'white');
-    for (const y of [0.62, 1.7]) out.rod([back + 0.0, s * y, 2.7], [back + 0.0, s * y, 8.5], 0.045, 'chrome', 4);
+    // (Your rolling trailer's doors swing open at the docks: drawn on their own, as trailerDoors has them.)
+    if (!rolling) {
+      box(out, back + 0.04, s > 0 ? 0.03 : -2.33, 2.86, 0.1, 2.3, 5.5, 'white');
+      for (const y of [0.62, 1.7]) out.rod([back + 0.0, s * y, 2.7], [back + 0.0, s * y, 8.5], 0.045, 'chrome', 4);
+      if (fine) for (const y of [0.62, 1.7]) { box(out, back - 0.04, s * y - 0.14, 4.2, 0.06, 0.28, 0.09, 'chrome'); for (const z of [2.72, 8.4]) box(out, back - 0.04, s * y - 0.09, z, 0.07, 0.18, 0.14, 'steel'); }
+    }
     if (fine) {
-      for (const y of [0.62, 1.7]) { box(out, back - 0.04, s * y - 0.14, 4.2, 0.06, 0.28, 0.09, 'chrome'); for (const z of [2.72, 8.4]) box(out, back - 0.04, s * y - 0.09, z, 0.07, 0.18, 0.14, 'steel'); }
-      for (const z of [3.3, 5.6, 7.9]) box(out, back + 0.0, s > 0 ? 2.3 : -2.52, z, 0.12, 0.22, 0.3, 'chrome');
+      for (const z of [3.3, 5.6, 7.9]) {
+        if (rolling) box(out, back - 0.07, s > 0 ? 2.5 : -2.78, z, 0.2, 0.28, 0.3, 'chrome');
+        else box(out, back + 0.0, s > 0 ? 2.3 : -2.52, z, 0.12, 0.22, 0.3, 'chrome');
+      }
     }
     box(out, back + 0.03, s > 0 ? 1.5 : -2.3, 2.3, 0.1, 0.8, 0.34, lamps.tail);
     box(out, back + 0.03, s > 0 ? 0.95 : -1.35, 2.3, 0.1, 0.4, 0.34, lamps.amber);
@@ -805,6 +811,47 @@ function trailerSignal(out: Shapes, s: number, back = -9.65) {
   const x0 = back + 0.25, len = 7.6 - x0;
   box(out, back - 0.01, s > 0 ? 0.95 : -1.35, 2.28, 0.05, 0.4, 0.38, 'signal');
   box(out, x0 + 0.5 * len - 0.16, s > 0 ? 2.62 : -2.67, 2.4, 0.32, 0.05, 0.2, 'signal');
+}
+
+// Your trailer's rear doors, which swing open at the docks (movers.ts: Rig.doors). Each is drawn about its hinge,
+// which stands just outside the trailer's rear corner (DOOR_HINGE, from the trailer's turning point), so that the
+// door can swing out round it through three quarters of a turn and lie folded back flat against the trailer's
+// side; `s` is its side (+1: toward +y). Shut, the two are drawn as part of the trailer's body ('doors'), so that
+// they ride on its springs with it; open, the body shows its hold behind them ('hold'), and the load at its tail
+// while there is one ('cargo').
+export const DOOR_HINGE = { x: -9.65 - 0.02, y: 2.72 };
+export function trailerDoor(out: Shapes, s: number, x = 0, y = 0) {
+  // (Its panel from 0.2 to 2.69 in from the hinge, toward the trailer's middle; its outer face toward -x.)
+  const y0 = y - s * 2.69, y1 = y - s * 0.2;
+  box(out, x + 0.06, Math.min(y0, y1), 2.86, 0.1, Math.abs(y1 - y0), 5.5, 'white');
+  if (fine) box(out, x + 0.03, Math.min(y0, y1) + 0.12, 3.0, 0.04, Math.abs(y1 - y0) - 0.24, 5.2, 'concrete');
+  for (const k of [0.62, 1.7]) {
+    const ry = y0 + s * k;
+    out.rod([x + 0.02, ry, 2.7], [x + 0.02, ry, 8.5], 0.045, 'chrome', 4);
+    if (fine) { box(out, x - 0.02, ry - 0.14, 4.2, 0.06, 0.28, 0.09, 'chrome'); for (const z of [2.72, 8.4]) box(out, x - 0.02, ry - 0.09, z, 0.07, 0.18, 0.14, 'steel'); }
+  }
+}
+function trailerDoorsShut(out: Shapes) {
+  for (const s of [-1, 1]) trailerDoor(out, s, DOOR_HINGE.x, s * DOOR_HINGE.y);
+}
+// The hold behind the doors, seen when they stand open: dark inside, its floor's bright plate at the sill and its
+// walls catching a little light at the edges.
+function trailerHold(out: Shapes, back = -9.65) {
+  box(out, back + 0.05, -2.36, 2.8, 0.05, 4.72, 5.6, 'dark');
+  box(out, back + 0.0, -2.36, 2.72, 0.12, 4.72, 0.14, 'steel');
+  for (const s of [-1, 1]) box(out, back + 0.03, s > 0 ? 2.1 : -2.36, 2.86, 0.04, 0.26, 5.5, 'concrete');
+  box(out, back + 0.03, -2.36, 8.1, 0.04, 4.72, 0.28, 'concrete');
+}
+// The load at the trailer's tail, seen through its open doors: a pallet of cartons, strapped, and one more behind.
+function trailerCargo(out: Shapes, back = -9.65) {
+  const x = back + 0.02;
+  box(out, x, -1.6, 2.86, 0.03, 3.2, 0.4, 'trunk');
+  for (let i = 0; i < 2; i++) for (let j = 0; j < 3; j++) {
+    const y = -1.55 + i * 1.6, z = 3.3 + j * 1.15;
+    box(out, x - 0.02 * ((i + j) % 2), y, z, 0.03, 1.5, 1.08, 'pallet');
+    box(out, x - 0.025, y + 0.05, z + 1.06, 0.03, 1.4, 0.04, 'trunk');
+  }
+  for (const y of [-0.9, 0.9]) box(out, x - 0.05, y - 0.06, 3.2, 0.02, 0.12, 3.5, 'canvas');
 }
 
 // — light on the road —
@@ -1189,7 +1236,7 @@ export interface Rolling {
   fan?: { at: [number, number, number]; draw: (out: Shapes) => void };
   // (Its lamps' light on the road by night: its headlamps' beam, if it has any, and its tail lamps' glow as it brakes.)
   glow?: { head?: (out: Shapes) => void; tail: (out: Shapes) => void };
-  lamps: { brake: (out: Shapes) => void; left: (out: Shapes) => void; right: (out: Shapes) => void };
+  lamps: { brake: (out: Shapes) => void; left: (out: Shapes) => void; right: (out: Shapes) => void; doors?: (out: Shapes) => void; hold?: (out: Shapes) => void; cargo?: (out: Shapes) => void };
 }
 const lampsOf = (brake: (out: Shapes) => void, signal: (out: Shapes, s: number) => void): Rolling['lamps'] =>
   ({ brake, left: (out) => signal(out, -1), right: (out) => signal(out, 1) });
@@ -1208,7 +1255,7 @@ export const ROLLING: Record<string, Rolling> = {
   trailer: {
     body: (out) => trailer(out, LIT, -9.65, YOURS, true),
     axles: [{ x: -9.65 + 4.6, track: RIG_TRACK - 0.02, kind: TWIN_WHEEL }, { x: -9.65 + 2.4, track: RIG_TRACK - 0.02, kind: TWIN_WHEEL }],
-    lamps: lampsOf((out) => trailerBrake(out), (out, s) => trailerSignal(out, s)),
+    lamps: { ...lampsOf((out) => trailerBrake(out), (out, s) => trailerSignal(out, s)), doors: trailerDoorsShut, hold: (out) => trailerHold(out), cargo: (out) => trailerCargo(out) },
     fan: { at: [FAN_AT[0] + 0.03, FAN_AT[1], FAN_AT[2]], draw: reeferFan },
     glow: { tail: glowOf(0, -9.7, 2.3, 0).tail },
   },

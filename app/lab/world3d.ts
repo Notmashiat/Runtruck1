@@ -158,7 +158,11 @@ if (room) {
   const yaw = (num('turn', 0) * Math.PI) / 180, c = Math.cos(yaw), s = Math.sin(yaw);
   const back = 8.3 + (q.get('apart') === '1' ? 14 : 0);
   mv.rig.show(true);
-  mv.rig.stand({ x: x - 44, y, yaw }, { x: x - 44 - back * c, y: y - back * s, yaw }, (num('steer', 0) * Math.PI) / 180, q.get('lamps') === '1');
+  // (doors=0..1: its trailer's rear doors that far open; cargo=1: a load at its tail.)
+  mv.rig.doors(num('doors', 0), q.get('cargo') === '1');
+  // (rigdx, rigdy: where the rig stands from the view's middle.)
+  const rx = x + num('rigdx', -44), ry = y + num('rigdy', 0);
+  mv.rig.stand({ x: rx, y: ry, yaw }, { x: rx - back * c, y: ry - back * s, yaw }, (num('steer', 0) * Math.PI) / 180, q.get('lamps') === '1');
   if (q.get('lamps') === '1') for (const half of [mv.tractor, mv.trailer]) for (const part of ['brake', 'left', 'right']) half.part(part, true);
   const row = [mv.loaders.pickup, mv.freight.pickup[0], mv.people[0], mv.boats[0]];
   row.forEach((m, i) => { m.show(true); m.fade(1); m.place(x - 26 + i * 10, y, yaw); });

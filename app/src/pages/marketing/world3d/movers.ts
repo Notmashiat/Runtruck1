@@ -7,7 +7,7 @@ import {
 } from '../miniature';
 import type { Shapes } from './geometry';
 import { plain } from './models/common';
-import { ROLLING, VEHICLES, rollingWheel, type Rolling } from './models/vehicles';
+import { DOOR_HINGE, ROLLING, VEHICLES, rollingWheel, trailerDoor, type Rolling } from './models/vehicles';
 import { alongInto, type Path, type Place } from './path';
 import type { RigPose } from './rig';
 import type { Mover, World3D } from './scene';
@@ -178,6 +178,9 @@ export interface Rig {
   // Standing somewhere (a bench's picture): its two halves put there, its front wheels turned by `steer`.
   stand(tractor: Place, trailer: Place, steer?: number, lit?: boolean): void;
   show(on: boolean): void;
+  // Its trailer's rear doors (docks.ts): how far open, 0 shut to 1 folded back against its sides (the right one a
+  // little ahead of the left), and whether a load stands at its tail to be seen through them. Put before drive.
+  doors(open: number, cargo: boolean): void;
 }
 // The traffic, each of TRAFFIC by its place in that list.
 export interface Fleet {
@@ -217,6 +220,25 @@ export function makeMovers(w3: World3D, world: World): Movers {
   // Your rig.
   const sky: Sky = { night: false };
   const cab = new Vehicle(w3, ROLLING.tractor, RIG_RIDE, sky), box = new Vehicle(w3, ROLLING.trailer, BOX_RIDE, sky);
+  // (The trailer's doors, each about its hinge, while they are open; shut, they are the body's own.)
+  const doors = [1, -1].map((s) => w3.mover({ draw: (out) => trailerDoor(out, s) }));
+  let doorsOpen = 0, cargo = false, rigShown = true;
+  const placeDoors = (b: Place) => {
+    const shut = doorsOpen <= 0;
+    box.body.part('doors', shut);
+    box.body.part('hold', !shut);
+    box.body.part('cargo', !shut && cargo);
+    const c = Math.cos(b.yaw), s = Math.sin(b.yaw);
+    for (let i = 0; i < 2; i++) {
+      const side = i ? -1 : 1, d = doors[i];
+      d.show(!shut && rigShown);
+      if (shut) continue;
+      // (Each swings through three quarters of a turn, eased in and out; the right one leads by a little.)
+      const k = Math.min(1, Math.max(0, doorsOpen * 1.25 - (i ? 0.25 : 0))), e = k * k * (3 - 2 * k);
+      const hx = DOOR_HINGE.x, hy = side * DOOR_HINGE.y;
+      d.place(b.x + c * hx - s * hy, b.y + s * hx + c * hy, b.yaw - side * e * Math.PI * 1.5);
+    }
+  };
   const rig: Rig = {
     drive(route, tractor, _trailer, coupled, pose, dt) {
       const t = pose.tractor, b = pose.trailer;
@@ -236,14 +258,17 @@ export function makeMovers(w3: World3D, world: World): Movers {
       cab.tail = !coupled;
       cab.move(t.x, t.y, t.yaw, dt, 0, 0, steer, signal);
       box.move(b.x, b.y, b.yaw, dt, 0, 0, 0, signal, coupled, cab.braking);
+      placeDoors(b);
     },
+    doors(open, load) { doorsOpen = open; cargo = load; },
     stand(tractor, trailer, steer = 0, lit = false) {
       cab.rest(); box.rest();
       cab.tail = false;
       cab.move(tractor.x, tractor.y, tractor.yaw, 0, 0, 0, steer, 0, lit, lit);
       box.move(trailer.x, trailer.y, trailer.yaw, 0, 0, 0, 0, 0, lit, lit);
+      placeDoors(trailer);
     },
-    show(on) { cab.show(on); box.show(on); },
+    show(on) { cab.show(on); box.show(on); rigShown = on; for (const d of doors) d.show(on && doorsOpen > 0); },
   };
   // The traffic: on a phone its wheels stand on its bodies, and do not roll.
   const lean = w3.quality === 'lean';
