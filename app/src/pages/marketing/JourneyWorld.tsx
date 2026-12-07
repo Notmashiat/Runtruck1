@@ -996,7 +996,7 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
       if (mv) {
         const m3 = mv;
         // (Where the journey is, for what happens at its steps: world3d/story.ts.)
-        if (w3) w3.life.story(e.u, rigs[0].tractor.x, rigs[0].tractor.y);
+        if (w3) w3.life.story(e.u, rigs[0].tractor.x, rigs[0].tractor.y, rigs[0].tractor.yaw);
         // (Each where its timetable has it, unless your rig, about to move either way, or one held up ahead
         // of it, is in its way: then it waits.)
         // (Standing, with the page still where it stopped, it cannot set off: then only where it is counts.)

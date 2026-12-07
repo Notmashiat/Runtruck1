@@ -110,7 +110,7 @@ const truckAt = (u: number, follow: boolean) => {
   mv.rig.show(true);
   // (paid=s: the journey brought to Paid `s` seconds before the picture: world3d/story.ts.)
   if (q.has('paid') || q.has('sent')) { w3.life.update(view.seconds! - num(q.has('paid') ? 'paid' : 'sent', 0)); w3.life.story(0, pose.tractor.x, pose.tractor.y); if (q.has('sent')) w3.life.story(STOP_AT[5] + 1, pose.tractor.x, pose.tractor.y); }
-  w3.life.story(u, pose.tractor.x, pose.tractor.y);
+  w3.life.story(u, pose.tractor.x, pose.tractor.y, pose.tractor.yaw);
   mv.rig.drive(OUR_LANE, m.tractor, m.trailer, m.coupled, pose, stepped);
   stepped = 0;
   if (follow) {

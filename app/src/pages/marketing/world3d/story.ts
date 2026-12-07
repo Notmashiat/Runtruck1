@@ -31,7 +31,8 @@ const FLIGHT = 3.6, TRAIL = 28;
 
 export interface Story {
   // The page's moment (units along the journey, miniature.ts) and where your tractor is.
-  at(units: number, x: number, y: number): void;
+  // (`yaw`: the way your tractor faces there, for its headlights.)
+  at(units: number, x: number, y: number, yaw?: number): void;
   build(): void;
   update(seconds: number): void;
   dispose(): void;
@@ -40,7 +41,7 @@ export interface Story {
 export function createStory(host: LifeHost, lean: boolean): Story {
   const { scene } = host;
   const owned: { dispose(): void }[] = [];
-  let now = 0, stop = -1, paidAt = -1e9, truckX = NaN, truckY = 0;
+  let now = 0, stop = -1, paidAt = -1e9, truckX = NaN, truckY = 0, truckYaw = NaN;
   const burstT = { value: 99 };
   let sentAt = -1e9;
   const flightT = { value: 99 }, from = { value: new Vector3() }, dimU = { value: 1 };
@@ -295,14 +296,14 @@ export function createStory(host: LifeHost, lean: boolean): Story {
   let planeFrom = -1e9, px = 0, py = 0;
 
   return {
-    at(units, x, y) {
+    at(units, x, y, facing) {
       const s = stopAt(units);
       // (The moment it is paid: once each time the journey comes to it from before.)
       if (s === PAID && stop !== PAID && stop >= 0) paidAt = now;
       // (Sent the moment it is invoiced, from where your truck is then.)
       if (s === INVOICED && stop !== INVOICED && stop >= 0 && Number.isFinite(x)) { sentAt = now; from.value.set(x, 0, y); }
       stop = s;
-      truckX = x; truckY = y;
+      truckX = x; truckY = y; truckYaw = facing ?? NaN;
     },
     build() {
       if (!lean) { paper = makePaper(); scene.add(paper); }
@@ -332,7 +333,10 @@ export function createStory(host: LifeHost, lean: boolean): Story {
         // (Its heading from how it moved, when it moved enough to say; eased, so a turn swings the light.)
         // (Backing, it moves against its heading: then the heading stays. First seen, or jumped to another
         // place by the page, its heading is its lane's there.)
-        if (!Number.isFinite(lastX) || moved >= 20) yaw = alongInto(OUR_LANE, distanceTo(OUR_LANE, { x: truckX, y: truckY }), lanePlace).yaw;
+        // (Told which way the tractor faces, the light is simply there: forwards, backing or turning on the spot,
+        // it points where the cab does. The guess from its movement is only for a caller that does not say.)
+        if (Number.isFinite(truckYaw)) yaw = truckYaw;
+        else if (!Number.isFinite(lastX) || moved >= 20) yaw = alongInto(OUR_LANE, distanceTo(OUR_LANE, { x: truckX, y: truckY }), lanePlace).yaw;
         else if (moved > 0.02) {
           let to = Math.atan2(dy, dx) - yaw;
           to -= Math.round(to / (Math.PI * 2)) * Math.PI * 2;
