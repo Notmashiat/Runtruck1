@@ -296,7 +296,7 @@ const CART: Pt2 = [356.5, 372];
 // (The queue: before the counter, and the place behind; the way the served one walks round and back; seconds each
 // is served, and to step up.)
 const QUEUE_AT: Pt2[] = [[CART[0] - 0.2, CART[1] + 2.1], [CART[0] - 0.2, CART[1] + 3.6]];
-const QUEUE = 9, STEP_UP = 1.6;
+const QUEUE = 9, STEP_UP = 1.6, LEAVE = 1.4;
 // The suburb's rows four and five (miniature.ts: rows of plots at y 360 + 32 j, each with its lane at +18.5..22.5;
 // the lane down their east end at x 290..292.9; and the van's own link at their west end, x 117.5..122).
 const VAN_LOOP: Pt2[] = [[291.4, 508.5], [119.8, 508.5], [119.8, 540.5], [291.4, 540.5]];
@@ -667,9 +667,10 @@ export function createRounds(kit: Kit): Rounds {
           for (let k = 0; k < 3; k++) {
             const i = 2 + k, tau = (((t + k * QUEUE) % (3 * QUEUE)) + 3 * QUEUE) % (3 * QUEUE);
             let qx = QUEUE_AT[0][0], qy = QUEUE_AT[0][1], yaw = -Math.PI / 2, sw = 0, arm = 0.05;
-            if (tau < QUEUE - STEP_UP) arm = 0.1 + 1.2 * ease((tau - 2) / 0.6) * (1 - ease((tau - 5) / 0.6));
+            if (tau < QUEUE - STEP_UP - LEAVE) arm = 0.1 + 1.2 * ease((tau - 2) / 0.6) * (1 - ease((tau - 5) / 0.6));
             else if (tau < 2 * QUEUE) {
-              const d = ((tau - (QUEUE - STEP_UP)) / (QUEUE + STEP_UP)) * queueWay.length;
+              // (Away a little before the next steps up, so the two never meet at the counter.)
+              const d = ((tau - (QUEUE - STEP_UP - LEAVE)) / (QUEUE + STEP_UP + LEAVE)) * queueWay.length;
               alongInto(queueWay, d, place);
               qx = place.x; qy = place.y; yaw = place.yaw; sw = Math.sin(d * 2.3); arm = 0.9;
             } else {
