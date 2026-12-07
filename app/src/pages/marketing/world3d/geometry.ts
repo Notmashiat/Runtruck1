@@ -35,32 +35,79 @@ export class Shapes {
   // toward the plain's own colour, at each corner, 0..1. Taken from a geometry's own 'meadow' attribute, if it
   // has one; 0 for everything else. Kept only once something has it.)
   private meadow: number[] | null = null;
+  // (Which corners make each triangle, once anything shared its corners between triangles (`smooth`): until then
+  // every three corners in a row are a triangle of their own, and no list is kept.)
+  private idx: number[] | null = null;
 
   get size() { return this.pos.length / 3; }
 
   // Adds a geometry (in the 3D drawing's own coordinates), moved by `m`, painted with `paint`; `thin`, how thin
   // the shape is (see above; 0 for not thin).
   add(g: BufferGeometry, m: Matrix4, paint: Paint, thin = 0) {
-    const geo = g.index ? g.toNonIndexed() : g;
+    this.put(g, m, paint, thin, false);
+  }
+
+  // A smooth shape: a geometry whose triangles share their corners (indexed), each corner's normal the mean of
+  // the surface round it, so it shades as one smooth surface with no facets. It may say, per corner, which of
+  // several materials it has (a `part` attribute: 0, 1, ... into `paint`, a list; the parts must not share
+  // corners) and a little lighter or darker (`tone`: -0.45..0.45, as `tone` below has it). `k`: all of it a
+  // little lighter or darker still (as `tone`).
+  smooth(g: BufferGeometry, m: Matrix4, paint: MaterialName | readonly MaterialName[], k = 0) {
+    this.put(g, m, paint, 0, true, k);
+  }
+
+  private put(g: BufferGeometry, m: Matrix4, paint: Paint | readonly MaterialName[], thin: number, keep: boolean, k = 0) {
+    const shared = keep && g.index !== null;
+    const geo = g.index && !shared ? g.toNonIndexed() : g;
+    const base = this.size;
+    if (shared && !this.idx) this.idx = Array.from({ length: base }, (_, i) => i);
     const p = geo.getAttribute('position'), q = geo.getAttribute('normal');
+    const part = Array.isArray(paint) ? geo.getAttribute('part') : null, tn = geo.getAttribute('tone');
+    const list = Array.isArray(paint) ? (paint as readonly MaterialName[]) : null;
+    const lift = k * 10;
     const mw = geo.getAttribute('meadow');
     if (mw && !this.meadow) this.meadow = new Array<number>(this.pos.length / 3 * 2).fill(0);
     const meadow = this.meadow;
     nm.getNormalMatrix(m);
-    const one = typeof paint === 'string' ? M[paint] : -1;
-    for (let i = 0; i < p.count; i++) {
+    const one = typeof paint === 'string' ? M[paint] : list ? -2 : -1;
+    // (Plain arrays of numbers, as most shapes have: read straight from them, a good deal faster than one corner
+    // at a time through the attribute; the same arithmetic.)
+    const pa = p.array, na = q.array;
+    if (one !== -1 && pa instanceof Float32Array && na instanceof Float32Array && (!mw || mw.array instanceof Float32Array)) {
+      const e = m.elements, k3 = nm.elements, wa = mw ? mw.array : null;
+      const pr = part ? part.array : null, ta = tn ? tn.array : null;
+      for (let i = 0; i < p.count; i++) {
+        const x = pa[i * 3], y = pa[i * 3 + 1], z = pa[i * 3 + 2];
+        this.pos.push(e[0] * x + e[4] * y + e[8] * z + e[12], e[1] * x + e[5] * y + e[9] * z + e[13], e[2] * x + e[6] * y + e[10] * z + e[14]);
+        const a = na[i * 3], b = na[i * 3 + 1], c = na[i * 3 + 2];
+        const nx = k3[0] * a + k3[3] * b + k3[6] * c, ny = k3[1] * a + k3[4] * b + k3[7] * c, nz = k3[2] * a + k3[5] * b + k3[8] * c;
+        const l = 1 / (Math.sqrt(nx * nx + ny * ny + nz * nz) || 1);
+        this.nor.push(nx * l, ny * l, nz * l);
+        this.thin.push(thin);
+        if (meadow) meadow.push(wa ? wa[i * 2] : 0, wa ? wa[i * 2 + 1] : 0);
+        const mi = one >= 0 ? one : M[list![pr ? Math.round(pr[i]) : 0]];
+        this.mat.push(mi + Math.max(-0.45, Math.min(0.45, (ta ? ta[i] : 0) + lift)));
+      }
+    } else for (let i = 0; i < p.count; i++) {
       v.fromBufferAttribute(p, i).applyMatrix4(m);
       n.fromBufferAttribute(q, i).applyMatrix3(nm).normalize();
       this.pos.push(v.x, v.y, v.z);
       this.nor.push(n.x, n.y, n.z);
       this.thin.push(thin);
       if (meadow) meadow.push(mw ? mw.getX(i) : 0, mw ? mw.getY(i) : 0);
-      if (one >= 0) this.mat.push(one);
-      else {
+      if (one >= 0 && !tn && !lift) this.mat.push(one);
+      else if (one !== -1) {
+        const mi = one >= 0 ? one : M[list![part ? Math.round(part.getX(i)) : 0]];
+        this.mat.push(mi + Math.max(-0.45, Math.min(0.45, (tn ? tn.getX(i) : 0) + lift)));
+      } else {
         const pp = paint as Exclude<Paint, string>;
         this.mat.push(M[n.y > 0.5 ? pp.top : n.y < -0.5 && pp.bottom ? pp.bottom : pp.side]);
       }
     }
+    if (shared) {
+      const ix = g.index!.array, out = this.idx!;
+      for (let i = 0; i < ix.length; i++) out.push(base + ix[i]);
+    } else if (this.idx) for (let i = base; i < this.size; i++) this.idx.push(i);
     if (geo !== g) geo.dispose();
   }
 
@@ -112,7 +159,7 @@ export class Shapes {
   // Everything added, moved by `m` (in the 3D drawing's coordinates), into another Shapes.
   into(other: Shapes, m: Matrix4) {
     const g = this.geometry();
-    other.add(g, m, 'white');
+    other.put(g, m, 'white', 0, true);
     // (Keeps each surface's own material.)
     const at = other.mat.length - this.mat.length;
     for (let i = 0; i < this.mat.length; i++) {
@@ -140,6 +187,7 @@ export class Shapes {
       for (let i = 0; i < mw.length; i++) mw[i] = Math.round(Math.min(1, Math.max(0, meadow[i] ?? 0)) * 255);
       g.setAttribute('meadow', new BufferAttribute(mw, 2, true));
     }
+    if (this.idx) g.setIndex(this.idx);
     g.computeBoundingSphere();
     g.computeBoundingBox();
     return g;
