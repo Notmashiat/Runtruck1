@@ -91,6 +91,10 @@ export function heightAt(t: Terrain, x: number, y: number): number {
   // Rolling ground on the slopes: broad swells and hollows, none at the foot.
   const roll = (noise(x / 30, y / 30, 3) - 0.5) * 11 + (noise(x / 13, y / 13, 4) - 0.5) * 3;
   h += roll * smooth(3, 22, edge) * Math.min(1, h / 10);
+  // Ridges and gullies, higher up: spurs running down from the heights with clefts between them, as weather
+  // carves a mountain (sharp crests where the noise is middling, rounded hollows between).
+  const rn = noise(x / 24, y / 24, 13), crest = 1 - Math.abs(rn * 2 - 1);
+  h += (crest * crest - 0.42) * 6.5 * smooth(8, 30, edge) * Math.min(1, h / 20);
   return Math.max(0, h) - SINK;
 }
 

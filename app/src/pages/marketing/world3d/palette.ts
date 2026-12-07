@@ -78,6 +78,9 @@ export const MATERIALS = [
   'curtain', 'curtainoff', 'spandrel', 'mullion', 'stone', 'lobby', 'aviation', 'interior', 'curtainsky',
   // (A dock's signal lamp showing go, in the brand's mint: it shines by day too, as a stop lamp does.)
   'golamp',
+  // (Nature: a birch's pale bark; a mountain's scree, where its meadow thins over the rock in two steps; and old
+  // snow, greyed with grit, round the edge of a snow cap: so meadow, rock and snow grade into one another.)
+  'birch', 'scree', 'scree2', 'firn',
 ] as const;
 export type MaterialName = (typeof MATERIALS)[number];
 export const M = Object.fromEntries(MATERIALS.map((m, i) => [m, i])) as Record<MaterialName, number>;
@@ -138,6 +141,7 @@ const DAY: Theme = {
     aviation: { albedo: '#d2412e', glow: '#ff3a22', strength: 0.5, rough: 0.3 }, interior: { albedo: '#d8c79e', glow: '#ffdca0', strength: 0.12 },
     curtainsky: { albedo: '#86b4ae', rough: 0.05, spec: 2.4 },
     golamp: { albedo: '#5dffb4', glow: '#3dffa2', strength: 1.2, rough: 0.3 },
+    birch: { albedo: '#e6e2d8', rough: 0.85 }, scree: { albedo: '#b9cfac' }, scree2: { albedo: '#b9c1ac' }, firn: { albedo: '#dcdbd5' },
   },
 };
 
@@ -195,6 +199,7 @@ const NIGHT: Theme = {
     aviation: { albedo: '#c8301f', glow: '#ff1e0a', strength: 2.6, rough: 0.3 }, interior: { albedo: '#5a4a34', glow: '#ffcf86', strength: 1.5 },
     curtainsky: { albedo: '#14282a', glow: '#ffc372', strength: 1.05, rough: 0.1, spec: 1.8 },
     golamp: { albedo: '#5dffb4', glow: '#3dffa2', strength: 3.2, rough: 0.3 },
+    birch: { albedo: '#7f8784', rough: 0.85 }, scree: { albedo: '#324b43' }, scree2: { albedo: '#3c4e4a' }, firn: { albedo: '#7a8589' },
   },
 };
 
