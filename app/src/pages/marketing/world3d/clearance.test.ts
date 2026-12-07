@@ -133,7 +133,8 @@ function goes(what: string, way: { x: number; y: number }[], loop: boolean, radi
   lasting(what, seems, out);
 }
 const pts = (w: readonly (readonly number[])[]) => w.map(([x, y]) => ({ x, y }));
-const PERSON = { hl: 0.35, hw: 0.35, h: 1.75 };
+// (A person: 3.7 tall, about 1.4 across from hand to hand, 0.9 from toe to heel: models/figures.ts.)
+const PERSON = { hl: 0.45, hw: 0.72, h: 3.7 };
 const report = (m: Map<string, string>) => [...m].map(([k, v]) => `${k}: ${v}`);
 
 describe('what moves keeps clear of what stands', () => {
@@ -225,11 +226,11 @@ describe('what moves keeps clear of what stands', () => {
 });
 
 describe('people keep a body\'s width from each other', () => {
-  it('no two ways that run side by side are less than a unit apart, nor the dog walker\'s and theirs', () => {
+  it('no two ways that run side by side are less than two people\'s width apart, nor the dog walker\'s and theirs', () => {
     const ways: { what: string; way: (readonly number[])[] }[] = [...WALKS.map((w, i) => ({ what: `walk ${i}`, way: w.way as (readonly number[])[] })), { what: 'dog walk', way: DOG_WALK as (readonly number[])[] }];
     const hits: string[] = [];
     for (let i = 0; i < ways.length; i++) for (let j = i + 1; j < ways.length; j++) {
-      const gap = ways[j].what === 'dog walk' ? 2.2 : 1.0; // (the dog trots at the walker's side)
+      const gap = ways[j].what === 'dog walk' ? 2.4 : 1.5; // (two people's width; the dog trots at the walker's side)
       for (let a = 0; a + 1 < ways[i].way.length; a++) for (let b = 0; b + 1 < ways[j].way.length; b++) {
         const [p0, p1] = [ways[i].way[a], ways[i].way[a + 1]], [q0, q1] = [ways[j].way[b], ways[j].way[b + 1]];
         const ux = p1[0] - p0[0], uy = p1[1] - p0[1], L = Math.hypot(ux, uy), vx = q1[0] - q0[0], vy = q1[1] - q0[1], M = Math.hypot(vx, vy);

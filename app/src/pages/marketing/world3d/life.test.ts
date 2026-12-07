@@ -9,13 +9,13 @@ const segDist = (p: readonly number[], a: readonly number[], b: readonly number[
 };
 
 describe('life', () => {
-  it('keeps every standing person clear of every walker\'s path (a person is about 0.7 wide)', () => {
+  it('keeps every standing person clear of every walker\'s path (a person is about 1.4 across, hand to hand)', () => {
     const hits: string[] = [];
     for (const s of STANDS) {
       for (const [i, w] of WALKS.entries()) {
         for (let k = 0; k + 1 < w.way.length; k++) {
           const d = segDist(s.at, w.way[k], w.way[k + 1]);
-          if (d < 1.0) hits.push(`stand ${s.at.join(',')} on walk ${i} (${d.toFixed(2)})`);
+          if (d < 1.5) hits.push(`stand ${s.at.join(',')} on walk ${i} (${d.toFixed(2)})`);
         }
       }
     }

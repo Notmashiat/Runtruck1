@@ -199,31 +199,31 @@ export const WALKS: Walk[] = [
   W([[551, 306], [551, 322], [566, 322]], { worker: true, off: 8 }),
   // The customer's plaza, and the office's.
   W([[410, 293], [458, 293]], { off: 1 }),
-  W([[412, 256], [412, 294], [450, 298]], { off: 13 }),
+  W([[412, 256], [412, 295.5], [446, 295.5]], { off: 13 }),
   W([[456, 290.8], [404, 290.8]], { off: 21, speed: 2.9 }),
   W([[204, 610.6], [276, 610.6]], { off: 6 }),
-  W([[228, 599], [228, 602.8], [239, 602.8], [239, 631]], { off: 15 }),
+  W([[228, 599], [228, 602.5], [239, 602.5], [239, 631]], { off: 15 }),
   W([[274, 612.4], [206, 612.4]], { off: 30, speed: 3.0 }),
   // The footpaths through the town and round the park.
   W([[330, 448], [574, 448]], { off: 0 }),
-  W([[572, 449.2], [334, 449.2]], { off: 44, speed: 2.9 }),
-  W([[473.1, 354], [473.1, 546]], { off: 17 }),
+  W([[572, 449.5], [334, 449.5]], { off: 44, speed: 2.9 }),
+  W([[473.5, 354], [473.5, 546]], { off: 17 }),
   W([[471, 546], [471, 477]], { off: 60, speed: 2.4 }),
-  W([[440, 446.8], [330, 446.8]], { off: 71 }),
+  W([[440, 446.5], [330, 446.5]], { off: 71 }),
   // The houses: along the verge by the road, and down the lanes between the rows.
   W([[290.75, 350], [290.75, 470]], { off: 12 }),
   W([[210, 381], [284, 381]], { off: 3 }),
-  W([[284, 412.6], [212, 412.6]], { off: 26 }),
+  W([[284, 412], [212, 412]], { off: 26 }),
   W([[228, 445], [288, 445]], { off: 7 }),
   W([[293.1, 468], [293.1, 352]], { off: 51, speed: 3.1 }),
   // Your yard's forecourt, by the office.
-  W([[503, 660], [503, 728]], { worker: true, off: 14 }),
+  W([[502.9, 660], [502.9, 728]], { worker: true, off: 14 }),
   // Along the pier and the quay, at the fair and on the apron.
   // (On the pier's deck, 1.1 up: past the kiosk on the shore side of it, and past the other on the sea side.)
   W([[1104, 586.9], [1143, 586.9]], { off: 2, z: 1.1 }),
-  W([[1160, 582], [1136, 582]], { off: 20, z: 1.1 }),
+  W([[1163.5, 581.8], [1152.8, 581.8]], { off: 20, z: 1.1 }),
   W([[1061, 430], [1061, 346]], { worker: true, off: 9 }),
-  W([[1086.9, 268], [1086.9, 330]], { worker: true, off: 4 }),
+  W([[1082.2, 268], [1082.2, 316]], { worker: true, off: 4 }),
   W([[560, -60], [650, -60]], { off: 6 }),
   W([[712, 1062], [760, 1062]], { worker: true, off: 3 }),
 ];
@@ -237,7 +237,7 @@ export const STANDS: Stand[] = [
   ...pair(DEPOT.gate + 4.6, DEPOT.lane + 5.3, 0.3, true, 5),
   { at: [DEPOT.cols[3] + 5, DEPOT.rows[2] + 5.6], yaw: Math.PI / 2, act: 'point', worker: true, off: 2 },
   // Fresno: two by the dock's corner, and one waving your trailer in.
-  ...pair(688, 720, -0.5, true, 1),
+  ...pair(687.4, 720, -0.5, true, 1),
   { at: [684.5, 731.5], yaw: Math.PI * 0.86, act: 'beckon', worker: true },
   { at: [649.5, 714], yaw: 0, act: 'idle', worker: true, off: 6 },
   // Reno: by the far doors, and one waving the trailer in.
@@ -251,14 +251,14 @@ export const STANDS: Stand[] = [
   ...pair(430, 297.5, 2.6, false, 7),
   { at: [222, 600], yaw: Math.PI / 2, act: 'idle', off: 3 },
   ...pair(262, 379.2, 0, false, 4), // by the lane's edge, clear of its walkers
-  ...pair(236, 411.4, 0.05, false, 8),
+  ...pair(200, 411.4, 0.05, false, 8), // at the lane's end, clear of its walkers
   { at: [248.8, 374], yaw: Math.PI / 2, act: 'idle', off: 2 },
   { at: [276, 437], yaw: Math.PI / 2, act: 'point', off: 6 },
   ...pair(505, 692, 1.0, true, 6),
   // The park's path (and a child on the lawn flying a kite: the park, above), the port.
   { at: [496, 478], yaw: Math.atan2(0.447, 0.894), act: 'idle', off: 4 },
   ...pair(400, 451.6, 0, false, 3), // beside the footpath, not on it
-  ...pair(475, 452, 1.57, false, 9),
+  ...pair(475.3, 452.1, 1.57, false, 9),
   ...pair(1070, 334, 0.7, true, 1),
   { at: [1071.5, 268], yaw: 0, act: 'beckon', worker: true, off: 5 },
   { at: [1071.5, 307], yaw: 0, act: 'point', worker: true, off: 0 },

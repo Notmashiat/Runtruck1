@@ -200,7 +200,7 @@ const COWS: { x: number; y: number; ry: number; off: number; paint: [MaterialNam
 const SCARECROW: Pt2 = [718, 806];
 // The park (miniature.ts: the pond about (400, 410), 38 by 26; the path across it along x 470..474).
 export const JOG = { x: 400, y: 410, rx: 46, ry: 33 };
-export const DOG_WALK: Pt2[] = [[470.9, 372], [470.9, 470]];
+export const DOG_WALK: Pt2[] = [[471, 372], [471, 470]];
 // The fountain on the park's lawn by the corner of the loop (miniature.ts keeps the ground round it clear of
 // trees): its middle, the basin's inner radius; and the ice-cream cart beside it with its queue.
 const FOUNTAIN = { x: 346, y: 379, r: 4.4 };
