@@ -1772,10 +1772,15 @@ ${sh.fragmentShader}`
     for (const through of [true, false]) {
       for (const m of fading) { m.transparent = through; m.needsUpdate = true; }
       for (const m of natureFirst) m.visible = through;
-      const asking = performance.now();
-      const compiled = renderer.compileAsync(scene, camera);
-      measured('3D: programs asked for', asking);
-      await compiled;
+      // (Asked for a part of the scene at a time, each in its own moment: asking takes a while too. Then waited
+      // for, all together.)
+      for (const part of [...scene.children]) {
+        renderer.compile(part, camera, scene);
+        await breathe();
+        if (gone) return;
+        renderer.setRenderTarget(post.main);
+      }
+      await renderer.compileAsync(scene, camera);
       if (gone) return;
       renderer.setRenderTarget(post.main);
     }
