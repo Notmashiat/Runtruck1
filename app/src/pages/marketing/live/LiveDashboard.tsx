@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { LiveBoundary } from './LiveBoundary';
 import { LIVE_PANELS } from './panels';
-import { setDashDrawn, useLiveModule, useTryIt } from './LiveScreens';
+import { setDashDrawn, useLeanGlass, useLiveModule, useTryIt } from './LiveScreens';
 import './live.css';
 
 const spec = LIVE_PANELS.dashboard;
@@ -34,6 +34,7 @@ export function LiveDashboard({ reduced }: { reduced: boolean }) {
     return () => io.disconnect();
   }, []);
   const mod = useLiveModule(near);
+  const lean = useLeanGlass(mod !== null);
   const [trying, setTrying] = useState(false);
   const [replay, setReplay] = useState(0);
   const [playing, setPlaying] = useState(false);
@@ -41,7 +42,7 @@ export function LiveDashboard({ reduced }: { reduced: boolean }) {
   return (
     <figure className="hm-dash">
       <div
-        className={`hm-dash-shot lv-glass${trying ? ' is-trying' : ''}`} ref={frame} role="region" aria-label={spec.label}
+        className={`hm-dash-shot lv-glass${trying ? ' is-trying' : ''}${lean ? ' is-lean' : ''}`} ref={frame} role="region" aria-label={spec.label}
         style={{ '--ar': `1368 / ${spec.h}` } as CSSProperties}
         data-live-trying={trying ? '' : undefined} onKeyDown={onKeyDown}
       >

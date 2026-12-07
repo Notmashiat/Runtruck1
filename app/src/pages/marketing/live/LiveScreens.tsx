@@ -66,6 +66,39 @@ export function drawnFor(panel: number, from: number, len: number, one: boolean)
   return ahead === at ? [at] : [at, ahead];
 }
 
+// Whether this browser draws with a software graphics card (as the world's
+// quality governor tells its 'lean' tier, world3d/quality.ts startTier): then
+// the glass is tinted instead of blurred, as on phones, since a blur over the
+// moving world costs such a card dearly. Asked once, of a small context of
+// its own (the world's canvas is never touched), when the page is quiet.
+let leanCard: boolean | null = null;
+export function softwareCard(): boolean {
+  if (leanCard !== null) return leanCard;
+  leanCard = false;
+  try {
+    const gl = document.createElement('canvas').getContext('webgl');
+    if (gl) {
+      const info = gl.getExtension('WEBGL_debug_renderer_info');
+      const card = String((info && gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) ?? gl.getParameter(gl.RENDERER) ?? '');
+      leanCard = /swiftshader|llvmpipe|software|basic render/i.test(card);
+      gl.getExtension('WEBGL_lose_context')?.loseContext();
+    }
+  } catch {
+    // No answer: the glass as usual.
+  }
+  return leanCard;
+}
+export function useLeanGlass(ready: boolean): boolean {
+  const [lean, setLean] = useState(leanCard ?? false);
+  useEffect(() => {
+    if (!ready || leanCard !== null) return undefined;
+    const ask = () => setLean(softwareCard());
+    const idle = typeof window.requestIdleCallback === 'function' ? window.requestIdleCallback(ask, { timeout: 4000 }) : window.setTimeout(ask, 1500);
+    return () => { if (typeof window.cancelIdleCallback === 'function') window.cancelIdleCallback(idle); else window.clearTimeout(idle); };
+  }, [ready]);
+  return lean;
+}
+
 // How long a panel takes to fade out (landing.css: --hm-dur-long, with room).
 const FADE_MS = 700;
 
@@ -105,6 +138,7 @@ export function LiveScreens({ panels, panel, stop, goTo, reduced }: {
     drawn.forEach((i) => { const p = panels[i]; if (p) mod.preloadPage(LIVE_PANELS[p.key]?.path ?? ''); });
   }, [mod, drawn, panels]);
 
+  const lean = useLeanGlass(mod !== null);
   const [replay, setReplay] = useState(0);
   const [playing, setPlaying] = useState(false);
   // The panel being tried (leaving it ends trying it).
@@ -117,7 +151,7 @@ export function LiveScreens({ panels, panel, stop, goTo, reduced }: {
     const on = i === panel;
     return (
       <LiveFigure
-        key={pn.key} on={on} spec={spec} trying={on && trying}
+        key={pn.key} on={on} spec={spec} trying={on && trying} lean={lean}
         onTry={() => setTried(i)} onDone={() => setTried(-1)}
         onReplay={() => setReplay((n) => n + 1)} playing={on && playing}
       >
@@ -158,8 +192,9 @@ export function useTryIt(shot: RefObject<HTMLDivElement | null>, trying: boolean
   return { done, onKeyDown };
 }
 
-function LiveFigure({ on, spec, trying, playing, onTry, onDone, onReplay, children }: {
+function LiveFigure({ on, spec, trying, lean, playing, onTry, onDone, onReplay, children }: {
   on: boolean;
+  lean: boolean;
   spec: (typeof LIVE_PANELS)[string];
   trying: boolean;
   playing: boolean;
@@ -174,7 +209,7 @@ function LiveFigure({ on, spec, trying, playing, onTry, onDone, onReplay, childr
   return (
     <figure className={`jw-screen lv-figure${on ? ' is-on' : ''}`} aria-hidden={on ? undefined : true} inert={!on}>
       <div
-        className={`jw-shot lv-glass${trying ? ' is-trying' : ''}`} ref={shot} role="region" aria-label={spec.label}
+        className={`jw-shot lv-glass${trying ? ' is-trying' : ''}${lean ? ' is-lean' : ''}`} ref={shot} role="region" aria-label={spec.label}
         style={{ '--ar': `1368 / ${spec.h}` } as CSSProperties}
         data-live-trying={trying ? '' : undefined} onKeyDown={onKeyDown}
       >

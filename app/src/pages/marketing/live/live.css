@@ -28,6 +28,9 @@
   .hm .lv-glass { -webkit-backdrop-filter: none; backdrop-filter: none; --lv-tint: oklch(16% 0.012 200 / 0.92); }
   :root:not([data-theme="dark"]) .hm .lv-glass { --lv-tint: oklch(98% 0.008 85 / 0.94); }
 }
+/* A software graphics card (the world's 'lean' tier, LiveScreens.tsx softwareCard): the same. */
+.hm .lv-glass.is-lean { -webkit-backdrop-filter: none; backdrop-filter: none; --lv-tint: oklch(16% 0.012 200 / 0.92); }
+:root:not([data-theme="dark"]) .hm .lv-glass.is-lean { --lv-tint: oklch(98% 0.008 85 / 0.94); }
 
 /* The app's own surfaces turn to glass too: its cards are see-through over the pane, the page behind them clear.
    Words keep the app's own ink colours, which read on the tint (checked at both themes). */
