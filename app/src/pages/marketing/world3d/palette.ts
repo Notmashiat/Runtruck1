@@ -76,6 +76,8 @@ export const MATERIALS = [
   // lights off; the dark spandrel between floors and the slim mullions; sand stone; a lobby's or a shop's glass,
   // lit from inside; an aircraft warning lamp; a shop's interior seen through its window.)
   'curtain', 'curtainoff', 'spandrel', 'mullion', 'stone', 'lobby', 'aviation', 'interior', 'curtainsky',
+  // (A dock's signal lamp showing go, in the brand's mint: it shines by day too, as a stop lamp does.)
+  'golamp',
 ] as const;
 export type MaterialName = (typeof MATERIALS)[number];
 export const M = Object.fromEntries(MATERIALS.map((m, i) => [m, i])) as Record<MaterialName, number>;
@@ -135,6 +137,7 @@ const DAY: Theme = {
     stone: { albedo: '#e6d8b8', rough: 0.85 }, lobby: { albedo: '#8fb3ab', glow: '#ffe6b8', strength: 0.18, rough: 0.12, spec: 1.6 },
     aviation: { albedo: '#d2412e', glow: '#ff3a22', strength: 0.5, rough: 0.3 }, interior: { albedo: '#d8c79e', glow: '#ffdca0', strength: 0.12 },
     curtainsky: { albedo: '#86b4ae', rough: 0.05, spec: 2.4 },
+    golamp: { albedo: '#5dffb4', glow: '#3dffa2', strength: 1.2, rough: 0.3 },
   },
 };
 
@@ -191,6 +194,7 @@ const NIGHT: Theme = {
     stone: { albedo: '#5f5c50', rough: 0.85 }, lobby: { albedo: '#2a3a36', glow: '#ffd596', strength: 1.5, rough: 0.12, spec: 1.5 },
     aviation: { albedo: '#c8301f', glow: '#ff1e0a', strength: 2.6, rough: 0.3 }, interior: { albedo: '#5a4a34', glow: '#ffcf86', strength: 1.5 },
     curtainsky: { albedo: '#14282a', glow: '#ffc372', strength: 1.05, rough: 0.1, spec: 1.8 },
+    golamp: { albedo: '#5dffb4', glow: '#3dffa2', strength: 3.2, rough: 0.3 },
   },
 };
 

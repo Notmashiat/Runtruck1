@@ -340,6 +340,7 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
         w3 = createWorld3D(glCanvas, world, { dark: isDark(), lean: leanDevice() });
         if (w3) {
           mv = makeMovers(w3, world);
+          docks.build(w3);
           mv.night(isDark());
           exhaust = new Exhaust(w3.smoke);
           w3.nature(e.wild < 0 ? 1 : e.wild);
@@ -579,6 +580,7 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
     const jobs = { pickup: { t: 0, snap: true }, drop: { t: 0, snap: true } };
     // (The docks' scenes: your trailer's doors open while it is loaded and unloaded, world3d/docks.ts.)
     const docks = createDocks(), jobT = { pickup: 0, drop: 0 };
+    const onScreenAt = (x: number, y: number) => !offScreen(x, y);
     // (How much of a job's freight has been moved: each stack counted as it goes, 0 to 1.)
     const moved = (at: JobAt) => {
       const job = LOAD_JOBS[at], t = jobs[at].t;
@@ -866,7 +868,7 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
       if (mv) {
         // (As it drives: its wheels rolling and steering, its body on its springs, its lamps: movers.ts.)
         jobT.pickup = jobs.pickup.t; jobT.drop = jobs.drop.t;
-        const dock = docks.step(m, jobT, box.x, box.y, dt, !e.lively || dip > 0.9);
+        const dock = docks.step(m, jobT, box.x, box.y, e.lively ? dt : 0, !e.lively || dip > 0.9, onScreenAt);
         mv.rig.doors(dock.open, dock.cargo);
         mv.rig.drive(OUR_LANE, m.tractor, m.trailer, m.coupled, pose, e.lively ? dt : 0);
       }
