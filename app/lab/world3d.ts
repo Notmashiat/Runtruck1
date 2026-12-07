@@ -7,7 +7,9 @@
 //   theme    light | dark                                                               default light
 //   t        the world's clock, in seconds (where the traffic, train... are)            default 20
 //   truck    a moment of the journey, in its units (miniature.ts: journeyAt), to show your truck at
-//   room     1: an empty showroom: every kind of vehicle in a row on bare ground, nothing else
+//   room     1: an empty showroom: every kind of vehicle in a row on bare ground, nothing else (turn: all turned
+//            by so many degrees; steer: your rig's front wheels turned; apart=1: its trailer apart; lamps=1: lit)
+//   info     1: what the picture took to draw (window.__info: draw calls and triangles)
 //   lean     1: drawn as on a phone
 //   quality  ultra | high | medium | lean: the quality tier (world3d/quality.ts)
 //   nature   how much of nature is shown (0..1, as behind the page's opening)         default 1
@@ -74,17 +76,22 @@ const view = { tx: W / 2 - (s.x + ox) * z, ty: H / 2 - (s.y + oy) * z, z, w: W, 
 
 const all = [mv.trailer, mv.tractor, mv.loaders.pickup, mv.loaders.drop, ...mv.freight.pickup, ...mv.freight.drop, ...mv.cars, ...mv.lifts, ...mv.people, ...mv.boats, mv.train, ...mv.rotors, ...mv.clouds];
 all.forEach((m) => m.show(false));
+mv.rig.show(false);
+TRAFFIC.forEach((_, i) => mv.fleet.show(i, false));
 const pose = rigPose();
 const drive: Driving = { x: 0, y: 0, yaw: 0, shown: 0 };
 const walk: Shuttling = { x: 0, y: 0, yaw: 0, face: 0, out: true, speed: 0, walked: 0 };
 const tilt = { lift: 0, pitch: 0 };
 // Your truck at a moment of the journey, and the camera on it if asked.
+// (The scene's time since your truck, and the traffic, were last put somewhere: 0 for a still picture, a drive's
+// step otherwise.)
+let stepped = 0, lifeStep = 0;
 const truckAt = (u: number, follow: boolean) => {
   const m = journeyAt(u);
   poseRig(OUR_LANE, m.tractor, m.trailer, m.coupled, pose);
-  mv.tractor.show(true); mv.trailer.show(true);
-  mv.tractor.place(pose.tractor.x, pose.tractor.y, pose.tractor.yaw);
-  mv.trailer.place(pose.trailer.x, pose.trailer.y, pose.trailer.yaw);
+  mv.rig.show(true);
+  mv.rig.drive(OUR_LANE, m.tractor, m.trailer, m.coupled, pose, stepped);
+  stepped = 0;
   if (follow) {
     const c = iso((pose.tractor.x + pose.trailer.x) / 2, (pose.tractor.y + pose.trailer.y) / 2, 0);
     view.tx = W / 2 - (c.x + ox) * z; view.ty = H / 2 - (c.y + oy) * z;
@@ -99,7 +106,7 @@ const lifeAt = (t: number) => {
     if (i === 0 && q.has('carx')) { drive.x = num('carx', 0); drive.y = num('cary', 0); drive.yaw = num('cardir', Math.PI / 2); drive.shown = 1; }
     const ax = TRAFFIC_AXLES[v.model];
     deckPose(drive.x, drive.y, drive.yaw, ax[0], ax[1], tilt);
-    mv.cars[i].place(drive.x, drive.y, drive.yaw, tilt.lift, tilt.pitch); mv.cars[i].fade(1); mv.cars[i].show(drive.shown > 0);
+    mv.fleet.drive(i, drive.x, drive.y, drive.yaw, tilt.lift, tilt.pitch, lifeStep, t); mv.cars[i].fade(1); mv.fleet.show(i, drive.shown > 0);
   });
   FORKLIFTS.forEach((sh, i) => {
     shuttleInto(sh, t, walk); mv.lifts[i].place(walk.x, walk.y, walk.face); mv.lifts[i].part('load', false); mv.lifts[i].show(true);
@@ -124,12 +131,23 @@ function jobsAt(jt: number) {
 }
 
 if (room) {
-  // Every kind in a row along x, facing +x, 14 units apart; the tractor and the trailer, then the rest.
-  const row: [typeof mv.tractor, number][] = [[mv.tractor, 0], [mv.trailer, 0], [mv.loaders.pickup, 0], [mv.freight.pickup[0], 0], [mv.people[0], 0], [mv.boats[0], 0]];
+  // Your rig (coupled; apart=1: its trailer standing behind it), then every other kind in a row along x, all
+  // turned by `turn` degrees; `steer`: the rig's front wheels turned by so many degrees; `lamps=1`: its brake
+  // lamps and its turn signals lit.
+  const yaw = (num('turn', 0) * Math.PI) / 180, c = Math.cos(yaw), s = Math.sin(yaw);
+  const back = 8.3 + (q.get('apart') === '1' ? 14 : 0);
+  mv.rig.show(true);
+  mv.rig.stand({ x: x - 44, y, yaw }, { x: x - 44 - back * c, y: y - back * s, yaw }, (num('steer', 0) * Math.PI) / 180);
+  if (q.get('lamps') === '1') for (const half of [mv.tractor, mv.trailer]) for (const part of ['brake', 'left', 'right']) half.part(part, true);
+  const row = [mv.loaders.pickup, mv.freight.pickup[0], mv.people[0], mv.boats[0]];
+  row.forEach((m, i) => { m.show(true); m.fade(1); m.place(x - 26 + i * 10, y, yaw); });
   const firstOfModel = new Map<number, number>();
   TRAFFIC.forEach((v, i) => { if (!firstOfModel.has(v.model)) firstOfModel.set(v.model, i); });
-  [...firstOfModel.values()].forEach((i) => row.push([mv.cars[i], 0]));
-  row.forEach(([m], i) => { m.show(true); m.fade(1); m.place(x - 60 + i * 16, y, 0); });
+  [...firstOfModel.entries()].sort((a, b) => a[0] - b[0]).forEach(([, i], k) => {
+    mv.fleet.show(i, true); mv.cars[i].fade(1);
+    mv.fleet.drive(i, x + 16 + k * 13, y, yaw, 0, 0, 0, 0);
+    if (q.get('lamps') === '1') for (const part of ['brake', 'left', 'right']) mv.cars[i].part(part, true);
+  });
   mv.loaders.pickup.part('load', true);
   mv.train.show(true); mv.train.fade(1); mv.train.place(x + 60, y + 24, 0);
   mv.rotors[0]?.show(true);
@@ -224,7 +242,9 @@ const at = (u: number, tt: number, follow = false) => { lifeAt(tt); truckAt(u, f
 let clock = t;
 const driveTo = (u: number, dt: number, follow = true) => {
   clock += dt;
+  lifeStep = dt;
   lifeAt(clock);
+  stepped = dt;
   truckAt(u, follow);
   exhaust.step(pose.tractor, dt, dark, true, pose.trailer);
   draw();

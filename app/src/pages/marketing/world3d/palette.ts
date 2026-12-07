@@ -55,6 +55,8 @@ export const MATERIALS = [
   // (An office's room with its lights off: its glass as the rest by day, dark by night. A machine's hi-vis paint
   // that does not shine by night, as a vest's does.)
   'glassoff', 'plant',
+  // (A vehicle's bright work, and its lamps that shine by day too: braking, and a turn signal.)
+  'chrome', 'stoplamp', 'signal',
 ] as const;
 export type MaterialName = (typeof MATERIALS)[number];
 export const M = Object.fromEntries(MATERIALS.map((m, i) => [m, i])) as Record<MaterialName, number>;
@@ -93,6 +95,8 @@ const DAY: Theme = {
     leaf3: { albedo: '#8fcb94' }, leaf4: { albedo: '#3e8a72' },
     barn: { albedo: '#9d4e3e', rough: 0.9 }, flood: { albedo: '#000000' },
     glassoff: { albedo: '#5f7f80', rough: 0.25, spec: 1.5 }, plant: { albedo: '#e9d34a' },
+    chrome: { albedo: '#c9d2d3', rough: 0.14, spec: 2.4, coat: 1 },
+    stoplamp: { albedo: '#ff3b24', glow: '#ff2a14', strength: 1.1, rough: 0.3 }, signal: { albedo: '#ffab2e', glow: '#ff9a14', strength: 1.1, rough: 0.3 },
   },
 };
 
@@ -131,6 +135,8 @@ const NIGHT: Theme = {
     leaf3: { albedo: '#4a8560' }, leaf4: { albedo: '#245a4b' },
     barn: { albedo: '#4c2f2a', rough: 0.9 }, flood: { albedo: '#000000', glow: '#e4efe6', strength: 0.3 },
     glassoff: { albedo: '#22302f', glow: '#9fd4ff', strength: 0.08, rough: 0.15, spec: 1.7 }, plant: { albedo: '#8f8236' },
+    chrome: { albedo: '#7f8c8e', rough: 0.14, spec: 2.4, coat: 1 },
+    stoplamp: { albedo: '#ff3b24', glow: '#ff3418', strength: 3.4, rough: 0.3 }, signal: { albedo: '#ffab2e', glow: '#ffa21c', strength: 3.0, rough: 0.3 },
   },
 };
 
