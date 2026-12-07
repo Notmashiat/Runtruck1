@@ -66,7 +66,7 @@ export const M = Object.fromEntries(MATERIALS.map((m, i) => [m, i])) as Record<M
 export const MATERIAL_COUNT = MATERIALS.length;
 
 // The roads' asphalt, by day and by night (a road's wear, laid over it, is the same).
-const DAY_ROAD = '#989b9a', NIGHT_ROAD = '#172022';
+const DAY_ROAD = '#8e9292', NIGHT_ROAD = '#1a2527';
 
 const DAY: Theme = {
   paper: '#f0ede5',
@@ -84,7 +84,7 @@ const DAY: Theme = {
     pine: { albedo: '#3f7a65' }, panel: { albedo: '#264a4e', rough: 0.35, spec: 1.5 }, beam: { albedo: '#000000' },
     lamp: { albedo: '#f6f1e2' },
     asphalt: { albedo: DAY_ROAD, rough: 0.95 }, lane: { albedo: '#fbfaf5' }, wheat: { albedo: '#e3d6b2' },
-    soil: { albedo: '#d2c3ae' }, pasture: { albedo: '#c8e4cd' }, plaza: { albedo: '#e3e2dd' }, rail: { albedo: '#3c4b4a', rough: 0.5 },
+    soil: { albedo: '#d2c3ae' }, pasture: { albedo: '#c8e4cd' }, plaza: { albedo: '#d6d5ce' }, rail: { albedo: '#3c4b4a', rough: 0.5 },
     shadow: { albedo: '#000000' }, water: { albedo: '#78b3bf', rough: 0.15 }, foam: { albedo: '#f2f8f8' }, sand: { albedo: '#ede2c8' },
     glow: { albedo: '#000000' },
     tyre: { albedo: '#1d2424', rough: 0.9 }, metal: { albedo: '#9aa4a4', rough: 0.4, spec: 1.3 }, leaf: { albedo: '#6fbf98' }, leaf2: { albedo: '#4f9e7e' },
@@ -102,7 +102,7 @@ const DAY: Theme = {
     barn: { albedo: '#9d4e3e', rough: 0.9 }, flood: { albedo: '#000000' },
     glassoff: { albedo: '#5f7f80', rough: 0.25, spec: 1.5 }, plant: { albedo: '#e9d34a' },
     wear: { albedo: DAY_ROAD, rough: 0.95 }, pave: { albedo: '#cfccc3', rough: 0.9 }, iron: { albedo: '#4a5453', rough: 0.6 },
-    paint2: { albedo: '#ecd9a0' },
+    paint2: { albedo: '#e9c873' },
     sig1r: { albedo: '#f05a3c', glow: '#ff5a3c', strength: 1.7 }, sig1a: { albedo: '#f2b84b', glow: '#ffbf4a', strength: 1.7 }, sig1g: { albedo: '#5fd6a4', glow: '#5fe6ae', strength: 1.7 },
     sig2r: { albedo: '#f05a3c', glow: '#ff5a3c', strength: 1.7 }, sig2a: { albedo: '#f2b84b', glow: '#ffbf4a', strength: 1.7 }, sig2g: { albedo: '#5fd6a4', glow: '#5fe6ae', strength: 1.7 },
     sighead: { albedo: '#263231', rough: 0.6 }, reflector: { albedo: '#f05a3c', rough: 0.3 },

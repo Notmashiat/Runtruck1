@@ -1419,6 +1419,12 @@ function streetFurniture(paths: [Pt[], boolean][], junctions: Junction[], boxes:
   for (const z of ZEBRAS) {
     const w = z.arm ?? P(1, 0), mid = z.arm ? HALF + FILLET + 2 : 0;
     const across = P(-w.y, w.x);
+    // (And the kerb is dropped between them, for who crosses: world3d/scene.ts lowers it over this.)
+    for (const side of [-1, 1]) {
+      const p = P(z.at.x + w.x * (mid - 1.9) + across.x * side * (HALF - 0.05), z.at.y + w.y * (mid - 1.9) + across.y * side * (HALF - 0.05));
+      const q = P(z.at.x + w.x * (mid + 1.9) + across.x * side * (HALF + 0.75), z.at.y + w.y * (mid + 1.9) + across.y * side * (HALF + 0.75));
+      paint.push({ kind: 'pave', drop: true, points: rect(Math.min(p.x, q.x), Math.min(p.y, q.y), Math.abs(q.x - p.x), Math.abs(q.y - p.y)) });
+    }
     for (const side of [-1, 1]) for (const ds of [-2.4, 2.4]) {
       const x = z.at.x + w.x * (mid + ds) + across.x * side * (HALF + 1.3), y = z.at.y + w.y * (mid + ds) + across.y * side * (HALF + 1.3);
       if (freeAt(x, y, 0.3)) put({ kind: 'bollard', x, y }, [B(x - 0.25, y - 0.25, 0, 0.5, 0.5, 1.2, 'dark')]);
@@ -1474,6 +1480,27 @@ function streetFurniture(paths: [Pt[], boolean][], junctions: Junction[], boxes:
   };
   hatch(388.5, 672.5, 9, 12);
   hatch(683, 704, 8, 12);
+
+  // On the port's apron: the cranes' two rails along the quay, in iron; between them the lane the trucks take
+  // under the cranes, its edges unbroken (open where the road east comes in), its middle in dashes, a box at
+  // each crane where a truck stands to be loaded; a line round each row of stacks, and the row's number in pips.
+  const line = (x: number, y: number, w: number, d: number, kind: Flat = 'paint2') => paint.push({ kind, points: rect(x, y, w, d) });
+  for (const x of [1066.7, 1084.7]) for (const [y0, y1] of [[238, 323.5], [336.5, 422]]) line(x, y0, 0.6, y1 - y0, 'iron');
+  for (const [y0, y1] of [[240, 322], [338, 420]]) {
+    line(1070, y0, 0.35, y1 - y0);
+    line(1081.65, y0, 0.35, y1 - y0);
+    for (let y = y0 + 3; y < y1 - 3; y += 7) line(1075.8, y, 0.4, 3.5, 'lane');
+  }
+  for (const y of [244, 288, 384]) {
+    line(1071.4, y + 0.4, 9.2, 0.35, 'lane'); line(1071.4, y + 9.25, 9.2, 0.35, 'lane');
+    line(1071.4, y + 0.4, 0.35, 9.2, 'lane'); line(1080.25, y + 0.4, 0.35, 9.2, 'lane');
+  }
+  [246, 254, 262, 270, 278, 364, 372, 380, 388, 396, 404].forEach((y, k) => {
+    const x1 = y > 330 ? 1041.5 : 1055;
+    line(1012.8, y - 1.5, x1 - 1012.8, 0.3); line(1012.8, y + 6.2, x1 - 1012.8, 0.3);
+    line(1012.8, y - 1.5, 0.3, 8); line(x1 - 0.3, y - 1.5, 0.3, 8);
+    for (let n = 0; n <= k % 5; n++) line(1010.6, y + 0.3 + n * 1.1, 0.7, 0.7);
+  });
   return { boxes: out, flats: paint };
 }
 
@@ -1503,8 +1530,8 @@ export function buildWorld(): World {
   add(B(310, 653, 0, 120, 0.8, 2, 'white'), B(450, 653, 0, 60, 0.8, 2, 'white'));
   [330, 346, 362, 378].forEach((x) => add(...placed(RIG, x, 690, '-y', 'rig')));
   // (Painted bays for the fleet, and light under the fuel island's canopy and at the shop's door.)
-  [322, 338, 354, 370, 386].forEach((x) => flats.push({ kind: 'lane', points: rect(x - 0.2, 672, 0.4, 34, 0.04) }));
-  flats.push({ kind: 'lane', points: rect(321.8, 705.6, 64.4, 0.4) }, ...[322, 338, 354, 370].map((x): Patch => ({ kind: 'lane', points: rect(x + 6, 671.6, 4, 0.4) })));
+  [322, 338, 354, 370, 386].forEach((x) => flats.push({ kind: 'paint2', points: rect(x - 0.3, 672, 0.6, 34, 0.04) }));
+  flats.push({ kind: 'paint2', points: rect(321.7, 705.4, 64.6, 0.6) }, ...[322, 338, 354, 370].map((x): Patch => ({ kind: 'paint2', points: rect(x + 5, 671.4, 6, 0.6) })));
   flats.push({ kind: 'glow', points: rect(403, 663, 30, 24, 0.05) }, { kind: 'glow', points: rect(409, 668, 18, 14, 0.05) }, { kind: 'glow', points: rect(460, 698.6, 20, 9, 0.05) });
   add(B(469, 698.4, 8.6, 2, 0.5, 0.5, 'lamp'));
   [[404, 664], [432, 664], [404, 686], [432, 686]].forEach(([x, y]) => add(B(x, y, 0, 1.2, 1.2, 9, 'white')));
@@ -1521,7 +1548,7 @@ export function buildWorld(): World {
   });
   add(...tagged({ kind: 'plant', x: 646, y: 662 }, [B(646, 662, 14, 8, 6, 3, 'roof'), B(664, 662, 14, 8, 6, 3, 'roof')]));
   // (Its loading apron, paved, a bay painted at each door.)
-  flats.push({ kind: 'plaza', points: rect(630, 702.4, 64, 31.6) }, ...[640, 650, 660, 670, 680].map((x): Patch => ({ kind: 'lane', points: rect(x - 0.2, 703, 0.4, 16) })));
+  flats.push({ kind: 'plaza', points: rect(630, 702.4, 64, 31.6) }, ...[640, 650, 660, 670, 680].map((x): Patch => ({ kind: 'paint2', points: rect(x - 0.3, 703, 0.6, 16) })));
   add(...placed(RIG, 655, 715, 'y', 'rig'));
   add(...tagged({ kind: 'barn', x: 540, y: 700, w: 18, d: 14, h: 8 }, [B(540, 700, 0, 18, 14, 8, 'wine', 'roof')]), ...tagged({ kind: 'silo', x: 562, y: 702 }, [B(562, 702, 0, 6, 6, 16, 'white', 'roof')]));
   for (let x = 430; x <= 596; x += 12) for (let y = 766; y <= 852; y += 12) add(...orchardTree(x, y));
@@ -1587,7 +1614,7 @@ export function buildWorld(): World {
     flats.push({ kind: 'glow', points: rect(x - 1, 300.6, 9, 9, 0.05) });
   }
   add(B(552, 300.4, 8.5, 86, 4, 0.8, 'sun'));
-  flats.push({ kind: 'plaza', points: rect(548, 300.4, 92, 23.6) }, ...[553, 566, 579, 592, 605, 618, 631].map((x): Patch => ({ kind: 'lane', points: rect(x - 0.2, 301, 0.4, 15) })));
+  flats.push({ kind: 'plaza', points: rect(548, 300.4, 92, 23.6) }, ...[553, 566, 579, 592, 605, 618, 631].map((x): Patch => ({ kind: 'paint2', points: rect(x - 0.3, 301, 0.6, 15) })));
   add(...placed(RIG, 572, 313, 'y', 'rig'), ...placed(RIG, 598, 313, 'y', 'rig'));
   add(...tagged({ kind: 'crates', x: 604, y: 302 }, [B(604, 302, 0, 4, 4, 2.4, 'pallet'), B(604, 302, 2.4, 4, 4, 2.4, 'pallet'), B(610, 302, 0, 4, 4, 2.4, 'pallet')]));
   for (let y = 206; y < 300; y += 12) add(...tagged({ kind: 'solar', x: 662, y, w: 104, d: 6 }, [B(662, y, 1, 104, 6, 1.2, 'panel')]));

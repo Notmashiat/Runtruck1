@@ -159,12 +159,19 @@ vec3 kyPavers( vec3 base, vec2 gp, float gw ) {
 #ifdef GROUND
 vec3 kyAsphalt( vec3 base, vec2 gp, float gw, vec4 road, vec3 dust ) {
   float big = texture2D( uNoise, gp / 190.0 ).r - 0.5, mid = texture2D( uNoise, gp / 47.0 + 0.37 ).g - 0.5;
-  float tone = 1.0 + big * 0.14 + mid * 0.07;
-  float grain = ( kyNoise( gp * 2.4 ) - 0.5 ) * 0.13 * kySeen( 0.42, gw ) + ( kyNoise( gp * 7.1 + 11.0 ) - 0.5 ) * 0.1 * kySeen( 0.14, gw );
-  float chips = smoothstep( 0.8, 0.95, kyNoise( gp * 5.3 + 5.0 ) ) * kySeen( 0.19, gw ) * 0.17;
+  float tone = 1.0 + big * 0.22 + mid * 0.13;
+  float grain = ( kyNoise( gp * 2.4 ) - 0.5 ) * 0.2 * kySeen( 0.42, gw );
+  float chips = 0.0;
+  #ifndef LEAN
+  grain += ( kyNoise( gp * 7.1 + 11.0 ) - 0.5 ) * 0.17 * kySeen( 0.14, gw );
+  // (Pale chips of stone in it, and dark pits where one has come out.)
+  chips = ( smoothstep( 0.78, 0.95, kyNoise( gp * 5.3 + 5.0 ) ) * 0.3 - smoothstep( 0.8, 0.96, kyNoise( gp * 4.1 + 19.0 ) ) * 0.2 ) * kySeen( 0.2, gw );
+  #endif
+  // (Old stains: oil dropped where something stood, in a few broad places.)
+  tone *= 1.0 - smoothstep( 0.66, 0.9, texture2D( uNoise, gp / 29.0 + 0.71 ).g ) * smoothstep( 0.45, 0.7, texture2D( uNoise, gp / 140.0 + 0.3 ).r ) * 0.16;
   float cn = texture2D( uNoise, gp / 61.0 + 0.11 ).r, cm = texture2D( uNoise, gp / 230.0 + 0.5 ).g;
   float cd = abs( cn - 0.5 ) / max( fwidth( cn ), 1e-6 ) * gw;
-  float seal = ( 1.0 - smoothstep( 0.07, 0.07 + gw, cd ) ) * smoothstep( 0.55, 0.66, cm ) * kyThin( 0.2, gw );
+  float seal = ( 1.0 - smoothstep( 0.09, 0.09 + gw, cd ) ) * smoothstep( 0.52, 0.62, cm ) * kyThin( 0.24, gw );
   float rubbed = 0.0, dusty = 0.0;
   if ( road.x > 0.5 ) {
     float across, along;
@@ -173,72 +180,101 @@ vec3 kyAsphalt( vec3 base, vec2 gp, float gw, vec4 road, vec3 dust ) {
     else if ( ! bendy ) { across = gp.x - road.y; along = gp.y; }
     else { vec2 r = gp - road.yz; across = length( r ) - 6.0; along = atan( r.y, r.x ) * 6.0; }
     float fade = bendy ? 1.0 : smoothstep( road.z, road.z + 7.0, along ) * ( 1.0 - smoothstep( road.w - 7.0, road.w, along ) );
+    // (How near the stretch's end at another road: where everything brakes, and waits, and pulls away.)
+    float braking = bendy ? 0.0 : max( 1.0 - smoothstep( 4.0, 34.0, along - road.z ), 1.0 - smoothstep( 4.0, 34.0, road.w - along ) );
     float e = abs( across ), seed = road.y * 0.37 + road.x * 5.1;
     float inLanes = 1.0 - smoothstep( 5.0, 5.2, e );
-    // Each lane: its two wheel tracks, and the oil between them.
+    // Each lane: its two wheel tracks, rubbed dark, and the oil between them, in drips.
     float la = abs( e - 3.0 );
     float streak = texture2D( uNoise, vec2( along / 53.0, across / 11.0 + seed ) ).g;
-    float wheel = exp( - ( la - 1.08 ) * ( la - 1.08 ) / 0.2 ) * inLanes;
-    float oil = exp( - la * la / 0.1 ) * smoothstep( 0.35, 0.65, texture2D( uNoise, vec2( along / 31.0 + 0.5, seed ) ).r );
-    tone *= 1.0 - fade * ( wheel * ( 0.13 + 0.1 * streak ) + oil * 0.14 );
+    float wheel = exp( - ( la - 1.08 ) * ( la - 1.08 ) / 0.26 ) * inLanes;
+    float drips = smoothstep( 0.3, 0.62, texture2D( uNoise, vec2( along / 31.0 + 0.5, seed ) ).r ) * ( 0.55 + 0.45 * kyNoise( vec2( along * 0.9, across * 2.3 ) ) );
+    float oil = exp( - la * la / 0.12 ) * ( drips + braking * 0.8 );
+    tone *= 1.0 - fade * ( wheel * ( 0.17 + 0.13 * streak + 0.1 * braking ) + oil * 0.2 );
+    // (The lane's middle and the road's crown, where no wheel runs: paler, the stone showing.)
+    tone *= 1.0 + fade * inLanes * 0.05 * ( 1.0 - wheel );
     rubbed = fade * wheel * 0.8;
-    // Stretches laid at different times.
-    tone *= 1.0 + fade * inLanes * ( kyHash( vec2( floor( along / 97.0 + seed ), seed ) ) - 0.5 ) * 0.09;
+    // Stretches laid at different times, a joint across where one meets the next.
+    float lay = along / 97.0 + seed, layAt = ( 0.5 - abs( fract( lay ) - 0.5 ) ) * 97.0;
+    tone *= 1.0 + fade * ( kyHash( vec2( floor( lay ), seed ) ) - 0.5 ) * 0.17;
+    seal = max( seal, ( 1.0 - smoothstep( 0.07, 0.07 + gw, layAt ) ) * fade * 0.8 * kyThin( 0.2, gw ) );
+    // (And the joint along the road's middle, where the two lanes were laid.)
+    seal = max( seal, ( 1.0 - smoothstep( 0.05, 0.05 + gw, e ) ) * fade * 0.6 * kyThin( 0.14, gw ) * step( road.x, 2.5 ) );
     // Cracks across, sealed: right across, or one lane's only.
     float seg = along / 23.0 + seed * 3.0, si = floor( seg ), sh = kyHash( vec2( si, seed + 1.0 ) );
     float wander = ( texture2D( uNoise, vec2( across / 14.0, si * 0.173 ) ).g - 0.5 ) * 1.6;
     float jd = abs( ( fract( seg ) - 0.25 - 0.5 * sh ) * 23.0 + wander );
     float lanes = fract( sh * 7.3 ) < 0.5 ? 1.0 : step( 0.0, across * ( fract( sh * 3.1 ) - 0.5 ) );
-    float cross = ( 1.0 - smoothstep( 0.06, 0.06 + gw, jd ) ) * step( 0.4, fract( sh * 13.7 ) ) * lanes * inLanes * kyThin( 0.2, gw );
+    float cross = ( 1.0 - smoothstep( 0.08, 0.08 + gw, jd ) ) * step( 0.35, fract( sh * 13.7 ) ) * lanes * inLanes * kyThin( 0.24, gw );
     seal = max( seal, cross * fade );
-    // A patch of newer asphalt in one lane, its edges sealed.
     if ( ! bendy ) {
-      float pc = along / 71.0 + seed * 1.7, pk = floor( pc ), ph = kyHash( vec2( pk, seed + 7.0 ) );
-      if ( ph < 0.62 ) {
+      // A patch of newer, darker asphalt in one lane, its edges sealed.
+      float pc = along / 59.0 + seed * 1.7, pk = floor( pc ), ph = kyHash( vec2( pk, seed + 7.0 ) );
+      if ( ph < 0.7 ) {
         float ph2 = fract( ph * 91.7 ), ph3 = fract( ph * 37.3 );
         float side = ph2 < 0.5 ? -1.0 : 1.0;
-        vec2 hs = vec2( 2.2 + 4.5 * ph3, 1.2 + 0.45 * fract( ph2 * 13.3 ) );
-        vec2 d = abs( vec2( ( fract( pc ) - 0.5 ) * 71.0 - ( ph3 - 0.5 ) * 40.0, across - side * ( 2.85 + 0.3 * ph2 ) ) ) - hs;
+        vec2 hs = vec2( 2.4 + 5.0 * ph3, 1.25 + 0.5 * fract( ph2 * 13.3 ) );
+        vec2 d = abs( vec2( ( fract( pc ) - 0.5 ) * 59.0 - ( ph3 - 0.5 ) * 30.0, across - side * ( 2.85 + 0.3 * ph2 ) ) ) - hs;
         float sd = max( d.x, d.y );
         float inside = ( 1.0 - smoothstep( - gw * 0.5, gw * 0.5, sd ) ) * fade;
-        float edge = ( 1.0 - smoothstep( 0.08, 0.08 + gw, abs( sd ) ) ) * fade * kyThin( 0.22, gw );
-        tone = mix( tone, ( 1.0 + big * 0.14 ) * ( 0.85 + 0.1 * ph2 ), inside );
-        rubbed = mix( rubbed, 0.35, inside );
+        float edge = ( 1.0 - smoothstep( 0.1, 0.1 + gw, abs( sd ) ) ) * fade * kyThin( 0.26, gw );
+        tone = mix( tone, ( 1.0 + big * 0.14 ) * ( 0.7 + 0.2 * ph2 ), inside );
+        rubbed = mix( rubbed, 0.45, inside );
+        seal = max( seal * ( 1.0 - inside ), edge );
+      }
+      // A trench cut right across for a pipe, and filled: a dark band from kerb to kerb, a little on the slant.
+      float tcx = along / 173.0 + seed * 2.3, th = kyHash( vec2( floor( tcx ), seed + 3.0 ) );
+      if ( th < 0.8 ) {
+        float td = abs( ( fract( tcx ) - 0.3 - 0.4 * th ) * 173.0 + across * ( th - 0.4 ) * 0.5 ) - ( 0.75 + 0.5 * fract( th * 17.0 ) );
+        float within = fade * ( 1.0 - smoothstep( 5.55, 5.65, e ) );
+        float inside = ( 1.0 - smoothstep( - gw * 0.5, gw * 0.5, td ) ) * within;
+        float edge = ( 1.0 - smoothstep( 0.09, 0.09 + gw, abs( td ) ) ) * within * kyThin( 0.24, gw );
+        tone = mix( tone, ( 1.0 + big * 0.14 ) * ( 0.74 + 0.12 * fract( th * 29.0 ) ), inside );
+        rubbed = mix( rubbed, 0.45, inside );
         seal = max( seal * ( 1.0 - inside ), edge );
       }
     }
-    // Outside the lines: dust, and the gutter at the kerb's foot (round a bend, on its outside only).
+    // Outside the lines: pale dust, and the dark gutter at the kerb's foot (round a bend, on its outside only).
     float outer = bendy ? step( 0.0, across ) : 1.0;
-    float wobble = ( texture2D( uNoise, vec2( along / 9.0, seed ) ).g - 0.5 ) * 0.5;
-    float gutter = smoothstep( 5.6, 5.68, e ) * outer * fade;
-    dusty = smoothstep( 4.95, 5.7, e + wobble ) * 0.4 * outer * fade * ( 1.0 - gutter );
-    tone *= 1.0 - 0.22 * gutter;
+    float wobble = ( texture2D( uNoise, vec2( along / 9.0, seed ) ).g - 0.5 ) * 0.7;
+    float gutter = smoothstep( 5.58, 5.66, e ) * outer * fade;
+    dusty = smoothstep( 4.75, 5.6, e + wobble ) * 0.55 * outer * fade * ( 1.0 - gutter );
+    tone *= 1.0 - 0.3 * gutter;
   }
   vec3 c = base * tone * ( 1.0 + grain * ( 1.0 - 0.6 * rubbed ) + chips * ( 1.0 - rubbed ) );
-  c *= 1.0 - 0.36 * seal;
-  return mix( c, dust * 0.82, dusty );
+  c *= 1.0 - 0.5 * seal;
+  return mix( c, dust * 0.84, dusty );
 }
 vec3 kyConcrete( vec3 base, vec2 gp, float gw ) {
   vec2 c = gp / 6.0, ci = floor( c ), cf = fract( c );
-  float tone = 1.0 + ( kyHash( ci ) - 0.5 ) * 0.085 + ( texture2D( uNoise, gp / 170.0 + 0.21 ).r - 0.5 ) * 0.08;
+  float sh = kyHash( ci );
+  // (Each slab its own pour; one in a dozen newer and paler.)
+  float tone = 1.0 + ( sh - 0.5 ) * 0.13 + step( 0.92, fract( sh * 17.3 ) ) * 0.07 + ( texture2D( uNoise, gp / 170.0 + 0.21 ).r - 0.5 ) * 0.12;
   vec2 jd2 = ( 0.5 - abs( cf - 0.5 ) ) * 6.0;
   float jd = min( jd2.x, jd2.y );
-  float joint = ( 1.0 - smoothstep( 0.05, 0.05 + gw, jd ) ) * kyThin( 0.2, gw );
-  float grime = exp( - jd / 0.45 ) * 0.07;
-  float stain = smoothstep( 0.6, 0.92, texture2D( uNoise, gp / 37.0 + 0.63 ).g ) * 0.14 + smoothstep( 0.7, 0.95, texture2D( uNoise, gp / 11.0 ).r ) * 0.06;
-  // Tyre marks: two tracks round part of a circle, a couple to every sixty-four units square.
+  float joint = ( 1.0 - smoothstep( 0.07, 0.07 + gw, jd ) ) * kyThin( 0.26, gw );
+  float grime = exp( - jd / 0.5 ) * 0.11;
+  float stain = smoothstep( 0.55, 0.9, texture2D( uNoise, gp / 37.0 + 0.63 ).g ) * 0.17 + smoothstep( 0.7, 0.95, texture2D( uNoise, gp / 11.0 ).r ) * 0.05;
+  // (A crack across one slab in fourteen, from edge to edge, wandering.)
+  float ck = fract( sh * 53.7 );
+  vec2 cdir = normalize( vec2( fract( sh * 91.3 ) * 1.8 - 0.9, 1.0 ) );
+  float crack = ( 1.0 - smoothstep( 0.05, 0.05 + gw, abs( dot( ( cf - 0.5 ) * 6.0, cdir ) + ( texture2D( uNoise, gp / 13.0 + sh ).g - 0.5 ) * 1.2 ) ) ) * step( ck, 0.07 ) * kyThin( 0.18, gw );
+  // Tyre marks: two tracks round part of a circle, three to every sixty-four units square.
   float marks = 0.0;
   vec2 tc = floor( gp / 64.0 );
-  for ( int i = 0; i < 2; i ++ ) {
+  for ( int i = 0; i < 3; i ++ ) {
     vec2 h = vec2( kyHash( tc + float( i ) * 7.3 + 1.0 ), kyHash( tc + float( i ) * 3.1 + 9.0 ) );
     vec2 r = gp - ( tc + 0.2 + 0.6 * h ) * 64.0;
     float R = 6.0 + 6.4 * fract( h.x * 13.7 );
     float part = smoothstep( 0.1, 0.6, sin( atan( r.y, r.x ) + 6.2832 * h.y ) );
     float d = abs( abs( length( r ) - R ) - 0.95 );
-    marks = max( marks, ( 1.0 - smoothstep( 0.14, 0.32 + gw, d ) ) * part * ( 0.45 + 0.55 * kyNoise( gp * 0.9 ) ) );
+    marks = max( marks, ( 1.0 - smoothstep( 0.16, 0.34 + gw, d ) ) * part * ( 0.5 + 0.5 * kyNoise( gp * 0.9 ) ) );
   }
-  float grain = ( kyNoise( gp * 3.7 ) - 0.5 ) * 0.07 * kySeen( 0.27, gw ) + ( kyNoise( gp * 11.0 ) - 0.5 ) * 0.05 * kySeen( 0.09, gw );
-  return base * tone * ( 1.0 + grain ) * ( 1.0 - grime ) * ( 1.0 - stain ) * ( 1.0 - 0.3 * joint ) * ( 1.0 - 0.17 * marks );
+  float grain = ( kyNoise( gp * 3.7 ) - 0.5 ) * 0.1 * kySeen( 0.27, gw );
+  #ifndef LEAN
+  grain += ( kyNoise( gp * 11.0 ) - 0.5 ) * 0.07 * kySeen( 0.09, gw );
+  #endif
+  return base * tone * ( 1.0 + grain ) * ( 1.0 - grime ) * ( 1.0 - stain ) * ( 1.0 - 0.45 * joint ) * ( 1.0 - 0.4 * crack ) * ( 1.0 - 0.3 * marks );
 }
 vec3 kyIron( vec3 base, vec2 gp, float gw ) {
   vec2 f = abs( fract( gp * 2.5 ) - 0.5 );
@@ -633,7 +669,7 @@ export function createWorld3D(canvas: HTMLCanvasElement, world: World, opts: { d
     m.userData.fade = { value: fade };
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, shared, { uFade: m.userData.fade }, kind === 'ground' ? groundShared : kind === 'static' ? { uNoise: groundShared.uNoise } : {});
-      const head = `${defines}\n#define CLOUD_SLOTS ${CLOUD_SLOTS}\n${kind === 'ground' ? '#define GROUND\n' : ''}${kind === 'see' ? '#define SEE\n' : ''}${kind === 'static' ? '#define STATIC\n' : ''}${kind === 'mover' ? '#define COAT\n' : ''}`;
+      const head = `${defines}\n#define CLOUD_SLOTS ${CLOUD_SLOTS}\n${kind === 'ground' ? '#define GROUND\n' : ''}${kind === 'see' ? '#define SEE\n' : ''}${kind === 'static' ? '#define STATIC\n' : ''}${kind === 'mover' ? '#define COAT\n' : ''}${lean ? '#define LEAN\n' : ''}`;
       sh.vertexShader = `${head}attribute float mat;\nvarying float vMat;\nvarying vec3 vWorld;\nvarying vec3 vNormalW;\n#ifdef GROUND\nattribute float row;\nvarying float vRow;\nattribute vec4 road;\nvarying vec4 vRoad;\n#endif\n#ifdef STATIC\nattribute vec2 aothin;\nattribute vec2 meadow;\nvarying vec2 vMeadow;\nvarying float vCorner;\nuniform float uMinRod;\n${THIN_GLSL}\n#endif\n${sh.vertexShader}`.replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
@@ -923,11 +959,27 @@ ${sh.fragmentShader}`
     }
     // (Open as far as the level crossing's deck reaches either side of the line.)
     const rails = world.boxes.filter((b) => b.tag?.kind === 'railway' && b.tag.s !== 2).map((b): [number, number, number, number] => [b.x, RAIL_Y - DECK.foot - 0.1, b.x + b.w, RAIL_Y + DECK.foot + 0.1]);
+    // (Where a kerb is dropped for a crossing, miniature.ts: Patch.drop: it is low along there, all but flush.)
+    const drops = world.flats.filter((f) => f.drop).map((f): [number, number, number, number] => {
+      const xs = f.points.map((q) => q[0]), ys = f.points.map((q) => q[1]);
+      return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+    });
     kerbs(world.flats, rails, (x, y, w, d) => {
-      // (Which way it runs rides on its material's number, for its stones' joints: a little up along x, down along y.)
-      const t = tileOf(x + w / 2, y + d / 2).built, from = t.size;
-      t.box(x, y, 0, w, d, 0.32, 'kerb');
-      t.tone(from, w > d ? 0.02 : -0.02);
+      const alongX = w > d;
+      let pieces: [number, number, boolean][] = [[alongX ? x : y, alongX ? x + w : y + d, false]];
+      for (const [x0, y0, x1, y1] of drops) {
+        if (alongX ? !(y < y1 && y + d > y0) : !(x < x1 && x + w > x0)) continue;
+        const a = alongX ? x0 : y0, b = alongX ? x1 : y1;
+        pieces = pieces.flatMap(([s, e, low]): [number, number, boolean][] => (low || b <= s || a >= e ? [[s, e, low]]
+          : [...(a > s ? [[s, a, false] as [number, number, boolean]] : []), [Math.max(s, a), Math.min(e, b), true], ...(b < e ? [[b, e, false] as [number, number, boolean]] : [])]));
+      }
+      for (const [s, e, low] of pieces) {
+        // (Which way it runs rides on its material's number, for its stones' joints: a little up along x, down along y.)
+        const px = alongX ? s : x, py = alongX ? y : s, pw = alongX ? e - s : w, pd = alongX ? d : e - s;
+        const t = tileOf(px + pw / 2, py + pd / 2).built, from = t.size;
+        t.box(px, py, 0, pw, pd, low ? 0.07 : 0.32, 'kerb');
+        t.tone(from, alongX ? 0.02 : -0.02);
+      }
     }, (line) => {
       // A curved kerb: one strip along its line, its pieces mitred where they meet and sharing their corners
       // there (no end of one piece inside the next, which showed as a tick at each joint), each piece in the
