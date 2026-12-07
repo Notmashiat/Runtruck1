@@ -108,7 +108,12 @@ export const LIVE_PANELS: Record<string, LivePanel> = {
   dashboard: {
     path: '/app/dashboard', h: 780, caption: 'The Dashboard · live demo',
     label: 'Live demo of Kyngpyn’s Dashboard',
-    script: [],
+    // The year in view, as the picture here before showed it, then the profit through it.
+    script: [
+      { to: { sel: '.dash-pmenu-btn' }, act: 'press', say: 'Open the period', unless: { sel: '.dash-pmenu-btn', text: 'One year' } },
+      { to: { sel: '.dash-pmenu-list button', text: 'One year' }, act: 'press', say: 'Choose one year', unless: { sel: '.dash-pmenu-btn', text: 'One year' } },
+      { to: { sel: '[data-widget="trend"]' }, act: 'point', say: 'The profit through the year' },
+    ],
   },
 };
 

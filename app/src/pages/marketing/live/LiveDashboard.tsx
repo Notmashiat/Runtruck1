@@ -19,21 +19,33 @@ export function LiveDashboard({ reduced }: { reduced: boolean }) {
     io.observe(el);
     return () => io.disconnect();
   }, []);
+  // In view (most of it): the pointer plays then, and stops when it is scrolled away.
+  const [seen, setSeen] = useState(false);
+  useEffect(() => {
+    const el = frame.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return undefined;
+    const io = new IntersectionObserver((list) => { const e = list[list.length - 1]; if (e) setSeen(e.intersectionRatio >= 0.6); }, { threshold: [0, 0.6] });
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
   const mod = useLiveModule(near);
   const [trying, setTrying] = useState(false);
+  const [replay, setReplay] = useState(0);
+  const [playing, setPlaying] = useState(false);
   useOutOfTabOrder(frame, !trying);
   return (
     <figure className="hm-dash">
       <div className="hm-dash-shot lv-glass" ref={frame} role="region" aria-label={spec.label} style={{ '--ar': `1368 / ${spec.h}` } as CSSProperties}>
         {mod && near && (
           <mod.LiveHost>
-            <mod.LiveSlot spec={spec} on={near} reduced={reduced} replay={0} />
+            <mod.LiveSlot spec={spec} on={seen} reduced={reduced} replay={replay} onPlaying={setPlaying} />
           </mod.LiveHost>
         )}
       </div>
       <figcaption className="lv-caption">
         <span>The dashboard · live demo</span>
         <span className="lv-acts">
+          <button type="button" className="lv-btn" onClick={() => setReplay((n) => n + 1)} disabled={playing} aria-label="Show again what is pressed: the dashboard">Replay</button>
           <button type="button" className="lv-btn lv-try" aria-pressed={trying} onClick={() => setTrying((t) => !t)}>{trying ? 'Done' : 'Try it'}</button>
         </span>
       </figcaption>
