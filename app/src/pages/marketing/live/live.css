@@ -100,7 +100,7 @@
 }
 
 /* — its caption: what it is, and Replay / Try it — */
-.hm .jw-screen figcaption.lv-caption { display: flex; align-items: center; gap: var(--hm-space-sm); justify-self: stretch; justify-content: space-between; padding: 0; border: 0; background: none; }
+.hm figcaption.lv-caption, .hm .jw-screen figcaption.lv-caption { display: flex; align-items: center; gap: var(--hm-space-sm); justify-self: stretch; justify-content: space-between; padding: 0; border: 0; background: none; }
 .lv-caption > span:first-child { padding: var(--hm-space-2xs) var(--hm-space-sm); border: 1px solid var(--hm-color-rule); border-radius: var(--hm-radius-pill); background: var(--hm-color-paper); }
 .lv-acts { display: flex; gap: var(--hm-space-2xs); }
 .lv-btn {

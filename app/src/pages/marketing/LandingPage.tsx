@@ -10,8 +10,7 @@ import { KyngpynLogo, KyngpynMark, KyngpynWord, TRAILER, TRUCK } from '../../com
 import { useCoupling } from './heroCoupling';
 import { OPEN_APP, salesHref, startHref } from './links';
 import { JourneyWorld } from './JourneyWorld';
-import dashboard from '../../assets/screens/dashboard.webp';
-import dashboardDay from '../../assets/screens/dashboard-light.webp';
+import { LiveDashboard } from './live/LiveDashboard';
 import '../../styles/landing.css';
 
 // The public marketing page ('/'), in the brand's colours (styles/landing.css).
@@ -140,13 +139,8 @@ export function LandingPage() {
                 {FEATURES.map((f) => <li key={f}>{f}</li>)}
               </ul>
             </div>
-            <figure className="hm-dash">
-              <div className="hm-dash-shot" data-slot="dashboard">
-                <img className="is-day" src={dashboardDay} width={1368} height={780} loading="lazy" decoding="async" alt="The Kyngpyn dashboard over the last twelve months: revenue, loads delivered, active trucks, and total profit by week against the twelve months before." />
-                <img className="is-night" src={dashboard} width={1368} height={780} loading="lazy" decoding="async" alt="The Kyngpyn dashboard over the last twelve months: revenue, loads delivered, active trucks, and total profit by week against the twelve months before." />
-              </div>
-              <figcaption>The dashboard, the last twelve months</figcaption>
-            </figure>
+            {/* Kyngpyn's Dashboard itself, live on demo data (live/). */}
+            <LiveDashboard reduced={prefersReducedMotion()} />
           </div>
         </section>
 

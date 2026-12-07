@@ -127,11 +127,12 @@ function Bridge({ stop, onFollow }: { stop: number; onFollow: (stop: number) => 
   return null;
 }
 
-export function LiveHost({ stop, onFollow, children }: { stop: number; onFollow: (stop: number) => void; children: ReactNode }) {
+// (Without a journey, `stop` left out, the demo load stays where it is.)
+export function LiveHost({ stop, onFollow, children }: { stop?: number; onFollow?: (stop: number) => void; children: ReactNode }) {
   useSandbox();
   return (
     <AppShellProvider>
-      <Bridge stop={stop} onFollow={onFollow} />
+      {stop !== undefined && onFollow && <Bridge stop={stop} onFollow={onFollow} />}
       {children}
     </AppShellProvider>
   );
