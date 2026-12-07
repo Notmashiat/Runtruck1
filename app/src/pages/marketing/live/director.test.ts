@@ -60,6 +60,21 @@ describe('playing a script', () => {
     expect(s.page.querySelector('.ok')?.classList.contains('lv-ring')).toBe(true);
   });
 
+  it('gives the keyboard back when the app focuses something as it answers', async () => {
+    vi.useFakeTimers();
+    const s = stage();
+    const outside = document.createElement('button');
+    document.body.appendChild(outside);
+    outside.focus();
+    const box = document.createElement('input');
+    s.page.appendChild(box);
+    s.page.querySelector('.go')?.addEventListener('click', () => box.focus());
+    const done = play([{ to: { sel: '.go' }, act: 'press' }], s, new AbortController().signal);
+    await vi.runAllTimersAsync();
+    await done;
+    expect(document.activeElement).toBe(outside);
+  });
+
   it('skips a move whose result is there already', async () => {
     vi.useFakeTimers();
     const s = stage();

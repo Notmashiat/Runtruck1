@@ -79,6 +79,15 @@ export async function play(script: Move[], s: Stage, signal: AbortSignal): Promi
   };
   signal.addEventListener('abort', cleanUp, { once: true });
   let at = { x: NaN, y: NaN };
+  // The pointer's clicks never take the visitor's keyboard: what the app focuses
+  // as it answers (a message box, a dialog's field) gives the focus back.
+  let handBack: Element | null = null;
+  const keepFocus = () => {
+    const now = document.activeElement;
+    if (handBack === null || !(now instanceof HTMLElement) || !s.scaled.contains(now) || s.scaled.contains(handBack)) return;
+    now.blur();
+    if (handBack instanceof HTMLElement && handBack !== document.body) handBack.focus({ preventScroll: true });
+  };
   try {
     for (const move of script) {
       if (move.unless && findTarget(s.page, move.unless)) continue;
@@ -130,13 +139,17 @@ export async function play(script: Move[], s: Stage, signal: AbortSignal): Promi
         await wait(PRESS_MS, signal);
         el.classList.remove('lv-press');
         s.pointer.classList.remove('is-down');
+        const had = document.activeElement;
         el.click();
+        handBack = had;
       } else {
         el.classList.add('lv-ring');
       }
       await wait(DWELL_MS, signal);
+      keepFocus();
     }
   } finally {
+    keepFocus();
     signal.removeEventListener('abort', cleanUp);
     if (signal.aborted) cleanUp();
     else s.say?.('');
