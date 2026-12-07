@@ -199,7 +199,8 @@ const COWS: { x: number; y: number; ry: number; off: number; paint: [MaterialNam
 ];
 const SCARECROW: Pt2 = [718, 806];
 // The park (miniature.ts: the pond about (400, 410), 38 by 26; the path across it along x 470..474).
-export const JOG = { x: 400, y: 410, rx: 46, ry: 33 };
+// (`keep`: how far to the side of the oval each keeps, to their own left, so that passing they never touch.)
+export const JOG = { x: 400, y: 410, rx: 46, ry: 33, keep: 0.85 };
 export const DOG_WALK: Pt2[] = [[471, 372], [471, 470]];
 // The fountain on the park's lawn by the corner of the loop (miniature.ts keeps the ground round it clear of
 // trees): its middle, the basin's inner radius; and the ice-cream cart beside it with its queue.
@@ -219,7 +220,7 @@ const MAIL: { x: number; box: Pt2 }[] = [
 ];
 // The drone's way: from over your yard's shop (hovering over its roof) down to the lawn by the park's kiosk, and
 // back (x, y; how high it cruises; how high it waits at each end).
-const DRONE = { a: [476, 681] as Pt2, b: [357, 505] as Pt2, z: 26, padA: 15, padB: 0.45 };
+const DRONE = { a: [476, 681] as Pt2, b: [359.8, 507.8] as Pt2, z: 26, padA: 15, padB: 0.45 };
 
 export interface Rounds {
   // Static pieces (the scarecrow, the mailboxes), into the tile at a place.
@@ -441,13 +442,14 @@ export function createRounds(kit: Kit): Rounds {
       cows.mesh.instanceMatrix.needsUpdate = true;
       cows.pose.needsUpdate = true;
 
-      // The joggers round the pond, one each way, at a runner's pace.
+      // The joggers round the pond, one each way, at a runner's pace, each to one side of the way.
       for (let i = 0; i < JOGGERS; i++) {
         const L = jogWay.length, dir = i ? -1 : 1, d = (((t * (5.2 - i * 0.5) + i * 60) % L) + L) % L;
         alongInto(jogWay, dir > 0 ? d : L - d, place);
         const yaw = place.yaw + (dir > 0 ? 0 : Math.PI);
-        stride(i, place.x, place.y, yaw, d, 1, 1, 0.98);
-        shade(place.x, place.y, yaw, 0.75, 0.75);
+        const jx = place.x - Math.sin(yaw) * JOG.keep, jy = place.y + Math.cos(yaw) * JOG.keep;
+        stride(i, jx, jy, yaw, d, 1, 1, 0.98);
+        shade(jx, jy, yaw, 0.75, 0.75);
       }
       // The dog walker along the path and back, stopping at each end for the dog to sniff about.
       if (dog && lead && WALKER >= 0) {

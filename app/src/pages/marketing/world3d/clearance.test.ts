@@ -147,8 +147,11 @@ describe('what moves keeps clear of what stands', () => {
       clash({ ...obb(s.at[0], s.at[1], s.yaw, PERSON.hl, PERSON.hw, 0, PERSON.h), what: `standing ${i}` }, out, seems, LASTS);
       lasting(`standing ${i}`, seems, out);
     });
-    const jog = Array.from({ length: 16 }, (_, k) => ({ x: JOG.x + Math.cos((k / 16) * Math.PI * 2) * JOG.rx, y: JOG.y + Math.sin((k / 16) * Math.PI * 2) * JOG.ry }));
-    goes('jogger', jog, true, 6, PERSON, out);
+    // (The two joggers keep to either side of their oval.)
+    for (const k of [-JOG.keep, JOG.keep]) {
+      const jog = Array.from({ length: 16 }, (_, i) => ({ x: JOG.x + Math.cos((i / 16) * Math.PI * 2) * (JOG.rx + k), y: JOG.y + Math.sin((i / 16) * Math.PI * 2) * (JOG.ry + k) }));
+      goes('jogger', jog, true, 6, PERSON, out);
+    }
     goes('dog walker', pts(DOG_WALK), false, 1, PERSON, out);
     // (The dog trots 2.6 ahead of its walker and 0.6 to one side, whichever way they go.)
     along(pts(DOG_WALK), false, 1, 0.25, (p) => {

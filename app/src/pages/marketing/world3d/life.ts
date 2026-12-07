@@ -202,7 +202,7 @@ export const WALKS: Walk[] = [
   W([[412, 256], [412, 295.5], [446, 295.5]], { off: 13 }),
   W([[456, 290.8], [404, 290.8]], { off: 21, speed: 2.9 }),
   W([[204, 610.6], [276, 610.6]], { off: 6 }),
-  W([[228, 599], [228, 602.5], [239, 602.5], [239, 631]], { off: 15 }),
+  W([[226, 600.6], [243, 600.6], [243, 631]], { off: 15 }),
   W([[274, 612.4], [206, 612.4]], { off: 30, speed: 3.0 }),
   // The footpaths through the town and round the park.
   W([[330, 448], [574, 448]], { off: 0 }),
@@ -211,10 +211,10 @@ export const WALKS: Walk[] = [
   W([[471, 546], [471, 477]], { off: 60, speed: 2.4 }),
   W([[440, 446.5], [330, 446.5]], { off: 71 }),
   // The houses: along the verge by the road, and down the lanes between the rows.
-  W([[290.75, 350], [290.75, 470]], { off: 12 }),
-  W([[210, 381], [284, 381]], { off: 3 }),
+  W([[290.8, 351.2], [290.8, 468.5]], { off: 12 }),
+  W([[210, 379.3], [284, 379.3]], { off: 3 }),
   W([[284, 412], [212, 412]], { off: 26 }),
-  W([[228, 445], [288, 445]], { off: 7 }),
+  W([[228, 443.3], [288, 443.3]], { off: 7 }),
   W([[293.1, 468], [293.1, 352]], { off: 51, speed: 3.1 }),
   // Your yard's forecourt, by the office.
   W([[502.9, 660], [502.9, 728]], { worker: true, off: 14 }),
@@ -250,7 +250,7 @@ export const STANDS: Stand[] = [
   ...pair(446, 250, 0.2, false, 2),
   ...pair(430, 297.5, 2.6, false, 7),
   { at: [222, 600], yaw: Math.PI / 2, act: 'idle', off: 3 },
-  ...pair(262, 379.2, 0, false, 4), // by the lane's edge, clear of its walkers
+  ...pair(196, 380.5, 0, false, 4), // at the lane's end, clear of its walkers
   ...pair(200, 411.4, 0.05, false, 8), // at the lane's end, clear of its walkers
   { at: [248.8, 374], yaw: Math.PI / 2, act: 'idle', off: 2 },
   { at: [276, 437], yaw: Math.PI / 2, act: 'point', off: 6 },
@@ -458,8 +458,8 @@ function depotOf(): Depot {
 }
 
 // The park's pond, as its rowing boats go round it (miniature.ts: the pond about (400, 410)): its middle, and the
-// half-sizes of the oval they keep to; one pair rows at 0.95 of it, the other inside at 0.58.
-export const POND = { x: 400, y: 410, rx: 21, ry: 13, rings: [0.95, 0.58] };
+// half-sizes of the oval they keep to; one pair rows at 0.95 of it, the other inside at 0.52, oars clear of oars.
+export const POND = { x: 400, y: 410, rx: 21, ry: 13, rings: [0.95, 0.52] };
 
 // — the birds —
 // A flock keeps to a wide circuit high over a part of the world: an oval, flown at a steady pace.
