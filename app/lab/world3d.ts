@@ -23,6 +23,9 @@
 //   jobt     the forklifts loading and unloading your trailer, this many seconds into their scripts (and your
 //            freight where that has it; miniature.ts: LOAD_JOBS)
 //   trainx   the train placed with its middle at this x on the rails (to see it at the level crossing, ~620)
+//   whole    1: the whole laid-out world, nothing cut away (miniature.ts: seenArea), to compare with what is kept
+//   calls    1: count the drawing's calls and triangles in the last frame drawn (window.__calls)
+//   count    1: the static world's vertices by kind, its tiles, and each moving model's (window.__count)
 //
 // For frames in a row (a script's bursts), window.__lab.at(truck, t, follow?) sets everything out again for
 // another moment and draws it; window.__lab.drive(truck, dt) puts your truck at another moment `dt` seconds on,
@@ -53,7 +56,17 @@ if (q.get('check') === '1') {
   const link = WebGL2RenderingContext.prototype.linkProgram;
   WebGL2RenderingContext.prototype.linkProgram = function (this: WebGL2RenderingContext, p: WebGLProgram) { linked++; link.call(this, p); };
 }
-const full = buildWorld();
+// (Counting what a frame draws, for `calls`.)
+const calls = { draws: 0, triangles: 0 };
+if (q.get('calls') === '1') {
+  const proto = WebGL2RenderingContext.prototype;
+  const elements = proto.drawElements, arrays = proto.drawArrays, elementsI = proto.drawElementsInstanced, arraysI = proto.drawArraysInstanced;
+  proto.drawElements = function (this: WebGL2RenderingContext, mode: number, n: number, type: number, off: number) { calls.draws++; calls.triangles += n / 3; elements.call(this, mode, n, type, off); };
+  proto.drawArrays = function (this: WebGL2RenderingContext, mode: number, first: number, n: number) { calls.draws++; calls.triangles += n / 3; arrays.call(this, mode, first, n); };
+  proto.drawElementsInstanced = function (this: WebGL2RenderingContext, mode: number, n: number, type: number, off: number, k: number) { calls.draws++; calls.triangles += (n / 3) * k; elementsI.call(this, mode, n, type, off, k); };
+  proto.drawArraysInstanced = function (this: WebGL2RenderingContext, mode: number, first: number, n: number, k: number) { calls.draws++; calls.triangles += (n / 3) * k; arraysI.call(this, mode, first, n, k); };
+}
+const full = buildWorld(q.get('whole') === '1');
 // The showroom: bare ground, the same size as the world.
 const world: World = room ? { ...full, boxes: [], flats: [], turbines: [] } : full;
 const canvas = document.getElementById('c') as HTMLCanvasElement;
@@ -161,6 +174,11 @@ const gridView = { ...view };
 if (onGrid) Object.assign(canvas.style, { position: 'absolute', left: '-1px', top: '-1px', width: `${W + 2}px`, height: `${H + 2}px`, willChange: 'transform' });
 let moved = false;
 const draw = () => {
+  calls.draws = 0; calls.triangles = 0;
+  drawOnce();
+  (window as unknown as { __calls: unknown }).__calls = { draws: calls.draws, triangles: Math.round(calls.triangles) };
+};
+const drawOnce = () => {
   const sx = view.tx + shift, sy = view.ty + shiftY;
   if (!onGrid) { w3.render({ ...view, tx: sx, ty: sy, moving: moved }); return; }
   Object.assign(gridView, view, { w: W + 2, h: H + 2, moving: moved });
@@ -216,7 +234,10 @@ if (q.get('count') === '1') {
   const movers: Record<string, number> = {};
   for (const [k, draw] of Object.entries(VEHICLES)) { const s = new Shapes(); draw(s); movers[k] = s.size; }
   const total = Object.values(byKind).reduce((a, b) => a + b, 0);
-  (window as unknown as { __count: unknown }).__count = { total, byKind, movers };
+  // (The tiles the standing world is cut into: world3d/scene.ts, 128 units a side.)
+  const tiles = new Set<string>();
+  for (const b of full.boxes) tiles.add(b.tag ? `${Math.floor(b.tag.x / 128)}|${Math.floor(b.tag.y / 128)}` : `${Math.floor((b.x + b.w / 2) / 128)}|${Math.floor((b.y + b.d / 2) / 128)}`);
+  (window as unknown as { __count: unknown }).__count = { total, tiles: tiles.size, boxes: full.boxes.length, flats: full.flats.length, byKind, movers };
 }
 // Frames in a row, for a script (see the top).
 const at = (u: number, tt: number, follow = false) => { lifeAt(tt); truckAt(u, follow); draw(); };
