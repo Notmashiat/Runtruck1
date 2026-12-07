@@ -162,20 +162,17 @@ class Mesher {
     for (let v = 0; v < bp.count; v++) {
       dir.fromBufferAttribute(bp, v).normalize();
       // (From outside every ball inward, to the first point inside: then narrowed down to the surface.)
-      const step = reach / 26;
+      const step = reach / 18;
       let t = reach + 0.2;
       while (t > step && field(mid.x + dir.x * t, mid.y + dir.y * t, mid.z + dir.z * t) > 0) t -= step;
       let a = t, b = t + step;
-      for (let k = 0; k < 10; k++) {
+      for (let k = 0; k < 7; k++) {
         const m = (a + b) / 2;
         if (field(mid.x + dir.x * m, mid.y + dir.y * m, mid.z + dir.z * m) > 0) b = m; else a = m;
       }
       q.copy(mid).addScaledVector(dir, (a + b) / 2);
-      nrm.set(
-        field(q.x + E, q.y, q.z) - field(q.x - E, q.y, q.z),
-        field(q.x, q.y + E, q.z) - field(q.x, q.y - E, q.z),
-        field(q.x, q.y, q.z + E) - field(q.x, q.y, q.z - E),
-      ).normalize();
+      const f0 = field(q.x, q.y, q.z);
+      nrm.set(field(q.x + E, q.y, q.z) - f0, field(q.x, q.y + E, q.z) - f0, field(q.x, q.y, q.z + E) - f0).normalize();
       if (!(nrm.dot(dir) > 0.05)) nrm.copy(dir);
       // Lighter toward the top and where it faces the sky, deeper beneath; each lobe a shade its own.
       let near = 0, best = 1e9;
@@ -317,13 +314,13 @@ function make(kind: Kind, rand: () => number, seed: number): BufferGeometry {
 }
 
 // (The shared shapes, made once when first wanted: several of each kind, so that neighbours differ.)
-const VARIANTS = 3;
+const VARIANTS = 2;
 const kit = new Map<Kind, BufferGeometry[]>();
 function shapesOf(kind: Kind): BufferGeometry[] {
   let list = kit.get(kind);
   if (!list) {
     const base = [...kind].reduce((a, c) => a * 31 + c.charCodeAt(0), 7);
-    list = Array.from({ length: kind === 'bush' || kind === 'stone' ? 4 : VARIANTS }, (_, i) => make(kind, seeded(base + i * 977), base + i * 131));
+    list = Array.from({ length: kind === 'bush' || kind === 'stone' ? 3 : kind === 'fruit' ? 1 : VARIANTS }, (_, i) => make(kind, seeded(base + i * 977), base + i * 131));
     kit.set(kind, list);
   }
   return list;
@@ -425,7 +422,7 @@ export const orchard: Drawer = (tag, _boxes, out) => {
 // is under snow. A few boulders lie about its foot and on its rock. (Its tag is the lowest tier's corner; its
 // boxes are its tiers, lowest first; the trees on it are things of their own, standing where terrain.ts says
 // the ground is.)
-const CELL = 2.4;
+const CELL = 2.6;
 export const massif: Drawer = (_tag, boxes, out) => {
   const land = terrainOf([...boxes].sort((a, b) => a.z - b.z).map(({ x, y, w, d }) => ({ x, y, w, d })));
   const foot = land.tiers[0];

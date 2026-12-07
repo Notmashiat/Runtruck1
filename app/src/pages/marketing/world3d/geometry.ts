@@ -70,7 +70,25 @@ export class Shapes {
     const meadow = this.meadow;
     nm.getNormalMatrix(m);
     const one = typeof paint === 'string' ? M[paint] : list ? -2 : -1;
-    for (let i = 0; i < p.count; i++) {
+    // (Plain arrays of numbers, as most shapes have: read straight from them, a good deal faster than one corner
+    // at a time through the attribute; the same arithmetic.)
+    const pa = p.array, na = q.array;
+    if (one !== -1 && pa instanceof Float32Array && na instanceof Float32Array && (!mw || mw.array instanceof Float32Array)) {
+      const e = m.elements, k3 = nm.elements, wa = mw ? mw.array : null;
+      const pr = part ? part.array : null, ta = tn ? tn.array : null;
+      for (let i = 0; i < p.count; i++) {
+        const x = pa[i * 3], y = pa[i * 3 + 1], z = pa[i * 3 + 2];
+        this.pos.push(e[0] * x + e[4] * y + e[8] * z + e[12], e[1] * x + e[5] * y + e[9] * z + e[13], e[2] * x + e[6] * y + e[10] * z + e[14]);
+        const a = na[i * 3], b = na[i * 3 + 1], c = na[i * 3 + 2];
+        const nx = k3[0] * a + k3[3] * b + k3[6] * c, ny = k3[1] * a + k3[4] * b + k3[7] * c, nz = k3[2] * a + k3[5] * b + k3[8] * c;
+        const l = 1 / (Math.sqrt(nx * nx + ny * ny + nz * nz) || 1);
+        this.nor.push(nx * l, ny * l, nz * l);
+        this.thin.push(thin);
+        if (meadow) meadow.push(wa ? wa[i * 2] : 0, wa ? wa[i * 2 + 1] : 0);
+        const mi = one >= 0 ? one : M[list![pr ? Math.round(pr[i]) : 0]];
+        this.mat.push(mi + Math.max(-0.45, Math.min(0.45, (ta ? ta[i] : 0) + lift)));
+      }
+    } else for (let i = 0; i < p.count; i++) {
       v.fromBufferAttribute(p, i).applyMatrix4(m);
       n.fromBufferAttribute(q, i).applyMatrix3(nm).normalize();
       this.pos.push(v.x, v.y, v.z);
@@ -87,8 +105,8 @@ export class Shapes {
       }
     }
     if (shared) {
-      const ix = g.index!;
-      for (let i = 0; i < ix.count; i++) this.idx!.push(base + ix.getX(i));
+      const ix = g.index!.array, out = this.idx!;
+      for (let i = 0; i < ix.length; i++) out.push(base + ix[i]);
     } else if (this.idx) for (let i = base; i < this.size; i++) this.idx.push(i);
     if (geo !== g) geo.dispose();
   }
