@@ -9,10 +9,11 @@
 //
 // Two draws and a shadow's quad; none of it on a phone but the ring.
 import {
-  BufferGeometry, Color, DoubleSide, Float32BufferAttribute, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, MeshBasicMaterial,
+  AdditiveBlending, BufferGeometry, Color, DoubleSide, Float32BufferAttribute, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, MeshBasicMaterial,
   NormalBlending, PlaneGeometry, RingGeometry, ShaderMaterial, Vector3,
 } from 'three';
-import { stopAt } from '../miniature';
+import { OUR_LANE, stopAt } from '../miniature';
+import { alongInto, distanceTo, type Place } from './path';
 import type { LifeHost } from './life';
 
 // The customer's tower (miniature.ts: downtown): the middle of its crown, and how high its roof is.
@@ -23,6 +24,8 @@ const BURST = 12, RING = 2.8;
 // (A plane's shadow comes over every PLANE_EVERY seconds and takes PLANE_RUN to cross.)
 const PLANE_EVERY = 34, PLANE_RUN = 7.5;
 const INVOICED = 5, PAID = 6;
+// (The headlights' beams: how far ahead of the turning point the lamps are, how far the light reaches, how wide.)
+const NOSE = 9.6, BEAM_REACH = 34, BEAM_WIDE = 13;
 // (The invoice's flight from your truck to the customer's crown, seconds; the dots of its trail.)
 const FLIGHT = 3.6, TRAIL = 28;
 
@@ -211,6 +214,42 @@ export function createStory(host: LifeHost, lean: boolean): Story {
   };
   let invoice: Mesh | null = null, trail: Mesh | null = null;
 
+
+  // — by night, your truck's headlights: two soft beams on the road ahead of its cab, swinging with it as it
+  // turns; bright while it drives, dipped while it stands —
+  const beamMat = new ShaderMaterial({
+    transparent: true, depthWrite: false, blending: AdditiveBlending, toneMapped: false,
+    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
+    uniforms: { uK: { value: 0 } },
+    vertexShader: /* glsl */`
+      varying vec2 vUv;
+      void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 ); }`,
+    fragmentShader: /* glsl */`
+      uniform float uK;
+      varying vec2 vUv;
+      void main() {
+        // (u: along the beam, 0 at the lamps; v: across it.) Two lamps' beams, widening and merging ahead.
+        float u = vUv.x, v = vUv.y * 2.0 - 1.0;
+        float w = 0.12 + 0.88 * u;
+        float lamps = exp( -pow( ( v - 0.42 * ( 1.0 - u ) ) / w, 2.0 ) * 5.0 ) + exp( -pow( ( v + 0.42 * ( 1.0 - u ) ) / w, 2.0 ) * 5.0 );
+        float along = smoothstep( 0.0, 0.06, u ) * pow( 1.0 - u, 1.6 );
+        gl_FragColor = vec4( vec3( 1.0, 0.9, 0.7 ) * lamps * along * uK, 1.0 );
+      }`,
+  });
+  owned.push(beamMat);
+  const beamGeo = new PlaneGeometry(1, 1);
+  // (Laid on the ground, its near end at the origin, reaching along +x.)
+  beamGeo.rotateX(-Math.PI / 2);
+  beamGeo.translate(0.5, 0, 0);
+  owned.push(beamGeo);
+  const beam = new Mesh(beamGeo, beamMat);
+  beam.frustumCulled = false;
+  beam.renderOrder = 3;
+  beam.userData.glow = true;
+  beam.scale.set(BEAM_REACH, 1, BEAM_WIDE);
+  let lastX = NaN, lastY = 0, yaw = 0, beamK = 0, lastSeconds = 0;
+  const lanePlace: Place = { x: 0, y: 0, yaw: 0 };
+
   // — the crown's ring of light —
   const ringMat = new MeshBasicMaterial({ color: '#7fe6bd', transparent: true, depthWrite: false, side: DoubleSide, blending: NormalBlending, toneMapped: false });
   owned.push(ringMat);
@@ -268,7 +307,7 @@ export function createStory(host: LifeHost, lean: boolean): Story {
     build() {
       if (!lean) { paper = makePaper(); scene.add(paper); }
       invoice = makeInvoice(); trail = makeTrail();
-      scene.add(invoice, trail);
+      scene.add(invoice, trail, beam);
       for (let i = 0; i < 2; i++) {
         const r = new Mesh(ringGeo, ringMat);
         r.position.set(CROWN.x, CROWN.z - 3.5, CROWN.y);
@@ -282,6 +321,27 @@ export function createStory(host: LifeHost, lean: boolean): Story {
     update(seconds) {
       now = seconds;
       const dark = scene.userData.dark === true;
+      // — the headlights —
+      const dt = Math.min(0.1, Math.max(0, seconds - lastSeconds));
+      lastSeconds = seconds;
+      if (Number.isFinite(truckX)) {
+        const dx = truckX - lastX, dy = truckY - lastY, moved = Math.hypot(dx, dy);
+        // (Its heading from how it moved, when it moved enough to say; eased, so a turn swings the light.)
+        // (Backing, it moves against its heading: then the heading stays. First seen, or jumped to another
+        // place by the page, its heading is its lane's there.)
+        if (!Number.isFinite(lastX) || moved >= 20) yaw = alongInto(OUR_LANE, distanceTo(OUR_LANE, { x: truckX, y: truckY }), lanePlace).yaw;
+        else if (moved > 0.02) {
+          let to = Math.atan2(dy, dx) - yaw;
+          to -= Math.round(to / (Math.PI * 2)) * Math.PI * 2;
+          if (Math.abs(to) < 2) yaw += to * Math.min(1, moved * 0.6);
+        }
+        const driving = moved > 0.01 && moved < 20 ? 1 : 0.6;
+        beamK = Number.isFinite(lastX) ? beamK + (driving - beamK) * Math.min(1, dt * 2.5) : driving;
+        lastX = truckX; lastY = truckY;
+        beam.position.set(truckX + Math.cos(yaw) * NOSE, 0.5, truckY + Math.sin(yaw) * NOSE);
+        beam.rotation.y = -yaw;
+        beamMat.uniforms.uK.value = 0.75 * beamK;
+      }
       // — Invoiced —
       const f = seconds - sentAt;
       flightT.value = f;
