@@ -409,6 +409,7 @@ export function lightsEngine(canvas: Canvas, eachFrame: (run: (now: number) => v
 // What the page sees of them.
 export interface RoadLights { set(state: LightState): void; switchOn(still: boolean): void; pace(to: number, over: number): void; dispose(): void }
 
+const dim = (s: LightState) => s.strength <= 0.004;
 const same = (a: LightState | null, b: LightState) => a !== null && a.strength === b.strength && a.dark === b.dark && a.cx === b.cx && a.cy === b.cy
   && a.view.tx === b.view.tx && a.view.ty === b.view.ty && a.view.z === b.view.z && a.view.w === b.view.w && a.view.h === b.view.h && a.view.dpr === b.view.dpr;
 
@@ -435,7 +436,9 @@ export function makeRoadLights(el: HTMLCanvasElement, boxes: Box[] = []): RoadLi
     end = () => engine.stop();
   }
   const lights: RoadLights = {
-    set(state) { if (same(sent, state)) return; sent = { ...state, view: { ...state.view } }; post({ type: 'set', state: sent }); },
+    // (Nothing is drawn while the lights are out (strength 0): the camera's moves are not sent then, only the
+    // first view (its warm-up drawing) and the next state once they are lit.)
+    set(state) { if (same(sent, state) || (sent !== null && sent.view.w > 0 && dim(sent) && dim(state) && sent.dark === state.dark)) return; sent = { ...state, view: { ...state.view } }; post({ type: 'set', state: sent }); },
     switchOn(still) { post({ type: 'on', still }); },
     pace(to, over) { post({ type: 'pace', to, over }); },
     // (Let go a moment later, in case the same canvas is asked for again at once.)
