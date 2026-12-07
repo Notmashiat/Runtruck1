@@ -9,6 +9,8 @@
 const BUDGET_MOST = 12;    // ms
 const BUDGET_LEAST = 2;    // ms
 const SHARE = 0.7;         // of a frame
+// And when there is nothing on the screen to keep moving (someone is waiting for the work), much longer.
+const BUDGET_WAITED = 40;  // ms
 
 export interface Slices {
   // Whether the work has had its moment (and should await `next`).
@@ -20,19 +22,21 @@ export interface Slices {
   readonly count: number;
 }
 
-export function slices(): Slices {
-  let from = performance.now(), budget = 4, busy = 0, count = 1, frameWas = 0, beat = Infinity;
+// (`waited`: whether someone is waiting for the work, asked as it goes.)
+export function slices(waited?: () => boolean): Slices {
+  let from = performance.now(), budget = 4, busy = 0, count = 1, frameWas = 0, beat = Infinity, wait = false;
   const channel = typeof MessageChannel !== 'undefined' ? new MessageChannel() : null;
   const queued: (() => void)[] = [];
   if (channel) channel.port1.onmessage = () => queued.shift()?.();
   // (Just after a frame: a message posted from the frame's own callback is taken once that frame is drawn.)
   const soon = (go: () => void) => { if (channel) { queued.push(go); channel.port2.postMessage(0); } else window.setTimeout(go, 0); };
   return {
-    due: () => performance.now() - from >= budget,
+    due: () => performance.now() - from >= (wait ? BUDGET_WAITED : budget),
     next: () => new Promise<void>((go) => {
       busy += performance.now() - from;
       count++;
-      const after = () => { from = performance.now(); go(); };
+      // (Whether anyone is waiting: asked once a moment.)
+      const after = () => { wait = waited?.() ?? false; from = performance.now(); go(); };
       // (A page in a tab not shown is given no frames: the work goes on without them.)
       if (typeof document !== 'undefined' && document.hidden) { soon(after); return; }
       window.requestAnimationFrame((now) => {

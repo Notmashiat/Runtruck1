@@ -324,6 +324,9 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
     // (Where the browser cannot draw in 3D, the page goes on without the world: the steps and screens are all there.)
     let w3: World3D | null = null, mv: Movers | null = null, gone = false, exhaust: Exhaust | null = null;
     let world: World | null = null;
+    // (A reader already past the opening, the world not yet shown, is waiting for it: it is finished in longer
+    // moments, there being nothing on the screen to keep moving.)
+    const waiting = () => !shownNow.current && window.scrollY > (leadBox.current?.offsetHeight ?? 0) * 0.6;
     const ox = -plan.minX, oy = -plan.minY;
     // Where the drawing sits on the screen this frame (the page's own layers: the board, the light on the roads).
     const view = { tx: 0, ty: 0, w: 0, h: 0, z: 1 };
@@ -357,7 +360,7 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
       import('./world3d').then(async ({ createWorld3D, makeMovers }) => {
         measured('world: 3D code fetched', asked);
         if (!still()) return;
-        const building = performance.now(), work = slices();
+        const building = performance.now(), work = slices(waiting);
         const made = await createWorld3D(glCanvas, laid, { dark: isDark(), lean: leanDevice(), slices: work });
         measured('world: 3D built', building);
         if (!still()) { made?.dispose(); return; }
@@ -434,7 +437,7 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
     // The world, laid out a little at a time (miniature.ts: worldSteps), between the frames of the logo's intro;
     // then its light on the roads made, and the world built in 3D.
     void (async () => {
-      const laying = performance.now(), work = slices(), steps = worldSteps();
+      const laying = performance.now(), work = slices(waiting), steps = worldSteps();
       for (let r = steps.next(); ; r = steps.next()) {
         if (r.done) { world = r.value; break; }
         if (work.due()) await work.next();
@@ -1191,7 +1194,7 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
         {metered && <div className="jw-meter" ref={meter} aria-hidden="true" />}
         <div className="jw-dim" ref={dim} aria-hidden="true" />
         {lead && <canvas className="jw-lights" ref={lightsEl} aria-hidden="true" />}
-        {lead && <div className={`jw-cover${shown && ready ? ' is-gone' : ''}`} aria-hidden="true" />}
+        <div className={`jw-cover${shown && ready ? ' is-gone' : ''}`} aria-hidden="true" />
         <div className="jw-veil jw-veil-top" ref={veilTop} aria-hidden="true" />
         <div className="jw-veil jw-veil-bottom" ref={veilBottom} aria-hidden="true" />
         <div className="jw-ui" ref={ui}>
