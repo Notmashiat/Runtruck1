@@ -39,7 +39,7 @@ const smooth = (a: number, b: number, t: number) => {
 function inside(r: Tier, round: number, x: number, y: number): number {
   const hx = r.w / 2 - round, hy = r.d / 2 - round;
   const dx = Math.abs(x - (r.x + r.w / 2)) - hx, dy = Math.abs(y - (r.y + r.d / 2)) - hy;
-  const out = Math.hypot(Math.max(dx, 0), Math.max(dy, 0)) + Math.min(Math.max(dx, dy), 0);
+  const ox = Math.max(dx, 0), oy = Math.max(dy, 0), out = Math.sqrt(ox * ox + oy * oy) + Math.min(Math.max(dx, dy), 0);
   return round - out;
 }
 

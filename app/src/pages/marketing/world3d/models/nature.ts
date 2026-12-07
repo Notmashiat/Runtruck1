@@ -145,7 +145,7 @@ class Mesher {
     const field = (x: number, y: number, z: number) => {
       let d = 1e9;
       for (const [c, r] of lobes) {
-        const e = Math.hypot(x - c.x, y - c.y, z - c.z) - r;
+        const dx = x - c.x, dy = y - c.y, dz = z - c.z, e = Math.sqrt(dx * dx + dy * dy + dz * dz) - r;
         // (A smooth union: where two balls meet, a soft hollow rather than a crease.)
         const h = Math.max(soft - Math.abs(d - e), 0) / soft;
         d = Math.min(d, e) - h * h * soft * 0.25;
@@ -162,7 +162,7 @@ class Mesher {
     for (let v = 0; v < bp.count; v++) {
       dir.fromBufferAttribute(bp, v).normalize();
       // (From outside every ball inward, to the first point inside: then narrowed down to the surface.)
-      const step = reach / 40;
+      const step = reach / 26;
       let t = reach + 0.2;
       while (t > step && field(mid.x + dir.x * t, mid.y + dir.y * t, mid.z + dir.z * t) > 0) t -= step;
       let a = t, b = t + step;
@@ -288,14 +288,15 @@ function make(kind: Kind, rand: () => number, seed: number): BufferGeometry {
     // closed beneath (so it casts its shadow), narrower and shorter up the tree, the top one coming to a soft tip.
     // A spruce is skirted nearly to the ground; a pine stands on a taller bare trunk with fewer, rounder skirts.
     const spruce = kind === 'spruce';
-    const tiers = spruce ? 5 : 3, boughs = spruce ? 8 : 7, sides = boughs * 2;
+    // (Each bough three corners round the hem, its tip, and its sides, so the hem is a soft scallop, not a saw.)
+    const tiers = spruce ? 4 : 3, boughs = 6, sides = boughs * 3;
     const foot = spruce ? 1.0 : 2.9, height = spruce ? 9.8 : 9.2;
     trunk(m, spruce ? 0.24 : 0.27, height - 1.2, 6);
     for (let i = 0; i < tiers; i++) {
       const k = i / (tiers - 1);
       const hem = foot + (height - 1.9 - foot) * (spruce ? Math.pow(k, 0.92) : k * 0.9);
-      const R = (spruce ? 2.75 - 1.85 * k : 2.45 - 1.15 * k) * (0.94 + rand() * 0.12);
-      const h = spruce ? 2.5 - 0.5 * k : 2.3 - 0.3 * k;
+      const R = (spruce ? 2.75 - 1.75 * k : 2.45 - 1.15 * k) * (0.94 + rand() * 0.12);
+      const h = spruce ? 2.9 - 0.6 * k : 2.3 - 0.3 * k;
       const last = i === tiers - 1;
       const top = last ? height - hem : h;
       const phase = rand() * 6.28, droop = spruce ? 0.42 : 0.3, round = spruce ? 0.5 : 0.62;
@@ -304,7 +305,7 @@ function make(kind: Kind, rand: () => number, seed: number): BufferGeometry {
         const tip = Math.cos(u * Math.PI * 2 * boughs + phase), t = 0.5 + 0.5 * tip;
         if (j === 0) return [last ? R * 0.22 : R * 0.16, top * (last ? 0.72 : 1), last ? 0.05 : -0.2];
         if (j === 1) return [R * round * (1 + 0.05 * tip), top * 0.48, 0.05];
-        if (j === 2) return [R * (1 + 0.13 * tip), -droop * h * t * 0.55 - 0.05, 0.3 + 0.12 * t];
+        if (j === 2) return [R * (1 + 0.1 * tip), -droop * h * t * 0.5 - 0.05, 0.3 + 0.12 * t];
         return [R * 0.3, h * 0.12, -0.45];
       };
       const first = m.size;
@@ -396,7 +397,7 @@ export const pine: Drawer = (tag, _boxes, out) => {
   const leanBy = hash(x, y, 4) * 0.04, leanTo = hash(x, y, 5) * Math.PI * 2;
   const kind: Kind = noise(x / 30, y / 30, 23) * 0.8 + hash(x, y, 12) * 0.3 > 0.78 ? 'pine' : 'spruce';
   const green = NEEDLES[greenAt(x, y, 2, NEEDLES.length)];
-  const tiers = kind === 'spruce' ? 5 : 3;
+  const tiers = kind === 'spruce' ? 4 : 3;
   const paint: MaterialName[] = ['trunk'];
   for (let i = 0; i < tiers; i++) paint.push(i === tiers - 1 && z > 34 ? 'snow' : green);
   put(out, pick(shapesOf(kind), hash(x, y, 6)), paint, x, y, z, s * slim, s * slim, s, yaw, leanBy, leanTo, (hash(x, y, 8) - 0.5) * 0.03);
@@ -452,7 +453,7 @@ export const massif: Drawer = (_tag, boxes, out) => {
   for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) {
     const c = ((j + 1) * G + i + 1) * 3, l0 = c - 3, r0 = c + 3, d0 = c - G * 3, u0 = c + G * 3;
     const gx = (gp[r0 + 1] - gp[l0 + 1]) / (gp[r0] - gp[l0]), gy = (gp[u0 + 1] - gp[d0 + 1]) / (gp[u0 + 2] - gp[d0 + 2]);
-    const l = Math.hypot(gx, 1, gy), o = (j * (nx + 1) + i) * V, z = gp[c + 1];
+    const l = Math.sqrt(gx * gx + 1 + gy * gy), o = (j * (nx + 1) + i) * V, z = gp[c + 1];
     corners[o] = gp[c]; corners[o + 1] = z; corners[o + 2] = gp[c + 2];
     corners[o + 3] = -gx / l; corners[o + 4] = 1 / l; corners[o + 5] = -gy / l;
     if (z > top) top = z;
@@ -464,7 +465,7 @@ export const massif: Drawer = (_tag, boxes, out) => {
     const rocky = 0.4 + 0.32 * up + (noise(x / 9, y / 9, 6) - 0.5) * (0.1 + 0.2 * up) + (snowy && z > snowLine - 4 ? 0.06 : 0);
     // (Each edge wanders on a finer scale too, so rock breaks through the meadow in ragged outcrops and the snow
     // ends in tongues down the gullies, never along a ruled line.)
-    const fine = (noise(x / 5, y / 5, 14) - 0.5) * 3.2 + (noise(x / 2.2, y / 2.2, 15) - 0.5) * 1.4;
+    const fine = (noise(x / 6, y / 6, 14) - 0.5) * 3.6;
     const snow = snowy ? Math.min((z - snowLine) / 2 + fine * 0.5, (level - 0.5) * 12) : -9;
     const rock = Math.max((rocky - level) * 12 + fine, snowy ? (z - snowLine) / 2 : -9);
     corners[o + 6] = snow;
@@ -487,7 +488,7 @@ export const massif: Drawer = (_tag, boxes, out) => {
     if (!list) { list = { p: [], n: [], w: [] }; lists.set(paint, list); }
     const green = paint === 'grass';
     // (Rock keeps a little of its facets' own slopes, so it reads as stone, not as a cloth over the hill.)
-    const crisp = paint === 'rock' ? 0.22 : paint === 'scree2' ? 0.1 : 0;
+    const crisp = paint === 'rock' ? 0.08 : 0;
     for (let t = 1; t < poly.length - 1; t++) {
       const tri = [poly[0], poly[t], poly[t + 1]];
       if (crisp) {
@@ -497,9 +498,9 @@ export const massif: Drawer = (_tag, boxes, out) => {
         if (!(face.y > 0)) face.set(0, 1, 0);
       }
       for (const c of tri) {
-        const l = Math.hypot(c[3], c[4], c[5]);
+        const l = Math.sqrt(c[3] * c[3] + c[4] * c[4] + c[5] * c[5]);
         const fx = (c[3] / l) * (1 - crisp) + face.x * crisp, fy = (c[4] / l) * (1 - crisp) + face.y * crisp, fz = (c[5] / l) * (1 - crisp) + face.z * crisp;
-        const m = Math.hypot(fx, fy, fz);
+        const m = Math.sqrt(fx * fx + fy * fy + fz * fz);
         list.p.push(c[0], c[1], c[2]);
         list.n.push(fx / m, fy / m, fz / m);
         if (green) list.w.push(ramp(-5, 5, c[11]), 1 - ramp(0.2, 3.4, c[1] + (noise(c[0] / 11, c[2] / 11, 12) - 0.5) * 2.4));
