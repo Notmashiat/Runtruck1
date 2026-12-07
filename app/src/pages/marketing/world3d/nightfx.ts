@@ -145,7 +145,7 @@ export function createNightFx(scene: Scene, lean: boolean): NightFx {
           float along = ( 1.0 - 0.72 * vH ) * smoothstep( 0.0, 0.1, vH ) * ( 1.0 - 0.25 * smoothstep( 0.9, 1.0, vH ) );
           float side = pow( vEdge, 1.6 );
           vec3 c = mix( uCool, uWarm, vWarm );
-          gl_FragColor = vec4( c * along * side * vK * 0.3, 1.0 );
+          gl_FragColor = vec4( c * along * side * vK * 0.19, 1.0 );
         }`,
     });
     const mesh = new Mesh(g, m);
@@ -204,8 +204,8 @@ export function createNightFx(scene: Scene, lean: boolean): NightFx {
         void main() {
           float r = length( vXy );
           if ( r >= 1.0 ) discard;
-          float core = exp( -r * r * 9.0 ), wide = ( 1.0 - r ) * ( 1.0 - r );
-          vec3 c = vLook.z > 0.5 ? uFly * ( core * 1.4 + wide * 0.25 ) : mix( uCool, uWarm, vLook.y ) * ( core * 0.55 + wide * 0.22 );
+          float core = exp( -r * r * 5.5 ), wide = ( 1.0 - r ) * ( 1.0 - r );
+          vec3 c = vLook.z > 0.5 ? uFly * ( core * 1.4 + wide * 0.25 ) : mix( uCool, uWarm, vLook.y ) * ( core * 0.26 + wide * 0.15 );
           gl_FragColor = vec4( c * vLook.x, 1.0 );
         }`,
     });
@@ -260,7 +260,7 @@ export function createNightFx(scene: Scene, lean: boolean): NightFx {
           float r = length( vXy );
           if ( r >= 1.0 ) discard;
           float f = exp( -r * r * 3.2 ) * ( 1.0 - r * r );
-          gl_FragColor = vec4( mix( uCool, uWarm, vLook.y ) * f * vLook.x * 0.85, 1.0 );
+          gl_FragColor = vec4( mix( uCool, uWarm, vLook.y ) * f * vLook.x * 0.6, 1.0 );
         }`,
     });
     const mesh = new Mesh(g, m);

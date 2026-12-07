@@ -11,13 +11,17 @@
   background: var(--lv-tint);
   -webkit-backdrop-filter: blur(calc(18 * var(--hm-u))) saturate(1.25);
   backdrop-filter: blur(calc(18 * var(--hm-u))) saturate(1.25);
-  outline: 1px solid var(--lv-edge); outline-offset: -1px;
-  box-shadow: 0 calc(1 * var(--hm-u)) 0 0 oklch(100% 0 0 / 0.08) inset, 0 calc(24 * var(--hm-u)) calc(60 * var(--hm-u)) calc(-18 * var(--hm-u)) oklch(0% 0 0 / 0.55);
+  /* One clean edge: a hairline of light just inside the pane's own shape, a faint dark rim just outside it (so
+     the pane cuts cleanly from a busy world behind), and the soft shadow. No second line inside. */
+  --lv-rim: oklch(0% 0 0 / 0.38);
+  outline: 0; border: 1px solid var(--lv-edge); background-clip: padding-box;
+  box-shadow: 0 0 0 1px var(--lv-rim), 0 calc(24 * var(--hm-u)) calc(60 * var(--hm-u)) calc(-18 * var(--hm-u)) oklch(0% 0 0 / 0.55);
 }
 :root:not([data-theme="dark"]) .hm .lv-glass {
   --lv-tint: oklch(98% 0.008 85 / 0.62);
-  --lv-edge: oklch(100% 0 0 / 0.7);
-  box-shadow: 0 calc(1 * var(--hm-u)) 0 0 oklch(100% 0 0 / 0.6) inset, 0 calc(24 * var(--hm-u)) calc(60 * var(--hm-u)) calc(-20 * var(--hm-u)) oklch(25% 0.03 200 / 0.35);
+  --lv-edge: oklch(100% 0 0 / 0.8);
+  --lv-rim: oklch(25% 0.03 200 / 0.14);
+  box-shadow: 0 0 0 1px var(--lv-rim), 0 calc(24 * var(--hm-u)) calc(60 * var(--hm-u)) calc(-20 * var(--hm-u)) oklch(25% 0.03 200 / 0.35);
 }
 /* No blur to be had, or a phone / a lean device: a more solid tint instead. */
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
@@ -74,7 +78,9 @@
 }
 
 /* — the page, drawn at the app's width and scaled into the frame — */
-.lv-box { position: absolute; inset: 0; overflow: hidden; }
+/* (Set in from the pane's edge by a narrow margin of clear glass, its own corners rounded to match: the app's
+   page never runs into the pane's rounded corners.) */
+.lv-box { position: absolute; inset: calc(5 * var(--hm-u)); overflow: hidden; border-radius: calc(var(--hm-radius-shot) - 5 * var(--hm-u)); }
 .lv-scaled { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 /* (Its transform also makes it the box the demo's popups are placed in: they open over the demo only.) */
 .lv-view { position: absolute; inset: 0; overflow: hidden; }
