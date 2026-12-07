@@ -11,36 +11,14 @@
 //   out of the keyboard's way until its "Try it" button is pressed: then its
 //   controls join the tab order, from the first one; Escape or "Done" gives
 //   the keyboard back to the page. The wheel scrolls the page, not the demo,
-//   so the journey keeps its scroll.
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
+//   so the journey keeps its scroll (while it is tried, it scrolls the demo).
+// - The product section's dashboard (LiveDashboard.tsx) counts in the two:
+//   while it is drawn, the journey draws only the panel showing.
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { LiveBoundary } from './LiveBoundary';
+import { drawnFor, useDashDrawn, useLeanGlass, useLiveModule, useTryIt } from './hooks';
 import { LIVE_PANELS } from './panels';
-import { useOutOfTabOrder } from './tabOrder';
 import './live.css';
-
-type LiveModule = typeof import('./LiveApp');
-let loading: Promise<LiveModule> | null = null;
-const loadLive = () => (loading ??= import('./LiveApp'));
-
-// The module once it is wanted (and loaded); null until then.
-export function useLiveModule(want: boolean): LiveModule | null {
-  const [mod, setMod] = useState<LiveModule | null>(null);
-  useEffect(() => {
-    if (mod) return undefined;
-    let alive = true;
-    const go = () => { loadLive().then((m) => { if (alive) setMod(m); }).catch(() => undefined); };
-    if (want) { go(); return () => { alive = false; }; }
-    // Not wanted yet: fetched when the page is quiet all the same.
-    const idle = typeof window.requestIdleCallback === 'function'
-      ? window.requestIdleCallback(go, { timeout: 6000 })
-      : window.setTimeout(go, 3500);
-    return () => {
-      alive = false;
-      if (typeof window.cancelIdleCallback === 'function') window.cancelIdleCallback(idle);
-      else window.clearTimeout(idle);
-    };
-  }, [want, mod]);
-  return mod;
-}
 
 // How long a panel takes to fade out (landing.css: --hm-dur-long, with room).
 const FADE_MS = 700;
@@ -60,53 +38,58 @@ export function LiveScreens({ panels, panel, stop, goTo, reduced }: {
   // Which panels have their page drawn: the one showing and the next one
   // the visitor's way; the one just left stays until it has faded.
   const [drawn, setDrawn] = useState<number[]>([0]);
+  const dash = useDashDrawn();
   const was = useRef(panel);
   useEffect(() => {
     const from = was.current;
     was.current = panel;
     const at = Math.max(0, panel);
-    const ahead = Math.min(panels.length - 1, Math.max(0, panel < from ? at - 1 : at + 1));
+    const settled = drawnFor(panel, from, panels.length, dash);
     if (from >= 0 && from !== panel) {
       setDrawn([at, from]);
-      const t = window.setTimeout(() => setDrawn([at, ahead]), FADE_MS);
+      const t = window.setTimeout(() => setDrawn(settled), FADE_MS);
       return () => window.clearTimeout(t);
     }
-    setDrawn([at, ahead]);
+    setDrawn(settled);
     return undefined;
-  }, [panel, panels.length]);
+  }, [panel, panels.length, dash]);
   // The next page's code is fetched ahead too.
   useEffect(() => {
     if (!mod) return;
     drawn.forEach((i) => { const p = panels[i]; if (p) mod.preloadPage(LIVE_PANELS[p.key]?.path ?? ''); });
   }, [mod, drawn, panels]);
 
+  const lean = useLeanGlass(mod !== null);
   const [replay, setReplay] = useState(0);
   const [playing, setPlaying] = useState(false);
   // The panel being tried (leaving it ends trying it).
   const [tried, setTried] = useState(-1);
   const trying = tried === panel;
 
-  const figures = panels.map((pn, i) => {
+  const figures = (live: boolean) => panels.map((pn, i) => {
     const spec = LIVE_PANELS[pn.key];
     if (!spec) return null;
     const on = i === panel;
     return (
       <LiveFigure
-        key={pn.key} on={on} spec={spec} trying={on && trying}
+        key={pn.key} on={on} spec={spec} trying={on && trying} lean={lean}
         onTry={() => setTried(i)} onDone={() => setTried(-1)}
         onReplay={() => setReplay((n) => n + 1)} playing={on && playing}
       >
-        {mod && drawn.includes(i) && (
+        {live && mod && drawn.includes(i) && (
           <mod.LiveSlot spec={spec} on={on} reduced={reduced} replay={on ? replay : 0} onPlaying={on ? setPlaying : undefined} />
         )}
       </LiveFigure>
     );
   });
-  return mod ? <mod.LiveHost stop={stop} onFollow={goTo}>{figures}</mod.LiveHost> : <>{figures}</>;
+  return mod
+    ? <LiveBoundary fallback={figures(false)}><mod.LiveHost stop={stop} onFollow={goTo}>{figures(true)}</mod.LiveHost></LiveBoundary>
+    : <>{figures(false)}</>;
 }
 
-function LiveFigure({ on, spec, trying, playing, onTry, onDone, onReplay, children }: {
+function LiveFigure({ on, spec, trying, lean, playing, onTry, onDone, onReplay, children }: {
   on: boolean;
+  lean: boolean;
   spec: (typeof LIVE_PANELS)[string];
   trying: boolean;
   playing: boolean;
@@ -116,33 +99,14 @@ function LiveFigure({ on, spec, trying, playing, onTry, onDone, onReplay, childr
   children: React.ReactNode;
 }) {
   const shot = useRef<HTMLDivElement>(null);
-  useOutOfTabOrder(shot, !trying);
-  // Trying it: the keyboard goes to its first control.
-  useEffect(() => {
-    if (!trying) return;
-    const first = shot.current?.querySelector<HTMLElement>('a[href], button:not([disabled]), input, select, textarea, [tabindex]:not([tabindex="-1"])');
-    first?.focus({ preventScroll: true });
-  }, [trying]);
-  // The wheel scrolls the page (the journey), not the demo, until it is tried.
-  useEffect(() => {
-    const el = shot.current;
-    if (!el || trying) return undefined;
-    const onWheel = (e: WheelEvent) => {
-      if (e.ctrlKey) return;
-      e.preventDefault();
-      window.scrollBy({ top: e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY, left: 0, behavior: 'instant' });
-    };
-    el.addEventListener('wheel', onWheel, { passive: false });
-    return () => el.removeEventListener('wheel', onWheel);
-  }, [trying]);
-  const done = useCallback(() => { onDone(); shot.current?.closest('figure')?.querySelector<HTMLElement>('.lv-try')?.focus(); }, [onDone]);
+  const { done, onKeyDown } = useTryIt(shot, trying, onDone);
 
   return (
     <figure className={`jw-screen lv-figure${on ? ' is-on' : ''}`} aria-hidden={on ? undefined : true} inert={!on}>
       <div
-        className={`jw-shot lv-glass${trying ? ' is-trying' : ''}`} ref={shot} role="region" aria-label={spec.label}
+        className={`jw-shot lv-glass${trying ? ' is-trying' : ''}${lean ? ' is-lean' : ''}`} ref={shot} role="region" aria-label={spec.label}
         style={{ '--ar': `1368 / ${spec.h}` } as CSSProperties}
-        onKeyDown={(e) => { if (trying && e.key === 'Escape') { e.stopPropagation(); done(); } }}
+        data-live-trying={trying ? '' : undefined} onKeyDown={onKeyDown}
       >
         {children}
       </div>

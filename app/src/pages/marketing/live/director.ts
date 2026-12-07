@@ -20,10 +20,13 @@ export function aimAt(r: { left: number; top: number; width: number; height: num
 }
 
 // The view's new scroll position that brings [top, top + height) into it with
-// a margin, or null when it is in view already. `limit` is the furthest it scrolls.
+// a margin, or null when it is in view already. It scrolls only as far as it
+// must (what is below comes up to the bottom edge, what is above down to the
+// top), so as much of the panel's part of the page stays in view as can.
+// `limit` is the furthest it scrolls.
 export function scrollFor(viewTop: number, viewH: number, top: number, height: number, limit: number, margin = 48): number | null {
   if (top >= viewTop + margin && top + height <= viewTop + viewH - margin) return null;
-  const want = top + height / 2 - viewH / 2;
+  const want = top < viewTop + margin || height > viewH - 2 * margin ? top - margin : top + height - viewH + margin;
   const next = Math.round(Math.max(0, Math.min(limit, want)));
   return next === viewTop ? null : next;
 }
@@ -98,8 +101,11 @@ export async function play(script: Move[], s: Stage, signal: AbortSignal): Promi
       const k = s.scale() || 1;
       const vr = s.view.getBoundingClientRect();
       const er = el.getBoundingClientRect();
+      // (What must be in view: where it is pressed, or the head of what is pointed at.)
       const top = (er.top - vr.top) / k + s.view.scrollTop;
-      const to = scrollFor(s.view.scrollTop, s.view.clientHeight, top, er.height / k, s.view.scrollHeight - s.view.clientHeight);
+      const h = er.height / k;
+      const [bandTop, band] = move.act === 'press' ? [top + h / 2 - 16, 32] : [top, Math.min(h, 120)];
+      const to = scrollFor(s.view.scrollTop, s.view.clientHeight, bandTop, band, s.view.scrollHeight - s.view.clientHeight, 24);
       // (Across too: on a phone the panel shows a part of the page's width.)
       const left = (er.left - vr.left) / k + s.view.scrollLeft;
       const across = scrollFor(s.view.scrollLeft, s.view.clientWidth, left, Math.min(er.width / k, s.view.clientWidth / 2), s.view.scrollWidth - s.view.clientWidth, 16);
@@ -152,6 +158,10 @@ export async function play(script: Move[], s: Stage, signal: AbortSignal): Promi
     keepFocus();
     signal.removeEventListener('abort', cleanUp);
     if (signal.aborted) cleanUp();
-    else s.say?.('');
+    else {
+      s.say?.('');
+      // Done: the pointer goes (what it pointed at keeps its ring).
+      s.pointer.classList.remove('is-on', 'is-down');
+    }
   }
 }

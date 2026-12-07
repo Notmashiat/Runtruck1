@@ -20,6 +20,7 @@ import { getFile } from '../lib/fileStore';
 import { getMessenger, newMessageId, setMessenger, updateMessenger, useMessenger } from '../lib/messengerStore';
 import { carriesFile, readDrop, startDocDrag } from '../lib/fileDrop';
 import { listen, mainWindow, popOut, post } from '../lib/messengerWindow';
+import { inSandbox } from '../lib/sandbox';
 import { toast } from '../lib/toast';
 import { matchesQuery } from '../lib/search';
 import { usePersisted } from '../lib/persist';
@@ -251,8 +252,10 @@ export function Messenger({ mode = 'docked' }: { mode?: 'docked' | 'window' }) {
     window.close();
   };
   // Pages and saving to a load happen in the Kyngpyn window.
+  // (In the website's live demo the window is a picture on the page, with no
+  // Kyngpyn window behind it: its pages open in the demo itself.)
   const go = (to: string) => {
-    if (!inWindow) { navigate(to); return; }
+    if (!inWindow || inSandbox()) { navigate(to); return; }
     if (mainWindow()) { post({ type: 'navigate', to }); mainWindow()?.focus(); } else window.open(to, '_blank');
   };
   const saveTo = (doc: BillDocument, from: string) => {
@@ -299,7 +302,7 @@ export function Messenger({ mode = 'docked' }: { mode?: 'docked' | 'window' }) {
 
   // The buttons at the top right of every view.
   const actions: ReactNode = inWindow ? (
-    <button type="button" className="ms-icon" aria-label="Put Messages back in Kyngpyn" title="Put back in Kyngpyn" onClick={dock}><Fa icon={faDownLeftAndUpRightToCenter} /></button>
+    inSandbox() ? null : <button type="button" className="ms-icon" aria-label="Put Messages back in Kyngpyn" title="Put back in Kyngpyn" onClick={dock}><Fa icon={faDownLeftAndUpRightToCenter} /></button>
   ) : (
     <>
       <button type="button" className="ms-icon" aria-label="Open Messages in its own window" title="Open in its own window" onClick={detach}><Fa icon={faUpRightFromSquare} /></button>

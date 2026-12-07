@@ -28,6 +28,9 @@
   .hm .lv-glass { -webkit-backdrop-filter: none; backdrop-filter: none; --lv-tint: oklch(16% 0.012 200 / 0.92); }
   :root:not([data-theme="dark"]) .hm .lv-glass { --lv-tint: oklch(98% 0.008 85 / 0.94); }
 }
+/* A software graphics card (the world's 'lean' tier, LiveScreens.tsx softwareCard): the same. */
+.hm .lv-glass.is-lean { -webkit-backdrop-filter: none; backdrop-filter: none; --lv-tint: oklch(16% 0.012 200 / 0.92); }
+:root:not([data-theme="dark"]) .hm .lv-glass.is-lean { --lv-tint: oklch(98% 0.008 85 / 0.94); }
 
 /* The app's own surfaces turn to glass too: its cards are see-through over the pane, the page behind them clear.
    Words keep the app's own ink colours, which read on the tint (checked at both themes). */
@@ -75,6 +78,8 @@
 .lv-scaled { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 /* (Its transform also makes it the box the demo's popups are placed in: they open over the demo only.) */
 .lv-view { position: absolute; inset: 0; overflow: hidden; }
+/* Tried with the keyboard and mouse: the wheel scrolls the demo, and stops at its ends. */
+.lv-glass.is-trying .lv-view { overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 .hm .lv-page {
   width: var(--lv-w, 912px); min-height: 100%; box-sizing: border-box; overflow: visible; flex: none;
   padding: 14px 16px 24px;
@@ -85,6 +90,10 @@
 .lv-wait { height: 400px; }
 /* The demo's popups: in place over the demo, with the page dimmed behind. */
 .lv-scaled dialog[open] { position: fixed; inset: 0; margin: auto; z-index: 5; max-height: calc(100% - 32px); }
+/* What the app sizes from the window (100vw) is sized from the demo's box instead: within the transformed box,
+   100% is the demo's width (912 design px), 100vw the real window's. */
+.lv-scaled .rp-sheet { width: min(980px, calc(100% - 32px)); }
+.lv-scaled :is(dialog, .rp-sheet) { max-width: calc(100% - 32px); }
 .lv-scaled:has(dialog[open])::after { content: ""; position: absolute; inset: 0; z-index: 4; background: var(--ui-overlay); pointer-events: none; }
 
 /* The messages, made for a window of their own: the demo's box is their window. */
