@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { openDialog } from './FormBits';
 import { faTrashCan, faTriangleExclamation, type IconDefinition } from '@fortawesome/free-solid-svg-icons';
 import { Fa } from './Fa';
 
@@ -130,7 +131,7 @@ export function NlConfirm({ title, body, confirmLabel, danger = false, onConfirm
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const el = ref.current;
-    if (el && !el.open) el.showModal();
+    if (el && !el.open) openDialog(el);
     document.getElementById('nl-cf-keep')?.focus();
   }, []);
   return (

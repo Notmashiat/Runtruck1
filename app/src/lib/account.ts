@@ -8,7 +8,8 @@
 //
 // Company ID 1 is Kyngpyn itself: its super admins, and the built-in demo
 // records. Client companies start with no records at all.
-// No imports: other modules read this before anything else loads.
+// No imports but lib/sandbox.ts (which has none): other modules read this before anything else loads.
+import { inSandbox, localArea, onSandboxChange, sessionArea } from './sandbox';
 
 export const OWNER_COMPANY_ID = '1';
 export const OWNER_COMPANY_NAME = 'Kyngpyn';
@@ -58,12 +59,12 @@ moveFormerKeys();
 export function sessionStores(): Storage[] {
   const out: Storage[] = [];
   try {
-    out.push(sessionStorage);
+    out.push(sessionArea());
   } catch {
     // Blocked.
   }
   try {
-    out.push(localStorage);
+    out.push(localArea());
   } catch {
     // Blocked.
   }
@@ -116,7 +117,7 @@ interface Shared { session?: { started?: unknown; expires?: unknown }; beat?: un
 
 function readShared(): Shared | null {
   try {
-    return JSON.parse(localStorage.getItem(SHARED_KEY) ?? 'null') as Shared | null;
+    return JSON.parse(localArea().getItem(SHARED_KEY) ?? 'null') as Shared | null;
   } catch {
     return null;
   }
@@ -135,7 +136,7 @@ function adoptOpenSession() {
   const session = openSessionElsewhere(readShared(), Date.now());
   if (!session) return;
   try {
-    sessionStorage.setItem(SESSION_KEY, session);
+    sessionArea().setItem(SESSION_KEY, session);
   } catch {
     // Storage blocked: this window opens as if alone.
   }
@@ -144,7 +145,7 @@ function adoptOpenSession() {
 // This window's visit-only session, as stored (null when it has none).
 function visitSession(): { started?: string } | null {
   try {
-    return JSON.parse(sessionStorage.getItem(SESSION_KEY) ?? 'null') as { started?: string } | null;
+    return JSON.parse(sessionArea().getItem(SESSION_KEY) ?? 'null') as { started?: string } | null;
   } catch {
     return null;
   }
@@ -157,7 +158,7 @@ export function shareSession() {
   // Logged out in another window: do not bring it back.
   if (shared?.ended === s.started) return;
   try {
-    localStorage.setItem(SHARED_KEY, JSON.stringify({ session: s, beat: Date.now() }));
+    localArea().setItem(SHARED_KEY, JSON.stringify({ session: s, beat: Date.now() }));
   } catch {
     // Storage blocked or full: other windows sign in on their own.
   }
@@ -166,8 +167,8 @@ export function shareSession() {
 export function endSharedSession() {
   const s = visitSession();
   try {
-    if (s?.started) localStorage.setItem(SHARED_KEY, JSON.stringify({ ended: s.started, at: Date.now() }));
-    else if (readShared()?.session) localStorage.removeItem(SHARED_KEY);
+    if (s?.started) localArea().setItem(SHARED_KEY, JSON.stringify({ ended: s.started, at: Date.now() }));
+    else if (readShared()?.session) localArea().removeItem(SHARED_KEY);
   } catch {
     // Nothing to mark.
   }
@@ -189,7 +190,7 @@ function openOwnerSessionIfNoLogin() {
   if (LOGIN_REQUIRED || storedSession()) return;
   const now = Date.now();
   try {
-    sessionStorage.setItem(SESSION_KEY, JSON.stringify({
+    sessionArea().setItem(SESSION_KEY, JSON.stringify({
       companyId: OWNER_COMPANY_ID, memberId: OWNER_MEMBER_ID, email: '',
       started: new Date(now).toISOString(), expires: new Date(now + OWNER_SESSION_MS).toISOString(), remember: false,
     }));
@@ -202,11 +203,32 @@ openOwnerSessionIfNoLogin();
 
 const signedIn = storedSession();
 // The company whose data this page shows, and the account using it. Fixed
-// for the life of the page.
-export const COMPANY_ID = signedIn?.companyId ?? OWNER_COMPANY_ID;
-export const MEMBER_ID = signedIn?.memberId ?? OWNER_MEMBER_ID;
+// for the life of the page (only the website's live demo, lib/sandbox.ts,
+// changes them while it runs: it is Kyngpyn's own workspace, as its owner).
+export let COMPANY_ID = signedIn?.companyId ?? OWNER_COMPANY_ID;
+export let MEMBER_ID = signedIn?.memberId ?? OWNER_MEMBER_ID;
 // Only Kyngpyn's own workspace has the demo records.
-export const IS_DEMO = COMPANY_ID === OWNER_COMPANY_ID;
+export let IS_DEMO = COMPANY_ID === OWNER_COMPANY_ID;
+
+// The live demo opens as the owner, with a session of its own held in the
+// sandbox's memory; closed, the page is back to whoever it was opened for.
+onSandboxChange(() => {
+  if (inSandbox()) {
+    const now = Date.now();
+    try {
+      sessionArea().setItem(SESSION_KEY, JSON.stringify({
+        companyId: OWNER_COMPANY_ID, memberId: OWNER_MEMBER_ID, email: '',
+        started: new Date(now).toISOString(), expires: new Date(now + OWNER_SESSION_MS).toISOString(), remember: false,
+      }));
+    } catch {
+      // (Memory: cannot fail.)
+    }
+  }
+  const s = inSandbox() ? null : signedIn;
+  COMPANY_ID = s?.companyId ?? OWNER_COMPANY_ID;
+  MEMBER_ID = s?.memberId ?? OWNER_MEMBER_ID;
+  IS_DEMO = COMPANY_ID === OWNER_COMPANY_ID;
+});
 
 // Demo records in Kyngpyn's workspace; nothing in a client company's.
 export function demoOnly<T>(value: T, empty: T): T {
@@ -232,12 +254,12 @@ export function isOwnKey(key: string): boolean {
 export function readScoped(key: string): string | null {
   const scoped = scopedKey(key);
   try {
-    const value = localStorage.getItem(scoped);
+    const value = localArea().getItem(scoped);
     if (value !== null || scoped === key || !IS_DEMO) return value;
-    const legacy = localStorage.getItem(key);
+    const legacy = localArea().getItem(key);
     if (legacy !== null) {
-      localStorage.setItem(scoped, legacy);
-      localStorage.removeItem(key);
+      localArea().setItem(scoped, legacy);
+      localArea().removeItem(key);
     }
     return legacy;
   } catch {
@@ -253,7 +275,7 @@ export function registryKey(name: string): string {
 
 export function readRegistry<T>(name: string): T | null {
   try {
-    return JSON.parse(localStorage.getItem(registryKey(name)) ?? 'null') as T | null;
+    return JSON.parse(localArea().getItem(registryKey(name)) ?? 'null') as T | null;
   } catch {
     return null;
   }

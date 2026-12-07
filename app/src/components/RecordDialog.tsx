@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { openDialog } from './FormBits';
 import type { IconDefinition } from '@fortawesome/free-solid-svg-icons';
 import type { FormValues } from '../data/fleet';
 
@@ -103,7 +104,7 @@ export function RecordDialog(p: RecordDialogProps) {
 
   useEffect(() => {
     const el = ref.current;
-    if (el && !el.open) el.showModal();
+    if (el && !el.open) openDialog(el);
   }, []);
 
   const errors = validate(p.sections, v);
@@ -326,7 +327,7 @@ export function ConfirmDialog({ title, body, confirmLabel, onConfirm, onClose }:
 
   useEffect(() => {
     const el = ref.current;
-    if (el && !el.open) el.showModal();
+    if (el && !el.open) openDialog(el);
   }, []);
 
   return (

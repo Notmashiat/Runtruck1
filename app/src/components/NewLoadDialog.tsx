@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type DragEvent, type FocusEvent, type ReactNode } from 'react';
+import { openDialog } from './FormBits';
 import {
   faArrowDown, faArrowRight, faArrowUp, faArrowUpFromBracket, faBox, faBoxOpen, faCheck, faChevronDown, faCircleCheck, faCircleExclamation,
   faCircleInfo, faCirclePlus, faCloudArrowUp, faDollarSign, faExclamation, faFolderOpen, faHashtag, faIdCard, faLayerGroup, faLocationDot, faLock,
@@ -200,7 +201,7 @@ export function NewLoadDialog({ load, onClose, onSaved, onDeleted, attach }: New
 
   useEffect(() => {
     const el = ref.current;
-    if (el && !el.open) el.showModal();
+    if (el && !el.open) openDialog(el);
     titleRef.current?.focus({ preventScroll: true });
   }, []);
 

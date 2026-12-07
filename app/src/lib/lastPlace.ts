@@ -2,6 +2,7 @@
 // Fleet, come back to Loads and it is still on Delivered. Remembered for the
 // day only — the next day every page opens on its usual first tab again.
 // Kept per person, on this device.
+import { sessionArea } from './sandbox';
 import { useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import { currentSession } from './auth';
@@ -37,7 +38,7 @@ export function placesToday(saved: Saved | null, day: string, person: string): R
 // come back to where they were; a new window starts from the browser's.
 function windowSaved(): Saved | null {
   try {
-    return JSON.parse(sessionStorage.getItem(KEY) ?? 'null') as Saved | null;
+    return JSON.parse(sessionArea().getItem(KEY) ?? 'null') as Saved | null;
   } catch {
     return null;
   }
@@ -63,7 +64,7 @@ export function useRememberPlace() {
     const mine = placesToday(windowSaved(), day, person);
     if (mine[section] !== here) {
       try {
-        sessionStorage.setItem(KEY, JSON.stringify({ day, who: person, places: { ...mine, [section]: here } } satisfies Saved));
+        sessionArea().setItem(KEY, JSON.stringify({ day, who: person, places: { ...mine, [section]: here } } satisfies Saved));
       } catch {
         // Storage blocked: the browser-wide record below still works.
       }

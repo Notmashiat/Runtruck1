@@ -3,6 +3,7 @@
 // type and size, and its id here. Keys carry the Company ID, so a company
 // only ever reaches its own files.
 import { COMPANY_ID } from './account';
+import { sandboxFiles } from './sandbox';
 
 const DB = 'runtruck-files';
 const STORE = 'files';
@@ -20,7 +21,22 @@ function db(): Promise<IDBDatabase> {
   return opening;
 }
 
+// In the website's live demo (lib/sandbox.ts) the files are kept in memory
+// instead, in a stand-in with the few calls used here: IndexedDB is not touched.
+function memoryStore(files: Map<string, Blob>): IDBObjectStore {
+  const done = <T>(result: T) => ({ result }) as unknown as IDBRequest<T>;
+  return {
+    put: (blob: Blob, k: string) => { files.set(k, blob); return done(k); },
+    get: (k: string) => done(files.get(k)),
+    getAllKeys: () => done([...files.keys()]),
+    delete: (k: string) => { files.delete(k); return done(undefined); },
+    count: () => done(files.size),
+  } as unknown as IDBObjectStore;
+}
+
 function run<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+  const files = sandboxFiles();
+  if (files) return Promise.resolve().then(() => fn(memoryStore(files)).result);
   return db().then((d) => new Promise<T>((resolve, reject) => {
     const tx = d.transaction(STORE, mode);
     const req = fn(tx.objectStore(STORE));

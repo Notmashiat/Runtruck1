@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FocusEvent, type ReactNode } from 'react';
+import { openDialog } from './FormBits';
 import {
   faArrowRight, faCheck, faChevronDown, faCircleCheck, faCircleExclamation, faExclamation, faXmark, type IconDefinition,
 } from '@fortawesome/free-solid-svg-icons';
@@ -39,7 +40,7 @@ export function NlRecordDialog(p: NlRecordDialogProps) {
 
   useEffect(() => {
     const el = ref.current;
-    if (el && !el.open) el.showModal();
+    if (el && !el.open) openDialog(el);
     titleRef.current?.focus({ preventScroll: true });
   }, []);
 

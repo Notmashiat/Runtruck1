@@ -15,6 +15,7 @@
 //    keep calling the same save functions.
 import { useSyncExternalStore } from 'react';
 import { reportError } from './errorLog';
+import { inSandbox, localArea, onSandboxChange } from './sandbox';
 
 export type StorageProblem = 'full' | 'blocked';
 
@@ -36,7 +37,7 @@ function isQuota(e: unknown): boolean {
 
 export function readText(key: string): string | null {
   try {
-    return localStorage.getItem(key);
+    return localArea(key).getItem(key);
   } catch {
     return null;
   }
@@ -45,7 +46,7 @@ export function readText(key: string): string | null {
 // The saved value, or null when there is none or it is damaged.
 export function readJson<T>(key: string): T | null {
   try {
-    return JSON.parse(localStorage.getItem(key) ?? 'null') as T | null;
+    return JSON.parse(localArea(key).getItem(key) ?? 'null') as T | null;
   } catch {
     return null;
   }
@@ -54,7 +55,7 @@ export function readJson<T>(key: string): T | null {
 // Save a value. Returns false (and reports it) when the browser refused.
 export function writeText(key: string, value: string): boolean {
   try {
-    localStorage.setItem(key, value);
+    localArea(key).setItem(key, value);
     if (failed.delete(key)) publish();
     return true;
   } catch (e) {
@@ -80,7 +81,7 @@ export function writeJson(key: string, value: unknown): boolean {
 
 export function removeKey(key: string) {
   try {
-    localStorage.removeItem(key);
+    localArea(key).removeItem(key);
   } catch {
     // Nothing to remove.
   }
@@ -92,8 +93,9 @@ export function removeKeysWithPrefix(prefix: string): number {
   if (!prefix) return 0;
   const gone: string[] = [];
   try {
-    for (let i = 0; i < localStorage.length; i += 1) {
-      const k = localStorage.key(i);
+    const area = localArea();
+    for (let i = 0; i < area.length; i += 1) {
+      const k = area.key(i);
       if (k && k.startsWith(prefix)) gone.push(k);
     }
   } catch {
@@ -125,9 +127,10 @@ export const STORAGE_LIMIT = 5_000_000;
 export function storageUsage(): { used: number; share: number } {
   let used = 0;
   try {
-    for (let i = 0; i < localStorage.length; i += 1) {
-      const key = localStorage.key(i);
-      if (key) used += key.length + (localStorage.getItem(key)?.length ?? 0);
+    const area = localArea();
+    for (let i = 0; i < area.length; i += 1) {
+      const key = area.key(i);
+      if (key) used += key.length + (area.getItem(key)?.length ?? 0);
     }
   } catch {
     // Storage blocked: nothing is used.
@@ -139,11 +142,24 @@ export function storageUsage(): { used: number; share: number } {
 
 // Call `fn` when another tab saves `key` (the new text, or null if removed).
 // The browser only tells the tabs that did not make the change.
+//
+// The same is called when the website's live demo opens or closes its
+// sandbox (lib/sandbox.ts), with what the key holds there: every store that
+// listens here then reads its data again from the storage now in use. While
+// the sandbox is open, other tabs' saves are not the demo's business.
+const watchers = new Set<{ key: string; fn: (raw: string | null) => void }>();
+onSandboxChange(() => [...watchers].forEach((w) => w.fn(readText(w.key))));
+
 export function onStorageChange(key: string, fn: (raw: string | null) => void): () => void {
   if (typeof window === 'undefined') return () => undefined;
   const handler = (e: StorageEvent) => {
-    if (e.storageArea === localStorage && e.key === key) fn(e.newValue);
+    if (!inSandbox() && e.storageArea === localStorage && e.key === key) fn(e.newValue);
   };
+  const watcher = { key, fn };
+  watchers.add(watcher);
   window.addEventListener('storage', handler);
-  return () => window.removeEventListener('storage', handler);
+  return () => {
+    watchers.delete(watcher);
+    window.removeEventListener('storage', handler);
+  };
 }

@@ -5,6 +5,7 @@
 // attachment to a load there (it needs the room), put Messages back, and a
 // heartbeat so the app knows Messages is popped out.
 import type { BillDocument } from '../data/bills';
+import { inSandbox } from './sandbox';
 
 const CHANNEL = 'runtruck-messenger-window';
 export const WINDOW_NAME = 'runtruck-messages';
@@ -19,6 +20,8 @@ export type WindowMessage =
   | { type: 'save'; doc: BillDocument; from: string };
 
 function channel(): BroadcastChannel | null {
+  // The website's live demo talks to no other window (lib/sandbox.ts).
+  if (inSandbox()) return null;
   try {
     return typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel(CHANNEL);
   } catch {

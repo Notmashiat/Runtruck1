@@ -17,6 +17,7 @@
 // (lib/storage.ts reports its own failures here).
 import { useSyncExternalStore } from 'react';
 import { COMPANY_ID, MEMBER_ID, scopedKey } from './account';
+import { localArea } from './sandbox';
 
 export type ErrorKind = 'screen' | 'script' | 'promise' | 'storage' | 'update';
 
@@ -58,7 +59,7 @@ export const BUILD: string = typeof __APP_BUILD__ === 'string' ? __APP_BUILD__ :
 
 function load(): ErrorEntry[] {
   try {
-    const raw = JSON.parse(localStorage.getItem(KEY) ?? '[]') as unknown;
+    const raw = JSON.parse(localArea().getItem(KEY) ?? '[]') as unknown;
     return Array.isArray(raw) ? raw.filter((e): e is ErrorEntry => Boolean(e) && typeof e.id === 'string' && typeof e.message === 'string').slice(0, MAX_ENTRIES) : [];
   } catch {
     return [];
@@ -83,7 +84,7 @@ export function setErrorSink(fn: ((entry: ErrorEntry) => void) | null) {
 
 function persist() {
   try {
-    localStorage.setItem(KEY, JSON.stringify(entries));
+    localArea().setItem(KEY, JSON.stringify(entries));
   } catch {
     // Storage full or blocked: the log lasts for this visit.
   }

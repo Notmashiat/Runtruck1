@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { openDialog } from './FormBits';
 import { faCircleExclamation, faRotateLeft, faSpinner, faTriangleExclamation, faXmark } from '@fortawesome/free-solid-svg-icons';
 import { faPaperPlane } from '@fortawesome/free-regular-svg-icons';
 import { truckChatId } from '../data/messenger';
@@ -40,7 +41,7 @@ export function DispatchTextDialog({ driver, phone, summary, notes: startNotes, 
 
   useEffect(() => {
     const el = ref.current;
-    if (el && !el.open) el.showModal();
+    if (el && !el.open) openDialog(el);
     const t = textRef.current;
     if (t) {
       t.scrollTop = 0;

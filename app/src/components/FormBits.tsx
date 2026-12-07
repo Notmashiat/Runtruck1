@@ -35,6 +35,15 @@ export function Choice<T extends string>({ options, value, onChange }: { options
   );
 }
 
+// Open a popup. As a modal, except in the website's live demo (inside an
+// element marked data-live-app), where the page is a small picture among
+// others: there it opens in place, over that picture only, and the website
+// around it stays usable.
+export function openDialog(el: HTMLDialogElement) {
+  if (el.closest('[data-live-app]')) el.show();
+  else el.showModal();
+}
+
 // A native <dialog> opened as a modal on mount. `closeNow` closes it and tells
 // the owner at once (the close event comes later, and never in hidden tabs).
 // Events from dialogs nested inside stop at their own dialog.
@@ -42,7 +51,7 @@ export function useModal(onClose: () => void) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const el = ref.current;
-    if (el && !el.open) el.showModal();
+    if (el && !el.open) openDialog(el);
   }, []);
   const closeNow = () => {
     ref.current?.close();

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FocusEvent, type ReactNode } from 'react';
+import { openDialog } from './FormBits';
 import {
   faArrowRight, faCheck, faChevronDown, faCircleCheck, faCircleExclamation, faExclamation, faFileSignature, faHashtag, faIdCard, faKey,
   faLink, faMagnifyingGlass, faSpinner, faTrailer, faTruck, faUserTie, faWandMagicSparkles, faXmark,
@@ -90,7 +91,7 @@ export function FleetUnitDialog({ kind: startKind, truck, trailer, onClose }: { 
 
   useEffect(() => {
     const el = ref.current;
-    if (el && !el.open) el.showModal();
+    if (el && !el.open) openDialog(el);
     titleRef.current?.focus({ preventScroll: true });
   }, []);
 
