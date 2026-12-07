@@ -652,7 +652,7 @@ export async function createLife(host: LifeHost): Promise<Life> {
 
   await breathe();
   // — the rounds: the farm, the park's joggers and dog walker, the mail van, the drone (rounds.ts) —
-  const rounds = createRounds({
+  const rounds = await createRounds({
     scene, lean, put, posed, dressed, cast,
     shades: (count) => {
       const mesh = new InstancedMesh(shadeGeometry(), shadeMat, count);
@@ -662,7 +662,7 @@ export async function createLife(host: LifeHost): Promise<Life> {
       scene.add(mesh);
       return { m: mesh.instanceMatrix.array as Float32Array, done: () => { mesh.instanceMatrix.needsUpdate = true; } };
     },
-  });
+  }, breathe);
 
   await breathe();
   // — forklifts —

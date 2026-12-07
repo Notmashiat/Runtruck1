@@ -363,6 +363,8 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
         const building = performance.now(), work = slices(waiting);
         const made = await createWorld3D(glCanvas, laid, { dark: isDark(), lean: leanDevice(), slices: work });
         measured('world: 3D built', building);
+        // (What moves is made in a moment of its own.)
+        if (made && still()) await work.next();
         if (!still()) { made?.dispose(); return; }
         w3 = made;
         if (made) {
