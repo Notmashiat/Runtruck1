@@ -41,6 +41,7 @@ import { skyMap } from './sky';
 import { makeSmoke, type Smoke } from './smoke';
 import { waterMaterial, waterTime } from './water';
 import { SUN_DIR } from './sun';
+import { SIGNAL_STOP } from './traffic';
 
 // Where the page has the scene (the same numbers it places its own layers by): the board's offset on the
 // stage (tx, ty, px), its scale (z), the stage's size (w, h), the drawing's origin (ox, oy: the world's iso
@@ -1417,7 +1418,7 @@ ${sh.fragmentShader}`
   // change by the clock. Each lamp goes from a dark lens to lit, and back, over a moment (nothing snaps); the
   // surfaces read how far each is lit for where they are (uSigAt, uSigOn), so the six lamp materials serve every
   // junction (palette.ts: 'sig1r'... 'sig2g', models/street.ts).
-  const SIGNAL = { reach: 62, box: 7.5, lane: 5.8, least: 2.2, idle: 8, amber: 1.1, red: 0.45, turn: 0.14 };
+  const SIGNAL = { reach: 62, box: 7.5, lane: 5.8, least: 2.2, idle: 8, amber: 1.1, red: 0.45, turn: 0.14, most: 7 };
   // (For each junction: which way has green (0: the roads along x), where in its change it is (0 green, 1 amber,
   // 2 all red), and for how long.)
   const sigState = SIGNAL_JUNCTIONS.map((_, i) => ({ way: i % 2, step: 0, since: i * 1.7 }));
@@ -1449,12 +1450,16 @@ ${sh.fragmentShader}`
       } else {
         st.since += dt;
         if (st.step === 0) {
-          const wanted = other > 0 && own === 0, idle = other === 0 && own === 0 && st.since > SIGNAL.idle;
+          // (The traffic waits at red now (traffic.ts): a way kept waiting gets its turn within SIGNAL.most even
+          // while the green way is still busy.)
+          const wanted = other > 0 && (own === 0 || st.since > SIGNAL.most), idle = other === 0 && own === 0 && st.since > SIGNAL.idle;
           if (!held && st.since > SIGNAL.least && (wanted || idle)) { st.step = 1; st.since = 0; }
         } else if (st.step === 1) {
           if (st.since > SIGNAL.amber) { st.step = 2; st.since = 0; }
         } else if (st.since > SIGNAL.red) { st.way = 1 - st.way; st.step = 0; st.since = 0; }
       }
+      SIGNAL_STOP[j * 2 + st.way] = st.step === 0 ? 0 : 1;
+      SIGNAL_STOP[j * 2 + 1 - st.way] = 1;
       const k = first ? 1 : Math.min(1, dt / SIGNAL.turn);
       for (let w = 0; w < 2; w++) {
         const on = shared.uSigOn.value[j * 2 + w], mine = w === st.way;

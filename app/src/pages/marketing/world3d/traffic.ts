@@ -3,7 +3,7 @@
 // reader scrolls, so it can be in a junction at any moment: a vehicle about to run into it, or into another
 // vehicle held up ahead of it, slows to a stop and waits, then goes on, a little quicker than before until it is
 // back on its timetable. (So nothing ever drives through anything, and nothing jumps.) No allocation per frame.
-import { CROSSING_XS, RAIL_Y, TRAFFIC, TRAFFIC_MODELS, TRAIN_LENGTH, TRAIN_SPEED, trafficInto, trainXAt, type Driving } from '../miniature';
+import { CROSSING_XS, RAIL_Y, SIGNAL_JUNCTIONS, TRAFFIC, TRAFFIC_MODELS, TRAIN_LENGTH, TRAIN_SPEED, trafficInto, trainXAt, type Driving } from '../miniature';
 import type { RigPose } from './rig';
 
 // How far ahead a vehicle looks (seconds of its own way), how much room it keeps (units), how quickly it slows
@@ -43,6 +43,12 @@ const TRACTOR_BOX = { x0: -2.8, x1: 9.45, hw: 2.65 }, TRAILER_BOX = { x0: -9.7, 
 // a vehicle about to go onto a crossing with the train that near waits for it to pass; one already on it (on the
 // line's width, TRACK either side of it) gets over it, quickly.
 const WARN = 2.4, TRACK = 3.0;
+// The traffic lights (scene.ts, signals): for each signalled junction and each way through it (0: along x, 1: along
+// y), whether that way may not go on (red, or amber). A vehicle about to drive into a junction the way it is going
+// waits short of it while its way may not go; one already on the junction drives on off it. (Written by the
+// scene each frame; all green until it is.) BOX: half the junction's size.
+export const SIGNAL_STOP = new Uint8Array(SIGNAL_JUNCTIONS.length * 2);
+const BOX = 7.5;
 
 export class Traffic {
   readonly at: Driving[] = TRAFFIC.map(() => ({ x: 0, y: 0, yaw: 0, shown: 0 }));
@@ -60,6 +66,7 @@ export class Traffic {
   private look: Driving = { x: 0, y: 0, yaw: 0, shown: 0 };
   private train = obb();
   private tracks = CROSSING_XS.map((x) => { const o = obb(); setObb(o, x, RAIL_Y, 0, -7, 7, TRACK); return o; });
+  private junctions = SIGNAL_JUNCTIONS.map((j) => { const o = obb(); setObb(o, j.x, j.y, 0, -BOX, BOX, BOX); return o; });
 
   // Something else in the way for now (slot k), as a box about (x, y) facing yaw: x0 to x1 along it, hw either side.
   obstacle(k: number, on: boolean, x: number, y: number, yaw: number, x0: number, x1: number, hw: number) {
@@ -112,6 +119,16 @@ export class Traffic {
       for (const t of this.tracks) if (meets(this.now[i], t)) { onLine = true; near ||= meets(this.train, t); }
       if (onLine) under ||= near;
       else held ||= meets(this.ahead[i], this.train);
+      // (A red light ahead, the way it is going: it waits short of the junction.)
+      if (!held && !under) {
+        const p = this.at[i], way = Math.abs(Math.cos(p.yaw)) >= Math.abs(Math.sin(p.yaw)) ? 0 : 1;
+        for (let j = 0; j < this.junctions.length && !held; j++) {
+          const jt = SIGNAL_JUNCTIONS[j];
+          if (!SIGNAL_STOP[j * 2 + way] || Math.abs(p.x - jt.x) > 40 || Math.abs(p.y - jt.y) > 40) continue;
+          if (Math.abs(p.x - jt.x) < BOX && Math.abs(p.y - jt.y) < BOX) continue;
+          held = !meets(this.now[i], this.junctions[j]) && meets(this.close[i], this.junctions[j]);
+        }
+      }
       this.fleeing[i] = under && !held && !byRig ? 1 : 0;
       held ||= byRig;
       if (held) { this.blocked[i] = n; continue; }
