@@ -212,6 +212,15 @@ export const barn: Drawer = (tag, boxes, out) => {
   const front = frontOf(x, y, w, d), side = sideOf(x, y, w, d);
   // The doors: two leaves in a white frame, each with its cross.
   const dw = Math.min(w * 0.46, 9), dh = hw * 0.84, lw = dw / 2;
+  // Its base: a low course of stone, a little proud of the walls, round the seen sides (not across the doors),
+  // so the walls stand on something and do not meet the ground in a bare line. (The side's run takes the
+  // corner, the front's stop short of it: no two tops in one plane.)
+  const sb = 0.75, so = 0.16;
+  fb(out, side, y, d + so, 0, sb, -0.02, so, 'rock', 0.05);
+  fb(out, front, x - so, cx - dw / 2 - 0.35 - (x - so), 0, sb, -0.02, so, 'rock', 0.05);
+  fb(out, front, cx + dw / 2 + 0.35, x + w - (cx + dw / 2 + 0.35), 0, sb, -0.02, so, 'rock', 0.05);
+  // (And a worn timber sill across the doorway, flush with the ground.)
+  fb(out, front, cx - dw / 2 - 0.35, dw + 0.7, 0, 0.12, 0.1, 0.42, 'trunk');
   fb(out, front, cx - dw / 2 - 0.35, dw + 0.7, 0, dh + 0.35, -0.02, 0.1, 'white');
   for (const k of [0, 1]) {
     const u = cx - dw / 2 + k * lw;
@@ -261,6 +270,9 @@ export const silo: Drawer = (_tag, boxes, out) => {
   const r = b.w / 2 - 0.05, cx = b.x + b.w / 2, cy = b.y + b.d / 2, H = b.h;
   out.cylinder(cx, cy, 0, r, H, { top: 'roofmetal', side: 'white' }, r, 16);
   turned(out, revolve([[r + 0.08, 0], [r + 0.08, 0.6]], 16), cx, cy, 0, 'concrete');
+  // Its footing: a wide, low ring of poured concrete round its foot, its top edge bevelled, so it stands on
+  // something and not straight out of the ground.
+  turned(out, revolve([[r + 0.8, 0], [r + 0.78, 0.22], [r + 0.6, 0.36], [r + 0.08, 0.38]], 20), cx, cy, 0, 'concrete');
   for (let z = 3; z < H - 1; z += H > 18 ? 4.5 : 3.6) turned(out, revolve([[r + 0.05, 0], [r + 0.05, 0.14]], 16), cx, cy, z, 'steel');
   turned(out, revolve([[r + 0.1, 0], [r * 0.82, r * 0.42], [r * 0.4, r * 0.7], [0, r * 0.78]], 16), cx, cy, H, 'roofmetal');
   out.cylinder(cx, cy, H + r * 0.74, 0.35, 0.5, 'steel', 0.35, 6);

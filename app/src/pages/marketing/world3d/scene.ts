@@ -25,11 +25,12 @@ import {
   AdditiveBlending, BufferAttribute, BufferGeometry, Color, DataTexture, DirectionalLight, DoubleSide, Group,
   HemisphereLight, LinearFilter, LinearSRGBColorSpace, Matrix4, Mesh, MeshBasicMaterial, MeshDepthMaterial, MeshStandardMaterial,
   NoToneMapping, Object3D, OrthographicCamera, PCFShadowMap, RedFormat, RepeatWrapping,
-  RGFormat, Scene, ShaderChunk, ShapeUtils, UnsignedByteType, Vector2, Vector3, Vector4, WebGLRenderer,
+  RGBAFormat, RGFormat, Scene, ShaderChunk, ShapeUtils, UnsignedByteType, Vector2, Vector3, Vector4, WebGLRenderer,
   type Material, type Texture,
 } from 'three';
 import { DECK, RAIL_Y, SIGNAL_JUNCTIONS, thinnedOnLean, type Box, type Heading, type Patch, type Tag, type World } from '../miniature';
 import { bakeCorners, heights } from './ao';
+import { dress, dressFlat, openEdges, type Stamp } from './dressing';
 import { Shapes, THIN } from './geometry';
 import { createLife, type Life } from './life';
 import { DRAWERS } from './models';
@@ -260,8 +261,12 @@ vec3 kyConcrete( vec3 base, vec2 gp, float gw ) {
   float tone = 1.0 + ( sh - 0.5 ) * 0.13 + step( 0.92, fract( sh * 17.3 ) ) * 0.07 + ( texture2D( uNoise, gp / 170.0 + 0.21 ).r - 0.5 ) * 0.12;
   vec2 jd2 = ( 0.5 - abs( cf - 0.5 ) ) * 6.0;
   float jd = min( jd2.x, jd2.y );
-  float joint = ( 1.0 - smoothstep( 0.07, 0.07 + gw, jd ) ) * kyThin( 0.26, gw );
-  float grime = exp( - jd / 0.5 ) * 0.11;
+  // (Each joint a thin soft line a touch darker than the slab, some fainter than others: each run of it between
+  // two crossings its own strength.)
+  vec2 jl = floor( c + 0.5 );
+  float sx = 0.45 + 0.55 * kyHash( vec2( jl.x, ci.y ) + 41.0 ), sy = 0.45 + 0.55 * kyHash( vec2( ci.x, jl.y ) + 77.0 );
+  float joint = max( ( 1.0 - smoothstep( 0.03, 0.1 + gw, jd2.x ) ) * sx, ( 1.0 - smoothstep( 0.03, 0.1 + gw, jd2.y ) ) * sy ) * kyThin( 0.2, gw );
+  float grime = exp( - jd / 0.45 ) * 0.045;
   float stain = smoothstep( 0.55, 0.9, texture2D( uNoise, gp / 37.0 + 0.63 ).g ) * 0.17 + smoothstep( 0.7, 0.95, texture2D( uNoise, gp / 11.0 ).r ) * 0.05;
   // (A crack across one slab in fourteen, from edge to edge, wandering.)
   float ck = fract( sh * 53.7 );
@@ -282,7 +287,54 @@ vec3 kyConcrete( vec3 base, vec2 gp, float gw ) {
   #ifndef LEAN
   grain += ( kyNoise( gp * 11.0 ) - 0.5 ) * 0.07 * kySeen( 0.09, gw );
   #endif
-  return base * tone * ( 1.0 + grain ) * ( 1.0 - grime ) * ( 1.0 - stain ) * ( 1.0 - 0.45 * joint ) * ( 1.0 - 0.4 * crack ) * ( 1.0 - 0.3 * marks );
+  return base * tone * ( 1.0 + grain ) * ( 1.0 - grime ) * ( 1.0 - stain ) * ( 1.0 - 0.2 * joint ) * ( 1.0 - 0.3 * crack ) * ( 1.0 - 0.3 * marks );
+}
+// The open ground: never one flat colour, nor paper. Broad soft swells of tone; patches a little greener and
+// others drier, warmer; a fine grain of soil and small stones (each fading out before it is finer than the
+// pixels); faint paths worn where people walk. And where something has changed it (dressing.ts: worn, lush,
+// baked with the shade at the foot of things): gravel and dust, trodden earth, weeds and grass tufts, beds of
+// bushes and flowers. Each of those is thresholded against noise, so its edge is ragged, never a stamp's line.
+vec3 kyEarth( vec2 gp, float gw, float worn, float lush ) {
+  vec3 g = uAlbedo[ MAT_GROUND ];
+  float n1 = texture2D( uNoise, gp / 260.0 ).r, n2 = texture2D( uNoise, gp / 70.0 ).g, n3 = texture2D( uNoise, gp / 23.0 + 0.41 ).r;
+  float n = n1 * 0.62 + n2 * 0.38 - 0.5;
+  g *= 1.0 + n * 0.12 + ( n3 - 0.5 ) * 0.045;
+  // (Greener in broad patches, drier and warmer in others.)
+  float green = smoothstep( 0.42, 0.78, texture2D( uNoise, gp / 150.0 + 0.17 ).g ) * ( 0.7 + 0.3 * n3 );
+  float dry = smoothstep( 0.5, 0.82, texture2D( uNoise, gp / 110.0 + 0.63 ).r ) * ( 1.0 - green );
+  g = mix( g, g * mix( vec3( 1.0 ), uAlbedo[ MAT_GRASS ] / max( uAlbedo[ MAT_GROUND ], vec3( 1e-4 ) ), 0.7 ), green * 0.28 );
+  g = mix( g, uAlbedo[ MAT_SAND ] * ( 0.98 + 0.04 * n3 ), dry * 0.3 );
+  // (A fine grain: soil and small stones.)
+  float grain = ( kyNoise( gp * 1.3 ) - 0.5 ) * 0.05 * kySeen( 0.8, gw ) + ( kyNoise( gp * 4.3 + 7.0 ) - 0.5 ) * 0.05 * kySeen( 0.24, gw );
+  #ifndef LEAN
+  grain += ( kyNoise( gp * 12.0 + 3.0 ) - 0.5 ) * 0.04 * kySeen( 0.08, gw );
+  #endif
+  g *= 1.0 + grain;
+  // Faint paths where people walk: a thread of trodden ground winding across the open land, here and there.
+  float pn = texture2D( uNoise, gp / 97.0 + vec2( 0.53, 0.29 ) ).g;
+  float pd = abs( pn - 0.5 ) / max( fwidth( pn ), 1e-6 ) * gw;
+  float path = ( 1.0 - smoothstep( 0.25, 0.7 + gw, pd + ( kyNoise( gp * 0.9 ) - 0.5 ) * 0.3 ) ) * smoothstep( 0.5, 0.66, texture2D( uNoise, gp / 420.0 + 0.71 ).r ) * ( 1.0 - lush );
+  g = mix( g, uAlbedo[ MAT_SAND ] * ( 1.0 + grain ), path * 0.42 );
+  // Worn ground: gravel and dust, its edge ragged; at its strongest, trodden earth (a cart's tracks).
+  float wv = worn + ( texture2D( uNoise, gp / 9.0 + 0.3 ).g - 0.5 ) * 0.42 + ( kyNoise( gp * 1.7 ) - 0.5 ) * 0.22;
+  float gravel = smoothstep( 0.28, 0.5, wv );
+  float pebbles = ( kyNoise( gp * 5.7 + 2.0 ) - 0.5 ) * 0.16 * kySeen( 0.2, gw ) + ( kyNoise( gp * 2.1 + 9.0 ) - 0.5 ) * 0.08 * kySeen( 0.5, gw );
+  vec3 grit = mix( uAlbedo[ MAT_PLAZA ], uAlbedo[ MAT_SAND ], 0.18 + 0.2 * n3 ) * ( 1.0 + pebbles );
+  g = mix( g, grit, gravel * 0.8 );
+  float earth = smoothstep( 0.8, 0.97, worn + ( kyNoise( gp * 1.1 + 6.0 ) - 0.5 ) * 0.12 );
+  g = mix( g, uAlbedo[ MAT_SOIL ] * ( 0.94 + 0.1 * n3 + pebbles * 0.6 ), earth * 0.55 );
+  // Grown over: grass tufts and weeds, and at their thickest, a bed of bushes with a few flowers in it.
+  float lv = lush + ( texture2D( uNoise, gp / 7.0 + 0.77 ).r - 0.5 ) * 0.5 + ( kyNoise( gp * 0.9 + 5.0 ) - 0.5 ) * 0.3;
+  float tufts = smoothstep( 0.3, 0.6, lv );
+  float clump = kyNoise( gp * 1.6 + 1.0 );
+  vec3 grass = mix( g, uAlbedo[ MAT_GRASS ], 0.75 ) * ( 0.9 + 0.16 * clump * kySeen( 0.5, gw ) + 0.08 * n3 );
+  g = mix( g, grass, tufts * ( 0.5 + 0.4 * clump ) );
+  float bed = smoothstep( 0.66, 0.84, lv );
+  vec3 bush = mix( uAlbedo[ MAT_BUSH ], uAlbedo[ MAT_GRASS ], 0.35 + 0.4 * clump ) * ( 0.9 + 0.2 * kyNoise( gp * 1.4 + 3.0 ) );
+  float flower = smoothstep( 0.76, 0.9, kyNoise( gp * 2.6 + 11.0 ) ) * kySeen( 0.5, gw );
+  bush = mix( bush, uAlbedo[ MAT_FLOWER ], flower * 0.7 );
+  g = mix( g, bush, bed * 0.85 );
+  return g;
 }
 vec3 kyIron( vec3 base, vec2 gp, float gw ) {
   vec2 f = abs( fract( gp * 2.5 ) - 0.5 );
@@ -369,11 +421,13 @@ function bakeGround(world: World, things: Map<Tag, Box[]>, loose: Box[], n: numb
   const x0 = Math.min(...xs), y0 = Math.min(...ys);
   const span = Math.max(Math.max(...xs) - x0, Math.max(...ys) - y0);
   const cell = span / n;
-  const data = new Uint8Array(n * n * 2);
+  const data = new Uint8Array(n * n * 4);
   // A rectangle from (ax, ay) to (bx, by) (or, if `round`, a disc within it: 2 a circle, more a rounded square, a
   // superellipse of that power), its shade `v` (0..1) inside, fading to nothing `soft` units beyond its edge,
-  // into `channel` (0 built, 1 grown).
-  const stamp = (channel: number, ax: number, ay: number, bx: number, by: number, v: number, soft: number, round = 0) => {
+  // into `channel` (0 built, 1 grown; 2 and 3 how the ground is worn or grown over: dressing.ts). How it fades:
+  // `fall` 0, as the square of the distance left; 1, smoothly (dressing); 2, as a contact shade does: deep right
+  // at the foot, then a long soft tail.
+  const stamp = (channel: number, ax: number, ay: number, bx: number, by: number, v: number, soft: number, round = 0, fall = 0) => {
     const cx = (ax + bx) / 2, cy = (ay + by) / 2, rr = (bx - ax) / 2;
     // (Never in the texture's outermost texels: past its edge, where the ground goes on, they are what is seen.)
     const i0 = Math.max(1, Math.floor((ax - soft - x0) / cell)), i1 = Math.min(n - 2, Math.ceil((bx + soft - x0) / cell));
@@ -391,7 +445,8 @@ function bakeGround(world: World, things: Map<Tag, Box[]>, loose: Box[], n: numb
         else { const dx = Math.max(ax - px, 0, px - bx), dy = Math.max(ay - py, 0, py - by); d = Math.sqrt(dx * dx + dy * dy); }
         if (d >= soft) continue;
         const t = 1 - d / soft;
-        const k = (j * n + i) * 2 + channel, val = top * t * t;
+        const k = (j * n + i) * 4 + channel;
+        const val = top * (fall === 1 ? t * t * (3 - 2 * t) : fall === 2 ? 0.45 * t ** 6 + 0.55 * t ** 1.6 : t * t);
         if (data[k] < val) data[k] = val;
       }
     }
@@ -405,10 +460,14 @@ function bakeGround(world: World, things: Map<Tag, Box[]>, loose: Box[], n: numb
       if (b.z < 8 && b.w * b.d > 6 && Math.min(b.w, b.d) > 1.5) stamp(b.nature ? 1 : 0, b.x + 0.4, b.y + 0.4, b.x + b.w - 0.4, b.y + b.d - 0.4, 0.34 * (1 - b.z / 8), 0.8 + b.z * 0.15);
       return;
     }
-    const v = Math.min(1, 0.35 + b.h / 10), soft = Math.min(5, 1.4 + b.h * 0.12);
-    stamp(b.nature ? 1 : 0, b.x, b.y, b.x + b.w, b.y + b.d, v, soft);
+    // (Deep right at the wall's foot, then a long soft tail: the shade of the sky the wall takes.)
+    const v = Math.min(1, 0.45 + b.h / 9), soft = Math.min(7, 2 + b.h * 0.18);
+    stamp(b.nature ? 1 : 0, b.x, b.y, b.x + b.w, b.y + b.d, v, b.nature ? soft * 0.75 : soft, 0, b.nature ? 0 : 2);
   };
+  const dressing: Stamp = (channel, ax, ay, bx, by, v, soft, round = 0) => stamp(channel, ax, ay, bx, by, v, soft, round, 1);
+  for (const p of world.flats) dressFlat(p, dressing);
   for (const [tag, boxes] of things) {
+    dress(tag, boxes, dressing);
     if (tag.kind === 'tree' || tag.kind === 'pine' || tag.kind === 'orchard') {
       // (Under a tree, the shade of its crown, soft and round.)
       if ((tag.z ?? 0) > 0.3) continue;
@@ -416,7 +475,7 @@ function bakeGround(world: World, things: Map<Tag, Box[]>, loose: Box[], n: numb
       stamp(1, tag.x - r * 0.45, tag.y - r * 0.45, tag.x + r * 0.45, tag.y + r * 0.45, 0.55, r * 0.75, 2);
     } else if (ROUND_FOOT[tag.kind]) {
       // (What is round in plan, round at its foot too: the world's model has it as square boxes.)
-      for (const [cx, cy, r, v, soft, power] of ROUND_FOOT[tag.kind]!(tag, boxes)) stamp(boxes[0].nature ? 1 : 0, cx - r, cy - r, cx + r, cy + r, v, soft, power);
+      for (const [cx, cy, r, v, soft, power] of ROUND_FOOT[tag.kind]!(tag, boxes)) stamp(boxes[0].nature ? 1 : 0, cx - r, cy - r, cx + r, cy + r, v, soft, power, boxes[0].nature ? 0 : 2);
     } else if (tag.kind === 'massif' || tag.kind === 'quarry') {
       // (A mountain rises out of the plain on its own rounded line, well inside its square ground, and is
       // grounded by its own slopes' shading and the sun's shadow: no stamp of its square footprint. Nor a pit's.)
@@ -424,7 +483,7 @@ function bakeGround(world: World, things: Map<Tag, Box[]>, loose: Box[], n: numb
     } else boxes.forEach(foot);
   }
   loose.forEach(foot);
-  const tex = new DataTexture(data, n, n, RGFormat, UnsignedByteType);
+  const tex = new DataTexture(data, n, n, RGBAFormat, UnsignedByteType);
   tex.magFilter = tex.minFilter = LinearFilter;
   tex.needsUpdate = true;
   return { tex, rect: new Vector4(x0, y0, 1 / span, 1 / span) };
@@ -440,7 +499,7 @@ const ROUND_FOOT: Partial<Record<Tag['kind'], (tag: Tag, boxes: Box[]) => [numbe
   carousel: (t) => [[t.x, t.y, 8.2, 0.55, 2.2, 2], [t.x, t.y, 9.2, 0.25, 2.4, 2]],
   // (An island's mound, a rounded square of power 2.6 about its middle: models/landmarks.ts, islet.)
   islet: (t, b) => [[t.x, t.y, ((t.w ?? b[0].w) + (t.d ?? b[0].d)) / 4 + 0.6, 0.5, 2.2, 2.6]],
-  silo: (_t, b) => b.slice(0, 1).map((s): [number, number, number, number, number, number] => [s.x + s.w / 2, s.y + s.d / 2, s.w / 2, 1, Math.min(5, 1.4 + s.h * 0.12), 2]),
+  silo: (_t, b) => b.slice(0, 1).map((s): [number, number, number, number, number, number] => [s.x + s.w / 2, s.y + s.d / 2, s.w / 2 + 0.75, 1, Math.min(7, 2 + s.h * 0.18), 2]),
   // (Four splayed legs on round feet, 5.4 out from the middle, and the tank's wide shade from overhead.)
   watertower: (t) => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([sx, sy]): [number, number, number, number, number, number] => [t.x + sx * 5.4, t.y + sy * 5.4, 0.8, 0.7, 1.6, 2])
     .concat([[t.x, t.y, 6.0, 0.22, 4.5, 2]]),
@@ -627,7 +686,7 @@ export function createWorld3D(canvas: HTMLCanvasElement, world: World, opts: { d
     uNature: { value: 1 },
   };
   // (Material numbers the shaders single out, by name, so that the palette's order can grow.)
-  const defines = (['glass', 'window', 'wheat', 'soil', 'pasture', 'grass', 'hill', 'asphalt', 'tarmac2', 'lane', 'ground', 'plaza', 'sand', 'solar', 'wear', 'pave', 'iron', 'paint2', 'kerb', 'sig1r'] as const)
+  const defines = (['glass', 'window', 'wheat', 'soil', 'pasture', 'grass', 'hill', 'asphalt', 'tarmac2', 'lane', 'ground', 'plaza', 'sand', 'solar', 'wear', 'pave', 'iron', 'paint2', 'kerb', 'sig1r', 'bush', 'flower'] as const)
     .map((k) => `#define MAT_${k.toUpperCase()} ${M[k]}`).join('\n');
   // The sun's shadow, sampled on a grid (4 by 4, or 3 by 3), each sample filtered by the graphics card: a soft
   // edge with no grain, the same at every pixel. (three.js's own turns its few samples about at random from
@@ -818,14 +877,16 @@ ${sh.fragmentShader}`
   #endif
   #ifdef GROUND
   {
+    // (The shade at the foot of what stands here, and how the ground is worn or grown over round it.)
+    vec4 occ = texture2D( uAoMap, ( vWorld.xz - uAoRect.xy ) * uAoRect.zw );
     // The ground is never quite one colour: broad, faint patches, stronger on grass and fields.
     float n = texture2D( uNoise, vWorld.xz / 260.0 ).r * 0.62 + texture2D( uNoise, vWorld.xz / 70.0 ).g * 0.38 - 0.5;
     bool paved = mi == MAT_ASPHALT || mi == MAT_WEAR || mi == MAT_PLAZA || mi == MAT_PAVE || mi == MAT_IRON || mi == MAT_LANE || mi == MAT_PAINT2;
-    float vary = mi == MAT_PASTURE || mi == MAT_GRASS ? 0.16 : mi == MAT_WHEAT || mi == MAT_SOIL ? 0.1 : mi == MAT_GROUND ? 0.09 : paved ? 0.0 : 0.05;
+    float vary = mi == MAT_PASTURE || mi == MAT_GRASS ? 0.16 : mi == MAT_WHEAT || mi == MAT_SOIL ? 0.1 : mi == MAT_GROUND ? 0.0 : paved ? 0.0 : 0.05;
     diffuseColor.rgb *= 1.0 + n * vary;
     // (Grass greener in places and drier in others; the open ground, a calm pale stone, barely warmer here and there.)
     if ( mi == MAT_PASTURE || mi == MAT_GRASS ) diffuseColor.rgb *= mix( vec3( 1.0 ), vec3( 1.04, 1.02, 0.9 ), clamp( n * 2.0 + 0.5, 0.0, 1.0 ) );
-    else if ( mi == MAT_GROUND ) diffuseColor.rgb *= mix( vec3( 1.0 ), vec3( 1.012, 1.006, 0.985 ), clamp( n * 2.0 + 0.5, 0.0, 1.0 ) );
+    else if ( mi == MAT_GROUND ) diffuseColor.rgb = kyEarth( vWorld.xz, max( fwidth( vWorld.x ), fwidth( vWorld.z ) ), occ.b, occ.a );
     // What is paved: a road's asphalt and its wear, a yard's concrete, a pavement, iron covers, paint (PAVED_GLSL).
     if ( paved ) {
       vec2 gp = vWorld.xz;
@@ -836,15 +897,42 @@ ${sh.fragmentShader}`
       else if ( mi == MAT_IRON ) diffuseColor.rgb = kyIron( diffuseColor.rgb, gp, gw );
       else diffuseColor.rgb = kyPaint( diffuseColor.rgb, gp, gw, uAlbedo[ MAT_ASPHALT ] );
     }
+    // A yard or a lawn feathers into the open ground along its open edges (vRow: 16 and those edges' bits;
+    // vRoad: its rectangle): its last slabs broken up into a gravel verge, dust over them, the grass thinning
+    // out into tufts, along a ragged line that never runs straight; and at its very edge it is the ground itself,
+    // as the ground beyond has it (the same gravel and tufts, dressing.ts), so no edge shows at all.
+    if ( vRow > 15.5 ) {
+      float bits = vRow - 16.0;
+      vec2 gp = vWorld.xz;
+      vec4 r = vRoad;
+      float d = 1e4;
+      if ( mod( bits, 2.0 ) > 0.5 ) d = min( d, gp.x - r.x );
+      if ( mod( floor( bits / 2.0 ), 2.0 ) > 0.5 ) d = min( d, r.z - gp.x );
+      if ( mod( floor( bits / 4.0 ), 2.0 ) > 0.5 ) d = min( d, gp.y - r.y );
+      if ( bits > 7.5 ) d = min( d, r.w - gp.y );
+      float margin = clamp( min( r.z - r.x, r.w - r.y ) * 0.2, 0.5, mi == MAT_PLAZA ? 4.5 : 3.5 );
+      if ( d < margin * 2.2 ) {
+        float gw = max( fwidth( gp.x ), fwidth( gp.y ) );
+        float wob = ( texture2D( uNoise, gp / 11.0 + 0.3 ).g - 0.5 ) * margin * 0.9 + ( kyNoise( gp * 0.7 + 4.0 ) - 0.5 ) * margin * 0.45;
+        // (A yard's last slabs: some whole, some broken off, each slab its own.)
+        if ( mi == MAT_PLAZA ) wob += ( kyHash( floor( gp / 6.0 ) ) - 0.5 ) * margin * 0.7 * ( 1.0 - smoothstep( 0.0, 6.0, d ) );
+        float keep = smoothstep( 0.42, 0.62, ( d + wob ) / margin ) * smoothstep( 0.0, margin * 0.35, d );
+        vec3 earth = kyEarth( gp, gw, occ.b, occ.a );
+        // (Dust over the slabs near the edge; the lawn thinning toward it.)
+        float near = 1.0 - smoothstep( 0.0, margin * 2.0, d + wob * 0.6 );
+        if ( mi == MAT_PLAZA ) diffuseColor.rgb = mix( diffuseColor.rgb, mix( uAlbedo[ MAT_SAND ], uAlbedo[ MAT_PLAZA ], 0.75 ) * 1.02, near * 0.45 );
+        else diffuseColor.rgb = mix( diffuseColor.rgb, earth, near * 0.3 );
+        diffuseColor.rgb = mix( earth, diffuseColor.rgb, keep );
+      }
+    }
     // A field's rows, a furrow every 1.5 units (fading out where they would be finer than the pixels).
-    if ( vRow > 0.5 ) {
+    if ( vRow > 0.5 && vRow < 2.5 ) {
       float c = ( vRow < 1.5 ? vWorld.z : vWorld.x ) / 1.5;
       float w = fwidth( c );
       float f = abs( fract( c ) - 0.5 ) * 2.0;
       diffuseColor.rgb *= 1.0 - 0.2 * smoothstep( 0.45 - w, 0.85 + w, f ) * ( 1.0 - smoothstep( 0.25, 0.5, w ) );
     }
     // The soft shade round the foot of what stands here.
-    vec2 occ = texture2D( uAoMap, ( vWorld.xz - uAoRect.xy ) * uAoRect.zw ).rg;
     groundShade = 1.0 - min( 0.85, occ.r * uContact.x + occ.g * uContact.y * uNature );
   }
   #endif
@@ -1099,7 +1187,7 @@ ${sh.fragmentShader}`
     // way its rows run (`row`: 1 along x, 2 along y, 0 none). Each flat thing lies at its own height, as the
     // world's model has it (miniature.ts: LAYER), never in the plane of anything it overlaps.
     const pos: number[] = [], mats: number[] = [], rows: number[] = [], roads: number[] = [];
-    const flat = (p: { kind: string; points: [number, number, number][]; holes?: [number, number, number][][]; road?: [number, number, number, number] }, into: { pos: number[]; mats: number[]; rows?: number[]; roads?: number[] }) => {
+    const flat = (p: Patch | { kind: 'ground'; points: [number, number, number][]; holes?: [number, number, number][][]; road?: undefined }, into: { pos: number[]; mats: number[]; rows?: number[]; roads?: number[] }) => {
       const ring = (ps: [number, number, number][]) => {
         const v = ps.map(([x, y]) => new Vector2(x, y));
         // (An outline goes round one way, a hole the other; each corner keeps its own height.)
@@ -1115,10 +1203,34 @@ ${sh.fragmentShader}`
         row = Math.max(...xs) - Math.min(...xs) >= Math.max(...ys) - Math.min(...ys) ? 1 : 2;
       }
       const mi = M[p.kind as keyof typeof M] ?? M.ground;
-      const rd = p.road ?? NO_ROAD;
+      let rd = p.road ?? NO_ROAD;
+      // (A yard or a lawn, a rectangle: where it is (`road`) and which of its edges lie against the open ground
+      // (`row`, 16 and those edges' bits: dressing.ts, openEdges), for it to feather into the ground there.)
+      if ((p.kind === 'plaza' || p.kind === 'pasture') && p.points.length === 4 && !p.holes?.length) {
+        const xs = p.points.map((q) => q[0]), ys = p.points.map((q) => q[1]);
+        const b: [number, number, number, number] = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+        const bits = openEdges(b[0], b[1], b[2], b[3], (x, y) => covered(x, y, p));
+        if (bits) { rd = b; row = 16 + bits; }
+      }
       for (const [a, b, c] of tris) for (const k of [a, c, b]) { into.pos.push(pts[k].x, zs[k], pts[k].y); into.mats.push(mi); into.rows?.push(row); into.roads?.push(rd[0], rd[1], rd[2], rd[3]); }
     };
     const groundAt = { pos, mats, rows, roads };
+    // (Whether a point is under something other than the open ground: another flat thing, or a building's foot.)
+    const under = world.flats.filter((f) => f.kind !== 'glow' && f.kind !== 'flood' && f.kind !== 'shadow').map((f) => {
+      const xs = f.points.map((q) => q[0]), ys = f.points.map((q) => q[1]);
+      return { f, b: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] };
+    });
+    const feet = world.boxes.filter((b) => b.z < 0.3 && b.h > 1.5 && !b.nature && b.w * b.d > 4).map((b) => [b.x, b.y, b.x + b.w, b.y + b.d]);
+    const inPoly = (poly: [number, number, number][], x: number, y: number) => {
+      let c = false;
+      for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+        const [xi, yi] = poly[i], [xj, yj] = poly[j];
+        if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c;
+      }
+      return c;
+    };
+    const covered = (x: number, y: number, self: Patch) => under.some(({ f, b }) => f !== self && x > b[0] && x < b[2] && y > b[1] && y < b[3] && (f.points.length === 4 || inPoly(f.points, x, y)))
+      || feet.some((b) => x > b[0] && x < b[2] && y > b[1] && y < b[3]);
     // The ground, far bigger than anything a screen shows (so its edge is never seen), a hair under everything
     // that lies on it (by far more than the depth buffer can tell apart, even where its triangles are long and
     // thin), and never under the water, which meets it at the shores, under their sand.
