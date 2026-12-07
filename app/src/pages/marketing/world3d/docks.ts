@@ -16,23 +16,24 @@ import type { Mover, World3D } from './scene';
 // (How long the trailer's doors take to swing open or shut, and a roller door to roll up or down, seconds.)
 const SWING = 2.6, ROLL = 3.2;
 const JOBS: JobAt[] = ['pickup', 'drop'];
-// The bay at each place whose door rolls up (models/buildings.ts: the warehouses' docks; its static door is
-// rolled part way up, its foot at `top`, and the hall shows behind): its left edge, width, sill, the dock wall's
-// face (`face`) and the door's plane (`plane`), and how high the lamp is.
+// The bay at each place whose door rolls up (models/buildings.ts: the warehouses' docks build no door in it; the
+// whole door is this one, from the sill to the opening's head at `top`, and rolled up it slides into the wall over
+// the opening): its left edge, width, sill, the dock wall's face (`face`) and the door's plane (`plane`), and how
+// high the lamp is.
 interface Bay { a: number; w: number; sill: number; top: number; plane: number; face: number; lamp: number }
 const BAYS: Record<JobAt, Bay> = {
-  // (The cold store's second bay: 7 tall; Reno's fifth: 7.5 tall. Each door 0.62 of the way up.)
-  pickup: { a: 652, w: 6, sill: 1.2, top: 1.2 + 5.8 * 0.62, plane: 700.45, face: 701.65, lamp: 4.2 },
-  drop: { a: 608, w: 7, sill: 1.2, top: 1.2 + 6.3 * 0.62, plane: 298.45, face: 299.65, lamp: 4.4 },
+  // (The cold store's second bay: 7 tall; Reno's fifth: 7.5 tall.)
+  pickup: { a: 652, w: 6, sill: 1.2, top: 7, plane: 700.45, face: 701.65, lamp: 4.2 },
+  drop: { a: 608, w: 7, sill: 1.2, top: 7.5, plane: 298.45, face: 299.65, lamp: 4.4 },
 };
 
-// A roller door's lower part, `w` wide and `h` tall, its face toward +y: dark slats each with a bright lip, a row
-// of little windows two thirds up, and a hi-vis rail at its foot. (Drawn just behind the static door's plane, so
-// rolled up it slides behind that door and into the wall over it, and is never seen to leave.)
+// A roller door, `w` wide and `h` tall, its face toward +y: dark slats each with a bright lip, a row of little
+// windows two thirds up, and a hi-vis rail at its foot. (Its head is always behind the opening's steel head, so
+// rolled up it slides into the wall over the opening and is never seen to leave.)
 function rollerDoor(out: Shapes, w: number, h: number) {
   out.box(0, -0.08, 0, w, 0.1, h, 'shutter');
   for (let z = 0.42; z < h - 0.1; z += 0.42) out.box(0, 0.02, z - 0.05, w, 0.04, 0.07, 'steel');
-  const wz = Math.min(h - 0.6, 2.4);
+  const wz = Math.min(h - 0.9, h * 0.6);
   for (let k = 0; k < 3; k++) out.box(0.5 + (k * (w - 1)) / 3 + 0.15, 0.02, wz, (w - 1) / 3 - 0.3, 0.05, 0.3, 'glassoff');
   out.box(0.05, 0.02, 0, w - 0.1, 0.12, 0.3, 'hivis');
 }

@@ -28,7 +28,7 @@ import {
   RGFormat, Scene, ShaderChunk, ShapeUtils, UnsignedByteType, Vector2, Vector3, Vector4, WebGLRenderer,
   type Material, type Texture,
 } from 'three';
-import { DECK, RAIL_Y, SIGNAL_JUNCTIONS, type Box, type Heading, type Patch, type Tag, type World } from '../miniature';
+import { DECK, RAIL_Y, SIGNAL_JUNCTIONS, thinnedOnLean, type Box, type Heading, type Patch, type Tag, type World } from '../miniature';
 import { bakeCorners, heights } from './ao';
 import { Shapes, THIN } from './geometry';
 import { createLife, type Life } from './life';
@@ -973,6 +973,7 @@ ${sh.fragmentShader}`
     const things = new Map<Tag, Box[]>();
     const loose: Box[] = [];
     for (const b of world.boxes) {
+      if (b.tag && lean && thinnedOnLean(b.tag)) continue;
       if (b.tag) { const list = things.get(b.tag); if (list) list.push(b); else things.set(b.tag, [b]); } else loose.push(b);
     }
     const tiles = new Map<string, { built: Shapes; wild: Shapes }>();

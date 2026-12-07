@@ -1373,6 +1373,11 @@ function roadSurface(paths: [Pt[], boolean, boolean?][], junctions: Junction[] =
   return out;
 }
 
+// On phones (a lean build, scene.ts) only every other one of the small things along the streets is built: bins,
+// seats, bollards and marker posts (shelters and signals all stay). Which: by where each stands, the same every time.
+const THIN_ON_LEAN = new Set<Tag['kind']>(['bin', 'seat', 'bollard', 'delineator']);
+export const thinnedOnLean = (tag: Tag): boolean => THIN_ON_LEAN.has(tag.kind) && (Math.floor(tag.x / 3) + Math.floor(tag.y / 3)) % 2 === 1;
+
 // — what stands along the roads —
 //
 // The furniture of the roads, each a tagged thing that world3d/models/street.ts draws: pavements along the
@@ -1814,10 +1819,12 @@ export function buildWorld(whole = false): World {
     }
   }
   flats.push({ kind: 'plaza', points: rect(130 + PLOT.u1 + 5 * 28, 350.4, 2.9, 360 + 5 * 32 + PLOT.lane + PLOT.laneWide - 350.4) }, { kind: 'plaza', points: rect(130 + PLOT.u0, 350.4, 6 * 28, 2.4) });
+  // (The lanes of rows four and five joined at their west end, for the mail van's round: world3d/rounds.ts.)
+  flats.push({ kind: 'plaza', points: rect(130 + PLOT.u0 - 4.5, 360 + 4 * 32 + PLOT.lane, 4.5, 32 + PLOT.laneWide) });
 
   const keep: Rect[] = []; // ground kept clear of trees
   keep.push([358, 380, 84, 62], [326, 444, 250, 8], [468, 352, 8, 196]);
-  keep.push([130 + PLOT.u0, 350, 6 * 28 + 3, 360 + 5 * 32 + PLOT.lane + PLOT.laneWide - 350]);
+  keep.push([130 + PLOT.u0 - 5, 350, 6 * 28 + 8, 360 + 5 * 32 + PLOT.lane + PLOT.laneWide - 350]);
   // The city park, between downtown and the yard: a pond, a bandstand, paths and trees.
   // (The pond is cut out of the lawn, and a bank of sand runs round it, over the water's very edge. The lawn's
   // hole is the bank's own outline: the two meet edge to edge and never lie one over the other, where their thin

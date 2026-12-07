@@ -132,6 +132,8 @@ const ROOF: MaterialName = 'roofdeck';
 // the +y face, and a canopy where it has one), by where the warehouse stands. Each door's left edge along x,
 // how wide and how tall it is; how far the canopy over them reaches out, and how high over the doors' heads it
 // is; and the cladding's colour.
+// The bays whose door docks.ts draws and rolls up whole (the cold store's second, Reno's fifth): left empty here.
+const ROLLED = new Set(['636,652,652', '550,236,608']);
 interface Docks { at: number[]; w: number; h: number; canopy: [number, number]; clad: MaterialName }
 const DOCKS: Record<string, Docks> = {
   '636,652': { at: [642, 652, 662, 672], w: 6, h: 7, canopy: [2.6, 1.3], clad: 'white' },                 // the cold store
@@ -244,7 +246,8 @@ function warehouse(out: Shapes, x: number, y: number, w: number, d: number, h: n
       }
       // The roller door, rolled up by `open`: dark, in slats that each lean out to a lip (so every one has a
       // lit face and a shaded one), a row of little windows in it, and a hi-vis rail at its foot.
-      const ph = dh - sill - open;
+      // (A bay whose door docks.ts rolls, all of it, as your truck stands there: no door is built in it here.)
+      const ph = ROLLED.has(`${x},${y},${a}`) ? 0 : dh - sill - open;
       if (ph > 0.05) {
         const z0 = sill + open, SLAT = 0.42, n = Math.max(1, Math.round((ph - 0.3) / SLAT)), sh = (ph - 0.3) / n;
         out.box(a, yd - 0.12, z0, dw, 0.12, ph, 'shutter');
