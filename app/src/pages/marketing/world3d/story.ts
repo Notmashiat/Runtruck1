@@ -16,10 +16,10 @@ import { stopAt } from '../miniature';
 import type { LifeHost } from './life';
 
 // The customer's tower (miniature.ts: downtown): the middle of its crown, and how high its roof is.
-const CROWN = { x: 433, y: 275, z: 70 };
+const CROWN = { x: 433, y: 275, z: 72 };
 const PAPERS = 260;
 // (How long the paper is in the air, seconds; the ring's run.)
-const BURST = 9, RING = 2.6;
+const BURST = 12, RING = 2.8;
 // (A plane's shadow comes over every PLANE_EVERY seconds and takes PLANE_RUN to cross.)
 const PLANE_EVERY = 34, PLANE_RUN = 7.5;
 const PAID = 6;
@@ -57,10 +57,10 @@ export function createStory(host: LifeHost, lean: boolean): Story {
         if ( t <= 0.0 || t > ${BURST.toFixed(1)} ) { gl_Position = vec4( 2.0, 2.0, 2.0, 1.0 ); return; }
         // Out and up from the crown, slowed by the air at once (drag), then falling slowly at the speed a slip of
         // paper falls at, swinging from side to side as it goes and drifting down the wind.
-        float a = h( s ) * 6.2832, out = 7.0 + 15.0 * h( s + 1.0 ), up = 9.0 + 14.0 * h( s + 2.0 );
+        float a = h( s ) * 6.2832, reach = 10.0 + 26.0 * sqrt( h( s + 1.0 ) ), up = 16.0 + 20.0 * h( s + 2.0 );
         float drag = 1.9, k = ( 1.0 - exp( -drag * t ) ) / drag;
-        vec3 v0 = vec3( cos( a ) * out, up, sin( a ) * out );
-        float fall = 3.2 + 1.6 * h( s + 3.0 );
+        vec3 v0 = vec3( cos( a ) * reach, up, sin( a ) * reach );
+        float fall = 2.6 + 1.4 * h( s + 3.0 );
         vec3 p = v0 * k - vec3( 0.0, fall * max( 0.0, t - k ), 0.0 );
         float sway = sin( t * ( 2.2 + 1.6 * h( s + 4.0 ) ) + s ) * ( 1.2 + 1.2 * h( s + 5.0 ) ) * smoothstep( 0.3, 1.4, t );
         p += vec3( sway + t * 1.2, 0.0, -sway * 0.6 + t * 0.7 );
@@ -70,7 +70,7 @@ export function createStory(host: LifeHost, lean: boolean): Story {
         p.y = max( p.y, 0.25 );
         // Tumbling: turned about two axes at its own rates (stopped once it lies on the ground).
         float r1 = ( t * ( 5.0 + 7.0 * h( s + 6.0 ) ) + s ) * ( 1.0 - landed ), r2 = t * ( 3.0 + 4.0 * h( s + 7.0 ) ) * ( 1.0 - landed );
-        vec3 q = position * ( 0.55 + 0.35 * h( s + 8.0 ) );
+        vec3 q = position * ( 1.0 + 0.5 * h( s + 8.0 ) );
         q.xz *= mat2( cos( r2 ), -sin( r2 ), sin( r2 ), cos( r2 ) );
         q.xy *= mat2( cos( r1 ), -sin( r1 ), sin( r1 ), cos( r1 ) );
         q *= 1.0 - smoothstep( ${(BURST - 1.5).toFixed(1)}, ${BURST.toFixed(1)}, t );
@@ -110,7 +110,7 @@ export function createStory(host: LifeHost, lean: boolean): Story {
   const ringMat = new MeshBasicMaterial({ color: '#7fe6bd', transparent: true, depthWrite: false, side: DoubleSide, blending: NormalBlending, toneMapped: false });
   owned.push(ringMat);
   const rings: Mesh[] = [];
-  const ringGeo = new RingGeometry(0.82, 1, 72, 1);
+  const ringGeo = new RingGeometry(0.93, 1, 96, 1);
   ringGeo.rotateX(-Math.PI / 2);
   owned.push(ringGeo);
 
@@ -187,7 +187,7 @@ export function createStory(host: LifeHost, lean: boolean): Story {
         const e = 1 - (1 - k) ** 3;
         r.scale.setScalar(16 + 46 * e);
         r.position.y = CROWN.z - 3.5 - 6 * e;
-        ringMat.opacity = 0.75 * (1 - k) * (1 - k);
+        ringMat.opacity = (dark ? 0.9 : 0.7) * (1 - k) ** 1.5;
       });
       // — a plane's shadow, crossing near your truck —
       if (Number.isFinite(truckX) && !lean) {
