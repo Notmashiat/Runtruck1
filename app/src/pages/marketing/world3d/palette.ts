@@ -71,14 +71,14 @@ const DAY_ROAD = '#989b9a', NIGHT_ROAD = '#172022';
 const DAY: Theme = {
   paper: '#f0ede5',
   skyLight: '#b4cdea', groundLight: '#e2ddd2', hemi: 0.72,
-  sun: '#fff3e2', sunStrength: 3.7,
-  shade: 1, ambient: 0.26, bloom: 0, bloomRadius: 0.5, exposure: 1.12,
+  sun: '#ffedd2', sunStrength: 3.7,
+  shade: 0.86, ambient: 0.26, bloom: 0, bloomRadius: 0.5, exposure: 1.12,
   contact: 0.75, cloudShade: 0.34,
-  penumbra: [0.12, 7, 0.075], ao: 0.72, bloomFrom: 0.9, haze: 0.05,
+  penumbra: [0.22, 7, 0.12], ao: 0.8, bloomFrom: 0.9, haze: 0.05,
   grade: { tint: '#fdfdfb', lift: 0.0, saturation: 1.2 },
   sky: { zenith: '#edf2f4', horizon: '#d9dad6', below: '#999a95', disc: '#fff4dc', discStrength: 5, clouds: '#f2f1ec' },
   looks: {
-    ground: { albedo: '#d6d9d3' }, white: { albedo: '#f6f4ee', coat: 0.7 }, roof: { albedo: '#d3cfc6' },
+    ground: { albedo: '#e2e4dd' }, white: { albedo: '#f6f4ee', coat: 0.7 }, roof: { albedo: '#d3cfc6' },
     wine: { albedo: '#14625d', rough: 0.55, coat: 0.9 }, sun: { albedo: '#8fcab0', coat: 0.8 }, dark: { albedo: '#2a3938' },
     glass: { albedo: '#5f7f80', rough: 0.25, spec: 1.5 }, hill: { albedo: '#aad3a2' }, pallet: { albedo: '#c9975f' },
     pine: { albedo: '#3f7a65' }, panel: { albedo: '#264a4e', rough: 0.35, spec: 1.5 }, beam: { albedo: '#000000' },
