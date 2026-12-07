@@ -42,7 +42,10 @@ const inView = (x: number, y: number, pad = 0) => x - y > VIEW.u0 - pad && x - y
 export type Mat =
   | 'ground' | 'white' | 'roof' | 'wine' | 'sun' | 'dark' | 'glass' | 'hill' | 'pallet' | 'pine' | 'panel' | 'beam' | 'lamp';
 // (`glow`: a lamp's warm light on the ground, seen only by night; `flood`: a floodlight's, whiter.)
-export type Flat = 'asphalt' | 'lane' | 'wheat' | 'soil' | 'pasture' | 'plaza' | 'rail' | 'shadow' | 'water' | 'foam' | 'sand' | 'glow' | 'flood';
+// (`wear`: what traffic has done to a road, laid over its asphalt along each stretch; `pave`: a pavement's slabs;
+// `iron`: a manhole's cover, a drain's grate; `paint2`: road paint in the sand colour, a bus bay's, a yard's.)
+export type Flat = 'asphalt' | 'lane' | 'wheat' | 'soil' | 'pasture' | 'plaza' | 'rail' | 'shadow' | 'water' | 'foam' | 'sand' | 'glow' | 'flood'
+  | 'wear' | 'pave' | 'iron' | 'paint2';
 export type Side = 't' | 'l' | 'r';
 
 export interface Pt { x: number; y: number }
@@ -52,7 +55,11 @@ export type Corner = [number, number, number];
 // has its own height: see LAYER). `holes`: what is cut out of it (a pond out of a lawn, an island out of the
 // sea). A curved piece of road has its kerb along `kerb` (the kerb's middle line), and the straight kerbs of the
 // roads it joins stop at `cut` (x0, y0, x1, y1) (world3d/scene.ts: kerbs).
-export interface Patch { kind: Flat; points: Corner[]; holes?: Corner[][]; kerb?: [number, number][]; cut?: [number, number, number, number] }
+// A road's wear knows how its road runs (`road`, which world3d/scene.ts hands to its shading): [1, the centre
+// line's y, from, to] for a stretch along x (2, its x, for one along y), fading out toward `from` and `to` along
+// it (where the stretch ends at another road); [3, x, y, 0] for a bend about its inside corner (x, y). Where a
+// pavement's kerb is dropped for a crossing: `drop` (the kerbs along there are low).
+export interface Patch { kind: Flat; points: Corner[]; holes?: Corner[][]; kerb?: [number, number][]; cut?: [number, number, number, number]; road?: [number, number, number, number]; drop?: boolean }
 // What a group of boxes is, so it can be drawn as that thing: every box of one thing shares one tag. `x`, `y`
 // (and `z`) are where it stands; the rest says how it is made (see the function that makes it).
 export type TagKind = 'tree' | 'pine' | 'orchard' | 'building' | 'house' | 'rig' | 'car' | 'van' | 'boxtruck' | 'plane'
@@ -60,7 +67,8 @@ export type TagKind = 'tree' | 'pine' | 'orchard' | 'building' | 'house' | 'rig'
   | 'ship' | 'tug' | 'lighthouse' | 'pier' | 'wheel' | 'buoy' | 'liner' | 'duck' | 'hut' | 'parasol'
   | 'solar' | 'railway' | 'barn' | 'silo' | 'elevator' | 'watertower' | 'cow' | 'quarry' | 'crusher' | 'bigtop' | 'carousel'
   | 'marquee' | 'stall' | 'balloon' | 'stand' | 'screen' | 'floodlight' | 'kiosk' | 'swan' | 'rowboat' | 'campfire' | 'shed' | 'pump'
-  | 'bench' | 'jetty' | 'cabin' | 'islet' | 'roofsign' | 'porch' | 'crates' | 'plant' | 'observatory' | 'tower' | 'hangar' | 'mast';
+  | 'bench' | 'jetty' | 'cabin' | 'islet' | 'roofsign' | 'porch' | 'crates' | 'plant' | 'observatory' | 'tower' | 'hangar' | 'mast'
+  | 'signal' | 'guardrail' | 'delineator' | 'roadsign' | 'bollard' | 'shelter' | 'bin' | 'seat' | 'pavement';
 export interface Tag { kind: TagKind; x: number; y: number; z?: number; s?: number; w?: number; d?: number; h?: number; heading?: Heading; mat?: Mat; every?: number; crown?: Mat }
 // (`on`: a box that stands on another, wider one: what stands on a hill is nature with the hill, see wild.)
 export interface Box { x: number; y: number; z: number; w: number; d: number; h: number; mat: Mat; top?: Mat; on?: { base: Box; at: Pt; order: number }; nature?: boolean; tag?: Tag }
@@ -890,7 +898,9 @@ function across(line: Pt[], outline: [number, number][]) {
 // fields over the ground; sand over the fields and over the water's edge; paving over that; roads over paving;
 // paint on the roads; light over everything. (The railway keeps its own heights, its sleepers between the roads
 // and the paint, its rails over all.)
-const LAYER: Partial<Record<Flat, number>> = { water: 0.008, wheat: 0.016, soil: 0.016, pasture: 0.016, sand: 0.024, plaza: 0.032, asphalt: 0.041, lane: 0.06, glow: 0.1, flood: 0.1 };
+// (A road's wear lies on its asphalt, a stretch along y over one along x where they cross, by its own z; iron
+// covers over that, under the paint.)
+const LAYER: Partial<Record<Flat, number>> = { water: 0.008, wheat: 0.016, soil: 0.016, pasture: 0.016, sand: 0.024, plaza: 0.032, pave: 0.0365, asphalt: 0.041, wear: 0.0455, iron: 0.054, lane: 0.06, paint2: 0.06, glow: 0.1, flood: 0.1 };
 // The quay at the port: its wall along the sea from QUAY.y0 to QUAY.y1 at x = QUAY.x, the water at its foot
 // `drop` lower than the land, coming back up to the sea's level `out` units from it (the water is a single level
 // everywhere else; the slope is never seen, only the wall).
@@ -1002,7 +1012,22 @@ const ZEBRAS: { at: Pt; arm?: Pt }[] = [
   { at: P(300, 244), arm: P(1, 0) },      // downtown, its north street
   { at: P(472, 330) },                    // from the customer's square to the park's path
 ];
-function roadSurface(paths: [Pt[], boolean, boolean?][]): Patch[] {
+// Where three or more roads meet, and the ways they leave.
+interface Junction { at: Pt; arms: Pt[] }
+// What a stretch of road is: 3 the highway north, 4 the mountain's switchbacks, 1 a street of downtown and Reno,
+// 2 a main road.
+function roadOf(a: Pt, b: Pt): number {
+  const x0 = Math.min(a.x, b.x), x1 = Math.max(a.x, b.x), y0 = Math.min(a.y, b.y), y1 = Math.max(a.y, b.y);
+  if (x0 === 300 && x1 === 300 && y1 <= 330) return 3;
+  if (x0 >= 700 && x1 <= 790 && y0 >= 570 && y1 <= 740) return 4;
+  if (x0 >= 300 && x1 <= 790 && y0 >= 170 && y1 <= 330) return 1;
+  return 2;
+}
+// The junctions with traffic lights (a stop line where a road comes in; elsewhere, give-way teeth).
+const SIGNALS = new Set(['300,330', '790,330', '400,330', '620,740', '300,640', '530,330']);
+// (Half the road between its edge lines: its wear's lanes; the shoulders lie outside that.)
+const LANES = HALF - 0.9;
+function roadSurface(paths: [Pt[], boolean, boolean?][], junctions: Junction[] = []): Patch[] {
   const out: Patch[] = [];
   const key = (p: Pt) => `${p.x},${p.y}`;
   const nodes = new Map<string, { at: Pt; arms: Pt[] }>();
@@ -1035,6 +1060,7 @@ function roadSurface(paths: [Pt[], boolean, boolean?][]): Patch[] {
     if (within(r, p) > 0 && within(q, p) > 0) for (const d of [r.u, q.u]) { arm(p, d); arm(p, { x: -d.x, y: -d.y }); }
   }
   const bend = (p: Pt) => { const n = nodes.get(key(p)); return !!n && n.arms.length === 2 && n.arms[0].x * n.arms[1].x + n.arms[0].y * n.arms[1].y === 0; };
+  for (const n of nodes.values()) if (n.arms.length >= 3) junctions.push({ at: n.at, arms: [...n.arms] });
   // (A road's end that goes nowhere else: it ends on its lot's edge, square, its lines painted right to it.)
   const deadEnd = (p: Pt) => { const n = nodes.get(key(p)); return !!n && n.arms.length === 1; };
   const at = (c: Pt, d1: Pt, s1: number, d2: Pt, s2: number): Corner => [c.x + d1.x * s1 + d2.x * s2, c.y + d1.y * s1 + d2.y * s2, 0];
@@ -1068,6 +1094,31 @@ function roadSurface(paths: [Pt[], boolean, boolean?][]): Patch[] {
     const [fx0, fx1] = r.u.x ? [Math.min(e.x, x1), Math.max(e.x, x1)] : [ax, bx], [fy0, fy1] = r.u.y ? [Math.min(e.y, y1), Math.max(e.y, y1)] : [ay, by];
     out.push({ kind: 'asphalt', points: rect(sx0, sy0, sx1 - sx0, sy1 - sy0) }, { kind: 'asphalt', points: rect(fx0, fy0, fx1 - fx0, fy1 - fy0), cut: [fx0, fy0, fx1, fy1] });
   }
+  // The wear of each stretch, over its asphalt: a strip between its edge lines, from end to end (a bend's own
+  // wear goes on round it; where the stretch ends at another road it stops at that road's edge, faded out before
+  // it; where another stretch goes straight on, it runs to their meeting). Its shoulders, outside the edge
+  // lines, are laid with them (below).
+  const NEVER = 1e6;
+  const wearOf = new Map<(typeof runs)[number], [number, number, number, number]>();
+  for (const r of runs) {
+    const ending = (p: Pt, w: Pt, onward: boolean): [number, boolean] => {
+      if (onward) return [0, false];
+      if (bend(p)) return [HALF, false];
+      if (deadEnd(p)) return [0, true];
+      const n = nodes.get(key(p));
+      return n && n.arms.some((d) => d.x === -w.x && d.y === -w.y) ? [0, false] : [HALF, true];
+    };
+    const [sa, fa] = ending(r.a, r.u, false), [sb, fb] = ending(r.b, P(-r.u.x, -r.u.y), !!r.seen);
+    const alongX = r.u.x !== 0, wa = alongX ? r.a.x : r.a.y, sign = alongX ? r.u.x : r.u.y;
+    const p0 = wa + sign * sa, p1 = wa + sign * (r.len - sb);
+    const lo = Math.min(p0, p1), hi = Math.max(p0, p1);
+    const fadeLo = (p0 < p1 ? fa : fb) ? lo : -NEVER, fadeHi = (p0 < p1 ? fb : fa) ? hi : NEVER;
+    const road: [number, number, number, number] = [alongX ? 1 : 2, alongX ? r.a.y : r.a.x, fadeLo, fadeHi];
+    wearOf.set(r, road);
+    if (hi - lo < 1) continue;
+    const z = alongX ? 0 : 0.004;
+    out.push({ kind: 'wear', road, points: alongX ? rect(lo, r.a.y - LANES - 0.05, hi - lo, 2 * LANES + 0.1, z) : rect(r.a.x - LANES - 0.05, lo, 2 * LANES + 0.1, hi - lo, z) });
+  }
   for (const n of nodes.values()) {
     const { at: k, arms } = n;
     // Each corner between two arms at right angles: filled out in a curve, its kerb along the curve.
@@ -1086,6 +1137,7 @@ function roadSurface(paths: [Pt[], boolean, boolean?][]): Patch[] {
     const [d1, d2] = arms, c = P(k.x + HALF * (d1.x + d2.x), k.y + HALF * (d1.y + d2.y)), R = 2 * HALF;
     const points = [at(c, d1, 1, d2, 0), at(c, d1, 1, d2, -R), ...arc(c, R, d1, d2, 16), at(c, d1, -R, d2, 1), at(c, d1, 0, d2, 1), [c.x, c.y, 0] as Corner];
     out.push({ kind: 'asphalt', points, kerb: arc(c, R + 0.35, d1, d2, 12).map(xy), cut: [k.x - HALF, k.y - HALF, k.x + HALF, k.y + HALF] });
+    out.push({ kind: 'wear', road: [3, c.x, c.y, 0], points: [[c.x, c.y, 0.002] as Corner, ...arc(c, R, d1, d2, 20).map(([x, y]): Corner => [x, y, 0.002])] });
     paint(curve(c, R - 1.05, R - 0.75, d1, d2, 16));
     paint(curve(c, HALF - 0.35, HALF + 0.35, d1, d2, 6, 0.42, 1.15));
   }
@@ -1102,6 +1154,12 @@ function roadSurface(paths: [Pt[], boolean, boolean?][]): Patch[] {
       for (const d of n.arms) {
         const side = d.x * right.x + d.y * right.y;
         if (side) open[side].push([s - HALF - FILLET, s + HALF + FILLET]);
+      }
+      // (Lights here: a stop line each way before the junction, and no centre line across it.)
+      if (SIGNALS.has(key(n.at))) {
+        bar(r.a, r.u, s - HALF - 1.5, s - HALF - 0.9, 0.3, HALF - 0.4);
+        bar(r.a, r.u, s + HALF + 0.9, s + HALF + 1.5, -(HALF - 0.4), -0.3);
+        skip.push([s - HALF - 3, s + HALF + 3]);
       }
     }
     // Crossings and stop lines on this stretch.
@@ -1120,19 +1178,40 @@ function roadSurface(paths: [Pt[], boolean, boolean?][]): Patch[] {
       // (This stretch is a side road where it meets another: along it from the junction, the way `w`.)
       const w = end === r.a ? r.u : P(-r.u.x, -r.u.y);
       const straight = n.arms.some((d) => d.x === -w.x && d.y === -w.y);
-      if (straight && n.arms.length < 4) continue;
-      if (n.arms.length === 4 && w.x === 0) continue;
+      const lit = SIGNALS.has(key(end));
+      if (straight && n.arms.length < 4 && !lit) continue;
+      if (n.arms.length === 4 && w.x === 0 && !lit) continue;
       const zebra = ZEBRAS.some((z) => z.arm && z.at.x === end.x && z.at.y === end.y && z.arm.x === w.x && z.arm.y === w.y);
       const s0 = zebra ? HALF + FILLET + 0.5 : HALF + 0.9;
       if (zebra) for (let t = -HALF + 0.6; t < HALF - 0.5; t += 1.2) bar(end, w, s0, s0 + 3, t, t + 0.6);
       // (The stop line: across the lane that comes in, on its right as it comes.)
       const stop = zebra ? s0 + 4 : s0;
-      bar(end, w, stop, stop + 0.6, -(HALF - 0.4), -0.3);
+      const rt = P(-w.y, w.x);
+      if (lit) bar(end, w, stop, stop + 0.6, -(HALF - 0.4), -0.3);
+      // (No lights: give-way teeth across the lane that comes in, their points toward who comes.)
+      else for (let t = -(HALF - 0.55); t < -0.9; t += 1.05) paint([at(end, w, stop, rt, t), at(end, w, stop, rt, t + 0.75), at(end, w, stop + 1.0, rt, t + 0.375)]);
+      // An arrow in the lane that comes in, a little before the line: to the right where the road ends here,
+      // straight on where it goes on.
+      if (r.len > 60) {
+        const A = stop + 11, mid = -2.75;
+        const arrow = (ps: [number, number][]) => paint(ps.map(([f, l]) => at(end, w, A - f, rt, mid - l)));
+        if (straight) arrow([[0, -0.26], [3.1, -0.26], [3.1, -0.85], [5, 0], [3.1, 0.85], [3.1, 0.26], [0, 0.26]]);
+        else arrow([[0, -0.86], [3.3, -0.86], [3.3, 0.24], [3.86, 0.24], [3.02, 1.4], [2.18, 0.24], [2.74, 0.24], [2.74, -0.34], [0, -0.34]]);
+      }
       const d = end === r.a ? 0 : r.len;
       skip.push([Math.abs(d - (stop + 1.5)), Math.abs(d - (zebra ? s0 - 1 : 0))].sort((p, q) => p - q) as [number, number]);
     }
     const free = (s: number, e: number, gaps: [number, number][]) => !gaps.some(([g0, g1]) => e > g0 && s < g1);
-    for (let s = 8; s < r.len - 8; s += 9) if (free(s, s + 4.5, skip)) bar(r.a, r.u, s, s + 4.5, -0.35, 0.35);
+    const road = roadOf(r.a, r.seen ?? r.b);
+    // The centre line: dashes; on the highway two unbroken lines, on the mountain road one (no overtaking).
+    if (road >= 3) {
+      let solid: [number, number][] = [[bend(r.a) ? HALF : 8, r.len - (bend(r.b) ? HALF : 8)]];
+      for (const [g0, g1] of skip) solid = solid.flatMap(([p, q]): [number, number][] => (g1 <= p || g0 >= q ? [[p, q]] : [...(g0 > p ? [[p, g0] as [number, number]] : []), ...(g1 < q ? [[g1, q] as [number, number]] : [])]));
+      for (const [p, q] of solid) {
+        if (q - p < 1) continue;
+        if (road === 3) { bar(r.a, r.u, p, q, -0.52, -0.2); bar(r.a, r.u, p, q, 0.2, 0.52); } else bar(r.a, r.u, p, q, -0.2, 0.2);
+      }
+    } else for (let s = 8; s < r.len - 8; s += 9) if (free(s, s + 4.5, skip)) bar(r.a, r.u, s, s + 4.5, -0.35, 0.35);
     // The edge lines, from HALF + 2 after a junction to HALF + 2 before the next (to the asphalt's end on the
     // outside of a bend, where the curved line takes over).
     for (const side of [-1, 1]) {
@@ -1141,10 +1220,261 @@ function roadSurface(paths: [Pt[], boolean, boolean?][]): Patch[] {
       let cuts: [number, number][] = [[s0, s1]];
       for (const [g0, g1] of open[side]) cuts = cuts.flatMap(([p, q]): [number, number][] => (g1 <= p || g0 >= q ? [[p, q]] : [...(g0 > p ? [[p, g0] as [number, number]] : []), ...(g1 < q ? [[g1, q] as [number, number]] : [])]));
       const off = side * (HALF - 0.9);
-      for (const [p, q] of cuts) if (q - p > 1) bar(r.a, r.u, p, q, off - 0.15, off + 0.15);
+      for (const [p, q] of cuts) {
+        if (q - p <= 1) continue;
+        bar(r.a, r.u, p, q, off - 0.15, off + 0.15);
+        // (The shoulder outside the line, to the kerb: the road's wear there, dust and the gutter.)
+        const a0 = at(r.a, r.u, p, right, side * (LANES - 0.05)), a1 = at(r.a, r.u, q, right, side * HALF);
+        const z = r.u.x !== 0 ? 0 : 0.004;
+        out.push({ kind: 'wear', road: wearOf.get(r), points: rect(Math.min(a0[0], a1[0]), Math.min(a0[1], a1[1]), Math.abs(a1[0] - a0[0]), Math.abs(a1[1] - a0[1]), z) });
+        // A storm drain in the gutter now and then, and on town's streets a manhole in the lane.
+        for (let s = Math.ceil(p / 44) * 44 + (side > 0 ? 9 : 27); s < q - 2 && !r.seen; s += 44) {
+          const g = at(r.a, r.u, s, right, side * (HALF - 0.42));
+          out.push({ kind: 'iron', points: r.u.x !== 0 ? rect(g[0] - 0.7, g[1] - 0.3, 1.4, 0.6) : rect(g[0] - 0.3, g[1] - 0.7, 0.6, 1.4) });
+          if (road === 1 && side > 0) { const m = at(r.a, r.u, s + 13, right, 2.7); out.push({ kind: 'iron', points: ring(m[0], m[1], 0.8, 14, 0) }); }
+        }
+      }
     }
   }
   return out;
+}
+
+// — what stands along the roads —
+//
+// The furniture of the roads, each a tagged thing that world3d/models/street.ts draws: pavements along the
+// streets of town; traffic lights at the main junctions (SIGNALS: a pole at the kerb by each road that comes in,
+// its arm out over that lane); guard rails along the highway and the mountain road, round the outside of its
+// bends too; white marker posts along the roads through the country; road signs on posts; bus shelters and
+// their bays in town; bollards by the crossings; seats and bins on the pavements. Nothing goes where anything
+// already stands, on another road or on a yard. And what is painted on the yards: each bay's number, as pips.
+function streetFurniture(paths: [Pt[], boolean][], junctions: Junction[], boxes: Box[], flats: Patch[]): { boxes: Box[]; flats: Patch[] } {
+  const out: Box[] = [], paint: Patch[] = [];
+  // (What is taken, by squares of the ground: every box standing on the ground, the roads, and the yards. Its
+  // `tier`: 1 a pole or a trunk, which a pavement is laid round; 2 the curved corner of a junction, in which a
+  // traffic light's pole stands, behind its kerb.)
+  const cells = new Map<number, [number, number, number, number, number][]>();
+  const keep = (x0: number, y0: number, x1: number, y1: number, thin = 0) => {
+    for (let i = Math.floor(x0 / 16); i <= Math.floor(x1 / 16); i++) for (let j = Math.floor(y0 / 16); j <= Math.floor(y1 / 16); j++) {
+      const k = i * 8192 + j, l = cells.get(k);
+      if (l) l.push([x0, y0, x1, y1, thin]); else cells.set(k, [[x0, y0, x1, y1, thin]]);
+    }
+  };
+  for (const b of boxes) if (b.z <= 0.5) keep(b.x, b.y, b.x + b.w, b.y + b.d, b.w < 1.5 && b.d < 1.5 ? 1 : 0);
+  for (const f of flats) {
+    if (f.kind !== 'asphalt' && f.kind !== 'plaza' && f.kind !== 'sand' && f.kind !== 'soil' && f.kind !== 'water') continue;
+    const xs = f.points.map((q) => q[0]), ys = f.points.map((q) => q[1]);
+    // (A road keeps its kerb clear as well.)
+    const m = f.kind === 'asphalt' ? 0.75 : 0.3;
+    keep(Math.min(...xs) - m, Math.min(...ys) - m, Math.max(...xs) + m, Math.max(...ys) + m, f.kind === 'asphalt' && f.kerb && f.points.length < 20 ? 2 : 0);
+  }
+  // (`but`: the tiers that do not count, as bits.)
+  const free = (x0: number, y0: number, x1: number, y1: number, but = 0) => {
+    for (let i = Math.floor(x0 / 16); i <= Math.floor(x1 / 16); i++) for (let j = Math.floor(y0 / 16); j <= Math.floor(y1 / 16); j++) {
+      for (const [a0, b0, a1, b1, tier] of cells.get(i * 8192 + j) ?? []) if (!((but >> tier) & 1) && x1 > a0 && x0 < a1 && y1 > b0 && y0 < b1) return false;
+    }
+    return true;
+  };
+  const freeAt = (x: number, y: number, r: number) => free(x - r, y - r, x + r, y + r);
+  const put = (tag: Tag, bs: Box[]) => { out.push(...tagged(tag, bs)); for (const b of bs) if (b.z <= 0.5) keep(b.x, b.y, b.x + b.w, b.y + b.d, 1); };
+  const headingOf = (d: Pt): Heading => (d.x > 0 ? 'x' : d.x < 0 ? '-x' : d.y > 0 ? 'y' : '-y');
+  const isJunction = (p: Pt) => junctions.some((j) => j.at.x === p.x && j.at.y === p.y);
+  const pole = (x: number, y: number, h: number, r = 0.3): Box => B(x - r, y - r, 0, 2 * r, 2 * r, h, 'roof');
+
+  // Traffic lights: for each road that comes in to a junction with lights, a pole on the kerb to the right of
+  // its lane (in the corner the kerb makes there, if another road leaves that way), its arm out over the lane.
+  // (`s`: the roads along x take their turn, then the roads along y: world3d/scene.ts.)
+  for (const j of junctions) {
+    if (!SIGNALS.has(`${j.at.x},${j.at.y}`)) continue;
+    for (const d of j.arms) {
+      const rt = P(d.y, -d.x);
+      const corner = j.arms.some((a) => a.x === rt.x && a.y === rt.y);
+      const zebra = ZEBRAS.some((z) => z.arm && z.at.x === j.at.x && z.at.y === j.at.y && z.arm.x === d.x && z.arm.y === d.y);
+      const s = zebra ? HALF + FILLET + 5.4 : HALF + 3.4, lat = zebra || !corner ? HALF + 1.7 : HALF + 3.4;
+      const x = j.at.x + d.x * s + rt.x * lat, y = j.at.y + d.y * s + rt.y * lat;
+      if (!free(x - 0.6, y - 0.6, x + 0.6, y + 0.6, lat > HALF + 2 ? 4 : 0)) continue;
+      put({ kind: 'signal', x, y, heading: headingOf(P(-rt.x, -rt.y)), w: lat - 2.9, s: d.x !== 0 ? 1 : 2 }, [pole(x, y, 9, 0.4)]);
+    }
+  }
+
+  // The pavement round each corner of a junction of town's streets, behind its curved kerb (`s` 1: about the
+  // curve's centre (x, y), `w` its radius, between the ways `heading` and, `d` to that way's left, the other).
+  for (const j of junctions) for (const d1 of j.arms) for (const d2 of j.arms) {
+    if (d1.x * d2.x + d1.y * d2.y !== 0 || -d1.y * d2.x + d1.x * d2.y <= 0) continue;
+    const town = (d: Pt) => roadOf(j.at, P(j.at.x + d.x * 20, j.at.y + d.y * 20)) === 1;
+    if (!town(d1) || !town(d2)) continue;
+    const c = P(j.at.x + HALF * (d1.x + d2.x), j.at.y + HALF * (d1.y + d2.y));
+    const x0 = Math.min(c.x + d1.x * 0.8 + d2.x * 0.8, c.x + (d1.x + d2.x) * FILLET), x1 = Math.max(c.x + d1.x * 0.8 + d2.x * 0.8, c.x + (d1.x + d2.x) * FILLET);
+    const y0 = Math.min(c.y + d1.y * 0.8 + d2.y * 0.8, c.y + (d1.y + d2.y) * FILLET), y1 = Math.max(c.y + d1.y * 0.8 + d2.y * 0.8, c.y + (d1.y + d2.y) * FILLET);
+    if (!free(x0 + 2.4, y0 + 2.4, x1 - 0.01, y1 - 0.01, 6)) continue;
+    out.push(...tagged({ kind: 'pavement', x: c.x + (d1.x + d2.x) * FILLET, y: c.y + (d1.y + d2.y) * FILLET, s: 1, w: FILLET - 0.7, heading: headingOf(d1), d: 1 }, [B(x0 + 3.2, y0 + 3.2, 0, 0.8, 0.8, 0.3, 'ground')]));
+  }
+
+  const walks: { a: Pt; u: Pt; rt: Pt; from: number; to: number; side: number }[] = [];
+  for (const [points, loop] of paths) {
+    const all = loop ? [...points, points[0]] : points;
+    for (let i = 1; i < all.length; i++) {
+      const a = all[i - 1], b = all[i], road = roadOf(a, b);
+      const u = P(Math.sign(b.x - a.x), Math.sign(b.y - a.y)), rt = P(-u.y, u.x), len = Math.abs(b.x - a.x) + Math.abs(b.y - a.y);
+      const at = (s: number, lat: number) => P(a.x + u.x * s + rt.x * lat, a.y + u.y * s + rt.y * lat);
+      // (Ends: a junction keeps its corners clear; a bend's own furniture goes round it.)
+      const bendAt = (p: Pt, idx: number) => !isJunction(p) && (loop || (idx > 0 && idx < all.length - 1));
+      const near = (p: Pt, idx: number, by = 3) => (isJunction(p) ? HALF + FILLET + by : bendAt(p, idx) ? HALF : 0);
+      const s0 = near(a, i - 1), s1 = len - near(b, i);
+      // (Junctions along the stretch, where other roads come in.)
+      const cross = junctions.map((j) => ({ s: (j.at.x - a.x) * u.x + (j.at.y - a.y) * u.y, off: (j.at.x - a.x) * rt.x + (j.at.y - a.y) * rt.y }))
+        .filter((c) => Math.abs(c.off) < 1e-6 && c.s > 1 && c.s < len - 1).map((c) => c.s);
+      const clear = (s: number, by = 3) => s >= s0 && s <= s1 && !cross.some((c) => Math.abs(c - s) < HALF + FILLET + by);
+      // (Whether the inside of a bend at an end is on this side: there a rail stops short of the corner's curve.)
+      const inside = (p: Pt, idx: number, side: number) => {
+        if (!bendAt(p, idx)) return false;
+        const other = all[p === b ? (idx + 1 < all.length ? idx + 1 : 1) : idx - 1 >= 0 ? idx - 1 : all.length - 2];
+        const dn = P(Math.sign(other.x - p.x), Math.sign(other.y - p.y));
+        return (dn.x * rt.x + dn.y * rt.y) * side > 0;
+      };
+      // (Each unbroken run along a side where `ok` holds, a unit at a time.)
+      const runs = (lo: number, hi: number, least: number, ok: (s: number) => boolean, each: (from: number, to: number) => void) => {
+        let from = -1;
+        const flush = (to: number) => { if (from >= 0 && to - from >= least) each(from, to); from = -1; };
+        for (let s = Math.ceil(lo); s <= hi; s += 1) { if (ok(s)) { if (from < 0) from = s; } else flush(s - 1); }
+        flush(Math.floor(hi));
+      };
+
+      if (road === 1) {
+        // A street of town: a pavement along each side, from the kerb, wherever nothing is built on it.
+        for (const side of [-1, 1]) {
+          const l0 = side * (HALF + 0.7), l1 = side * (HALF + 4), lc = side * (HALF + 0.8);
+          const lo = near(a, i - 1, 0) + (inside(a, i - 1, side) ? BEND_FILLET : 0), hi = len - near(b, i, 0) - (inside(b, i, side) ? BEND_FILLET : 0);
+          runs(lo, hi, 4, (s) => {
+            if (cross.some((c) => Math.abs(c - s) < HALF + FILLET + 0.5)) return false;
+            const p = at(s - 0.5, lc), q = at(s + 0.5, l1);
+            return free(Math.min(p.x, q.x) + 0.01, Math.min(p.y, q.y) + 0.01, Math.max(p.x, q.x) - 0.01, Math.max(p.y, q.y) - 0.01, 2);
+          }, (from, to) => {
+            walks.push({ a, u, rt, from, to, side });
+            for (let s = from - 0.5; s < to + 0.5; s += 40) {
+              const e = Math.min(to + 0.5, s + 40), p = at(s, l0), q = at(e, l1);
+              const x0 = Math.min(p.x, q.x), y0 = Math.min(p.y, q.y);
+              out.push(...tagged({ kind: 'pavement', x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }, [B(x0, y0, 0, Math.abs(q.x - p.x), Math.abs(q.y - p.y), 0.3, 'ground')]));
+            }
+          });
+        }
+      }
+      if (road >= 3) {
+        // Guard rails, both sides, unbroken wherever there is room.
+        for (const side of [-1, 1]) {
+          const lat = side * (HALF + 1.3);
+          const lo = s0 + (inside(a, i - 1, side) ? 13 : 0), hi = s1 - (inside(b, i, side) ? 13 : 0);
+          runs(lo, hi, 6, (s) => { const p = at(s, lat); return clear(s) && freeAt(p.x, p.y, 0.25); }, (from, to) => {
+            const p = at(from, lat), q = at(to, lat);
+            const x0 = Math.min(p.x, q.x), y0 = Math.min(p.y, q.y);
+            put({ kind: 'guardrail', x: p.x, y: p.y, heading: headingOf(u), w: to - from, d: side }, [B(x0 - 0.12, y0 - 0.12, 0, Math.abs(q.x - p.x) + 0.24, Math.abs(q.y - p.y) + 0.24, 0.75, 'roof')]);
+          });
+        }
+      } else if (road === 2) {
+        // White marker posts by a road through the country, both sides, every twenty-five units.
+        for (const side of [-1, 1]) for (let s = Math.ceil(s0 / 25) * 25 + 12; s < s1; s += 25) {
+          if (!clear(s)) continue;
+          const p = at(s, side * (HALF + 1.4));
+          if (!freeAt(p.x, p.y, 0.4)) continue;
+          put({ kind: 'delineator', x: p.x, y: p.y, heading: headingOf(P(-rt.x * side, -rt.y * side)) }, [B(p.x - 0.15, p.y - 0.15, 0, 0.3, 0.3, 1.2, 'white')]);
+        }
+      }
+      if (len > 60) {
+        // A road sign for the traffic each way, on a post on its right, a little after a junction or a bend.
+        for (const dir of [1, -1]) for (let s = 30; s < len - 20; s += 150) {
+          const ss = dir > 0 ? s0 + s : s1 - s;
+          if (!clear(ss) || ss < s0 + 10 || ss > s1 - 10) continue;
+          const p = at(ss, dir * (HALF + (road === 1 ? 1.5 : 2.3)));
+          if (!freeAt(p.x, p.y, 0.7)) continue;
+          const shape = Math.abs(Math.round(p.x * 0.37 + p.y * 0.61)) % 4;
+          put({ kind: 'roadsign', x: p.x, y: p.y, heading: headingOf(P(-u.x * dir, -u.y * dir)), s: shape }, [pole(p.x, p.y, 4.6, 0.12)]);
+        }
+      }
+    }
+  }
+
+  // Round the outside of each bend of the highway and the mountain road, the guard rail follows the curve.
+  for (const [points, loop] of paths) {
+    const n = points.length;
+    for (let i = 0; i < n; i++) {
+      if (!loop && (i === 0 || i === n - 1)) continue;
+      const k = points[i], prev = points[(i - 1 + n) % n], next = points[(i + 1) % n];
+      if (isJunction(k) || roadOf(prev, k) < 3 || roadOf(k, next) < 3) continue;
+      const d1 = P(Math.sign(prev.x - k.x), Math.sign(prev.y - k.y)), d2 = P(Math.sign(next.x - k.x), Math.sign(next.y - k.y));
+      const c = P(k.x + HALF * (d1.x + d2.x), k.y + HALF * (d1.y + d2.y)), r = 2 * HALF + 1.3;
+      // (Round from the way -d2 to the way -d1, about the bend's inside corner.)
+      const a0 = Math.atan2(-d2.y, -d2.x), a1 = Math.atan2(-d1.y, -d1.x);
+      let da = a1 - a0;
+      while (da > Math.PI) da -= 2 * Math.PI;
+      while (da < -Math.PI) da += 2 * Math.PI;
+      const posts: Box[] = [];
+      for (let t = 0; t <= 6; t++) {
+        const ang = a0 + (da * t) / 6, x = c.x + Math.cos(ang) * r, y = c.y + Math.sin(ang) * r;
+        posts.push(B(x - 0.12, y - 0.12, 0, 0.24, 0.24, 0.75, 'roof'));
+      }
+      if (posts.every((q) => free(q.x, q.y, q.x + q.w, q.y + q.d))) put({ kind: 'guardrail', x: c.x, y: c.y, s: 1, w: r, h: a0, d: da }, posts);
+    }
+  }
+
+  // Bollards each side of the crossings, at the kerb.
+  for (const z of ZEBRAS) {
+    const w = z.arm ?? P(1, 0), mid = z.arm ? HALF + FILLET + 2 : 0;
+    const across = P(-w.y, w.x);
+    for (const side of [-1, 1]) for (const ds of [-2.4, 2.4]) {
+      const x = z.at.x + w.x * (mid + ds) + across.x * side * (HALF + 1.3), y = z.at.y + w.y * (mid + ds) + across.y * side * (HALF + 1.3);
+      if (freeAt(x, y, 0.3)) put({ kind: 'bollard', x, y }, [B(x - 0.25, y - 0.25, 0, 0.5, 0.5, 1.2, 'dark')]);
+    }
+  }
+
+  // Bus stops in town: a shelter on the pavement, and the bay painted on the road before it (in the sand colour:
+  // its ends, and its long sides in dashes).
+  for (const [ax, ay, ux, uy] of [[350, 330, -1, 0], [610, 330, -1, 0], [400, 285, 0, 1], [440, 244, 1, 0], [690, 330, 1, 0]] as const) {
+    const u = P(ux, uy), rt = P(-u.y, u.x);
+    const at = (s: number, lat: number) => P(ax + u.x * s + rt.x * lat, ay + u.y * s + rt.y * lat);
+    const c = at(0, HALF + 2.6);
+    const alongX = u.x !== 0, w = alongX ? 6.8 : 2.4, d = alongX ? 2.4 : 6.8;
+    if (!free(c.x - w / 2 - 0.3, c.y - d / 2 - 0.3, c.x + w / 2 + 0.3, c.y + d / 2 + 0.3)) continue;
+    put({ kind: 'shelter', x: c.x, y: c.y, heading: headingOf(P(-rt.x, -rt.y)) }, [B(c.x - w / 2, c.y - d / 2, 0, w, d, 3, 'glass')]);
+    const bar = (s0: number, s1: number, l0: number, l1: number) => {
+      const p = at(s0, l0), q = at(s1, l1);
+      paint.push({ kind: 'paint2', points: rect(Math.min(p.x, q.x), Math.min(p.y, q.y), Math.abs(q.x - p.x), Math.abs(q.y - p.y)) });
+    };
+    bar(-9, -8.65, 1.3, 4.7); bar(8.65, 9, 1.3, 4.7);
+    for (let s = -8.65; s < 8.6; s += 2.2) { bar(s, Math.min(8.65, s + 1.2), 1.3, 1.6); bar(s, Math.min(8.65, s + 1.2), 4.4, 4.7); }
+  }
+
+  // On the pavements: a seat with a bin beside it now and then, their backs to the wall.
+  walks.forEach((wk, n) => {
+    for (let s = wk.from + 9 + (n % 3) * 5; s < wk.to - 6; s += 46) {
+      const lat = wk.side * (HALF + 3.2);
+      const p = P(wk.a.x + wk.u.x * s + wk.rt.x * lat, wk.a.y + wk.u.y * s + wk.rt.y * lat);
+      const q = P(p.x + wk.u.x * 2.6, p.y + wk.u.y * 2.6);
+      const alongX = wk.u.x !== 0;
+      if (!free(p.x - (alongX ? 1.5 : 0.6), p.y - (alongX ? 0.6 : 1.5), p.x + (alongX ? 1.5 : 0.6), p.y + (alongX ? 0.6 : 1.5)) || !freeAt(q.x, q.y, 0.5)) continue;
+      put({ kind: 'seat', x: p.x, y: p.y, heading: headingOf(P(-wk.rt.x * wk.side, -wk.rt.y * wk.side)) }, [B(p.x - (alongX ? 1.3 : 0.45), p.y - (alongX ? 0.45 : 1.3), 0, alongX ? 2.6 : 0.9, alongX ? 0.9 : 2.6, 1.2, 'pallet')]);
+      put({ kind: 'bin', x: q.x, y: q.y }, [B(q.x - 0.45, q.y - 0.45, 0, 0.9, 0.9, 1.2, 'dark')]);
+    }
+  });
+
+  // On the yards: each bay's number at its mouth, as pips (one for the first, two for the second...), in the
+  // sand colour; and a hatched box where nothing may stand, by the fleet's bays.
+  const pips = (x: number, y: number, n: number) => {
+    for (let k = 0; k < n; k++) paint.push({ kind: 'paint2', points: rect(x - (n * 1.1 - 0.4) / 2 + k * 1.1, y, 0.7, 0.7) });
+  };
+  [330, 346, 362, 378].forEach((x, k) => pips(x, 707.2, k + 1));
+  [645, 655, 665, 675].forEach((x, k) => pips(x, 720.2, k + 1));
+  [559.5, 572.5, 585.5, 598.5, 611.5, 624.5].forEach((x, k) => pips(x, 317.2, k + 1));
+  const hatch = (x: number, y: number, w: number, d: number) => {
+    paint.push({ kind: 'paint2', points: rect(x, y, w, 0.3) }, { kind: 'paint2', points: rect(x, y + d - 0.3, w, 0.3) }, { kind: 'paint2', points: rect(x, y, 0.3, d) }, { kind: 'paint2', points: rect(x + w - 0.3, y, 0.3, d) });
+    // (Stripes on the slant, each from the box's bottom or right edge to its left or top.)
+    const on = (t: number): Corner[] => [[x + Math.min(t, w), y + t - Math.min(t, w), 0], [x + t - Math.min(t, d), y + Math.min(t, d), 0]];
+    for (let t = 1.2; t < w + d - 1; t += 1.6) {
+      const p = on(t), q = on(t + 0.45);
+      paint.push({ kind: 'paint2', points: [p[0], q[0], q[1], p[1]] });
+    }
+  };
+  hatch(388.5, 672.5, 9, 12);
+  hatch(683, 704, 8, 12);
+  return { boxes: out, flats: paint };
 }
 
 export function buildWorld(): World {
@@ -1489,7 +1819,8 @@ export function buildWorld(): World {
   // The roads: their asphalt, corners rounded, and what is painted on them (see roadSurface); and street lamps
   // round the loop, lit, wherever there is room for one.
   const roadPaths: [Pt[], boolean][] = [[LOOP, true], ...SPURS.map((s): [Pt[], boolean] => [s, false])];
-  flats.push(...roadSurface(roadPaths.map(([points, loop], i): [Pt[], boolean, boolean] => [points, loop, [1, 3, 4].includes(i)])));
+  const junctions: Junction[] = [];
+  flats.push(...roadSurface(roadPaths.map(([points, loop], i): [Pt[], boolean, boolean] => [points, loop, [1, 3, 4].includes(i)]), junctions));
   const roadGround = roadPaths.flatMap(([points, loop]) => roadRects(points, loop, HALF + 0.5));
   const taken = (x: number, y: number) => roadGround.some(([rx, ry, w, d]) => x > rx && x < rx + w && y > ry && y < ry + d)
     || boxes.some((b) => b.z === 0 && x > b.x - 2 && x < b.x + b.w + 2 && y > b.y - 2 && y < b.y + b.d + 2);
@@ -1622,11 +1953,16 @@ export function buildWorld(): World {
     }
   }
 
+  // What stands along the roads (streetFurniture), once everything else is where it is.
+  const street = streetFurniture(roadPaths, junctions, boxes, flats);
+  add(...street.boxes);
+  flats.push(...street.flats);
+
   // Every flat thing at its kind's height (LAYER); water keeps how far below its level it is (at the quay's foot).
   for (const f of flats) {
     const h = LAYER[f.kind];
     if (h === undefined) continue;
-    const lay = (ps: Corner[]) => ps.map(([x, y, z]): Corner => [x, y, f.kind === 'water' ? h + Math.min(0, z) : f.kind === 'lane' ? Math.max(h, z) : h]);
+    const lay = (ps: Corner[]) => ps.map(([x, y, z]): Corner => [x, y, f.kind === 'water' ? h + Math.min(0, z) : f.kind === 'lane' || f.kind === 'paint2' ? Math.max(h, z) : f.kind === 'wear' ? h + z : h]);
     f.points = lay(f.points);
     if (f.holes) f.holes = f.holes.map(lay);
   }

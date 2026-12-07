@@ -55,10 +55,18 @@ export const MATERIALS = [
   // (An office's room with its lights off: its glass as the rest by day, dark by night. A machine's hi-vis paint
   // that does not shine by night, as a vest's does.)
   'glassoff', 'plant',
+  // (The roads' own: a road's wear over its asphalt, the same colour as it; a pavement's slabs; iron covers and
+  // grates; road paint in the sand colour; a traffic light's three lamps, for the two ways across a junction
+  // (scene.ts lights them in turn), its dark housing, and a marker post's reflector.)
+  'wear', 'pave', 'iron', 'paint2',
+  'sig1r', 'sig1a', 'sig1g', 'sig2r', 'sig2a', 'sig2g', 'sighead', 'reflector',
 ] as const;
 export type MaterialName = (typeof MATERIALS)[number];
 export const M = Object.fromEntries(MATERIALS.map((m, i) => [m, i])) as Record<MaterialName, number>;
 export const MATERIAL_COUNT = MATERIALS.length;
+
+// The roads' asphalt, by day and by night (a road's wear, laid over it, is the same).
+const DAY_ROAD = '#989b9a', NIGHT_ROAD = '#172022';
 
 const DAY: Theme = {
   paper: '#f0ede5',
@@ -75,7 +83,7 @@ const DAY: Theme = {
     glass: { albedo: '#5f7f80', rough: 0.25, spec: 1.5 }, hill: { albedo: '#aad3a2' }, pallet: { albedo: '#c9975f' },
     pine: { albedo: '#3f7a65' }, panel: { albedo: '#264a4e', rough: 0.35, spec: 1.5 }, beam: { albedo: '#000000' },
     lamp: { albedo: '#f6f1e2' },
-    asphalt: { albedo: '#b1b2b0', rough: 0.95 }, lane: { albedo: '#ffffff' }, wheat: { albedo: '#e3d6b2' },
+    asphalt: { albedo: DAY_ROAD, rough: 0.95 }, lane: { albedo: '#fbfaf5' }, wheat: { albedo: '#e3d6b2' },
     soil: { albedo: '#d2c3ae' }, pasture: { albedo: '#c8e4cd' }, plaza: { albedo: '#e3e2dd' }, rail: { albedo: '#3c4b4a', rough: 0.5 },
     shadow: { albedo: '#000000' }, water: { albedo: '#78b3bf', rough: 0.15 }, foam: { albedo: '#f2f8f8' }, sand: { albedo: '#ede2c8' },
     glow: { albedo: '#000000' },
@@ -93,6 +101,11 @@ const DAY: Theme = {
     leaf3: { albedo: '#8fcb94' }, leaf4: { albedo: '#3e8a72' },
     barn: { albedo: '#9d4e3e', rough: 0.9 }, flood: { albedo: '#000000' },
     glassoff: { albedo: '#5f7f80', rough: 0.25, spec: 1.5 }, plant: { albedo: '#e9d34a' },
+    wear: { albedo: DAY_ROAD, rough: 0.95 }, pave: { albedo: '#cfccc3', rough: 0.9 }, iron: { albedo: '#4a5453', rough: 0.6 },
+    paint2: { albedo: '#ecd9a0' },
+    sig1r: { albedo: '#f05a3c', glow: '#ff5a3c', strength: 1.7 }, sig1a: { albedo: '#f2b84b', glow: '#ffbf4a', strength: 1.7 }, sig1g: { albedo: '#5fd6a4', glow: '#5fe6ae', strength: 1.7 },
+    sig2r: { albedo: '#f05a3c', glow: '#ff5a3c', strength: 1.7 }, sig2a: { albedo: '#f2b84b', glow: '#ffbf4a', strength: 1.7 }, sig2g: { albedo: '#5fd6a4', glow: '#5fe6ae', strength: 1.7 },
+    sighead: { albedo: '#263231', rough: 0.6 }, reflector: { albedo: '#f05a3c', rough: 0.3 },
   },
 };
 
@@ -111,7 +124,7 @@ const NIGHT: Theme = {
     glass: { albedo: '#1b2a2c', glow: '#ffc874', strength: 1.3, rough: 0.3, spec: 1.5 }, hill: { albedo: '#25443a' }, pallet: { albedo: '#9b7145' },
     pine: { albedo: '#22594a' }, panel: { albedo: '#183a44', rough: 0.3, spec: 1.5 }, beam: { albedo: '#000000', glow: '#ffe8a8', strength: 0.5 },
     lamp: { albedo: '#fff0c0', glow: '#ffdf8a', strength: 3.2 },
-    asphalt: { albedo: '#172022', rough: 0.95 }, lane: { albedo: '#cfc5a8' }, wheat: { albedo: '#47463a' },
+    asphalt: { albedo: NIGHT_ROAD, rough: 0.95 }, lane: { albedo: '#cfc5a8' }, wheat: { albedo: '#47463a' },
     soil: { albedo: '#3a3832' }, pasture: { albedo: '#2a3d2e' }, plaza: { albedo: '#243233' }, rail: { albedo: '#5c6d6c', rough: 0.5 },
     shadow: { albedo: '#000000' }, water: { albedo: '#0e3b44', rough: 0.12 }, foam: { albedo: '#3b6a72' }, sand: { albedo: '#4b4a3e' },
     glow: { albedo: '#000000', glow: '#ffd98a', strength: 0.55 },
@@ -131,6 +144,11 @@ const NIGHT: Theme = {
     leaf3: { albedo: '#4a8560' }, leaf4: { albedo: '#245a4b' },
     barn: { albedo: '#4c2f2a', rough: 0.9 }, flood: { albedo: '#000000', glow: '#e4efe6', strength: 0.3 },
     glassoff: { albedo: '#22302f', glow: '#9fd4ff', strength: 0.08, rough: 0.15, spec: 1.7 }, plant: { albedo: '#8f8236' },
+    wear: { albedo: NIGHT_ROAD, rough: 0.95 }, pave: { albedo: '#2b3939', rough: 0.9 }, iron: { albedo: '#0e1515', rough: 0.6 },
+    paint2: { albedo: '#b3a273' },
+    sig1r: { albedo: '#f05a3c', glow: '#ff5a3c', strength: 5.5 }, sig1a: { albedo: '#f2b84b', glow: '#ffbf4a', strength: 5 }, sig1g: { albedo: '#5fd6a4', glow: '#5fe6ae', strength: 4.6 },
+    sig2r: { albedo: '#f05a3c', glow: '#ff5a3c', strength: 5.5 }, sig2a: { albedo: '#f2b84b', glow: '#ffbf4a', strength: 5 }, sig2g: { albedo: '#5fd6a4', glow: '#5fe6ae', strength: 4.6 },
+    sighead: { albedo: '#0f1717', rough: 0.6 }, reflector: { albedo: '#f05a3c', glow: '#ff6a4a', strength: 0.5, rough: 0.3 },
   },
 };
 

@@ -117,6 +117,140 @@ const TILE = 128;
 const HEADING_YAW: Record<Heading, number> = { x: 0, y: Math.PI / 2, '-x': Math.PI, '-y': -Math.PI / 2 };
 // How many clouds' shadows the surfaces can show at once.
 const CLOUD_SLOTS = 6;
+// (A flat thing that is not a road's wear: see PAVED_GLSL.)
+const NO_ROAD: [number, number, number, number] = [0, 0, 0, 0];
+// What is paved, as it is seen close to: none of it one flat colour. All of it is worked out from where a point
+// is in the world (so it stays put under the moving camera), and each detail fades out before it is finer than
+// the pixels (kySeen), so nothing shimmers.
+//
+// Asphalt (kyAsphalt): a fine grain of aggregate with pale chips of stone in it, broad soft patches of tone,
+// and wandering cracks sealed with tar. Where traffic runs (a road's wear, which knows how its road runs:
+// `road`, miniature.ts: Patch.road), each lane has its two wheel tracks, rubbed dark and smooth, and a line of
+// oil drips between them; stretches resurfaced at different times, with a joint across; cracks across, sealed;
+// patches of newer asphalt with sealed edges where the road was dug up; and at its edges, outside the lines,
+// pale dust, and a dark damp gutter at the kerb's foot.
+// Concrete (kyConcrete): slabs six units square, each its own pour, dirt gathered along the joints, stains, and
+// the curved marks tyres leave in turning. A pavement (kyPavers): small slabs. Iron (kyIron): a cover's studs.
+// Paint (kyPaint): worn through in places to what is under it, its edges crisp (they are its geometry's).
+const PAVED_GLSL = /* glsl */ `
+#if defined( GROUND ) || defined( STATIC )
+float kyHash( vec2 p ) {
+  vec3 p3 = fract( vec3( p.xyx ) * 0.1031 );
+  p3 += dot( p3, p3.yzx + 33.33 );
+  return fract( ( p3.x + p3.y ) * p3.z );
+}
+float kyNoise( vec2 p ) {
+  vec2 i = floor( p ), f = fract( p );
+  f = f * f * ( 3.0 - 2.0 * f );
+  return mix( mix( kyHash( i ), kyHash( i + vec2( 1.0, 0.0 ) ), f.x ), mix( kyHash( i + vec2( 0.0, 1.0 ) ), kyHash( i + vec2( 1.0, 1.0 ) ), f.x ), f.y );
+}
+// How much of a detail 'size' across is left where a pixel is 'gw' across.
+float kySeen( float size, float gw ) { return 1.0 - smoothstep( size * 0.55, size * 1.3, gw ); }
+// (A thin line's strength: all of it while it is a pixel wide or more, less as it gets thinner than one.)
+float kyThin( float width, float gw ) { return clamp( width / gw, 0.3, 1.0 ); }
+vec3 kyPavers( vec3 base, vec2 gp, float gw ) {
+  vec2 c = gp / 1.5, ci = floor( c ), cf = fract( c );
+  float tone = 1.0 + ( kyHash( ci ) - 0.5 ) * 0.1 * kySeen( 1.0, gw ) + ( texture2D( uNoise, gp / 31.0 ).g - 0.5 ) * 0.08;
+  vec2 jd = ( 0.5 - abs( cf - 0.5 ) ) * 1.5;
+  float joint = ( 1.0 - smoothstep( 0.035, 0.035 + gw, min( jd.x, jd.y ) ) ) * kyThin( 0.13, gw ) * kySeen( 0.7, gw );
+  return base * tone * ( 1.0 - 0.24 * joint ) * ( 1.0 + ( kyNoise( gp * 5.0 ) - 0.5 ) * 0.06 * kySeen( 0.2, gw ) );
+}
+#endif
+#ifdef GROUND
+vec3 kyAsphalt( vec3 base, vec2 gp, float gw, vec4 road, vec3 dust ) {
+  float big = texture2D( uNoise, gp / 190.0 ).r - 0.5, mid = texture2D( uNoise, gp / 47.0 + 0.37 ).g - 0.5;
+  float tone = 1.0 + big * 0.14 + mid * 0.07;
+  float grain = ( kyNoise( gp * 2.4 ) - 0.5 ) * 0.13 * kySeen( 0.42, gw ) + ( kyNoise( gp * 7.1 + 11.0 ) - 0.5 ) * 0.1 * kySeen( 0.14, gw );
+  float chips = smoothstep( 0.8, 0.95, kyNoise( gp * 5.3 + 5.0 ) ) * kySeen( 0.19, gw ) * 0.17;
+  float cn = texture2D( uNoise, gp / 61.0 + 0.11 ).r, cm = texture2D( uNoise, gp / 230.0 + 0.5 ).g;
+  float cd = abs( cn - 0.5 ) / max( fwidth( cn ), 1e-6 ) * gw;
+  float seal = ( 1.0 - smoothstep( 0.07, 0.07 + gw, cd ) ) * smoothstep( 0.55, 0.66, cm ) * kyThin( 0.2, gw );
+  float rubbed = 0.0, dusty = 0.0;
+  if ( road.x > 0.5 ) {
+    float across, along;
+    bool bendy = road.x > 2.5;
+    if ( road.x < 1.5 ) { across = gp.y - road.y; along = gp.x; }
+    else if ( ! bendy ) { across = gp.x - road.y; along = gp.y; }
+    else { vec2 r = gp - road.yz; across = length( r ) - 6.0; along = atan( r.y, r.x ) * 6.0; }
+    float fade = bendy ? 1.0 : smoothstep( road.z, road.z + 7.0, along ) * ( 1.0 - smoothstep( road.w - 7.0, road.w, along ) );
+    float e = abs( across ), seed = road.y * 0.37 + road.x * 5.1;
+    float inLanes = 1.0 - smoothstep( 5.0, 5.2, e );
+    // Each lane: its two wheel tracks, and the oil between them.
+    float la = abs( e - 3.0 );
+    float streak = texture2D( uNoise, vec2( along / 53.0, across / 11.0 + seed ) ).g;
+    float wheel = exp( - ( la - 1.08 ) * ( la - 1.08 ) / 0.2 ) * inLanes;
+    float oil = exp( - la * la / 0.1 ) * smoothstep( 0.35, 0.65, texture2D( uNoise, vec2( along / 31.0 + 0.5, seed ) ).r );
+    tone *= 1.0 - fade * ( wheel * ( 0.13 + 0.1 * streak ) + oil * 0.14 );
+    rubbed = fade * wheel * 0.8;
+    // Stretches laid at different times.
+    tone *= 1.0 + fade * inLanes * ( kyHash( vec2( floor( along / 97.0 + seed ), seed ) ) - 0.5 ) * 0.09;
+    // Cracks across, sealed: right across, or one lane's only.
+    float seg = along / 23.0 + seed * 3.0, si = floor( seg ), sh = kyHash( vec2( si, seed + 1.0 ) );
+    float wander = ( texture2D( uNoise, vec2( across / 14.0, si * 0.173 ) ).g - 0.5 ) * 1.6;
+    float jd = abs( ( fract( seg ) - 0.25 - 0.5 * sh ) * 23.0 + wander );
+    float lanes = fract( sh * 7.3 ) < 0.5 ? 1.0 : step( 0.0, across * ( fract( sh * 3.1 ) - 0.5 ) );
+    float cross = ( 1.0 - smoothstep( 0.06, 0.06 + gw, jd ) ) * step( 0.4, fract( sh * 13.7 ) ) * lanes * inLanes * kyThin( 0.2, gw );
+    seal = max( seal, cross * fade );
+    // A patch of newer asphalt in one lane, its edges sealed.
+    if ( ! bendy ) {
+      float pc = along / 71.0 + seed * 1.7, pk = floor( pc ), ph = kyHash( vec2( pk, seed + 7.0 ) );
+      if ( ph < 0.62 ) {
+        float ph2 = fract( ph * 91.7 ), ph3 = fract( ph * 37.3 );
+        float side = ph2 < 0.5 ? -1.0 : 1.0;
+        vec2 hs = vec2( 2.2 + 4.5 * ph3, 1.2 + 0.45 * fract( ph2 * 13.3 ) );
+        vec2 d = abs( vec2( ( fract( pc ) - 0.5 ) * 71.0 - ( ph3 - 0.5 ) * 40.0, across - side * ( 2.85 + 0.3 * ph2 ) ) ) - hs;
+        float sd = max( d.x, d.y );
+        float inside = ( 1.0 - smoothstep( - gw * 0.5, gw * 0.5, sd ) ) * fade;
+        float edge = ( 1.0 - smoothstep( 0.08, 0.08 + gw, abs( sd ) ) ) * fade * kyThin( 0.22, gw );
+        tone = mix( tone, ( 1.0 + big * 0.14 ) * ( 0.85 + 0.1 * ph2 ), inside );
+        rubbed = mix( rubbed, 0.35, inside );
+        seal = max( seal * ( 1.0 - inside ), edge );
+      }
+    }
+    // Outside the lines: dust, and the gutter at the kerb's foot (round a bend, on its outside only).
+    float outer = bendy ? step( 0.0, across ) : 1.0;
+    float wobble = ( texture2D( uNoise, vec2( along / 9.0, seed ) ).g - 0.5 ) * 0.5;
+    float gutter = smoothstep( 5.6, 5.68, e ) * outer * fade;
+    dusty = smoothstep( 4.95, 5.7, e + wobble ) * 0.4 * outer * fade * ( 1.0 - gutter );
+    tone *= 1.0 - 0.22 * gutter;
+  }
+  vec3 c = base * tone * ( 1.0 + grain * ( 1.0 - 0.6 * rubbed ) + chips * ( 1.0 - rubbed ) );
+  c *= 1.0 - 0.36 * seal;
+  return mix( c, dust * 0.82, dusty );
+}
+vec3 kyConcrete( vec3 base, vec2 gp, float gw ) {
+  vec2 c = gp / 6.0, ci = floor( c ), cf = fract( c );
+  float tone = 1.0 + ( kyHash( ci ) - 0.5 ) * 0.085 + ( texture2D( uNoise, gp / 170.0 + 0.21 ).r - 0.5 ) * 0.08;
+  vec2 jd2 = ( 0.5 - abs( cf - 0.5 ) ) * 6.0;
+  float jd = min( jd2.x, jd2.y );
+  float joint = ( 1.0 - smoothstep( 0.05, 0.05 + gw, jd ) ) * kyThin( 0.2, gw );
+  float grime = exp( - jd / 0.45 ) * 0.07;
+  float stain = smoothstep( 0.6, 0.92, texture2D( uNoise, gp / 37.0 + 0.63 ).g ) * 0.14 + smoothstep( 0.7, 0.95, texture2D( uNoise, gp / 11.0 ).r ) * 0.06;
+  // Tyre marks: two tracks round part of a circle, a couple to every sixty-four units square.
+  float marks = 0.0;
+  vec2 tc = floor( gp / 64.0 );
+  for ( int i = 0; i < 2; i ++ ) {
+    vec2 h = vec2( kyHash( tc + float( i ) * 7.3 + 1.0 ), kyHash( tc + float( i ) * 3.1 + 9.0 ) );
+    vec2 r = gp - ( tc + 0.2 + 0.6 * h ) * 64.0;
+    float R = 6.0 + 6.4 * fract( h.x * 13.7 );
+    float part = smoothstep( 0.1, 0.6, sin( atan( r.y, r.x ) + 6.2832 * h.y ) );
+    float d = abs( abs( length( r ) - R ) - 0.95 );
+    marks = max( marks, ( 1.0 - smoothstep( 0.14, 0.32 + gw, d ) ) * part * ( 0.45 + 0.55 * kyNoise( gp * 0.9 ) ) );
+  }
+  float grain = ( kyNoise( gp * 3.7 ) - 0.5 ) * 0.07 * kySeen( 0.27, gw ) + ( kyNoise( gp * 11.0 ) - 0.5 ) * 0.05 * kySeen( 0.09, gw );
+  return base * tone * ( 1.0 + grain ) * ( 1.0 - grime ) * ( 1.0 - stain ) * ( 1.0 - 0.3 * joint ) * ( 1.0 - 0.17 * marks );
+}
+vec3 kyIron( vec3 base, vec2 gp, float gw ) {
+  vec2 f = abs( fract( gp * 2.5 ) - 0.5 );
+  return base * mix( 1.0, 0.7 + 0.6 * step( 0.25, f.x ) * step( 0.25, f.y ), kySeen( 0.3, gw ) );
+}
+vec3 kyPaint( vec3 base, vec2 gp, float gw, vec3 under ) {
+  float a = kyNoise( gp * 1.3 ), b = kyNoise( gp * 4.7 + 3.0 );
+  float worn = smoothstep( 0.5, 0.8, a * 0.65 + b * 0.35 ) * kySeen( 0.3, gw );
+  return mix( base, under * 1.25, worn * 0.4 ) * ( 0.95 + 0.07 * b * kySeen( 0.2, gw ) );
+}
+#endif
+`;
 // (A curved kerb's pieces, made as it is built: see kerbs.)
 const kerbStrip: number[] = [];
 const IDENTITY = new Matrix4();
@@ -446,7 +580,7 @@ export function createWorld3D(canvas: HTMLCanvasElement, world: World, opts: { d
     uNature: { value: 1 },
   };
   // (Material numbers the shaders single out, by name, so that the palette's order can grow.)
-  const defines = (['glass', 'window', 'wheat', 'soil', 'pasture', 'grass', 'hill', 'asphalt', 'tarmac2', 'lane', 'ground', 'plaza', 'sand', 'solar'] as const)
+  const defines = (['glass', 'window', 'wheat', 'soil', 'pasture', 'grass', 'hill', 'asphalt', 'tarmac2', 'lane', 'ground', 'plaza', 'sand', 'solar', 'wear', 'pave', 'iron', 'paint2', 'kerb'] as const)
     .map((k) => `#define MAT_${k.toUpperCase()} ${M[k]}`).join('\n');
   // The sun's shadow, sampled on a grid (4 by 4, or 3 by 3), each sample filtered by the graphics card: a soft
   // edge with no grain, the same at every pixel. (three.js's own turns its few samples about at random from
@@ -500,7 +634,7 @@ export function createWorld3D(canvas: HTMLCanvasElement, world: World, opts: { d
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, shared, { uFade: m.userData.fade }, kind === 'ground' ? groundShared : kind === 'static' ? { uNoise: groundShared.uNoise } : {});
       const head = `${defines}\n#define CLOUD_SLOTS ${CLOUD_SLOTS}\n${kind === 'ground' ? '#define GROUND\n' : ''}${kind === 'see' ? '#define SEE\n' : ''}${kind === 'static' ? '#define STATIC\n' : ''}${kind === 'mover' ? '#define COAT\n' : ''}`;
-      sh.vertexShader = `${head}attribute float mat;\nvarying float vMat;\nvarying vec3 vWorld;\nvarying vec3 vNormalW;\n#ifdef GROUND\nattribute float row;\nvarying float vRow;\n#endif\n#ifdef STATIC\nattribute vec2 aothin;\nattribute vec2 meadow;\nvarying vec2 vMeadow;\nvarying float vCorner;\nuniform float uMinRod;\n${THIN_GLSL}\n#endif\n${sh.vertexShader}`.replace(
+      sh.vertexShader = `${head}attribute float mat;\nvarying float vMat;\nvarying vec3 vWorld;\nvarying vec3 vNormalW;\n#ifdef GROUND\nattribute float row;\nvarying float vRow;\nattribute vec4 road;\nvarying vec4 vRoad;\n#endif\n#ifdef STATIC\nattribute vec2 aothin;\nattribute vec2 meadow;\nvarying vec2 vMeadow;\nvarying float vCorner;\nuniform float uMinRod;\n${THIN_GLSL}\n#endif\n${sh.vertexShader}`.replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
   #ifdef STATIC
@@ -519,6 +653,7 @@ export function createWorld3D(canvas: HTMLCanvasElement, world: World, opts: { d
   vNormalW = normalize( ( modelMatrix * vec4( objectNormal, 0.0 ) ).xyz );
   #ifdef GROUND
   vRow = row;
+  vRoad = road;
   #endif
   #ifdef STATIC
   vCorner = aothin.x;
@@ -554,7 +689,9 @@ uniform sampler2D uNoise;
 uniform vec2 uContact;
 uniform float uNature;
 varying float vRow;
+varying vec4 vRoad;
 #endif
+${PAVED_GLSL}
 ${TONE}
 // How much of the sun reaches a point for the clouds overhead (1: all of it).
 float cloudLight( vec2 p ) {
@@ -585,6 +722,23 @@ ${sh.fragmentShader}`
   #ifdef STATIC
   // The shade baked into the corners and creases (ao.ts).
   groundShade = mix( 1.0 - vCorner * uAoK, 1.0, plainK );
+  // A kerb is laid in stones, a joint between them every three units along it (which way it runs rides on its
+  // material's number, as a thing's own tone does: see kerbs), and a pavement in slabs.
+  if ( mi == MAT_KERB || mi == MAT_PAVE ) {
+    vec2 gp = vWorld.xz;
+    float gw = max( fwidth( gp.x ), fwidth( gp.y ) );
+    if ( mi == MAT_PAVE ) { if ( vNormalW.y > 0.5 ) diffuseColor.rgb = kyPavers( diffuseColor.rgb, gp, gw ); }
+    else {
+      float kf = vMat - float( mi );
+      diffuseColor.rgb /= 1.0 + kf * 0.1;
+      if ( abs( kf ) > 0.1 ) {
+        float a = ( kf > 0.0 ? gp.x : gp.y ) / 3.0;
+        float d = ( 0.5 - abs( fract( a ) - 0.5 ) ) * 3.0;
+        float j = ( 1.0 - smoothstep( 0.03, 0.03 + gw, d ) ) * clamp( 0.12 / gw, 0.25, 1.0 );
+        diffuseColor.rgb *= ( 1.0 - 0.3 * j ) * ( 0.965 + 0.07 * kyHash( vec2( floor( a ), kf > 0.0 ? floor( gp.y ) : floor( gp.x ) ) ) );
+      }
+    }
+  }
   // A mountain's meadow: its greens blended, not cut, the deeper one in broad soft patches; and at its foot it
   // fades into the plain's own colour, as the ground has it (the same faint patches), so no rim shows. (And into
   // the plain's light: its surface faces up there, as the plain's does, and keeps none of the slope's shade, so the
@@ -600,21 +754,21 @@ ${sh.fragmentShader}`
   {
     // The ground is never quite one colour: broad, faint patches, stronger on grass and fields.
     float n = texture2D( uNoise, vWorld.xz / 260.0 ).r * 0.62 + texture2D( uNoise, vWorld.xz / 70.0 ).g * 0.38 - 0.5;
-    float vary = mi == MAT_PASTURE || mi == MAT_GRASS ? 0.16 : mi == MAT_WHEAT || mi == MAT_SOIL ? 0.1 : mi == MAT_GROUND ? 0.09 : mi == MAT_LANE ? 0.0 : 0.05;
+    bool paved = mi == MAT_ASPHALT || mi == MAT_WEAR || mi == MAT_PLAZA || mi == MAT_PAVE || mi == MAT_IRON || mi == MAT_LANE || mi == MAT_PAINT2;
+    float vary = mi == MAT_PASTURE || mi == MAT_GRASS ? 0.16 : mi == MAT_WHEAT || mi == MAT_SOIL ? 0.1 : mi == MAT_GROUND ? 0.09 : paved ? 0.0 : 0.05;
     diffuseColor.rgb *= 1.0 + n * vary;
     // (Grass greener in places and drier in others; the open ground, a calm pale stone, barely warmer here and there.)
     if ( mi == MAT_PASTURE || mi == MAT_GRASS ) diffuseColor.rgb *= mix( vec3( 1.0 ), vec3( 1.04, 1.02, 0.9 ), clamp( n * 2.0 + 0.5, 0.0, 1.0 ) );
     else if ( mi == MAT_GROUND ) diffuseColor.rgb *= mix( vec3( 1.0 ), vec3( 1.012, 1.006, 0.985 ), clamp( n * 2.0 + 0.5, 0.0, 1.0 ) );
-    // Paving in slabs, a fine joint between them every six units; asphalt with a fine grain. (Both fade out where
-    // they would be finer than the pixels.)
-    if ( mi == MAT_PLAZA ) {
-      vec2 c = vWorld.xz / 6.0, w = fwidth( c );
-      vec2 j = smoothstep( w * 1.5, vec2( 0.0 ), abs( fract( c + 0.5 ) - 0.5 ) ) * ( 1.0 - smoothstep( vec2( 0.08 ), vec2( 0.2 ), w ) );
-      diffuseColor.rgb *= 1.0 - 0.07 * max( j.x, j.y );
-    }
-    if ( mi == MAT_ASPHALT || mi == MAT_TARMAC2 ) {
-      float g = texture2D( uNoise, vWorld.xz / 23.0 ).g - 0.5, w = length( fwidth( vWorld.xz ) );
-      diffuseColor.rgb *= 1.0 + g * 0.09 * ( 1.0 - smoothstep( 0.25, 0.6, w ) );
+    // What is paved: a road's asphalt and its wear, a yard's concrete, a pavement, iron covers, paint (PAVED_GLSL).
+    if ( paved ) {
+      vec2 gp = vWorld.xz;
+      float gw = max( fwidth( gp.x ), fwidth( gp.y ) );
+      if ( mi == MAT_ASPHALT || mi == MAT_WEAR ) diffuseColor.rgb = kyAsphalt( diffuseColor.rgb, gp, gw, mi == MAT_WEAR ? vRoad : vec4( 0.0 ), uAlbedo[ MAT_SAND ] );
+      else if ( mi == MAT_PLAZA ) diffuseColor.rgb = kyConcrete( diffuseColor.rgb, gp, gw );
+      else if ( mi == MAT_PAVE ) diffuseColor.rgb = kyPavers( diffuseColor.rgb, gp, gw );
+      else if ( mi == MAT_IRON ) diffuseColor.rgb = kyIron( diffuseColor.rgb, gp, gw );
+      else diffuseColor.rgb = kyPaint( diffuseColor.rgb, gp, gw, uAlbedo[ MAT_ASPHALT ] );
     }
     // A field's rows, a furrow every 1.5 units (fading out where they would be finer than the pixels).
     if ( vRow > 0.5 ) {
@@ -769,7 +923,12 @@ ${sh.fragmentShader}`
     }
     // (Open as far as the level crossing's deck reaches either side of the line.)
     const rails = world.boxes.filter((b) => b.tag?.kind === 'railway' && b.tag.s !== 2).map((b): [number, number, number, number] => [b.x, RAIL_Y - DECK.foot - 0.1, b.x + b.w, RAIL_Y + DECK.foot + 0.1]);
-    kerbs(world.flats, rails, (x, y, w, d) => tileOf(x + w / 2, y + d / 2).built.box(x, y, 0, w, d, 0.32, 'kerb'), (line) => {
+    kerbs(world.flats, rails, (x, y, w, d) => {
+      // (Which way it runs rides on its material's number, for its stones' joints: a little up along x, down along y.)
+      const t = tileOf(x + w / 2, y + d / 2).built, from = t.size;
+      t.box(x, y, 0, w, d, 0.32, 'kerb');
+      t.tone(from, w > d ? 0.02 : -0.02);
+    }, (line) => {
       // A curved kerb: one strip along its line, its pieces mitred where they meet and sharing their corners
       // there (no end of one piece inside the next, which showed as a tick at each joint), each piece in the
       // tile its middle is in.
@@ -842,8 +1001,8 @@ ${sh.fragmentShader}`
     // The ground, and what lies flat on it: one geometry, each corner with its material and, on a field, which
     // way its rows run (`row`: 1 along x, 2 along y, 0 none). Each flat thing lies at its own height, as the
     // world's model has it (miniature.ts: LAYER), never in the plane of anything it overlaps.
-    const pos: number[] = [], mats: number[] = [], rows: number[] = [];
-    const flat = (p: { kind: string; points: [number, number, number][]; holes?: [number, number, number][][] }, into: { pos: number[]; mats: number[]; rows?: number[] }) => {
+    const pos: number[] = [], mats: number[] = [], rows: number[] = [], roads: number[] = [];
+    const flat = (p: { kind: string; points: [number, number, number][]; holes?: [number, number, number][][]; road?: [number, number, number, number] }, into: { pos: number[]; mats: number[]; rows?: number[]; roads?: number[] }) => {
       const ring = (ps: [number, number, number][]) => {
         const v = ps.map(([x, y]) => new Vector2(x, y));
         // (An outline goes round one way, a hole the other; each corner keeps its own height.)
@@ -859,9 +1018,10 @@ ${sh.fragmentShader}`
         row = Math.max(...xs) - Math.min(...xs) >= Math.max(...ys) - Math.min(...ys) ? 1 : 2;
       }
       const mi = M[p.kind as keyof typeof M] ?? M.ground;
-      for (const [a, b, c] of tris) for (const k of [a, c, b]) { into.pos.push(pts[k].x, zs[k], pts[k].y); into.mats.push(mi); into.rows?.push(row); }
+      const rd = p.road ?? NO_ROAD;
+      for (const [a, b, c] of tris) for (const k of [a, c, b]) { into.pos.push(pts[k].x, zs[k], pts[k].y); into.mats.push(mi); into.rows?.push(row); into.roads?.push(rd[0], rd[1], rd[2], rd[3]); }
     };
-    const groundAt = { pos, mats, rows };
+    const groundAt = { pos, mats, rows, roads };
     // The ground, far bigger than anything a screen shows (so its edge is never seen), a hair under everything
     // that lies on it (by far more than the depth buffer can tell apart, even where its triangles are long and
     // thin), and never under the water, which meets it at the shores, under their sand.
@@ -887,7 +1047,7 @@ ${sh.fragmentShader}`
         poolMat.push(M[p.kind], M[p.kind], M[p.kind]);
       }
     }
-    const flatGeometry = (into: { pos: number[]; mats: number[]; rows?: number[] }) => {
+    const flatGeometry = (into: { pos: number[]; mats: number[]; rows?: number[]; roads?: number[] }) => {
       const g = new BufferGeometry();
       g.setAttribute('position', new BufferAttribute(new Float32Array(into.pos), 3));
       const up = new Float32Array(into.pos.length);
@@ -895,6 +1055,7 @@ ${sh.fragmentShader}`
       g.setAttribute('normal', new BufferAttribute(up, 3));
       g.setAttribute('mat', new BufferAttribute(new Float32Array(into.mats), 1));
       if (into.rows) g.setAttribute('row', new BufferAttribute(new Float32Array(into.rows), 1));
+      if (into.roads) g.setAttribute('road', new BufferAttribute(new Float32Array(into.roads), 4));
       g.computeBoundingSphere();
       return g;
     };
@@ -1148,6 +1309,27 @@ ${sh.fragmentShader}`
   };
   setTheme(opts.dark);
 
+  // — traffic lights —
+  // A junction's two ways take their turn, the roads along x and then the roads along y: green, amber, red, the
+  // other way the same half a cycle on. Each lamp is a material of its own (palette.ts: 'sig1r'... 'sig2g',
+  // models/street.ts); as its turn comes its colour and its glow go from a dark lens to lit, and back, over a
+  // moment (nothing snaps), on the scene's clock.
+  const SIGNAL = { cycle: 16, green: 6.2, amber: 1.6, turn: 0.22 };
+  const signalMats = (['sig1r', 'sig1a', 'sig1g', 'sig2r', 'sig2a', 'sig2g'] as const).map((k) => M[k]);
+  const signals = (seconds: number) => {
+    const p = theme === THEMES.night ? night : day;
+    for (let k = 0; k < 6; k++) {
+      const t = (((seconds + (k < 3 ? 0 : SIGNAL.cycle / 2)) % SIGNAL.cycle) + SIGNAL.cycle) % SIGNAL.cycle;
+      const lamp = k % 3;
+      const from = lamp === 2 ? 0 : lamp === 1 ? SIGNAL.green : SIGNAL.green + SIGNAL.amber;
+      const to = lamp === 2 ? SIGNAL.green : lamp === 1 ? SIGNAL.green + SIGNAL.amber : SIGNAL.cycle;
+      const on = Math.min(1, Math.max(0, (t - from) / SIGNAL.turn)) * Math.min(1, Math.max(0, (to - t) / SIGNAL.turn));
+      const mi = signalMats[k];
+      shared.uAlbedo.value[mi].copy(p.albedo[mi]).multiplyScalar(0.1 + 0.9 * on);
+      shared.uGlow.value[mi].copy(p.glow[mi]).multiplyScalar(on);
+    }
+  };
+
   // — nature, behind the page's opening —
   // Nature fades in (see-through until whole, its nearest surface only: see wildDepthFirst), and its shadow with
   // it, thinly at first (see depthOf).
@@ -1348,6 +1530,7 @@ ${sh.fragmentShader}`
     // (The water moves on the scene's own clock, when the page gives it: it comes to rest, and goes on, with
     // everything else.)
     waterTime(view.seconds ?? performance.now() / 1000);
+    signals(view.seconds ?? performance.now() / 1000);
     governor.begin();
     post.render(scene, camera);
     governor.end();
