@@ -201,7 +201,7 @@ export const WALKS: Walk[] = [
   W([[412, 256], [412, 294], [450, 298]], { off: 13 }),
   W([[456, 290.8], [404, 290.8]], { off: 21, speed: 2.9 }),
   W([[204, 610.6], [276, 610.6]], { off: 6 }),
-  W([[228, 599], [228, 614.2], [238, 614.2], [238, 631]], { off: 15 }),
+  W([[228, 599], [228, 602.8], [239, 602.8], [239, 631]], { off: 15 }),
   W([[274, 612.4], [206, 612.4]], { off: 30, speed: 3.0 }),
   // The footpaths through the town and round the park.
   W([[330, 448], [574, 448]], { off: 0 }),
@@ -212,7 +212,7 @@ export const WALKS: Walk[] = [
   // The houses: along the verge by the road, and down the lanes between the rows.
   W([[290.75, 350], [290.75, 470]], { off: 12 }),
   W([[210, 381], [284, 381]], { off: 3 }),
-  W([[284, 413.5], [212, 413.5]], { off: 26 }),
+  W([[284, 412.6], [212, 412.6]], { off: 26 }),
   W([[228, 445], [288, 445]], { off: 7 }),
   W([[293.1, 468], [293.1, 352]], { off: 51, speed: 3.1 }),
   // Your yard's forecourt, by the office.
@@ -453,9 +453,13 @@ function depotOf(): Depot {
   return { loop, sC, gap: sC - sG, dev, n, steps, at: 0, places, carries };
 }
 
+// The park's pond, as its rowing boats go round it (miniature.ts: the pond about (400, 410)): its middle, and the
+// half-sizes of the oval they keep to; one pair rows at 0.95 of it, the other inside at 0.58.
+export const POND = { x: 400, y: 410, rx: 21, ry: 13, rings: [0.95, 0.58] };
+
 // — the birds —
 // A flock keeps to a wide circuit high over a part of the world: an oval, flown at a steady pace.
-const FLOCKS: { cx: number; cy: number; rx: number; ry: number; z: number; n: number; pace: number; off: number; gull?: boolean }[] = [
+export const FLOCKS: { cx: number; cy: number; rx: number; ry: number; z: number; n: number; pace: number; off: number; gull?: boolean }[] = [
   { cx: 560, cy: 668, rx: 170, ry: 70, z: 44, n: 5, pace: 11, off: 0 },
   { cx: 430, cy: 380, rx: 200, ry: 82, z: 50, n: 6, pace: 12, off: 40 },
   { cx: 1110, cy: 380, rx: 90, ry: 150, z: 38, n: 5, pace: 9, off: 10, gull: true },
@@ -831,7 +835,6 @@ export function createLife(host: LifeHost): Life {
   // Two rowing boats go slowly round the pond (miniature.ts: the park's pond, about (400, 410)), each surging
   // forward with its rower's stroke and easing between strokes, rocking a little; on the lawn east of it a child
   // flies a kite in the brand's coral and mint, high downwind on its string, ducking and climbing in the gusts.
-  const POND = { x: 400, y: 410, rx: 21, ry: 13 };
   const rowboat = rigged((o) => {
     o.box(-1.7, -0.6, 0, 3.4, 1.2, 0.45, { top: 'deck', side: 'white' }, 0.25);
     o.box(1.4, -0.32, 0.05, 0.6, 0.64, 0.38, 'white', 0.2);
@@ -861,7 +864,7 @@ export function createLife(host: LifeHost): Life {
       for (let i = 0; i < BOATS; i++) {
         // (A stroke every 2.4 s: a quick surge, then the glide. Two go round one way, two the other, inside them.)
         const st = t / 2.4 + i * 0.37, surge = (st - Math.floor(st)), u = (t * 0.022 + i * 0.27 + 0.01 * Math.sin(surge * Math.PI * 2)) * TAU;
-        const dir = i % 2 ? -1 : 1, a = dir * u, r = i % 2 ? 0.58 : 0.95;
+        const dir = i % 2 ? -1 : 1, a = dir * u, r = POND.rings[i % 2];
         const x = POND.x + Math.cos(a) * POND.rx * r, y = POND.y + Math.sin(a) * POND.ry * r;
         const yaw = Math.atan2(dir * Math.cos(a) * POND.ry, -dir * Math.sin(a) * POND.rx);
         put(boats2.m, i, x, y, 0.02 + 0.04 * Math.sin(t * 1.7 + i), yaw, 1.3);

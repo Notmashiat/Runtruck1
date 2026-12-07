@@ -199,8 +199,8 @@ const COWS: { x: number; y: number; ry: number; off: number; paint: [MaterialNam
 ];
 const SCARECROW: Pt2 = [718, 806];
 // The park (miniature.ts: the pond about (400, 410), 38 by 26; the path across it along x 470..474).
-const JOG = { x: 400, y: 410, rx: 46, ry: 33 };
-const DOG_WALK: Pt2[] = [[470.9, 372], [470.9, 470]];
+export const JOG = { x: 400, y: 410, rx: 46, ry: 33 };
+export const DOG_WALK: Pt2[] = [[470.9, 372], [470.9, 470]];
 // The fountain on the park's lawn by the corner of the loop (miniature.ts keeps the ground round it clear of
 // trees): its middle, the basin's inner radius; and the ice-cream cart beside it with its queue.
 const FOUNTAIN = { x: 346, y: 379, r: 4.4 };
@@ -211,7 +211,7 @@ const QUEUE_AT: Pt2[] = [[CART[0] - 0.2, CART[1] + 2.1], [CART[0] - 0.2, CART[1]
 const QUEUE = 9, STEP_UP = 1.6, LEAVE = 1.4;
 // The suburb's rows four and five (miniature.ts: rows of plots at y 360 + 32 j, each with its lane at +18.5..22.5;
 // the lane down their east end at x 290..292.9; and the van's own link at their west end, x 117.5..122).
-const VAN_LOOP: Pt2[] = [[291.4, 508.5], [119.8, 508.5], [119.8, 540.5], [291.4, 540.5]];
+export const VAN_LOOP: Pt2[] = [[291.4, 507.8], [119.8, 507.8], [119.8, 540.5], [291.4, 540.5]];
 // Its stops: where along the loop it stands (x), and the mailbox it goes to (the box's x and y).
 const MAIL: { x: number; box: Pt2 }[] = [
   { x: 271, box: [270, 505.7] }, { x: 215, box: [214, 505.7] }, { x: 159, box: [158, 505.7] },
@@ -281,7 +281,7 @@ export function createRounds(kit: Kit): Rounds {
   const van = kit.cast(mailVan(), 1);
   const vanWay = roundPath(VAN_LOOP.map(([x, y]) => ({ x, y })), true, 0, 2.4);
   // (Each stop's distance along the loop.)
-  const stopAt = MAIL.map((s) => (s.box[1] < 520 ? 291.4 - s.x : (291.4 - 119.8) + 32 + (s.x - 119.8)));
+  const stopAt = MAIL.map((s) => (s.box[1] < 520 ? 291.4 - s.x : (291.4 - 119.8) + (VAN_LOOP[2][1] - VAN_LOOP[1][1]) + (s.x - 119.8)));
   const VAN_SPEED = 5.5, STOP = 7.5, BRAKE = 1.4;
   // The van's timetable for one round: for each stop, when it arrives and leaves; the round's length in seconds.
   const legs: { d0: number; d1: number; t0: number; t1: number }[] = [];
