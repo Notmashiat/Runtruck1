@@ -184,7 +184,7 @@ const pair = (x: number, y: number, dir: number, worker: boolean, off = 0): Stan
   ];
 };
 
-const WALKS: Walk[] = [
+export const WALKS: Walk[] = [
   // Your yard: behind the parked rigs, between the office and the pumps, across the forecourt.
   W([[336, 708], [374, 708]], { worker: true }),
   W([[448, 702], [438, 694], [437, 668]], { worker: true, off: 5 }),
@@ -225,7 +225,7 @@ const WALKS: Walk[] = [
   W([[560, -60], [650, -60]], { off: 6 }),
   W([[712, 1062], [760, 1062]], { worker: true, off: 3 }),
 ];
-const STANDS: Stand[] = [
+export const STANDS: Stand[] = [
   ...pair(386, 709, 0.4, true),
   ...pair(444, 660, 1.2, true, 2),
   { at: [414.6, 676.5], yaw: Math.PI, act: 'idle', worker: true, off: 1 },
@@ -248,15 +248,15 @@ const STANDS: Stand[] = [
   ...pair(446, 250, 0.2, false, 2),
   ...pair(430, 297.5, 2.6, false, 7),
   { at: [222, 600], yaw: Math.PI / 2, act: 'idle', off: 3 },
-  ...pair(262, 380, 0.3, false, 4),
-  ...pair(236, 412.5, 1.9, false, 8),
+  ...pair(262, 379.2, 0, false, 4), // by the lane's edge, clear of its walkers
+  ...pair(236, 411.4, 0.05, false, 8),
   { at: [248, 373], yaw: Math.PI / 2, act: 'idle', off: 2 },
   { at: [276, 437], yaw: Math.PI / 2, act: 'point', off: 6 },
   ...pair(505, 692, 1.0, true, 6),
   // The park's path (and a child on the lawn flying a kite: the park, above), the port.
   { at: [496, 478], yaw: Math.atan2(0.447, 0.894), act: 'idle', off: 4 },
-  ...pair(400, 449, 0, false, 3),
-  ...pair(472, 452, 1.57, false, 9),
+  ...pair(400, 451.6, 0, false, 3), // beside the footpath, not on it
+  ...pair(475, 452, 1.57, false, 9),
   ...pair(1070, 334, 0.7, true, 1),
   { at: [1071.5, 268], yaw: 0, act: 'beckon', worker: true, off: 5 },
   { at: [1071.5, 307], yaw: 0, act: 'point', worker: true, off: 0 },
