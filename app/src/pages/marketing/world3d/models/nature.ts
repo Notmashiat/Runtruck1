@@ -453,7 +453,8 @@ export const massif: Drawer = (_tag, boxes, out) => {
     tone[v] = Math.max(-0.45, Math.min(0.45, cav * 0.16));
     mw[v * 2] = Math.min(1, Math.max(0, z) / ALTITUDE);
     // (Its foot fades into the plain unevenly, so no rim shows: scene.ts.)
-    const f = Math.min(1, Math.max(0, (z + (noise(x / 11, y / 11, 12) - 0.5) * 2.4 - 0.2) / 3.2));
+    // (All the plain's where the surface meets it, so no line shows there; over the first few units up, unevenly.)
+    const f = Math.min(1, Math.max(0, z / (2.2 + noise(x / 11, y / 11, 12) * 2.6)));
     mw[v * 2 + 1] = 1 - f * f * (3 - 2 * f);
   }
   const index: number[] = [];

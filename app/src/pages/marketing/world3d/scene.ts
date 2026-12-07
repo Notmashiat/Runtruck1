@@ -773,6 +773,19 @@ export function createWorld3D(canvas: HTMLCanvasElement, world: World, opts: { d
   vCorner = aothin.x;
   vMeadow = meadow;
   #endif`,
+      ).replace(
+        '#include <shadowmap_vertex>',
+        `#include <shadowmap_vertex>
+  #if defined( STATIC ) && defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
+  // (A mountain looks up for its shadow from a little off its surface: its long, gentle slopes, nearly along the
+  // sun's rays on their far side, would otherwise shade themselves in the shadow's wide soft edge, a grey skirt
+  // round a foot the sun in fact reaches. Where its foot fades into the plain it looks as the plain does, so the
+  // two take the same shadow where they meet.)
+  if ( int( mat + 0.5 ) == MAT_ALP ) {
+    vec3 nb = normalize( mix( shadowWorldNormal, vec3( 0.0, 1.0, 0.0 ), meadow.y ) );
+    vDirectionalShadowCoord[ 0 ] = directionalShadowMatrix[ 0 ] * ( worldPosition + vec4( nb * ( directionalLightShadows[ 0 ].shadowNormalBias + 0.7 * ( 1.0 - meadow.y ) ), 0.0 ) );
+  }
+  #endif`,
       );
       sh.fragmentShader = `${head}uniform vec3 uAlbedo[${MATERIAL_COUNT}];
 uniform vec3 uGlow[${MATERIAL_COUNT}];
@@ -1009,7 +1022,7 @@ ${sh.fragmentShader}`
     // sideways, so that it keeps its form and colour.
     float nl = max( dot( normal, directionalLights[ 0 ].direction ), 0.0 );
     vec3 open = directionalLights[ 0 ].color * nl * BRDF_Lambert( material.diffuseColor );
-    reflectedLight.directDiffuse = max( reflectedLight.directDiffuse, open * uAlpFill.w );
+    reflectedLight.directDiffuse = max( reflectedLight.directDiffuse, open * uAlpFill.w * ( 1.0 - plainK ) );
     float side = 1.0 - clamp( normalize( vNormalW ).y, 0.0, 1.0 );
     reflectedLight.indirectDiffuse += material.diffuseColor * uAlpFill.rgb * ( 0.7 + 0.6 * side ) * ( 1.0 - plainK );
   }

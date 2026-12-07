@@ -145,7 +145,7 @@ const DAY: Theme = {
     curtainsky: { albedo: '#86b4ae', rough: 0.05, spec: 2.4 },
     golamp: { albedo: '#5dffb4', glow: '#3dffa2', strength: 1.2, rough: 0.3 },
     birch: { albedo: '#e6e2d8', rough: 0.85 }, scree: { albedo: '#b9cfac' }, scree2: { albedo: '#b9c1ac' }, firn: { albedo: '#dcdbd5' },
-    alp: { albedo: '#c4e2b4', rough: 1, spec: 0.25 }, alp2: { albedo: '#a6cf9c' }, talus: { albedo: '#c9cfb6' }, crag: { albedo: '#d0c9bc' },
+    alp: { albedo: '#c3e1bb', rough: 1, spec: 0.25 }, alp2: { albedo: '#a8d0a3' }, talus: { albedo: '#c9cfb6' }, crag: { albedo: '#d0c9bc' },
   },
 };
 
