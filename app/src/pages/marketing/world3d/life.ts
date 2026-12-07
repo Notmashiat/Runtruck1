@@ -252,7 +252,8 @@ const STANDS: Stand[] = [
   { at: [248, 373], yaw: Math.PI / 2, act: 'idle', off: 2 },
   { at: [276, 437], yaw: Math.PI / 2, act: 'point', off: 6 },
   ...pair(505, 692, 1.0, true, 6),
-  // The park's path, the port.
+  // The park's path (and a child on the lawn flying a kite: the park, above), the port.
+  { at: [496, 478], yaw: Math.atan2(0.447, 0.894), act: 'idle', off: 4 },
   ...pair(400, 449, 0, false, 3),
   ...pair(472, 452, 1.57, false, 9),
   ...pair(1070, 334, 0.7, true, 1),
@@ -812,6 +813,63 @@ export function createLife(host: LifeHost): Life {
     if (boxes) boxes.mesh.instanceMatrix.needsUpdate = true;
   };
 
+  // — the park: rowing boats on the pond, and a kite over the lawn —
+  // Two rowing boats go slowly round the pond (miniature.ts: the park's pond, about (400, 410)), each surging
+  // forward with its rower's stroke and easing between strokes, rocking a little; on the lawn east of it a child
+  // flies a kite in the brand's coral and mint, high downwind on its string, ducking and climbing in the gusts.
+  const POND = { x: 400, y: 410, rx: 21, ry: 13 };
+  const rowboat = rigged((o) => {
+    o.box(-1.7, -0.6, 0, 3.4, 1.2, 0.45, { top: 'deck', side: 'white' }, 0.25);
+    o.box(1.4, -0.32, 0.05, 0.6, 0.64, 0.38, 'white', 0.2);
+    o.box(-1.75, -0.62, 0.3, 3.5, 1.24, 0.1, 'wine');
+    // The rower on the middle thwart, facing aft, and the oars out over the water either side.
+    o.box(-0.2, -0.3, 0.45, 0.5, 0.6, 0.65, 'sun', 0.12);
+    o.blob(0.05, 0, 1.3, 0.2, 0.2, 0.22, 'skin', 1);
+    for (const sd of [-1, 1]) o.rod([0.3, sd * 0.55, 0.75], [-0.5, sd * 2.0, 0.05], 0.05, 'pallet', 4);
+  });
+  const BOATS = 4, boats2 = lean ? null : cast(rowboat, BOATS);
+  const kiteModel = rigged((o) => {
+    // A diamond across the wind: coral, a mint cross on it, and its tail of bows hanging below.
+    const m = new Matrix4().makeRotationX(Math.PI / 4).premultiply(new Matrix4().makeTranslation(0, 0, 0));
+    o.add(UNIT_BOX, m.clone().multiply(scaleM.makeScale(0.06, 1.7, 1.7)), 'brand');
+    o.add(UNIT_BOX, m.clone().multiply(scaleM.makeScale(0.1, 2.3, 0.14)), 'sun');
+    o.add(UNIT_BOX, m.clone().multiply(scaleM.makeScale(0.1, 0.14, 2.3)), 'sun');
+    for (let k = 0; k < 4; k++) {
+      o.rod([0, 0, -1.2 - k * 0.9], [0, 0.15 * (k % 2 ? 1 : -1), -2.1 - k * 0.9], 0.03, 'dark', 3);
+      o.box(-0.03, -0.22, -2.1 - k * 0.9, 0.06, 0.44, 0.16, k % 2 ? 'sun' : 'brand');
+    }
+  });
+  const kite = lean ? null : cast(kiteModel, 1);
+  const kiteLine = lean ? null : cast(rigged((o) => o.cylinder(0, 0, 0, 1, 1, 'dark', 1, 4)), 1);
+  const FLYER = { x: 496, y: 478 };
+  const movePark = (t: number) => {
+    if (boats2) {
+      for (let i = 0; i < BOATS; i++) {
+        // (A stroke every 2.4 s: a quick surge, then the glide. Two go round one way, two the other, inside them.)
+        const st = t / 2.4 + i * 0.37, surge = (st - Math.floor(st)), u = (t * 0.022 + i * 0.27 + 0.01 * Math.sin(surge * Math.PI * 2)) * TAU;
+        const dir = i % 2 ? -1 : 1, a = dir * u, r = i % 2 ? 0.58 : 0.95;
+        const x = POND.x + Math.cos(a) * POND.rx * r, y = POND.y + Math.sin(a) * POND.ry * r;
+        const yaw = Math.atan2(dir * Math.cos(a) * POND.ry, -dir * Math.sin(a) * POND.rx);
+        put(boats2.m, i, x, y, 0.02 + 0.04 * Math.sin(t * 1.7 + i), yaw, 1.3);
+      }
+      boats2.mesh.instanceMatrix.needsUpdate = true;
+    }
+    if (kite && kiteLine) {
+      // Downwind and high, wandering in a slow figure of eight, a gust now and then lifting it.
+      const g = Math.sin(t * 0.37) * 0.5 + Math.sin(t * 0.11 + 1) * 0.5;
+      const sx = Math.sin(t * 0.45) * 6, sz = Math.sin(t * 0.9) * 2.2 + g * 2;
+      const kx = FLYER.x + WIND[0] * 24 - WIND[1] * sx, ky = FLYER.y + WIND[1] * 24 + WIND[0] * sx, kz = 30 + sz;
+      put(kite.m, 0, kx, ky, kz, Math.atan2(WIND[1], WIND[0]) + Math.sin(t * 0.45) * 0.3, 1.7);
+      kite.mesh.instanceMatrix.needsUpdate = true;
+      const hx = FLYER.x + WIND[0] * 0.4, hy = FLYER.y + WIND[1] * 0.4, hz = 1.4, lm = kiteLine.m;
+      lm[0] = 0.035; lm[1] = 0; lm[2] = 0; lm[3] = 0;
+      lm[4] = kx - hx; lm[5] = kz - 1.5 - hz; lm[6] = ky - hy; lm[7] = 0;
+      lm[8] = 0; lm[9] = 0; lm[10] = 0.035; lm[11] = 0;
+      lm[12] = hx; lm[13] = hz; lm[14] = hy; lm[15] = 1;
+      kiteLine.mesh.instanceMatrix.needsUpdate = true;
+    }
+  };
+
   // — the container depot —
   const depot = depotOf();
   const tractors = cast(yardTractor(), 2), trailers = cast(yardTrailer(), 2), gate = cast(barrier(), 1);
@@ -1000,6 +1058,7 @@ export function createLife(host: LifeHost): Life {
       moveLifts(seconds);
       moveBirds(seconds);
       moveCranes(seconds);
+      movePark(seconds);
       moveDepot(seconds);
       night.update(seconds);
       story.update(seconds);
