@@ -60,6 +60,8 @@ export const MATERIALS = [
   // (scene.ts lights them in turn), its dark housing, and a marker post's reflector.)
   'wear', 'pave', 'iron', 'paint2',
   'sig1r', 'sig1a', 'sig1g', 'sig2r', 'sig2a', 'sig2g', 'sighead', 'reflector',
+  // (A vehicle's bright work, and its lamps that shine by day too: braking, and a turn signal.)
+  'chrome', 'stoplamp', 'signal',
 ] as const;
 export type MaterialName = (typeof MATERIALS)[number];
 export const M = Object.fromEntries(MATERIALS.map((m, i) => [m, i])) as Record<MaterialName, number>;
@@ -106,6 +108,8 @@ const DAY: Theme = {
     sig1r: { albedo: '#f05a3c', glow: '#ff5a3c', strength: 1.7 }, sig1a: { albedo: '#f2b84b', glow: '#ffbf4a', strength: 1.7 }, sig1g: { albedo: '#5fd6a4', glow: '#5fe6ae', strength: 1.7 },
     sig2r: { albedo: '#f05a3c', glow: '#ff5a3c', strength: 1.7 }, sig2a: { albedo: '#f2b84b', glow: '#ffbf4a', strength: 1.7 }, sig2g: { albedo: '#5fd6a4', glow: '#5fe6ae', strength: 1.7 },
     sighead: { albedo: '#263231', rough: 0.6 }, reflector: { albedo: '#f05a3c', rough: 0.3 },
+    chrome: { albedo: '#c9d2d3', rough: 0.14, spec: 2.4, coat: 1 },
+    stoplamp: { albedo: '#ff3b24', glow: '#ff2a14', strength: 1.1, rough: 0.3 }, signal: { albedo: '#ffab2e', glow: '#ff9a14', strength: 1.1, rough: 0.3 },
   },
 };
 
@@ -149,6 +153,8 @@ const NIGHT: Theme = {
     sig1r: { albedo: '#f05a3c', glow: '#ff5a3c', strength: 5.5 }, sig1a: { albedo: '#f2b84b', glow: '#ffbf4a', strength: 5 }, sig1g: { albedo: '#5fd6a4', glow: '#5fe6ae', strength: 4.6 },
     sig2r: { albedo: '#f05a3c', glow: '#ff5a3c', strength: 5.5 }, sig2a: { albedo: '#f2b84b', glow: '#ffbf4a', strength: 5 }, sig2g: { albedo: '#5fd6a4', glow: '#5fe6ae', strength: 4.6 },
     sighead: { albedo: '#0f1717', rough: 0.6 }, reflector: { albedo: '#f05a3c', glow: '#ff6a4a', strength: 0.5, rough: 0.3 },
+    chrome: { albedo: '#7f8c8e', rough: 0.14, spec: 2.4, coat: 1 },
+    stoplamp: { albedo: '#ff3b24', glow: '#ff3418', strength: 3.4, rough: 0.3 }, signal: { albedo: '#ffab2e', glow: '#ffa21c', strength: 3.0, rough: 0.3 },
   },
 };
 

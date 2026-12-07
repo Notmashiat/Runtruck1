@@ -363,10 +363,10 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
         w3 = createWorld3D(glCanvas, world, { dark: isDark(), lean: leanDevice() });
         if (w3) {
           mv = makeMovers(w3, world);
+          mv.night(isDark());
           exhaust = new Exhaust(w3.smoke);
           w3.nature(e.wild < 0 ? 1 : e.wild);
-          mv.trailer.show(true);
-          mv.tractor.show(true);
+          mv.rig.show(true);
           carShown.fill(-1);
           trainShown = -1;
           // (The world is shown once every program it can need is made, so none is made while it moves; or
@@ -388,7 +388,7 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
     glCanvas?.addEventListener('webglcontextrestored', build);
     // Day and night: the world is drawn in the new colours at once, in the same moment the page changes (so the
     // ink's picture of the page as it was, and the page under it, are each in their own theme throughout).
-    const themeWatch = new MutationObserver(() => { poke(); if (w3) { w3.theme(isDark()); draw(); } });
+    const themeWatch = new MutationObserver(() => { poke(); if (w3) { w3.theme(isDark()); mv?.night(isDark()); draw(); } });
     themeWatch.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
     // How far apart the tractor and its trailer start, to say how nearly coupled they are.
     const apart = journeyAt(0).tractor - journeyAt(0).trailer - HITCH;
@@ -831,8 +831,8 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
       poseRig(OUR_LANE, m.tractor, m.trailer, m.coupled, pose);
       const cab = pose.tractor, box = pose.trailer;
       if (mv) {
-        mv.tractor.place(cab.x, cab.y, cab.yaw);
-        mv.trailer.place(box.x, box.y, box.yaw);
+        // (As it drives: its wheels rolling and steering, its body on its springs, its lamps: movers.ts.)
+        mv.rig.drive(OUR_LANE, m.tractor, m.trailer, m.coupled, pose, e.lively ? dt : 0);
       }
       // The logo in the label: its small arrow is your truck and its large one the trailer, as far apart as those are.
       const gap = Math.round(Math.min(1, Math.max(0, (m.tractor - m.trailer - HITCH) / apart)) * 100) / 100;
@@ -964,12 +964,12 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
           // (Over the level crossing it rides up and over the deck on its wheels.)
           const axles = TRAFFIC_AXLES[TRAFFIC[i].model];
           deckPose(drive.x, drive.y, drive.yaw, axles[0], axles[1], tilt);
-          car.place(drive.x, drive.y, drive.yaw, tilt.lift, tilt.pitch);
+          m3.fleet.drive(i, drive.x, drive.y, drive.yaw, tilt.lift, tilt.pitch, e.lively ? dt : 0, c);
           // (Out on the road or waiting out of sight: changed only where it cannot be seen.)
           if (drive.shown !== carShown[i] && (carShown[i] < 0 || offScreen(drive.x, drive.y))) {
             carShown[i] = drive.shown;
             car.fade(1);
-            car.show(drive.shown > 0);
+            m3.fleet.show(i, drive.shown > 0);
           }
         });
         FORKLIFTS.forEach((sh, i) => {
