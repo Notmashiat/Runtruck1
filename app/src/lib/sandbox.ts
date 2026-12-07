@@ -8,8 +8,9 @@
 // written meanwhile. Off (the app as always) unless the demo turns it on.
 //
 // The website's own keys ('runtruck-landing-…', the landing's day or night)
-// are the visitor's choice about the website, not app data: they always use
-// the real storage.
+// and whether the ink runs when the theme changes ('runtruck-ink') are the
+// visitor's choices about this browser, not app data: they always use the
+// real storage.
 //
 // No imports: lib/account.ts reads this before anything else loads.
 
@@ -33,7 +34,7 @@ export const inSandbox = (): boolean => areas !== null;
 
 // Where a key of the browser's localStorage is kept now.
 export function localArea(key?: string): Storage {
-  return areas && !(key && key.startsWith('runtruck-landing-')) ? areas.local : localStorage;
+  return areas && !(key && (key.startsWith('runtruck-landing-') || key === 'runtruck-ink')) ? areas.local : localStorage;
 }
 
 // And sessionStorage.

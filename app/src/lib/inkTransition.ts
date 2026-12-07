@@ -250,10 +250,20 @@ function resize(v: Veil, w: number, h: number) {
   }
 }
 
+// A popup open over the page (as a modal: the website's live demo opens the
+// app's popups in place, inside it, where the ink reaches them like the rest).
+function modalOpen(): boolean {
+  try {
+    return Boolean(document.querySelector('dialog:modal'));
+  } catch {
+    return Boolean(document.querySelector('dialog[open]'));
+  }
+}
+
 // Whether a flood can run right now.
 function able(): boolean {
   return supported() && !prefersReducedMotion() && document.visibilityState === 'visible'
-    && readText(SWITCH_KEY) !== 'off' && slowRuns < 2 && !document.querySelector('dialog[open]') && build();
+    && readText(SWITCH_KEY) !== 'off' && slowRuns < 2 && !modalOpen() && build();
 }
 
 // Sizes both canvases to the window. Returns canvas pixels per CSS pixel, each way.
@@ -477,7 +487,7 @@ function tick(state: Run, now: number) {
   state.last = now;
   state.gaps.push(gap);
   // A dialog has opened: it lies over the page and the canvas in it, where the ink cannot reach. The ink ends here.
-  if (document.querySelector('dialog[open]')) { finish(state); return; }
+  if (modalOpen()) { finish(state); return; }
   // A device that cannot keep up gets a short flood rather than a long stutter.
   if (!state.rushed && state.gaps.length === 12 && middle(state.gaps.slice(3)) > VERY_SLOW) state.rate = hurried(state.flood.t, state.rate, GIVE_WAY);
   state.flood.t += Math.min(gap / 1000, MAX_STEP) * state.rate;
