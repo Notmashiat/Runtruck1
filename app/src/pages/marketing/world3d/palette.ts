@@ -62,6 +62,16 @@ export const MATERIALS = [
   'sig1r', 'sig1a', 'sig1g', 'sig2r', 'sig2a', 'sig2g', 'sighead', 'reflector',
   // (A vehicle's bright work, and its lamps that shine by day too: braking, and a turn signal.)
   'chrome', 'stoplamp', 'signal',
+  // (Houses: the shadow line between a wall's boards; brick and its joints; roof tiles and the line under each
+  // course; slate; and three more paints for their walls.)
+  'clap', 'brick', 'brickline', 'tile', 'tileline', 'slate', 'wallmint', 'wallsand', 'wallpeach',
+  // (A dock's roller door, dark in its white frame; an office's blind, drawn part way down behind the glass.)
+  'shutter', 'blind',
+  // (A warehouse's roof: a dark membrane. A house's roof in the brand's teal: matt, as tiles are, where the
+  // paint 'wine' would mirror the sun.)
+  'roofdeck', 'roofteal',
+  // (A room with its lamps on, seen through an office's glass: warm by day, glowing by night.)
+  'roomlit',
 ] as const;
 export type MaterialName = (typeof MATERIALS)[number];
 export const M = Object.fromEntries(MATERIALS.map((m, i) => [m, i])) as Record<MaterialName, number>;
@@ -110,6 +120,12 @@ const DAY: Theme = {
     sighead: { albedo: '#263231', rough: 0.6 }, reflector: { albedo: '#f05a3c', rough: 0.3 },
     chrome: { albedo: '#c9d2d3', rough: 0.14, spec: 2.4, coat: 1 },
     stoplamp: { albedo: '#ff3b24', glow: '#ff2a14', strength: 1.1, rough: 0.3 }, signal: { albedo: '#ffab2e', glow: '#ff9a14', strength: 1.1, rough: 0.3 },
+    clap: { albedo: '#cdc8bc' }, brick: { albedo: '#d9ae8c', rough: 0.9 }, brickline: { albedo: '#bd8f6e', rough: 0.9 },
+    tile: { albedo: '#d68f6c', rough: 0.85 }, tileline: { albedo: '#aa6649', rough: 0.9 }, slate: { albedo: '#3c5c60', rough: 0.95, spec: 0.5 },
+    wallmint: { albedo: '#cde6d6' }, wallsand: { albedo: '#f0dcb6' }, wallpeach: { albedo: '#f4ccb4' },
+    shutter: { albedo: '#465655', rough: 0.6 }, blind: { albedo: '#e9e2d0', rough: 0.9, spec: 0.4 },
+    roofdeck: { albedo: '#7b8886', rough: 0.9 }, roofteal: { albedo: '#1a6862', rough: 0.95, spec: 0.5 },
+    roomlit: { albedo: '#c9b98c', glow: '#ffd9a0', strength: 0.22, rough: 0.3, spec: 1.3 },
   },
 };
 
@@ -155,6 +171,12 @@ const NIGHT: Theme = {
     sighead: { albedo: '#0f1717', rough: 0.6 }, reflector: { albedo: '#f05a3c', glow: '#ff6a4a', strength: 0.5, rough: 0.3 },
     chrome: { albedo: '#7f8c8e', rough: 0.14, spec: 2.4, coat: 1 },
     stoplamp: { albedo: '#ff3b24', glow: '#ff3418', strength: 3.4, rough: 0.3 }, signal: { albedo: '#ffab2e', glow: '#ffa21c', strength: 3.0, rough: 0.3 },
+    clap: { albedo: '#4a5757' }, brick: { albedo: '#6c5b50', rough: 0.9 }, brickline: { albedo: '#57483f', rough: 0.9 },
+    tile: { albedo: '#a85a40', rough: 0.85 }, tileline: { albedo: '#7c4230', rough: 0.9 }, slate: { albedo: '#27474b', rough: 0.95, spec: 0.5 },
+    wallmint: { albedo: '#587068' }, wallsand: { albedo: '#6f6c5e' }, wallpeach: { albedo: '#7a655c' },
+    shutter: { albedo: '#232e2e', rough: 0.6 }, blind: { albedo: '#3b4444', glow: '#ffcf8a', strength: 0.5, rough: 0.9, spec: 0.4 },
+    roofdeck: { albedo: '#263130', rough: 0.9 }, roofteal: { albedo: '#1f635d', rough: 0.95, spec: 0.5 },
+    roomlit: { albedo: '#1b2a2c', glow: '#ffd08a', strength: 1.45, rough: 0.3, spec: 1.3 },
   },
 };
 

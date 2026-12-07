@@ -23,6 +23,7 @@
 
 import { along, alongInto, distanceAtTime, distanceTo, headingOfYaw, roundPath, smooth, timeAtDistance, type BendSpan, type Heading, type Path, type Place } from './world3d/path';
 import { bouldersOf, groveAt, heightAt, inFrom, slopeAt, terrainOf } from './world3d/models/terrain';
+import { BARE, FLIP, KINDS, LAST, PLOT, frontRuns, pick, planOf } from './world3d/models/houseplans';
 
 const UNIT = 5; // screen pixels per world unit, at a zoom of 1
 export const SIZE = 1000; // the world's width and depth, in world units
@@ -968,7 +969,38 @@ function building(x: number, y: number, w: number, d: number, h: number, every =
   }
   return tagged({ kind: 'building', x, y, w, d, h, every, crown }, [...out, ...standing(base, [], roof).slice(1)]);
 }
-const house = (x: number, y: number, roof: Mat): Box[] => tagged({ kind: 'house', x, y, mat: roof }, [B(x, y, 0, 12, 10, 6, 'white'), B(x - 0.6, y - 0.6, 6, 13.2, 11.2, 2.6, roof)]);
+// A house on its plot (world3d/models/houseplans.ts: its kind, 0 to KINDS - 1; whether it is turned over; `bare`,
+// the house alone, where there is no room for a plot; `last`, the last plot of its row; `look`, its colours;
+// `seed`, what is in its garden). Its boxes are what stands (walls, eaves, porch, shed, hedges: the drawer draws
+// the house itself, models/houses.ts); its flats, the drive and the path to the lane, and by night the pool of
+// light at its door; and with them its garden's trees and the car on its drive.
+function house(x: number, y: number, kind: number, o: { flip?: boolean; bare?: boolean; last?: boolean; look?: number; seed?: number } = {}): { boxes: Box[]; flats: Patch[] } {
+  const seed = o.seed ?? Math.round(x * 7 + y * 13), last = o.last === true;
+  const plan = planOf(kind, o.flip === true, o.bare === true, seed);
+  const tag: Tag = { kind: 'house', x, y, w: kind, s: (plan.flip ? FLIP : 0) | (plan.bare ? BARE : 0) | (last ? LAST : 0), h: o.look ?? Math.floor(pick(seed, 0) * 9), every: seed };
+  const own: Box[] = [];
+  for (const b of plan.blocks) {
+    if (b.open) { own.push(B(x + b.u - 0.35, y + b.v - 0.35, b.h, b.w + 0.7, b.d + 0.7, 0.42, 'white')); continue; }
+    own.push(B(x + b.u, y + b.v, 0, b.w, b.d, b.h, 'white'), B(x + b.u - 0.5, y + b.v - 0.5, b.h, b.w + 1, b.d + 1, 0.5, 'roof'));
+    if (b.porch) own.push(B(x + b.porch.u0, y + b.v + b.d, 3.4, b.porch.u1 - b.porch.u0, b.porch.d, 0.4, 'white'));
+  }
+  const flats: Patch[] = [];
+  const more: Box[] = [];
+  if (!plan.bare) {
+    const x0 = x + PLOT.u0, y0 = y + PLOT.v0, yf = y + PLOT.v1 - 0.9, wide = PLOT.u1 - PLOT.u0;
+    own.push(B(x0, y0, 0, wide, 0.95, 1.75, 'sun'), B(x0, y0 + 0.95, 0, 0.95, yf - y0, 1.55, 'sun'));
+    if (last) own.push(B(x0 + wide - 0.95, y0 + 0.95, 0, 0.95, yf - y0, 1.55, 'sun'));
+    if (plan.edge === 'hedge') for (const [r0, r1] of frontRuns(plan, last)) own.push(B(x + r0, yf, 0, r1 - r0, 0.85, 1.05, 'sun'));
+    if (plan.shed) own.push(B(x + plan.shed[0], y + plan.shed[1], 0, plan.shed[2], plan.shed[3], 2.5, 'pallet'));
+    if (plan.drive) flats.push({ kind: 'plaza', points: rect(x + plan.drive.u, y + plan.drive.v, plan.drive.w, PLOT.lane - plan.drive.v) });
+    flats.push({ kind: 'plaza', points: rect(x + plan.path.u - 0.75, y + plan.path.v, 1.5, PLOT.lane - plan.path.v) });
+    flats.push({ kind: 'glow', points: disc(x + plan.path.u, y + plan.path.v + 0.4, 3.4) });
+    for (const [u, v, s] of plan.tree) more.push(...tree(x + u, y + v, s));
+    for (const [u, v, s] of plan.bush) more.push(...bush(x + u, y + v, s));
+    if (plan.car) more.push(...placed(car((['white', 'wine', 'sun', 'panel', 'roof', 'glass'] as Mat[])[Math.floor(pick(seed, 13) * 6)]), x + plan.car[0], y + plan.car[1], pick(seed, 14) < 0.5 ? 'y' : '-y', 'car'));
+  }
+  return { boxes: [...tagged(tag, own), ...more], flats };
+}
 
 // Fields: stripes of crops, running along x or y.
 function field(x: number, y: number, w: number, d: number, kinds: Flat[], along: 'x' | 'y', every = 8): Patch[] {
@@ -1617,10 +1649,9 @@ export function buildWorld(): World {
   // Reno: the distribution centre, two rigs at its docks, the solar farm.
   add(...building(550, 236, 90, 64, 15, 30));
   for (let x = 556; x < 636; x += 13) {
-    add(...tagged({ kind: 'dock', x, y: 300 }, [B(x, 300, 0, 7, 0.4, 7.5, 'dark')]), B(x + 3, 304.4, 8.6, 1, 0.3, 0.5, 'lamp'));
+    add(...tagged({ kind: 'dock', x, y: 300 }, [B(x, 300, 0, 7, 0.4, 7.5, 'dark')]), B(x + 3, 304.4, 9.58, 1, 0.3, 0.45, 'lamp'));
     flats.push({ kind: 'glow', points: rect(x - 1, 300.6, 9, 9, 0.05) });
   }
-  add(B(552, 300.4, 8.5, 86, 4, 0.8, 'sun'));
   flats.push({ kind: 'plaza', points: rect(548, 300.4, 92, 23.6) }, ...[553, 566, 579, 592, 605, 618, 631].map((x): Patch => ({ kind: 'paint2', points: rect(x - 0.3, 301, 0.6, 15) })));
   add(...placed(RIG, 572, 313, 'y', 'rig'), ...placed(RIG, 598, 313, 'y', 'rig'));
   add(...tagged({ kind: 'crates', x: 604, y: 302 }, [B(604, 302, 0, 4, 4, 2.4, 'pallet'), B(604, 302, 2.4, 4, 4, 2.4, 'pallet'), B(610, 302, 0, 4, 4, 2.4, 'pallet')]));
@@ -1634,13 +1665,23 @@ export function buildWorld(): World {
   add(...tree(452, 300, 0.8), ...tree(412, 302, 0.8), ...tree(350, 300, 0.7));
 
   // The suburb west of the highway.
-  for (let x = 130; x <= 270; x += 28) for (let y = 360; y <= 520; y += 32) {
-    add(...house(x, y, (x + y) % 3 === 0 ? 'wine' : 'roof'));
-    add(...tree(x + 18, y + 4, 0.7));
+  // Six rows of plots, each row along a paved lane that runs out to the pavement by the highway; every plot a
+  // lawn inside its hedges, with a house of one of six kinds, turned one way or the other, no two neighbours in
+  // the same colours. (A footpath runs behind the first row.)
+  for (let j = 0; j < 6; j++) {
+    const y = 360 + j * 32;
+    flats.push({ kind: 'pasture', points: rect(130 + PLOT.u0, y + PLOT.v0, 6 * 28, PLOT.v1 - PLOT.v0) }, { kind: 'plaza', points: rect(130 + PLOT.u0, y + PLOT.lane, 6 * 28, PLOT.laneWide) });
+    for (let i = 0; i < 6; i++) {
+      const h = house(130 + i * 28, y, (i * 5 + j * 2 + (j >> 1)) % KINDS, { flip: (i + j * 3) % 4 === 1 || (i * 7 + j) % 5 === 2, last: i === 5, look: (i * 4 + j * 7 + (i >> 1)) % 9, seed: i * 31 + j * 17 + 5 });
+      add(...h.boxes);
+      flats.push(...h.flats);
+    }
   }
+  flats.push({ kind: 'plaza', points: rect(130 + PLOT.u1 + 5 * 28, 350.4, 2.9, 360 + 5 * 32 + PLOT.lane + PLOT.laneWide - 350.4) }, { kind: 'plaza', points: rect(130 + PLOT.u0, 350.4, 6 * 28, 2.4) });
 
   const keep: Rect[] = []; // ground kept clear of trees
   keep.push([358, 380, 84, 62], [326, 444, 250, 8], [468, 352, 8, 196]);
+  keep.push([130 + PLOT.u0, 350, 6 * 28 + 3, 360 + 5 * 32 + PLOT.lane + PLOT.laneWide - 350]);
   // The city park, between downtown and the yard: a pond, a bandstand, paths and trees.
   // (The pond is cut out of the lawn, and a bank of sand runs round it, over the water's very edge. The lawn's
   // hole is the bank's own outline: the two meet edge to edge and never lie one over the other, where their thin
@@ -1746,7 +1787,7 @@ export function buildWorld(): World {
     add(...tagged(wheel, [B(1166 + Math.cos(a) * 11.5 - 1.3, 583, 17.2 + Math.sin(a) * 11.5 - 1.3, 2.6, 2.6, 2.6, BRIGHT[i % 4])]));
   }
   // A seaside row south of the pier.
-  [[1066, 612, 'wine'], [1066, 632, 'pallet'], [1066, 652, 'glass'], [1066, 672, 'sun']].forEach(([x, y, roof]) => add(...house(x as number, y as number, roof as Mat)));
+  [[1066, 612, 5, 2], [1066, 632, 3, 5], [1066, 652, 1, 6], [1066, 672, 0, 0]].forEach(([x, y, kind, look], i) => add(...house(x, y, kind, { bare: true, flip: i % 2 === 1, look }).boxes));
 
   // Out at sea: an island with a cabin, boats under sail, a liner, turbines, and a very large duck.
   flats.push({ kind: 'sand', points: island });
@@ -1836,7 +1877,7 @@ export function buildWorld(): World {
   ground2('pasture', -150, 410, 140, 110);
   for (let i = 0; i < 4; i++) add(...tagged({ kind: 'silo', x: -58 + i * 10, y: 556 }, [B(-58 + i * 10, 556, 0, 8, 8, 24, 'white', 'roof')]));
   add(...tagged({ kind: 'elevator', x: -60, y: 544, w: 42, d: 10, h: 30 }, [B(-60, 544, 0, 42, 10, 30, 'white', 'roof')]), ...tagged({ kind: 'shed', x: -74, y: 560 }, [B(-74, 560, 0, 12, 4, 3, 'dark')]), ...tagged({ kind: 'barn', x: -108, y: 470, w: 22, d: 16, h: 9, s: 1 }, [B(-108, 470, 0, 22, 16, 9, 'pallet'), B(-109, 469, 9, 24, 18, 3, 'dark'), B(-98, 486, 0, 6, 0.4, 6, 'white')]));
-  add(...house(-70, 478, 'wine'), ...tagged({ kind: 'watertower', x: -19, y: 529, h: 12 }, [B(-24, 524, 0, 1, 1, 12, 'dark'), B(-15, 524, 0, 1, 1, 12, 'dark'), B(-24, 533, 0, 1, 1, 12, 'dark'), B(-15, 533, 0, 1, 1, 12, 'dark'), B(-26, 522, 12, 14, 14, 7, 'white', 'roof')]));
+  add(...house(-70, 478, 4, { bare: true, look: 0 }).boxes, ...tagged({ kind: 'watertower', x: -19, y: 529, h: 12 }, [B(-24, 524, 0, 1, 1, 12, 'dark'), B(-15, 524, 0, 1, 1, 12, 'dark'), B(-24, 533, 0, 1, 1, 12, 'dark'), B(-15, 533, 0, 1, 1, 12, 'dark'), B(-26, 522, 12, 14, 14, 7, 'white', 'roof')]));
   for (let i = 0; i < 11; i++) {
     const x = -140 + rand2() * 118, y = 416 + rand2() * 46, along = rand2() < 0.5, c = pick(['white', 'dark', 'pallet'] as Mat[]);
     add(...tagged({ kind: 'cow', x: x + (along ? 1.5 : 0.7), y: y + (along ? 0.7 : 1.5), heading: along ? 'x' : 'y', mat: c }, [B(x, y, 0.6, along ? 3 : 1.4, along ? 1.4 : 3, 1.3, c), B(x + (along ? 2.8 : 0.3), y + (along ? 0.3 : 2.8), 1, 0.9, 0.9, 1.1, c)]));
