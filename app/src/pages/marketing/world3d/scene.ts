@@ -313,13 +313,14 @@ vec3 kyEarth( vec2 gp, float gw, float worn, float lush ) {
   // Faint paths where people walk: a thread of trodden ground winding across the open land, here and there.
   float pn = texture2D( uNoise, gp / 97.0 + vec2( 0.53, 0.29 ) ).g;
   float pd = abs( pn - 0.5 ) / max( fwidth( pn ), 1e-6 ) * gw;
-  float path = ( 1.0 - smoothstep( 0.25, 0.7 + gw, pd + ( kyNoise( gp * 0.9 ) - 0.5 ) * 0.3 ) ) * smoothstep( 0.5, 0.66, texture2D( uNoise, gp / 420.0 + 0.71 ).r ) * ( 1.0 - lush );
-  g = mix( g, uAlbedo[ MAT_SAND ] * ( 1.0 + grain ), path * 0.42 );
+  float path = ( 1.0 - smoothstep( 0.2, 1.5 + gw, pd + ( kyNoise( gp * 0.6 ) - 0.5 ) * 0.6 ) ) * smoothstep( 0.56, 0.7, texture2D( uNoise, gp / 420.0 + 0.71 ).r ) * ( 1.0 - lush );
+  path *= 0.6 + 0.4 * kyNoise( gp * 0.35 + 2.0 );
+  g = mix( g, mix( g, uAlbedo[ MAT_SAND ], 0.6 ) * ( 1.0 + grain ), path * 0.3 );
   // Worn ground: gravel and dust, its edge ragged; at its strongest, trodden earth (a cart's tracks).
-  float wv = worn + ( texture2D( uNoise, gp / 9.0 + 0.3 ).g - 0.5 ) * 0.42 + ( kyNoise( gp * 1.7 ) - 0.5 ) * 0.22;
-  float gravel = smoothstep( 0.28, 0.5, wv );
+  float wv = worn + ( texture2D( uNoise, gp / 9.0 + 0.3 ).g - 0.5 ) * 0.42 + ( kyNoise( gp * 0.6 ) - 0.5 ) * 0.22;
+  float gravel = smoothstep( 0.22, 0.56, wv );
   float pebbles = ( kyNoise( gp * 5.7 + 2.0 ) - 0.5 ) * 0.16 * kySeen( 0.2, gw ) + ( kyNoise( gp * 2.1 + 9.0 ) - 0.5 ) * 0.08 * kySeen( 0.5, gw );
-  vec3 grit = mix( uAlbedo[ MAT_PLAZA ], uAlbedo[ MAT_SAND ], 0.18 + 0.2 * n3 ) * ( 1.0 + pebbles );
+  vec3 grit = mix( uAlbedo[ MAT_PLAZA ], uAlbedo[ MAT_SAND ], 0.08 + 0.14 * n3 ) * ( 1.02 + pebbles );
   g = mix( g, grit, gravel * 0.8 );
   float earth = smoothstep( 0.8, 0.97, worn + ( kyNoise( gp * 1.1 + 6.0 ) - 0.5 ) * 0.12 );
   g = mix( g, uAlbedo[ MAT_SOIL ] * ( 0.94 + 0.1 * n3 + pebbles * 0.6 ), earth * 0.55 );
@@ -913,14 +914,14 @@ ${sh.fragmentShader}`
       float margin = clamp( min( r.z - r.x, r.w - r.y ) * 0.2, 0.5, mi == MAT_PLAZA ? 4.5 : 3.5 );
       if ( d < margin * 2.2 ) {
         float gw = max( fwidth( gp.x ), fwidth( gp.y ) );
-        float wob = ( texture2D( uNoise, gp / 11.0 + 0.3 ).g - 0.5 ) * margin * 0.9 + ( kyNoise( gp * 0.7 + 4.0 ) - 0.5 ) * margin * 0.45;
+        float wob = ( texture2D( uNoise, gp / 13.0 + 0.3 ).g - 0.5 ) * margin * 0.9 + ( kyNoise( gp * 0.28 + 4.0 ) - 0.5 ) * margin * 0.5;
         // (A yard's last slabs: some whole, some broken off, each slab its own.)
-        if ( mi == MAT_PLAZA ) wob += ( kyHash( floor( gp / 6.0 ) ) - 0.5 ) * margin * 0.7 * ( 1.0 - smoothstep( 0.0, 6.0, d ) );
-        float keep = smoothstep( 0.42, 0.62, ( d + wob ) / margin ) * smoothstep( 0.0, margin * 0.35, d );
+        if ( mi == MAT_PLAZA ) wob += ( kyHash( floor( gp / 6.0 ) ) - 0.5 ) * margin * 0.25 * ( 1.0 - smoothstep( 0.0, 6.0, d ) );
+        float keep = smoothstep( 0.3, 0.75, ( d + wob ) / margin ) * smoothstep( 0.0, margin * 0.35, d );
         vec3 earth = kyEarth( gp, gw, occ.b, occ.a );
         // (Dust over the slabs near the edge; the lawn thinning toward it.)
         float near = 1.0 - smoothstep( 0.0, margin * 2.0, d + wob * 0.6 );
-        if ( mi == MAT_PLAZA ) diffuseColor.rgb = mix( diffuseColor.rgb, mix( uAlbedo[ MAT_SAND ], uAlbedo[ MAT_PLAZA ], 0.75 ) * 1.02, near * 0.45 );
+        if ( mi == MAT_PLAZA ) diffuseColor.rgb = mix( diffuseColor.rgb, mix( uAlbedo[ MAT_SAND ], uAlbedo[ MAT_PLAZA ], 0.85 ) * 1.03, near * 0.45 );
         else diffuseColor.rgb = mix( diffuseColor.rgb, earth, near * 0.3 );
         diffuseColor.rgb = mix( earth, diffuseColor.rgb, keep );
       }
