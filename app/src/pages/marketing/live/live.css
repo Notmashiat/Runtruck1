@@ -1,7 +1,7 @@
 /* The live demo beside the journey (LiveScreens.tsx, LiveApp.tsx): Kyngpyn
    itself on a pane of glass. Sized from the page's design unit like the
    other panels (the frame is the journey's .jw-shot; the app inside is drawn
-   1368 px wide and scaled to it). */
+   912 px wide, LiveApp.tsx DESIGN_W, and scaled to it). */
 
 /* — the glass — translucent, the world soft behind it, a fine light edge and a soft shadow. */
 .hm .lv-glass {
@@ -58,13 +58,25 @@
   --ui-muted: #4f5d5a;
 }
 
+/* Its popups (dialogs, the planner's load sheet, menus) stay solid: they open over the page, and words over
+   words through glass would not read. The app's own solid colours are taken where the page's glass does not
+   reach yet (custom properties are resolved where they are declared). */
+.lv-scaled {
+  --lv-solid-card: var(--ui-card); --lv-solid-thead: var(--ui-thead); --lv-solid-expand: var(--ui-expand);
+  --lv-solid-island: var(--ui-island-bg); --lv-solid-filter: var(--ui-filter-bg); --lv-solid-bg: var(--ui-bg);
+}
+.lv-page :is(dialog, [role="dialog"], [role="menu"], [role="listbox"], [popover], .rp-sheet) {
+  --ui-card: var(--lv-solid-card); --ui-thead: var(--lv-solid-thead); --ui-expand: var(--lv-solid-expand);
+  --ui-island-bg: var(--lv-solid-island); --ui-filter-bg: var(--lv-solid-filter); --ui-bg: var(--lv-solid-bg);
+}
+
 /* — the page, drawn at the app's width and scaled into the frame — */
 .lv-box { position: absolute; inset: 0; overflow: hidden; }
 .lv-scaled { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 /* (Its transform also makes it the box the demo's popups are placed in: they open over the demo only.) */
 .lv-view { position: absolute; inset: 0; overflow: hidden; }
 .hm .lv-page {
-  width: 1368px; min-height: 100%; box-sizing: border-box; overflow: visible; flex: none;
+  width: var(--lv-w, 912px); min-height: 100%; box-sizing: border-box; overflow: visible; flex: none;
   padding: 14px 16px 24px;
   font: 400 14px/1.5 "Inter", system-ui, sans-serif; letter-spacing: normal; color: var(--ui-text);
   text-align: left;

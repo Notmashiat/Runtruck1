@@ -10,7 +10,7 @@
 // - LiveSlot is one page: its own router in memory (IsolatedRouter), drawn
 //   at the app's width and scaled to the panel, cropped to the part in view
 //   (panels.ts), with the pointer that shows what is pressed (director.ts).
-import { Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { Suspense, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { AppShellProvider, useAppShell } from '../../../context/AppShellContext';
 import { ErrorBoundary } from '../../../components/ErrorBoundary';
@@ -173,8 +173,11 @@ function DemoRoutes({ home }: { home: string }) {
   );
 }
 
-// The app is drawn at this width (a laptop's) and scaled to the panel.
-export const DESIGN_W = 1368;
+// The app is drawn at this width and scaled to the panel: the width the
+// pictures that were here before showed it at (1368 px pictures of the app
+// at 1.5 times its size: its 14 px words are 15 px tall capitals in them),
+// so its words read as they did there.
+export const DESIGN_W = 912;
 // On a phone the page is shown larger than the panel, so its words can be read.
 const PHONE_ZOOM = 1.9;
 const phone = () => typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 60rem)').matches;
@@ -284,7 +287,7 @@ export function LiveSlot({ spec, on, reduced, replay, onPlaying }: SlotProps) {
   return (
     <div className="lv-box" ref={box} onClickCapture={keepIn} onAuxClick={keepIn}>
       {size.k > 0 && (
-        <div className="lv-scaled" ref={scaled} style={{ width: size.w, height: size.h, transform: `scale(${size.k})` }}>
+        <div className="lv-scaled" ref={scaled} style={{ width: size.w, height: size.h, transform: `scale(${size.k})`, '--lv-w': `${DESIGN_W}px` } as CSSProperties}>
           <div className="lv-view" ref={view}>
             <IsolatedRouter path={spec.path}>
               <div className="ui-main lv-page" ref={pageEl} data-live-app="">

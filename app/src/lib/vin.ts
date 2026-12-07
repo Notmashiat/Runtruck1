@@ -2,6 +2,8 @@
 // free VIN service (NHTSA vPIC) for the make, model and year; only the VIN is
 // sent. The site's security settings allow that one address (vercel.json).
 
+import { inSandbox } from './sandbox';
+
 export const VIN_SERVICE = 'https://vpic.nhtsa.dot.gov/api/vehicles/DecodeVinValues';
 
 // What is wrong with a VIN as typed, or null when it looks right.
@@ -38,6 +40,8 @@ export function readDecoded(json: unknown): Decoded | null {
 export async function decodeVin(vin: string): Promise<Decoded | { error: string }> {
   const problem = vinProblem(vin);
   if (problem) return { error: problem };
+  // (The website's live demo asks no outside service.)
+  if (inSandbox()) return { error: 'The VIN is not looked up in the live demo: type the make, model and year.' };
   try {
     const res = await fetch(`${VIN_SERVICE}/${encodeURIComponent(vin.trim().toUpperCase())}?format=json`);
     if (!res.ok) return { error: 'The VIN service did not answer. Try again, or type the make, model and year.' };

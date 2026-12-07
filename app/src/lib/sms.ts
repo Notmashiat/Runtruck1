@@ -1,5 +1,6 @@
 import type { Settings } from '../data/settings';
 import { getSettings } from './settingsStore';
+import { inSandbox } from './sandbox';
 
 // Texting through the company's own provider (Settings › Integrations, release
 // 1.21). The message goes out from Kyngpyn's server function (api/sms.ts),
@@ -23,6 +24,8 @@ export function e164(phone: string): string {
 
 // Sends one text. Resolves to null when it went out, or to what went wrong.
 export async function sendText(to: string, body: string, i: Integrations = getSettings().integrations): Promise<string | null> {
+  // (The website's live demo sends nothing.)
+  if (inSandbox()) return 'Texts are not sent from the live demo.';
   if (!twilioConnected(i)) return 'Please connect to a provider.';
   const number = e164(to);
   if (!number) return 'The driver’s phone number is missing or not valid.';

@@ -2,10 +2,11 @@
 // PANELS, by key): which page of the app, at what address, which part of it
 // is in view, and what the demo's pointer presses there (director.ts).
 //
-// The page is drawn 1368 px wide (the app at a laptop's width, as the
-// pictures that were here before showed it) and made smaller to fit the
-// panel; `h` is how tall a part of it is in view, `top` the element whose
-// top is put at the top of the view (and `pad` px above it).
+// The page is drawn 912 px wide (as the pictures that were here before
+// showed it, 1368 px pictures at 1.5 times the size) and made smaller to fit the
+// panel; `h` is the panel's height for a 1368 wide panel (its shape, as the
+// pictures had it), `top` the element whose top is put at the top of the
+// view (and `pad` px above it).
 
 // Something on the page, found as it is: the first element matching `sel`
 // (whose text includes `text`, when given).
