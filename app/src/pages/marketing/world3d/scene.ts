@@ -49,7 +49,9 @@ import { waterMaterial, waterTime } from './water';
 // `moving`: the camera is travelling, another such moment.)
 // The picture is drawn `w` by `h` CSS pixels at the drawing's own pixel ratio (World3D.ratio): the page shows the
 // canvas exactly that many of its pixels large (see canvasPixels), and moves the camera by whole pixels of it.
-export interface View3D { tx: number; ty: number; z: number; w: number; h: number; ox: number; oy: number; dpr: number; seconds?: number; covered?: boolean; moving?: boolean }
+// (`every`: how many of the screen's refreshes the page draws one frame in, for the quality governor: 2 while it
+// draws every other one, which is not a slow frame.)
+export interface View3D { tx: number; ty: number; z: number; w: number; h: number; ox: number; oy: number; dpr: number; seconds?: number; covered?: boolean; moving?: boolean; every?: number }
 
 // The canvas's own pixels for `css` CSS pixels at the drawing's ratio (the page sizes the canvas on the screen by
 // the same rule, so that each pixel drawn is a whole block of the screen's).
@@ -1581,7 +1583,7 @@ ${sh.fragmentShader}`
     const { w, h } = view;
     if (!w || !h) return;
     const now = performance.now();
-    governor.frame(now);
+    governor.frame(now, view.every ?? 1);
     fadeShadow(fadedAt ? Math.min(0.1, (now - fadedAt) / 1000) / SHADOW_FADE : 1);
     fadedAt = now;
     if (!next.decided) decide(view);

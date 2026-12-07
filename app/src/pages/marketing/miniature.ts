@@ -29,8 +29,8 @@ const UNIT = 5; // screen pixels per world unit, at a zoom of 1
 export const SIZE = 1000; // the world's width and depth, in world units
 const COS = Math.cos(Math.PI / 6);
 
-// All of the world a screen can ever show, whatever its size and wherever the truck is: a rectangle on the
-// screen, so given across it (u = x - y) and down it (v = x + y). The drawing is exactly this big.
+// The rectangle of the world that is laid out: on the screen, so given across it (u = x - y) and down it
+// (v = x + y). What is kept of it, and drawn, is only what a screen can ever show (SEEN, below).
 const VIEW = { u0: -660, u1: 1340, v0: 170, v1: 2170 };
 // (And how far past that the ground goes on, all round.)
 const BEYOND = 1600;
@@ -408,6 +408,16 @@ export function cameraAt(units: number): number {
     weight += w;
   }
   return sum / weight;
+}
+// How far out the camera may be at a moment of the journey (1: all the way out, as the page opens; 0: in): out
+// only where the page opens, with your truck at home, and less the further down the road the camera is (by
+// FAR_REACH units of it, not at all). So the world seen from far off is only ever the world about home.
+const FAR_REACH = 60;
+let cameraHome = NaN;
+export function farShare(units: number): number {
+  if (cameraHome !== cameraHome) cameraHome = cameraAt(0);
+  const t = Math.min(1, Math.abs(cameraAt(units) - cameraHome) / FAR_REACH);
+  return 1 - t * t * (3 - 2 * t);
 }
 export function journeyAt(units: number): Moment {
   const u = Math.min(UNITS, Math.max(0, units));
@@ -941,6 +951,67 @@ const quayDrop = (y: number) => {
 
 // — the world —
 
+// — what a screen can ever show —
+//
+// The camera holds one point of the world (the road where your truck is: cameraAt) at one place on the screen,
+// and shows the world at one of two scales: zoomed in along the whole journey, and zoomed out at its start, under
+// the page's opening (and every scale between the two there, as the page scrolls from one to the other). So all
+// a screen can ever show is a frame about that point: so far to its left, its right, above and below it, in the
+// drawing's own pixels at a scale of 1. FRAMES are the frames the world is kept for, three shapes of window
+// each: a wide, short one (to 32:9), an ordinary one (16:9 to square) and a tall, narrow one (a phone or a tablet
+// held upright). A window that would show more than any of them is shown the world a little larger instead
+// (leastScale: JourneyWorld.tsx), so no screen ever sees past what is kept. [left, right, up, down]
+export const FRAMES: Record<'near' | 'far', [number, number, number, number][]> = {
+  near: [[760, 1680, 350, 490], [350, 950, 580, 810], [550, 550, 960, 1040]],
+  far: [[1320, 2560, 560, 780], [620, 1700, 1030, 1440], [810, 810, 1480, 1600]],
+};
+// The least scale at which a window `w` by `h` px, holding the camera's point at (fx, fy) in it, shows nothing
+// outside the frames of that kind.
+export function leastScale(kind: 'near' | 'far', w: number, h: number, fx: number, fy: number): number {
+  let least = Infinity;
+  for (const f of FRAMES[kind]) least = Math.min(least, Math.max(fx / f[0], (w - fx) / f[1], fy / f[2], (h - fy) / f[3]));
+  return least;
+}
+// Where that is on the ground: every frame about every point the camera holds, a margin wider all round (what
+// stands just outside a frame and leans into it, or throws its shadow in; the camera rounding a corner). Kept as
+// a grid of cells across VIEW (u = x - y, v = x + y); `has` says whether a rectangle of it touches any of that.
+const SEEN_CELL = 16, SEEN_MARGIN = 56;
+export interface Seen { u0: number; u1: number; v0: number; v1: number; cells: number; has(u0: number, v0: number, u1: number, v1: number): boolean }
+let seenWas: Seen | null = null;
+export function seenArea(): Seen {
+  if (seenWas) return seenWas;
+  const nu = Math.ceil((VIEW.u1 - VIEW.u0) / SEEN_CELL), nv = Math.ceil((VIEW.v1 - VIEW.v0) / SEEN_CELL);
+  const grid = new Uint8Array(nu * nv);
+  const cu = (u: number) => Math.min(nu - 1, Math.max(0, Math.floor((u - VIEW.u0) / SEEN_CELL)));
+  const cv = (v: number) => Math.min(nv - 1, Math.max(0, Math.floor((v - VIEW.v0) / SEEN_CELL)));
+  const p: Place = { x: 0, y: 0, yaw: 0 };
+  // (The frames at a moment of the journey: the near ones, or, as far out as the camera may be there, the far
+  // ones and every one between: a frame grows by equal ratios as the camera goes out.)
+  const stamp = (units: number) => {
+    alongInto(OUR_LANE, Math.min(ROUTE_LENGTH, Math.max(0, cameraAt(units))), p);
+    const u = p.x - p.y, v = p.x + p.y, out = farShare(units);
+    FRAMES.near.forEach((near, k) => {
+      const far = FRAMES.far[k], at = (i: number) => near[i] * (far[i] / near[i]) ** out;
+      const a0 = cu(u - at(0) / (COS * UNIT) - SEEN_MARGIN), a1 = cu(u + at(1) / (COS * UNIT) + SEEN_MARGIN);
+      const b0 = cv(v - at(2) / (UNIT / 2) - SEEN_MARGIN), b1 = cv(v + at(3) / (UNIT / 2) + SEEN_MARGIN);
+      for (let j = b0; j <= b1; j++) grid.fill(1, j * nu + a0, j * nu + a1 + 1);
+    });
+  };
+  for (let units = 0; units <= UNITS + 8; units += 4) stamp(units);
+  let a0 = nu, a1 = -1, b0 = nv, b1 = -1, cells = 0;
+  for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) if (grid[j * nu + i]) { cells++; a0 = Math.min(a0, i); a1 = Math.max(a1, i); b0 = Math.min(b0, j); b1 = Math.max(b1, j); }
+  seenWas = {
+    u0: VIEW.u0 + a0 * SEEN_CELL, u1: VIEW.u0 + (a1 + 1) * SEEN_CELL, v0: VIEW.v0 + b0 * SEEN_CELL, v1: VIEW.v0 + (b1 + 1) * SEEN_CELL, cells,
+    has(u0, v0, u1, v1) {
+      if (u1 < VIEW.u0 || u0 > VIEW.u1 || v1 < VIEW.v0 || v0 > VIEW.v1) return false;
+      const i0 = cu(u0), i1 = cu(u1), j1 = cv(v1);
+      for (let j = cv(v0); j <= j1; j++) for (let i = i0; i <= i1; i++) if (grid[j * nu + i]) return true;
+      return false;
+    },
+  };
+  return seenWas;
+}
+
 export interface World {
   // Everything that stands, each box marked `nature` if it is nature (what grows, the hills, and whatever stands
   // on a hill): behind the page's opening the world is shown without it.
@@ -948,7 +1019,7 @@ export interface World {
   // What lies flat on the ground.
   flats: Patch[];
   turbines: Pt[];
-  // The rectangle of the world a screen can show, on the screen at a zoom of 1 (px, from iso).
+  // The rectangle of the world a screen can show (seenArea), on the screen at a zoom of 1 (px, from iso).
   minX: number; minY: number; width: number; height: number;
   // The same on the ground: the corners of the world, as [x, y].
   ground: [number, number][];
@@ -1570,7 +1641,8 @@ function streetFurniture(paths: [Pt[], boolean][], junctions: Junction[], boxes:
   return { boxes: out, flats: paint };
 }
 
-export function buildWorld(): World {
+// (`whole`: for the bench only, all that is laid out, nothing cut away: to compare with what is kept.)
+export function buildWorld(whole = false): World {
   const boxes: Box[] = [];
   const add = (...bs: Box[]) => boxes.push(...bs);
   const flats: Patch[] = [];
@@ -2103,17 +2175,34 @@ export function buildWorld(): World {
 
   // (What grows, the hills, and whatever stands on a hill are nature: the page's opening shows the world without them.)
   const wild = (b: Box): boolean => b.nature === true || b.mat === 'hill' || (b.on ? wild(b.on.base) : false);
-  // (Only what a screen can show: the rest is never drawn.)
-  const seen = boxes.filter((b) => inView(b.x + b.w / 2, b.y + b.d / 2, 70)).map((b) => (wild(b) && !b.nature ? { ...b, nature: true } : b));
+  // Only what a screen can ever show is kept (seenArea): the rest is never built, held or drawn. A thing is kept
+  // whole, if any part of it shows: its footprint, as far up the screen as it is tall, and as far round as its
+  // shadow can reach.
+  const area: Seen = whole ? { ...VIEW, cells: 0, has: () => true } : seenArea();
+  const shows = (b: Box) => {
+    const tall = Math.max(0, b.z + b.h);
+    return area.has(b.x - b.y - b.d - tall, b.x + b.y - 3 * tall, b.x + b.w - b.y + tall, b.x + b.w + b.y + b.d + tall);
+  };
+  const kept = new Set<Tag>();
+  // (A wind turbine's tower always: its rotor turns on it, wherever it is.)
+  for (const b of boxes) if (b.tag && !kept.has(b.tag) && (b.tag.kind === 'turbine' || shows(b))) kept.add(b.tag);
+  const seen = boxes.filter((b) => (b.tag ? kept.has(b.tag) : shows(b))).map((b) => (wild(b) && !b.nature ? { ...b, nature: true } : b));
+  // (And of what lies flat, whatever reaches into it.)
+  const lies = (f: Patch) => {
+    let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
+    for (const [x, y] of f.points) { u0 = Math.min(u0, x - y); u1 = Math.max(u1, x - y); v0 = Math.min(v0, x + y); v1 = Math.max(v1, x + y); }
+    return area.has(u0, v0, u1, v1);
+  };
+  const lying = flats.filter(lies);
 
   // The drawing is the rectangle of the world a screen can show, and the ground fills it: there is no edge to see.
-  const minX = VIEW.u0 * COS * UNIT, maxX = VIEW.u1 * COS * UNIT, minY = (VIEW.v0 / 2) * UNIT, maxY = (VIEW.v1 / 2) * UNIT;
+  const minX = area.u0 * COS * UNIT, maxX = area.u1 * COS * UNIT, minY = (area.v0 / 2) * UNIT, maxY = (area.v1 / 2) * UNIT;
   // (Its corners on the ground: u = x - y across the screen, v = x + y down it.)
-  const ground = corners(0);
+  const ground = ([[area.u0, area.v0], [area.u1, area.v0], [area.u1, area.v1], [area.u0, area.v1]] as const).map(([u, v]): [number, number] => [(u + v) / 2, (v - u) / 2]);
   // (The ground: to the coast, and on round the far edge; a hole under each pond and lake, a little bigger than
   // the water, under its bank.)
   const land = { outline: landEdge, holes: [...inland.map((w) => outset(w, 0.5)), ...pits].map((w) => w.map(([x, y]): [number, number] => [x, y])) };
-  return { boxes: seen, flats, turbines, ground, land, minX, minY, width: Math.ceil(maxX - minX), height: Math.ceil(maxY - minY) };
+  return { boxes: seen, flats: lying, turbines, ground, land, minX, minY, width: Math.ceil(maxX - minX), height: Math.ceil(maxY - minY) };
 }
 
 // — the life of the world —

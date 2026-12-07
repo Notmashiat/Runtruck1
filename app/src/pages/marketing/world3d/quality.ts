@@ -1,20 +1,26 @@
 // How much the world's drawing asks of the graphics card, chosen to keep it smooth: four tiers, and a governor
-// that watches how long frames take and steps down a tier when they run long, quickly, and up again only
-// rarely (once, after a long run of easy frames), so it never see-saws.
+// that watches how long frames take. What it wants is a smooth 60 frames a second (a frame in about 16.7 ms),
+// whatever the screen's own refresh: a quick screen (144 or 167 times a second) leaves the same budget, not a
+// smaller one. It steps down a tier only on real slowness that lasts (two windows of a second or so running);
+// it steps up as readily, after two easy ones; and a step up that turns out too much is taken back and not
+// tried again for a good while (longer each time), so it never see-saws.
 //
 //   ultra   the screen's pixels up to 2 to a CSS pixel, 4 samples a pixel (8 where the picture is small enough),
 //           soft shadows that widen away from what casts them, depth of field, the night's glow at 4 sizes
-//   high    the same with 4 samples (where it starts on a computer)
+//           (where a computer with a graphics card of its own starts)
+//   high    the same with 4 samples (where any other computer starts)
 //   medium  up to 1.5 screen pixels a CSS pixel (see pixelRatio), 4 samples, plain soft shadows (9 reads), no depth of field,
 //           the glow at 4 sizes (the same glow: only the lean tier has none)
 //   lean    a phone's: up to 1.5, 2 samples, a smaller shadow map, plain soft shadows, nothing else
 //
-// The frame's cost is taken from the graphics card's own clock where it tells it (EXT_disjoint_timer_query),
-// against the screen's beat (the quickest frames lately); where it does not, from how often frames come, and
-// then it only ever steps down. The first frames are not counted (programs compile, the page settles). What a
-// change shows waits for a moment the picture is covered or the camera is moving (`pending`; scene.ts), except
-// the depth of field, the glow and the shadow's softness, which fade (post.ts, scene.ts): nothing changes from
-// one frame to the next where the reader looks.
+// The frame's cost is taken from the graphics card's own clock where it tells it (EXT_disjoint_timer_query);
+// where it does not, from how often frames come (the page says when it draws only every other refresh, so that
+// is not mistaken for a slow frame), and there a step up is a trial: kept if frames still come on time. What
+// never counts: the first seconds (programs compile, the page settles), a stall (a hidden tab, a long task: any
+// gap of a second or more, and the moment after it), and the frames just after a change of tier. What a change
+// shows waits for a moment the picture is covered or the camera is moving (`pending`; scene.ts), except the
+// depth of field, the glow and the shadow's softness, which fade (post.ts, scene.ts): nothing changes from one
+// frame to the next where the reader looks. Until it is shown, nothing more is decided.
 //
 // To try a tier: ?quality=ultra|high|medium|lean on the page holds it there.
 export type TierName = 'ultra' | 'high' | 'medium' | 'lean';
@@ -66,6 +72,33 @@ interface Timer {
   open: WebGLQuery | null;
 }
 
+// The budget: a frame of a smooth 60 a second, ms.
+export const BUDGET = 1000 / 60;
+// With the card's clock, a window is slow when its slow end (the 90th percentile of its frames' costs) is over
+// this share of the budget (the rest is the page's own work and the browser's), and easy under this one.
+const SLOW_COST = 0.72, EASY_COST = 0.42;
+// Without it, by how often frames come: slow when a tenth of them took more than a frame and a fifth of the
+// budget (under 50 a second); easy when they come on time.
+const SLOW_GAP = 1.2, EASY_GAP = 1.08;
+// How long a window is (ms) and the fewest frames in one; how many slow windows running step down, and how many
+// easy ones step up.
+const WINDOW = 1000, FRAMES = 20, DOWN_AFTER = 2, UP_AFTER = 2;
+// What never counts: the first moments (ms), a gap this long (ms: the page hidden or stalled) and the moment after
+// it, and the moment after a change of tier is shown.
+const WARM = 2500, STALL = 1000, AFTER_STALL = 600, AFTER_CHANGE = 700;
+// A step up taken back is not tried again for this long (ms), twice as long each time, and after this many never.
+const RETRY = 30000, RETRIES = 3;
+
+// Where it starts on a computer: at the top if the graphics card is one of its own (as its name tells), a tier
+// lower otherwise, and at the bottom where there is none (the drawing done by the processor). It moves from
+// there by what it measures.
+export function startTier(card: string): TierName {
+  const c = card.toLowerCase();
+  if (/swiftshader|llvmpipe|software|basic render/.test(c)) return 'lean';
+  if (/nvidia|geforce|rtx|gtx|quadro|radeon (rx|pro)|\barc\b|apple m\d|apple gpu/.test(c)) return 'ultra';
+  return 'high';
+}
+
 export class Governor {
   tier: Tier;
   // A change waiting for a moment it will not be seen (the picture's size and samples, the shadow's map and reads).
@@ -73,25 +106,33 @@ export class Governor {
   private readonly fixed: boolean;
   private readonly top: number;
   private readonly timer: Timer | null;
+  private born = 0;
   private last = 0;
-  private skip = 15;
-  private since = 0;
-  private readonly took = new Float32Array(240);       // the intervals between frames, ms (a ring)
-  private tookAt = 0;
-  private tookN = 0;
-  private readonly cost = new Float32Array(120);       // this window's frame costs, ms
+  private quiet = 0;                                   // nothing counts until this time (ms)
+  private since = 0;                                   // when this window began
+  private readonly cost = new Float32Array(240);       // this window's frame costs, ms
   private costN = 0;
-  private easy = 0;                                    // how long frames have been easy, ms
-  private wentUp = false;
+  private slow = 0;                                    // slow windows running
+  private easy = 0;                                    // easy windows running
+  private waited = false;                              // a change was waiting to be shown last frame
+  private tried = -1;                                  // the tier last stepped up to (its place in ORDER), on trial
+  private readonly failed = [0, 0, 0, 0];              // how often a step up to each tier was taken back
+  private readonly barred = [0, 0, 0, 0];              // and until when it is not tried again (ms)
 
-  constructor(gl: WebGL2RenderingContext | WebGLRenderingContext, opts: { lean: boolean; want?: string | null }) {
+  // (`card`: the graphics card's name, if the caller knows it; asked of the drawing otherwise.)
+  constructor(gl: WebGL2RenderingContext | WebGLRenderingContext | null, opts: { lean: boolean; want?: string | null; card?: string }) {
     const want = opts.want && opts.want in TIERS ? (opts.want as TierName) : null;
     this.fixed = !!want;
-    this.tier = TIERS[want ?? (opts.lean ? 'lean' : 'high')];
+    let card = opts.card ?? '';
+    if (gl && opts.card === undefined) {
+      const info = gl.getExtension('WEBGL_debug_renderer_info') as { UNMASKED_RENDERER_WEBGL: number } | null;
+      if (info) card = String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL) ?? '');
+    }
+    this.tier = TIERS[want ?? (opts.lean ? 'lean' : startTier(card))];
     // (A phone stays lean.)
     this.top = ORDER.indexOf(opts.lean && !want ? 'lean' : 'ultra');
     let timer: Timer | null = null;
-    if ('createQuery' in gl) {
+    if (gl && 'createQuery' in gl) {
       const ext = gl.getExtension('EXT_disjoint_timer_query_webgl2') as Timer['ext'] | null;
       if (ext) timer = { gl, ext, free: [gl.createQuery(), gl.createQuery(), gl.createQuery(), gl.createQuery()].filter((q): q is WebGLQuery => !!q), busy: [], open: null };
     }
@@ -115,18 +156,17 @@ export class Governor {
     t.open = null;
   }
 
-  // Each frame, before it is drawn. Returns true when the tier changed (what it shows through `pending`).
-  frame(now: number): boolean {
+  // Each frame, before it is drawn. `every`: how many of the screen's refreshes the page draws one frame in (2
+  // while it draws every other one: a still camera on a quick screen, the world behind the page's opening).
+  // Returns true when the tier changed (what it shows through `pending`).
+  frame(now: number, every = 1): boolean {
     if (this.fixed) return false;
+    if (!this.born) this.born = now;
     const dt = this.last ? now - this.last : 0;
     this.last = now;
-    // (A long gap is the page resting, not a slow frame.)
-    if (!dt || dt > 500) { this.since = now; this.costN = 0; return false; }
-    if (this.skip > 0) { this.skip--; this.since = now; this.costN = 0; return false; }
-    this.took[this.tookAt] = dt;
-    this.tookAt = (this.tookAt + 1) % this.took.length;
-    this.tookN = Math.min(this.took.length, this.tookN + 1);
+    // (What the card's clock has ready is always taken in, so its queries never run out.)
     const t = this.timer;
+    let n = this.costN;
     if (t) {
       const disjoint = t.gl.getParameter(t.ext.GPU_DISJOINT_EXT);
       while (t.busy.length) {
@@ -135,44 +175,60 @@ export class Governor {
         const ns = t.gl.getQueryParameter(q, t.gl.QUERY_RESULT) as number;
         t.busy.shift();
         t.free.push(q);
-        if (!disjoint && this.costN < this.cost.length) this.cost[this.costN++] = ns / 1e6;
+        if (!disjoint && n < this.cost.length) this.cost[n++] = ns / 1e6;
       }
-    } else if (this.costN < this.cost.length) this.cost[this.costN++] = dt;
-    if (now - this.since < 1000 || this.costN < 20) return false;
-    // A second's worth: its slow end (the 90th percentile) against the screen's beat.
-    const beat = this.beat();
-    const costs = Array.from(this.cost.subarray(0, this.costN)).sort((a, b) => a - b);
-    const p90 = costs[Math.floor(costs.length * 0.9)];
-    const span = now - this.since;
-    this.since = now;
-    this.costN = 0;
+    } else if (dt > 0 && n < this.cost.length) this.cost[n++] = dt / Math.max(1, every);
+    // A long gap is the page resting, hidden or stalled, not a slow frame; nor does the moment after it count.
+    const hidden = typeof document !== 'undefined' && document.visibilityState === 'hidden';
+    if (!dt || dt >= STALL || hidden) { this.quiet = Math.max(this.quiet, now + AFTER_STALL); return this.restart(now); }
+    // A change of tier waiting to be shown: nothing is judged until it is, and for a moment after.
+    if (this.pending) { this.waited = true; return this.restart(now); }
+    if (this.waited) { this.waited = false; this.quiet = Math.max(this.quiet, now + AFTER_CHANGE); }
+    if (now - this.born < WARM || now < this.quiet) return this.restart(now);
+    this.costN = n;
+    if (now - this.since < WINDOW || n < FRAMES) return false;
+    // A window's worth: its slow end (the 90th percentile).
+    const costs = Array.from(this.cost.subarray(0, n)).sort((a, b) => a - b);
+    const p90 = costs[Math.floor(n * 0.9)];
+    this.restart(now);
     const at = ORDER.indexOf(this.tier.name);
-    // (Without the card's clock, a frame is slow only when it missed the beat.)
-    const slow = t ? p90 > beat * 0.8 : p90 > beat * 1.3;
-    if (slow) {
+    if (p90 > BUDGET * (t ? SLOW_COST : SLOW_GAP)) {
       this.easy = 0;
-      if (at > 0) return this.go(ORDER[at - 1]);
+      // (A step up that was too much is taken back at once, and not tried again for a while.)
+      const trial = at === this.tried;
+      if (!trial && ++this.slow < DOWN_AFTER) return false;
+      this.slow = 0;
+      if (trial) { this.failed[at]++; this.barred[at] = now + RETRY * 2 ** (this.failed[at] - 1); }
+      this.tried = -1;
+      return at > 0 ? this.go(ORDER[at - 1]) : false;
+    }
+    this.slow = 0;
+    if (at === this.tried) {
+      // (It has held for a while: no longer on trial.)
+      if (++this.easy >= UP_AFTER) { this.tried = -1; this.easy = 0; }
       return false;
     }
-    if (t && p90 < beat * 0.5) {
-      this.easy += span;
-      if (this.easy > 5000 && !this.wentUp && at < this.top) { this.wentUp = true; this.easy = 0; return this.go(ORDER[at + 1]); }
+    if (p90 < BUDGET * (t ? EASY_COST : EASY_GAP)) {
+      const up = at + 1;
+      if (++this.easy >= UP_AFTER && up <= this.top && this.failed[up] < RETRIES && now >= this.barred[up]) {
+        this.easy = 0;
+        this.tried = up;
+        return this.go(ORDER[up]);
+      }
     } else this.easy = 0;
     return false;
   }
 
-  private beat() {
-    const n = this.tookN;
-    if (n < 30) return 1000 / 60;
-    const s = Array.from(this.took.subarray(0, n)).sort((a, b) => a - b);
-    // (No screen beats slower than about 57 Hz but the rarest: frames all slower than that are slow frames.)
-    return Math.min(17.5, Math.max(4, s[Math.floor(n / 10)]));
+  private restart(now: number) {
+    this.since = now;
+    this.costN = 0;
+    return false;
   }
 
   private go(name: TierName): boolean {
     this.tier = TIERS[name];
     this.pending = this.tier;
-    this.skip = 15;
+    this.waited = true;
     return true;
   }
 

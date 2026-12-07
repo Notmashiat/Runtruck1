@@ -11,7 +11,7 @@ import { prefersReducedMotion, progressOf } from '../../lib/scrollFx';
 import {
   ASIDE_AT, CLOUDS, COUPLE_AT, CRUISE, FERRIES, FORKLIFTS, FREIGHT, HITCH, JOB_LEAVES, JOB_STANDS, LEG_SECONDS, LOAD_JOBS, OUR_LANE, PALLETS, PLACES,
   RAIL_Y, ROUTE_LENGTH, STOPS, STOP_AT, TAKES_OVER, TRAFFIC, TRAFFIC_AXLES, WALKERS, alongInto, buildWorld, cloudAt,
-  aboardAt, cameraAt, deckPose, forkLoadAt, iso, journeyAt, legAt, loaderInto, momentOf, rigPaceAt, shareOf, shuttleInto, standsAt, stopAt, tagOf, tripsAt, trainAt,
+  aboardAt, cameraAt, deckPose, farShare, forkLoadAt, iso, journeyAt, leastScale, legAt, loaderInto, momentOf, rigPaceAt, shareOf, shuttleInto, standsAt, stopAt, tagOf, tripsAt, trainAt,
   type JobAt, type LoaderPose, type Moment, type Place, type Pt, type Shuttling,
 } from './miniature';
 import { makeRoadLights } from './roadLights';
@@ -55,8 +55,14 @@ import truckChatDay from '../../assets/screens/truckchat-light.webp';
 // both ways, a goods train, forklifts loading, people walking, a ferry
 // crossing to the island, wind turbines turning, clouds and their shadows.
 //
-// The camera never zooms: the drawing is made at the size it is shown, so
-// every edge stays sharp, and the camera only travels. Everything is drawn
+// The camera zooms once: the page opens on the world seen from far off, a
+// dim backdrop behind the opening with the light on its roads, and as the
+// opening scrolls away the camera comes down to the truck (ZOOM, below),
+// tied to the scroll and eased; along the journey it only travels. The
+// drawing is made at the size it is shown (the 3D picture is drawn anew at
+// each scale, never stretched), so every edge stays sharp, and at rest the
+// camera sits on whole pixels. The same design is shown on every monitor,
+// larger or smaller with it (scalesFor). Everything is drawn
 // once (miniature.ts). One animation loop moves it by writing transforms;
 // what moves is slotted into the band of depth it is in, so it passes in
 // front of and behind the buildings properly. Nothing is re-rendered except
@@ -112,15 +118,35 @@ const ICONS: IconDefinition[] = [faClipboardList, faTruckFast, faRoute, faFileSi
 const NEXT = ['Book the load', 'Move to Dispatched', 'Move to En route', 'Move to Delivered', 'Create invoice', 'Record payment', 'Run it again'];
 const backLabel = (stop: number) => (stop <= 1 ? 'Back to the start' : `Back to ${JOURNEY[stop - 2].status}`);
 
-// A phone, or a device with little to spare: the 3D world is drawn with fewer pixels, smaller shadows and no glow.
-const leanDevice = () => window.innerWidth < 760 || (navigator.hardwareConcurrency ?? 8) <= 4 || ((navigator as { deviceMemory?: number }).deviceMemory ?? 8) <= 4;
+// A phone or a tablet (a small window, or a screen worked by touch alone): the 3D world is drawn with fewer pixels,
+// smaller shadows and no glow, and stays so. A computer is never held to that, however few its processor's cores:
+// what it can draw is measured as it draws (world3d/quality.ts).
+const leanDevice = () => window.innerWidth < 760 || (typeof window.matchMedia === 'function' && window.matchMedia('(hover: none) and (pointer: coarse)').matches);
 // (How long the goods train is, from its front: miniature.ts TRAIN.)
 const TRAIN_LONG = 110;
 
-
-// How big the world is drawn: fixed for a screen, never animated.
-// Wide enough to see the world around each place, the way a model is seen.
-const scaleFor = (w: number) => (w < 760 ? 0.72 : Math.min(1.5, Math.max(1.05, (w / 1440) * 1.3)));
+// One design for every monitor. The page is drawn for a window 1440 by 810 (16:9) and everything in it, the
+// world's scale and the page's own panels and words (styles/landing.css: --hm-u, the same rule), is that design
+// made larger or smaller with the window: a 1280 by 720 laptop, 1920 by 1080 and 2560 by 1440 all show the same
+// picture, never a closer crop of it. A window of another shape is fitted like a picture in a frame: one less
+// wide than 16:9 (16:10, 4:3) goes by its width and sees more above and below; a wider one (21:9, 32:9) goes by
+// its height, the panels kept to the middle 16:9 and more of the world at the sides; one taller than 4:3 (a
+// monitor on its side) goes by its height again, so it never sees further up and down than 4:3 does. A phone
+// (under 760 px wide) has its own layout and its own two scales.
+// How big the world is drawn, in screen pixels to one of the drawing's: `far` as the page opens, `near` along the
+// journey. And the page's own unit, CSS px to one of the design's (1 below the two-column layout).
+const DESIGN_W = 1440, DESIGN_H = 810, TALL_H = 1080;
+const SCALE_NEAR = 1.3, SCALE_FAR = 0.7, PHONE_NEAR = 0.72, PHONE_FAR = 0.46;
+function scalesFor(w: number, h: number): { near: number; far: number; ui: number } {
+  if (w < 760) return { near: PHONE_NEAR, far: PHONE_FAR, ui: 1 };
+  const fit = Math.min(w / DESIGN_W, h / DESIGN_H), k = Math.max(fit, h / TALL_H);
+  return { near: Math.max(PHONE_NEAR, SCALE_NEAR * k), far: Math.max(PHONE_FAR, SCALE_FAR * k), ui: w > 960 ? Math.min(3, Math.max(0.75, fit)) : 1 };
+}
+// The zoom, as the opening scrolls away: where in that scroll (0 at the top of the page, 1 with the opening gone)
+// it begins and ends, eased both ways (it starts a little into the opening's own stretch, and has landed as the
+// world comes clear). And how tightly the camera follows it (a spring, as the scene follows the scroll: scroll
+// comes in steps, the zoom does not). With "reduce motion" on it cuts, early, while the world is still dim.
+const ZOOM = [0.25, 0.98] as const, ZOOM_FOLLOW = 9, ZOOM_CUT = 0.3;
 
 // The scene follows the moment the scroll asks for like a weight on a spring: no start, no stop, only easing
 // (this is how tight the spring is), and never faster than the truck's top speed (miniature.ts: CRUISE; a
@@ -218,7 +244,9 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
   const metered = useMemo(() => typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('fps'), []);
 
   const reduced = useMemo(() => prefersReducedMotion(), []);
-  const [scale, setScale] = useState(() => (typeof window === 'undefined' ? 1 : scaleFor(window.innerWidth)));
+  // (The scale the journey is seen at on this window as the page opens: where the place names are first put. The
+  // animation loop keeps them, and everything else, at the camera's scale from then on.)
+  const scale = useMemo(() => (typeof window === 'undefined' ? SCALE_NEAR : scalesFor(window.innerWidth, window.innerHeight).near), []);
   // What is showing beside the world (an index into PANELS; -1: the opening), and the step of the load it belongs to.
   const [panel, setPanel] = useState(-1);
   const stop = panel < 0 ? 0 : PANELS[panel].stop;
@@ -264,12 +292,15 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
     clock: 0,
     last: 0,
     lively: !reduced,
-    scale,
+    z: scale,                // the camera's scale now (screen px to one of the drawing's)
+    zl: NaN, zlv: 0,         // how far out it is from the journey's scale, as a logarithm (0: in), and how fast that is changing
+    zPlaced: NaN,            // the scale the place names were last put at
+    zRound: false,           // (and whether on whole pixels)
+    skipped: 0,              // frames gone by since the 3D picture was last drawn
     visible: true,
     arrived: -1,
     leaving: -1,
   });
-  useEffect(() => { engine.current.scale = scale; }, [scale]);
   // The light on the roads is switched on when the world is shown (the animation loop says how).
   const lightsOn = useRef<(() => void) | null>(null);
   const shownNow = useRef(false);
@@ -285,12 +316,6 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
     const timer = window.setTimeout(fetchAll, 2500);
     return () => window.clearTimeout(timer);
   }, []);
-  useEffect(() => {
-    const onResize = () => setScale(scaleFor(window.innerWidth));
-    window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
-  }, []);
-
   // Go to a stop from a control: the page's scroll is put in the middle of that stop's stretch, and the scene
   // follows it there as it follows any scroll. A stop far away is cut to, not driven to.
   const goTo = useCallback((to: number) => {
@@ -333,6 +358,7 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
     const st = stage.current, bd = board.current;
     if (!st || !bd) return;
     const e = engine.current;
+    e.zPlaced = NaN;
 
     // The world in 3D (world3d/), fetched and built once the page has opened: it is a large part of what the page
     // downloads, and none of the world is shown before the opening's logo is whole. Then drawn here, each frame.
@@ -463,6 +489,10 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
     if (meterEl) window.addEventListener('click', onPress, true);
     inkWatch?.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
 
+    // (With ?fps: the camera's numbers, for a test to read.)
+    const cam = meterEl ? { w: 0, h: 0, fx: 0, fy: 0, near: 0, far: 0, asked: [0, 0], ui: 1, z: 0, out: 0, zooming: false } : null;
+    if (cam) (window as unknown as { __jwCam: unknown }).__jwCam = cam;
+
     // The light on the roads is told where the scene is and how lit it is; it runs by itself (roadLights.ts).
     // (Its colours are the theme's, but through a change of theme they stay the old theme's until the ink's
     // picture of the old page is up: the light is drawn on a thread of its own and shown at once, while the
@@ -481,11 +511,13 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
     // The page's layout, read only when it can have changed (its size, the scroll, a new step's words coming
     // in), and always before anything is written in a frame, so that the browser never has to lay the page out
     // again in the middle of one.
-    const lay = { w: 0, h: 0, glW: 0, glH: 0, fx: 0, fy: 0, glide: 5, top: 0, bottom: 0, before: 0, tall: 1, fresh: true, until: 0 };
+    const lay = { w: 0, h: 0, glW: 0, glH: 0, fx: 0, fy: 0, near: e.z, far: e.z, ui: 1, glide: 5, top: 0, bottom: 0, before: 0, tall: 1, fresh: true, until: 0 };
     // The places' pins: each one's box on the board (read with the layout), and what covers the scene where a pin
     // would be cut (the card and the screen showing, the stage's edges): a pin that would be cut fades away
     // until it is clear again by PIN_SLACK (so it never flickers at an edge).
-    const pins: { el: HTMLElement; x0: number; y0: number; x1: number; y1: number; hid: boolean }[] = [];
+    // (`ax`, `ay`: where the place is in the drawing, px at a scale of 1; `px`, `py`: where its pin was last put on
+    // the board, at the camera's scale; its box is kept from there, so it holds at any scale.)
+    const pins: { el: HTMLElement; ax: number; ay: number; px: number; py: number; x0: number; y0: number; x1: number; y1: number; hid: boolean }[] = [];
     const covers: [number, number, number, number][] = [];
     const PIN_SLACK = 3;
     // (Your rig on the screen, each frame: the tractor's box, the trailer's and its label's; and the label's box
@@ -525,15 +557,22 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
       // (The canvas's width as laid out, to a part of a pixel: the stage's and a pixel either side.)
       lay.glW = st.getBoundingClientRect().width + 2;
       lay.fx = w * 0.5; lay.fy = h * 0.45; lay.glide = 5;
+      // (The window's scales, and the page's own unit: what the stylesheet sizes the panels by.)
+      const fit = scalesFor(window.innerWidth, window.innerHeight), ui = fit.ui;
+      lay.ui = ui;
       const cd = cards.current, sc = screens.current;
       // (The pins, where they are on the board, and what is shown over the scene.)
       covers.length = 0;
       const s0 = st.getBoundingClientRect(), b0 = bd.getBoundingClientRect();
       if (places.current) {
-        if (!pins.length) places.current.querySelectorAll<HTMLElement>('.jw-place:not(.jw-ours)').forEach((el) => pins.push({ el, x0: 0, y0: 0, x1: 0, y1: 0, hid: false }));
+        if (!pins.length) places.current.querySelectorAll<HTMLElement>('.jw-place:not(.jw-ours)').forEach((el, i) => {
+          const at = iso(PLACES[i].x, PLACES[i].y, PLACES[i].z), ax = at.x + ox, ay = at.y + oy;
+          // (Where the page put it to begin with.)
+          pins.push({ el, ax, ay, px: Number((ax * scale).toFixed(0)), py: Number((ay * scale).toFixed(0)), x0: 0, y0: 0, x1: 0, y1: 0, hid: false });
+        });
         for (const pn of pins) {
           const r = (pn.el.firstElementChild ?? pn.el).getBoundingClientRect();
-          pn.x0 = r.left - b0.left; pn.y0 = r.top - b0.top; pn.x1 = r.right - b0.left; pn.y1 = r.bottom - b0.top;
+          pn.x0 = r.left - b0.left - pn.px; pn.y0 = r.top - b0.top - pn.py; pn.x1 = r.right - b0.left - pn.px; pn.y1 = r.bottom - b0.top - pn.py;
         }
       }
       for (const on of [cd?.querySelector('.jw-card.is-on'), sc?.querySelector('.jw-screen.is-on')]) {
@@ -551,8 +590,8 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
       if (cd && sc) {
         const c = cd.getBoundingClientRect(), g = sc.getBoundingClientRect();
         if (g.left > c.left + 80) {
-          lay.fx = (g.left - s0.left - 24) / 2;
-          lay.fy = (BAR + (c.top - s0.top) - 12) / 2 + LOW;
+          lay.fx = (g.left - s0.left - 24 * ui) / 2;
+          lay.fy = (BAR * ui + (c.top - s0.top) - 12 * ui) / 2 + LOW * ui;
         } else {
           // (On a phone the cards differ in height, and there is no room to spare: above the one showing.)
           const shown = cd.querySelector('.jw-card.is-on'), on = shown?.getBoundingClientRect() ?? c;
@@ -564,6 +603,11 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
           lay.fy = (g.bottom - s0.top + (on.top - s0.top)) / 2 + (shown?.classList.contains('jw-hero') ? 0 : LOW);
         }
       }
+      // The camera's two scales for this window. Neither is ever so small that the window would show past the
+      // world that is kept (miniature.ts: leastScale): a window of an odd shape sees the world a little larger.
+      lay.near = Math.max(fit.near, leastScale('near', w, h, lay.fx, lay.fy));
+      lay.far = Math.min(lay.near, Math.max(fit.far, leastScale('far', w, h, lay.fx, lay.fy)));
+      if (cam) { cam.w = w; cam.h = h; cam.fx = lay.fx; cam.fy = lay.fy; cam.near = lay.near; cam.far = lay.far; cam.asked = [fit.near, fit.far]; cam.ui = ui; }
     };
 
     // Things that come and go (the traffic out of sight at its ends, the train) only ever do so off the screen:
@@ -627,7 +671,7 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
           // The screen's own beat: the quickest tenth of the frames lately come at it.
           if (run.took.length >= 60) run.beat = [...run.took].sort((a, b) => a - b)[Math.floor(run.took.length / 10)];
           const share = run.driving ? ` (${((run.missed * 100) / run.driving).toFixed(1)}%)` : '';
-          meterEl.textContent = `${Math.round((run.frames * 1000) / (now - run.since))} fps on a screen of about ${Math.round(1000 / run.beat)} Hz · slowest frame in the last 5 s: ${Math.round(run.slowest)} ms · refreshes missed while driving: ${run.missed} of ${run.driving}${share}\nthe scene's own work: ${(run.work / Math.max(1, run.frames)).toFixed(2)} ms a frame${run.switched} · tier: ${w3?.quality ?? 'none'} · ${run.card}`;
+          meterEl.textContent = `${Math.round((run.frames * 1000) / (now - run.since))} fps on a screen of about ${Math.round(1000 / run.beat)} Hz · slowest frame in the last 5 s: ${Math.round(run.slowest)} ms · refreshes missed while driving: ${run.missed} of ${run.driving}${share}\nthe scene's own work: ${(run.work / Math.max(1, run.frames)).toFixed(2)} ms a frame${run.switched} · tier: ${w3?.quality ?? 'none'} · zoom ${e.z.toFixed(3)} · ${run.card}`;
           run.since = now;
           run.frames = 0;
           run.work = 0;
@@ -775,7 +819,32 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
 
       // Where on the screen that point is held, gliding there (a spring that neither jolts as it sets off nor
       // stops dead) when the words beside it change size as a step takes over.
-      const w = lay.w, h = lay.h, z = e.scale;
+      const w = lay.w, h = lay.h;
+      // The camera's scale. Along the journey it is the near one. Behind the page's opening it is the far one, and
+      // as the opening scrolls away the camera comes in from one to the other: where the scroll has it (eased at
+      // both ends, so it neither starts nor lands with a jolt), followed like a weight on a spring (scroll comes in
+      // steps; the zoom never does), by equal ratios, so it moves evenly all the way. It is out only with the truck
+      // at home: scrolled back up from down the road, it goes out as the truck gets there (miniature.ts: farShare).
+      // With the world kept still it cuts.
+      let out = 0;
+      if (layered) {
+        const gone = Math.min(1, Math.max(0, -lay.top / lay.before));
+        if (e.lively) { const t = Math.min(1, Math.max(0, (gone - ZOOM[0]) / (ZOOM[1] - ZOOM[0]))); out = 1 - t * t * t * (t * (6 * t - 15) + 10); }
+        else out = gone < ZOOM_CUT ? 1 : 0;
+        out *= farShare(e.u);
+      }
+      const zt = Math.log(lay.near) + Math.log(lay.far / lay.near) * out;
+      if (!e.lively || e.zl !== e.zl || w !== view.w || h !== view.h || !real) { e.zl = zt; e.zlv = 0; }
+      else if (e.zl !== zt || e.zlv !== 0) {
+        e.zlv += (ZOOM_FOLLOW * ZOOM_FOLLOW * (zt - e.zl) - 2 * ZOOM_FOLLOW * e.zlv) * real;
+        e.zl += e.zlv * real;
+        // (Landed once what is left is far less than a pixel anywhere on the screen.)
+        if (Math.abs(zt - e.zl) < 2e-5 && Math.abs(e.zlv) < 2e-4) { e.zl = zt; e.zlv = 0; }
+      }
+      const zooming = e.zlv !== 0;
+      const z = zooming ? Math.exp(e.zl) : out === 0 ? lay.near : out === 1 ? lay.far : Math.exp(e.zl);
+      e.z = z;
+      if (cam) { cam.z = z; cam.out = out; cam.zooming = zooming; }
       if (e.fx < 0 || !e.lively || w !== view.w) { e.fx = lay.fx; e.fy = lay.fy; e.fvx = 0; e.fvy = 0; }
       else {
         const k = lay.glide;
@@ -785,14 +854,16 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
         e.fy += e.fvy * dt;
         if (Math.abs(lay.fx - e.fx) + Math.abs(lay.fy - e.fy) < 0.002 && Math.abs(e.fvx) + Math.abs(e.fvy) < 0.02) { e.fx = lay.fx; e.fy = lay.fy; e.fvx = 0; e.fvy = 0; }
       }
-      const rest = !moving && !e.cut && e.v === 0 && e.fvx === 0 && e.fvy === 0 && e.fx === lay.fx && e.fy === lay.fy;
+      const rest = !moving && !zooming && !e.cut && e.v === 0 && e.fvx === 0 && e.fvy === 0 && e.fx === lay.fx && e.fy === lay.fy;
       const focus = iso(roadPt.x, roadPt.y, 0);
       const tx = e.fx - (focus.x + ox) * z, ty = e.fy - (focus.y + oy) * z;
-      // The whole camera (the 3D drawing, the board of labels and the light on the roads) moves by whole pixels
+      // At rest and travelling, the whole camera (the 3D drawing, the board of labels and the light on the roads) moves by whole pixels
       // of the 3D drawing's own, which are whole pixels of the screen's too (World3D.ratio: the screen's ratio
       // divided by a whole number), and the drawing is never slid by part of one: the screen shows each of its
       // pixels as drawn, as sharp gliding as at rest, and fine lines never crawl. (A step of one of them is too
-      // small to see, even as the camera settles.) Asked first: travelling, or all but hidden, is a moment for the
+      // small to see, even as the camera settles.) While it zooms there is no such grid to keep (every pixel of the
+      // picture is on the move, each at its own pace): the camera is placed exactly, for the smoothest move, and
+      // goes back onto whole pixels as the zoom lands (by less than half of one). Asked first: travelling, or all but hidden, is a moment for the
       // drawing to change its quality unseen.
       // (Travelling: a real drive, the camera gliding at a good pace, for a moment and not slowing toward a stop.
       // Never the creep of the camera coming to rest, a nudge of the scroll, or the words beside the truck changing:
@@ -808,7 +879,16 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
       glView.covered = dip > 0.9 || (layered && behind > 0.6) || !shownNow.current;
       glView.moving = travelling;
       const grid = w3 ? w3.ratio(glView) : dpr;
-      const sx = Math.round(tx * grid) / grid, sy = Math.round(ty * grid) / grid;
+      const sx = zooming ? tx : Math.round(tx * grid) / grid, sy = zooming ? ty : Math.round(ty * grid) / grid;
+      // The place names, at the camera's scale: each over its place, on whole pixels at rest.
+      if (pins.length && (z !== e.zPlaced || zooming === e.zRound)) {
+        e.zPlaced = z; e.zRound = !zooming;
+        for (const pn of pins) {
+          pn.px = zooming ? Math.round(pn.ax * z * 100) / 100 : Math.round(pn.ax * z);
+          pn.py = zooming ? Math.round(pn.ay * z * 100) / 100 : Math.round(pn.ay * z);
+          pn.el.style.transform = `translate(${pn.px}px, ${pn.py}px)`;
+        }
+      }
       if (sx !== view.tx || sy !== view.ty) bd.style.transform = `translate3d(${sx}px, ${sy}px, 0)`;
       view.tx = sx; view.ty = sy; view.w = w; view.h = h; view.z = z;
       glView.tx = sx + 1; glView.ty = sy + 1;
@@ -843,7 +923,7 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
       const over = iso(overX, overY, 16 + 4 * gap);
       // (On whole pixels of the screen's own, as the board is: the label's words, drawn once, are shown as drawn,
       // never resampled at a part of a pixel, which would make them pulse between crisp and soft as it moves.)
-      const tagX = Math.round((over.x + ox) * z * dpr) / dpr, tagY = Math.round((over.y + oy) * z * dpr) / dpr;
+      const tagX = zooming ? (over.x + ox) * z : Math.round((over.x + ox) * z * dpr) / dpr, tagY = zooming ? (over.y + oy) * z : Math.round((over.y + oy) * z * dpr) / dpr;
       if (tag.current && (tagX !== e.tagX || tagY !== e.tagY)) {
         e.tagX = tagX; e.tagY = tagY;
         tag.current.style.transform = `translate(${tagX}px, ${tagY}px)`;
@@ -857,7 +937,7 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
       lb[0] = tagX + ourBox[0] + sx; lb[1] = tagY + ourBox[1] + sy; lb[2] = tagX + ourBox[2] + sx; lb[3] = tagY + ourBox[3] + sy;
       for (const pn of pins) {
         const sl = pn.hid ? PIN_SLACK : 0;
-        const x0 = pn.x0 + sx, y0 = pn.y0 + sy, x1 = pn.x1 + sx, y1 = pn.y1 + sy;
+        const x0 = pn.x0 + pn.px + sx, y0 = pn.y0 + pn.py + sy, x1 = pn.x1 + pn.px + sx, y1 = pn.y1 + pn.py + sy;
         let cut = x0 < sl || y0 < sl || x1 > w - sl || y1 > h - sl;
         for (let k = 0; k < covers.length && !cut; k++) {
           const c = covers[k];
@@ -1024,7 +1104,9 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
         const halve = (layered && behind > 0.6) || (rest && e.beat < 11);
         // (At rest for a change of theme, its time stopped: nothing to draw again.)
         const still = dt === 0 && e.clock === drawnClock;
-        if (e.lively && !still ? !halve || tick60 % 2 === 0 || (changed && !rest) : changed) draw();
+        // (The quality governor is told how many of the screen's refreshes this frame stands for.)
+        e.skipped++;
+        if (e.lively && !still ? !halve || tick60 % 2 === 0 || (changed && !rest) : changed) { glView.every = e.skipped; e.skipped = 0; draw(); }
       }
 
       if (meterEl) run.work += performance.now() - began;
@@ -1049,7 +1131,7 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
     seen.observe(st);
     start();
     return () => { seen.disconnect(); stopLoop(); lightsOn.current = null; inkPrelude(null); window.clearTimeout(restGuard); lights?.dispose(); aside.disconnect(); inkWatch?.disconnect(); window.removeEventListener('click', onPress, true); window.removeEventListener('scroll', onScroll); sized.disconnect(); centred.disconnect(); gone = true; themeWatch.disconnect(); glCanvas?.removeEventListener('webglcontextlost', onLost); glCanvas?.removeEventListener('webglcontextrestored', build); w3?.dispose(); };
-  }, [world]);
+  }, [world, scale]);
 
   const onKeys = (ev: KeyboardEvent) => {
     const keys: Record<string, number> = { ArrowRight: stop + 1, ArrowLeft: stop - 1, Home: 0, End: STOPS - 1 };
