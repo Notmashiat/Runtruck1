@@ -25,6 +25,7 @@ import { CRANE, CRANE_BOX, DEPOT_BOX, GANTRY, SPREADER, craneBox, craneSpreader,
 import { M, type MaterialName } from './palette';
 import { alongInto, distanceTo, roundPath, smooth, type Heading, type Path, type Place } from './path';
 import type { Mover } from './scene';
+import { createAmbient } from './ambient';
 import { createNightFx } from './nightfx';
 import { createStory, type Story } from './story';
 
@@ -479,6 +480,7 @@ export function createLife(host: LifeHost): Life {
   // (Light in the air by night (nightfx.ts), and what happens at each step of the journey and about it (story.ts).)
   const night = createNightFx(scene, lean);
   const story = createStory(host, lean);
+  const ambient = createAmbient(scene, lean);
   const windT = { value: 0 };
   const owned: Material[] = [];
 
@@ -922,6 +924,7 @@ export function createLife(host: LifeHost): Life {
   const grown = (tag: Tag, out: Shapes, from: number) => {
     const k = tag.kind;
     night.note(tag);
+    ambient.note(tag);
     if (k === 'tree') note(out, from, tag.z ?? 0, 0, tag.h === 0 ? 0.3 : 1, hash(tag.x, tag.y, 77));
     else if (k === 'pine') note(out, from, tag.z ?? 0, 0, 0.6, hash(tag.x, tag.y, 77));
     else if (k === 'orchard') note(out, from, 0, 0, 0.5, hash(tag.x, tag.y, 77));
@@ -932,6 +935,7 @@ export function createLife(host: LifeHost): Life {
   const plant = (tileAt: (x: number, y: number) => Shapes) => {
     night.build();
     story.build();
+    ambient.build();
     for (const f of FLAGS) {
       const out = tileAt(f.x, f.y), h = f.h ?? 11;
       out.cylinder(f.x, f.y, 0, 0.4, 0.5, 'concrete', 0.3, 8);
@@ -999,11 +1003,13 @@ export function createLife(host: LifeHost): Life {
       moveDepot(seconds);
       night.update(seconds);
       story.update(seconds);
+      ambient.update(seconds);
     },
     story: story.at,
     dispose() {
       night.dispose();
       story.dispose();
+      ambient.dispose();
       for (const m of owned) m.dispose();
     },
   };
