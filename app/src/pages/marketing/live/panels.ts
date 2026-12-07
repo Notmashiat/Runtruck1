@@ -26,6 +26,8 @@ export interface LivePanel {
   // What the region is called for a screen reader.
   label: string;
   script: Move[];
+  // The panel connects the demo's reload (reload.ts): it is put back as it first was when the panel comes in.
+  reload?: boolean;
 }
 
 const LOAD = 'L-40218';
@@ -77,12 +79,13 @@ export const LIVE_PANELS: Record<string, LivePanel> = {
     ],
   },
   next: {
-    path: '/app/planner', h: 1128, caption: 'The planner, a truck with nothing booked · live demo',
-    label: 'Live demo of Kyngpyn’s planner: a truck with nothing booked',
+    path: '/app/planner', h: 1128, caption: 'The planner, a load for the empty truck · live demo',
+    label: 'Live demo of Kyngpyn’s planner: connecting a load to the empty truck',
+    reload: true,
     script: [
-      // (Pointed at, not pressed: the demo's data has no booked load near this truck yet, and an empty list is a
-      // poor thing to show. To do: seed a reload where the truck empties, then press and connect it.)
-      { to: { sel: '.rp-connect-btn' }, act: 'point', say: 'The box that connects a load to the empty truck' },
+      { to: { sel: '.rp-row[data-unit="T-114"] .rp-connect-btn' }, act: 'press', say: 'Find a load for your truck, empty in Reno', unless: { sel: 'dialog[open]' } },
+      { to: { sel: '.rp-reload' }, act: 'point', say: 'A booked load a few miles from where it empties' },
+      { to: { sel: '.rp-reload button', text: 'Connect' }, act: 'press', say: 'Connect it to the truck' },
     ],
   },
   delivered: {

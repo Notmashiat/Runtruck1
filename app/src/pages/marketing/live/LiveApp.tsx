@@ -23,6 +23,8 @@ import { IsolatedRouter } from './IsolatedRouter';
 import { DEMO_LOAD, FRESH, reconcile } from './link';
 import { play } from './director';
 import { findTarget, type LivePanel } from './panels';
+import { restoreReload } from './reload';
+import { Toaster } from '../../../components/Toaster';
 
 // A page of the demo, fetched when it is first drawn. Not the app's own
 // loader (lib/lazyPage.ts), which reloads the whole page when a download
@@ -146,11 +148,25 @@ function Bridge({ stop, onFollow }: { stop: number; onFollow: (stop: number) => 
   return null;
 }
 
+// The demo's next load for your truck (reload.ts), there from the start.
+function Seed() {
+  const { loads, addLoad } = useAppShell();
+  const done = useRef(false);
+  useEffect(() => {
+    if (done.current) return;
+    const r = restoreReload(loads);
+    done.current = true;
+    if (r?.kind === 'add') addLoad(r.load);
+  }, [loads, addLoad]);
+  return null;
+}
+
 // (Without a journey, `stop` left out, the demo load stays where it is.)
 export function LiveHost({ stop, onFollow, children }: { stop?: number; onFollow?: (stop: number) => void; children: ReactNode }) {
   useSandbox();
   return (
     <AppShellProvider>
+      <Seed />
       {stop !== undefined && onFollow && <Bridge stop={stop} onFollow={onFollow} />}
       {children}
     </AppShellProvider>
@@ -261,6 +277,17 @@ export function LiveSlot({ spec, on, reduced, replay, onPlaying }: SlotProps) {
     if (on && replay > 0) { setPlaced(false); setGen((g) => g + 1); }
   }, [replay, on]);
   useFocusKept(scaled, size.k > 0);
+  // A panel that changes the demo's data (connects the reload) finds it as it first was each time it comes in
+  // or plays again.
+  const shell = useAppShell();
+  const shellNow = useRef(shell);
+  useEffect(() => { shellNow.current = shell; });
+  useEffect(() => {
+    if (!on || !spec.reload) return;
+    const r = restoreReload(shellNow.current.loads);
+    if (r?.kind === 'add') shellNow.current.addLoad(r.load);
+    else if (r?.kind === 'update') shellNow.current.updateLoad(r.load);
+  }, [on, gen, spec.reload]);
 
   // Scale to the panel: measured when its size changes, never per frame.
   useLayoutEffect(() => {
@@ -354,6 +381,7 @@ export function LiveSlot({ spec, on, reduced, replay, onPlaying }: SlotProps) {
               </div>
             </IsolatedRouter>
           </div>
+          {on && <Toaster />}
           <span className="lv-pointer" ref={pointer} aria-hidden="true">
             <svg viewBox="0 0 24 24" width="26" height="26"><path d="M4 2.5l15.5 9.2-6.6 1.5 3.9 7.3-2.9 1.5-3.9-7.4L5 19.3z" /></svg>
           </span>
