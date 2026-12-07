@@ -11,6 +11,7 @@ import {
 } from 'three';
 import type { Tag } from '../miniature';
 import { BARE, FLIP, planOf } from './models/houseplans';
+import { SUN_GLSL } from './sun';
 
 const TAU = Math.PI * 2;
 // (The wind, along the ground: the same as the trees and flags lean to, life.ts WIND.)
@@ -234,8 +235,8 @@ export function createAmbient(scene: Scene, lean: boolean): Ambient {
         varying float vY;
         void main() {
           vec3 n = normalize( vN ) * ( gl_FrontFacing ? 1.0 : -1.0 );
-          // The sun from high in the south west, the sky's light over all, and a little light from the ground.
-          vec3 sun = normalize( vec3( -0.45, 0.8, 0.4 ) );
+          // The scene's sun (sun.ts), the sky's light over all, and a little light from the ground.
+          vec3 sun = ${SUN_GLSL};
           float d = max( dot( n, sun ), 0.0 );
           float sky = 0.5 + 0.5 * n.y;
           vec3 day = vColour * ( 0.42 + 0.22 * sky + 0.62 * d );
@@ -265,9 +266,10 @@ export function createAmbient(scene: Scene, lean: boolean): Ambient {
         void main() {
           int i = int( aWho + 0.5 );
           vec3 at = balloonAt( i );
-          // (Cast down the sun's way: the higher, the further off and the softer.)
-          vec3 g = vec3( at.x + at.y * 0.3, 0.35, at.z - at.y * 0.25 );
-          float s = 7.0 * uRound[i].w + at.y * 0.04;
+          // (Cast down the sun's way, as far as every other shadow: the higher, the further off and the softer.)
+          vec3 sun = ${SUN_GLSL};
+          vec3 g = vec3( at.x - sun.x / sun.y * at.y, 0.35, at.z - sun.z / sun.y * at.y );
+          float s = 7.0 * uRound[i].w + at.y * 0.08;
           vXy = position.xz;
           vK = 60.0 / at.y;
           gl_Position = projectionMatrix * viewMatrix * vec4( g + position * vec3( s, 1.0, s * 1.15 ), 1.0 );

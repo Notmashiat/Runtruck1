@@ -40,6 +40,7 @@ import { Governor, pixelRatio, samplesAt, type Tier, type TierName } from './qua
 import { skyMap } from './sky';
 import { makeSmoke, type Smoke } from './smoke';
 import { waterMaterial, waterTime } from './water';
+import { SUN_DIR } from './sun';
 
 // Where the page has the scene (the same numbers it places its own layers by): the board's offset on the
 // stage (tx, ty, px), its scale (z), the stage's size (w, h), the drawing's origin (ox, oy: the world's iso
@@ -113,7 +114,7 @@ const DEPTH = 1800;
 // The sun comes from the left and behind, a little under 40 degrees high: shadows fall to the right and toward
 // the viewer, as the page's drawing always had them, about one and a third times as long as what casts them is
 // tall. (World coordinates: x, y on the ground, z up.)
-const SUN = new Vector3(-0.66, 0.62, 0.46).normalize();   // (as the 3D drawing has it: x, up, y)
+const SUN = new Vector3(...SUN_DIR).normalize();   // (as the 3D drawing has it: x, up, y; sun.ts)
 // The sun's own view (as its shadow camera has it): looking down SUN, with the world's up as near its up as can be.
 const SUN_Z = SUN.clone();
 const SUN_X = new Vector3(0, 1, 0).cross(SUN_Z).normalize();
