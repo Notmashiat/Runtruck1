@@ -1,10 +1,10 @@
 // The small life of the miniature world, where the camera looks: smoke curling from the houses' chimneys and
 // drifting down the wind; hot-air balloons in the brand's colours drifting slowly over the hills, their soft
-// shadows on the ground under them; and sprinklers turning over the fields, throwing arcs of spray.
+// shadows on the ground under them.
 //
 // All of it is worked out on the GPU from the world's clock and each thing's own seed: no work a frame but one
-// number, no buffers written. Five draws (smoke; balloons and their shadows; the spray); on a phone, the smoke
-// from fewer chimneys and no spray.
+// number, no buffers written. Three draws (smoke; balloons; their shadows); on a phone, the smoke
+// from fewer chimneys.
 import {
   Color, DoubleSide, Float32BufferAttribute, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, NormalBlending,
   ShaderMaterial, Vector4, type Scene,
@@ -26,9 +26,6 @@ const BALLOONS: { x: number; y: number; z: number; rx: number; ry: number; pace:
   { x: 540, y: 610, z: 84, rx: 26, ry: 16, pace: 0.0095, off: 4.0, size: 0.8, paint: ['#f2b84b', '#ee5c3e', '#f3e6c8', '#ee5c3e'] },
   { x: 450, y: 330, z: 104, rx: 30, ry: 20, pace: 0.007, off: 1.2, size: 0.92, paint: ['#7fdcb4', '#ffffff'] },
 ];
-// The sprinklers: where each stands, its arm's reach, and how fast it turns (radians a second).
-const SPRINKLERS: { x: number; y: number; r: number; spin: number }[] = [];
-
 export interface Ambient {
   note(tag: Tag): void;
   build(): void;
@@ -293,12 +290,12 @@ export function createAmbient(scene: Scene, lean: boolean): Ambient {
     return mesh;
   };
 
+
   return {
     note,
     build() {
       if (chimneys.length) scene.add(smokeMesh());
       scene.add(shadowMesh(), balloonMesh());
-      void SPRINKLERS;
     },
     update(seconds) {
       time.value = seconds % 3600;
