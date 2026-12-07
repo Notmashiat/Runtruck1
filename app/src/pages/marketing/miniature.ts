@@ -1027,6 +1027,8 @@ function roadOf(a: Pt, b: Pt): number {
 }
 // The junctions with traffic lights (a stop line where a road comes in; elsewhere, give-way teeth).
 const SIGNALS = new Set(['300,330', '790,330', '400,330', '620,740', '300,640', '530,330']);
+// (Where they are, for whoever lights them: world3d/scene.ts.)
+export const SIGNAL_JUNCTIONS: Pt[] = [...SIGNALS].map((k) => { const [x, y] = k.split(',').map(Number); return P(x, y); });
 // (Half the road between its edge lines: its wear's lanes; the shoulders lie outside that.)
 const LANES = HALF - 0.9;
 function roadSurface(paths: [Pt[], boolean, boolean?][], junctions: Junction[] = []): Patch[] {

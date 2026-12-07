@@ -28,7 +28,7 @@ import {
   RGFormat, Scene, ShaderChunk, ShapeUtils, UnsignedByteType, Vector2, Vector3, Vector4, WebGLRenderer,
   type Material, type Texture,
 } from 'three';
-import { DECK, RAIL_Y, type Box, type Heading, type Patch, type Tag, type World } from '../miniature';
+import { DECK, RAIL_Y, SIGNAL_JUNCTIONS, type Box, type Heading, type Patch, type Tag, type World } from '../miniature';
 import { bakeCorners, heights } from './ao';
 import { Shapes, THIN } from './geometry';
 import { DRAWERS } from './models';
@@ -598,6 +598,9 @@ export function createWorld3D(canvas: HTMLCanvasElement, world: World, opts: { d
     uAo: { value: new Vector2(0.62, 3.2) },
     uAoK: { value: 0.6 },
     uCloud: { value: clouds },
+    // (Each junction with traffic lights: where it is, and how far each lamp of its two ways is lit: see signals.)
+    uSigAt: { value: SIGNAL_JUNCTIONS.map((j) => new Vector2(j.x, j.y)) },
+    uSigOn: { value: SIGNAL_JUNCTIONS.flatMap(() => [new Vector3(0, 0, 1), new Vector3(1, 0, 0)]) },
     uCloudShade: { value: 0 },
     uCloudMap: { value: cloudShape() },
     uExposure: { value: 1 },
@@ -617,7 +620,7 @@ export function createWorld3D(canvas: HTMLCanvasElement, world: World, opts: { d
     uNature: { value: 1 },
   };
   // (Material numbers the shaders single out, by name, so that the palette's order can grow.)
-  const defines = (['glass', 'window', 'wheat', 'soil', 'pasture', 'grass', 'hill', 'asphalt', 'tarmac2', 'lane', 'ground', 'plaza', 'sand', 'solar', 'wear', 'pave', 'iron', 'paint2', 'kerb'] as const)
+  const defines = (['glass', 'window', 'wheat', 'soil', 'pasture', 'grass', 'hill', 'asphalt', 'tarmac2', 'lane', 'ground', 'plaza', 'sand', 'solar', 'wear', 'pave', 'iron', 'paint2', 'kerb', 'sig1r'] as const)
     .map((k) => `#define MAT_${k.toUpperCase()} ${M[k]}`).join('\n');
   // The sun's shadow, sampled on a grid (4 by 4, or 3 by 3), each sample filtered by the graphics card: a soft
   // edge with no grain, the same at every pixel. (three.js's own turns its few samples about at random from
@@ -670,7 +673,7 @@ export function createWorld3D(canvas: HTMLCanvasElement, world: World, opts: { d
     m.userData.fade = { value: fade };
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, shared, { uFade: m.userData.fade }, kind === 'ground' ? groundShared : kind === 'static' ? { uNoise: groundShared.uNoise } : {});
-      const head = `${defines}\n#define CLOUD_SLOTS ${CLOUD_SLOTS}\n${kind === 'ground' ? '#define GROUND\n' : ''}${kind === 'see' ? '#define SEE\n' : ''}${kind === 'static' ? '#define STATIC\n' : ''}${kind === 'mover' ? '#define COAT\n' : ''}${lean ? '#define LEAN\n' : ''}`;
+      const head = `${defines}\n#define CLOUD_SLOTS ${CLOUD_SLOTS}\n${kind === 'ground' ? '#define GROUND\n' : ''}${kind === 'see' ? '#define SEE\n' : ''}${kind === 'static' ? '#define STATIC\n' : ''}${kind === 'mover' ? '#define COAT\n' : ''}${lean ? '#define LEAN\n' : ''}#define SIGNAL_COUNT ${Math.max(1, SIGNAL_JUNCTIONS.length)}\n`;
       sh.vertexShader = `${head}attribute float mat;\nvarying float vMat;\nvarying vec3 vWorld;\nvarying vec3 vNormalW;\n#ifdef GROUND\nattribute float row;\nvarying float vRow;\nattribute vec4 road;\nvarying vec4 vRoad;\n#endif\n#ifdef STATIC\nattribute vec2 aothin;\nattribute vec2 meadow;\nvarying vec2 vMeadow;\nvarying float vCorner;\nuniform float uMinRod;\n${THIN_GLSL}\n#endif\n${sh.vertexShader}`.replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
@@ -718,6 +721,8 @@ varying vec3 vNormalW;
 varying float vCorner;
 varying vec2 vMeadow;
 uniform sampler2D uNoise;
+uniform vec2 uSigAt[ SIGNAL_COUNT ];
+uniform vec3 uSigOn[ SIGNAL_COUNT * 2 ];
 #endif
 #ifdef GROUND
 uniform sampler2D uAoMap;
@@ -756,7 +761,24 @@ ${sh.fragmentShader}`
   float footShade = mix( uAo.x, 1.0, smoothstep( 0.0, uAo.y, vWorld.y ) );
   diffuseColor.rgb *= mix( 1.0, footShade, ( 1.0 - abs( vNormalW.y ) ) * ( 1.0 - plainK ) );
   float groundShade = 1.0;
+  // (How far a traffic light's lamp is lit: 1 for everything else.)
+  float lit = 1.0;
   #ifdef STATIC
+  // A traffic light's lamp: lit as its junction has it, for its way across (the six lamps' materials follow one
+  // another: red, amber, green for the roads along x, then for those along y); a dark lens when it is out.
+  if ( mi >= MAT_SIG1R && mi < MAT_SIG1R + 6 ) {
+    int k = mi - MAT_SIG1R;
+    lit = 0.0;
+    for ( int j = 0; j < SIGNAL_COUNT; j ++ ) {
+      vec2 d = abs( vWorld.xz - uSigAt[ j ] );
+      if ( max( d.x, d.y ) < 32.0 ) {
+        vec3 on = uSigOn[ j * 2 + ( k < 3 ? 0 : 1 ) ];
+        int l = k < 3 ? k : k - 3;
+        lit = l == 0 ? on.x : l == 1 ? on.y : on.z;
+      }
+    }
+    diffuseColor.rgb *= 0.1 + 0.9 * lit;
+  }
   // The shade baked into the corners and creases (ao.ts).
   groundShade = mix( 1.0 - vCorner * uAoK, 1.0, plainK );
   // A kerb is laid in stones, a joint between them every three units along it (which way it runs rides on its
@@ -825,7 +847,7 @@ ${sh.fragmentShader}`
   #ifdef STATIC
   if ( plainK > 0.0 ) normal = normalize( mix( normal, normalize( ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz ), plainK ) );
   #endif`)
-        .replace('#include <emissivemap_fragment>', `vec3 glow = uGlow[ mi ];
+        .replace('#include <emissivemap_fragment>', `vec3 glow = uGlow[ mi ] * lit;
   #ifndef GROUND
   // Lit windows by night, floor by floor: each floor's run of windows lit alike in bays of three or four
   // windows, a bay here and there a little warmer or dimmer, a few dark; a little brighter toward the ceiling.
@@ -1202,6 +1224,7 @@ ${sh.fragmentShader}`
 
   // — what moves —
   const movers: Group[] = [];
+  const traffic: Group[] = [];
   // (Surfaces drawn see-through for a while, both ways compiled up front: nature's (and its depth alone, the
   // same program), see setNature.)
   const fading: MeshStandardMaterial[] = [wild];
@@ -1238,6 +1261,8 @@ ${sh.fragmentShader}`
     if (spec.see) { mat.transparent = true; mat.depthWrite = false; g.renderOrder = 3; } else mat.alphaToCoverage = true;
     scene.add(g);
     movers.push(g);
+    // (What the traffic lights watch for: anything that goes about on the ground.)
+    if (!spec.see && !spec.cloud && !spec.rotor) traffic.push(g);
     let shownOpacity = 1;
     if (spec.cloud) cloudMovers.push({ g, ...spec.cloud, opacity: () => shownOpacity });
     // (Turned about its facing first, then pitched about its width, then rolled about its length.)
@@ -1363,23 +1388,57 @@ ${sh.fragmentShader}`
   setTheme(opts.dark);
 
   // — traffic lights —
-  // A junction's two ways take their turn, the roads along x and then the roads along y: green, amber, red, the
-  // other way the same half a cycle on. Each lamp is a material of its own (palette.ts: 'sig1r'... 'sig2g',
-  // models/street.ts); as its turn comes its colour and its glow go from a dark lens to lit, and back, over a
-  // moment (nothing snaps), on the scene's clock.
-  const SIGNAL = { cycle: 16, green: 6.2, amber: 1.6, turn: 0.22 };
-  const signalMats = (['sig1r', 'sig1a', 'sig1g', 'sig2r', 'sig2a', 'sig2g'] as const).map((k) => M[k]);
+  // Each junction's lights answer to what comes: the way with a vehicle coming up to it has green, the way across
+  // it red (a vehicle is anything that moves along a road toward the junction, your truck too; whatever is on the
+  // junction itself holds the lights as they are until it is off it). To change, the green way goes to amber for
+  // a moment, then both are red for a moment, then the other way has green. With nothing coming either way they
+  // change by the clock. Each lamp goes from a dark lens to lit, and back, over a moment (nothing snaps); the
+  // surfaces read how far each is lit for where they are (uSigAt, uSigOn), so the six lamp materials serve every
+  // junction (palette.ts: 'sig1r'... 'sig2g', models/street.ts).
+  const SIGNAL = { reach: 62, box: 7.5, lane: 5.8, least: 2.2, idle: 8, amber: 1.1, red: 0.45, turn: 0.14 };
+  // (For each junction: which way has green (0: the roads along x), where in its change it is (0 green, 1 amber,
+  // 2 all red), and for how long.)
+  const sigState = SIGNAL_JUNCTIONS.map((_, i) => ({ way: i % 2, step: 0, since: i * 1.7 }));
+  let sigClock = NaN;
   const signals = (seconds: number) => {
-    const p = theme === THEMES.night ? night : day;
-    for (let k = 0; k < 6; k++) {
-      const t = (((seconds + (k < 3 ? 0 : SIGNAL.cycle / 2)) % SIGNAL.cycle) + SIGNAL.cycle) % SIGNAL.cycle;
-      const lamp = k % 3;
-      const from = lamp === 2 ? 0 : lamp === 1 ? SIGNAL.green : SIGNAL.green + SIGNAL.amber;
-      const to = lamp === 2 ? SIGNAL.green : lamp === 1 ? SIGNAL.green + SIGNAL.amber : SIGNAL.cycle;
-      const on = Math.min(1, Math.max(0, (t - from) / SIGNAL.turn)) * Math.min(1, Math.max(0, (to - t) / SIGNAL.turn));
-      const mi = signalMats[k];
-      shared.uAlbedo.value[mi].copy(p.albedo[mi]).multiplyScalar(0.1 + 0.9 * on);
-      shared.uGlow.value[mi].copy(p.glow[mi]).multiplyScalar(on);
+    let dt = seconds - sigClock;
+    const first = !(dt >= 0 && dt < 1);
+    if (first) dt = 0;
+    sigClock = seconds;
+    for (let j = 0; j < sigState.length; j++) {
+      const st = sigState[j], at = SIGNAL_JUNCTIONS[j];
+      // How near something is to arriving, each way (0: nothing coming), and whether anything is on the junction.
+      let nearX = 0, nearY = 0, held = false;
+      for (const g of traffic) {
+        if (!g.visible) continue;
+        const dx = g.position.x - at.x, dy = g.position.z - at.y;
+        const ax = Math.abs(dx), ay = Math.abs(dy);
+        if (ax > SIGNAL.reach || ay > SIGNAL.reach) continue;
+        if (ax < SIGNAL.box && ay < SIGNAL.box) { held = true; continue; }
+        const yaw = -g.rotation.y;
+        if (ay < SIGNAL.lane && -dx * Math.cos(yaw) > 0.5 * ax) nearX = Math.max(nearX, 1 - (ax - SIGNAL.box) / (SIGNAL.reach - SIGNAL.box));
+        else if (ax < SIGNAL.lane && -dy * Math.sin(yaw) > 0.5 * ay) nearY = Math.max(nearY, 1 - (ay - SIGNAL.box) / (SIGNAL.reach - SIGNAL.box));
+      }
+      const own = st.way === 0 ? nearX : nearY, other = st.way === 0 ? nearY : nearX;
+      if (first) {
+        // (Set out as it would have settled: green for whichever way has something coming.)
+        if (other > own) st.way = 1 - st.way;
+        st.step = 0;
+      } else {
+        st.since += dt;
+        if (st.step === 0) {
+          const wanted = other > 0 && own === 0, idle = other === 0 && own === 0 && st.since > SIGNAL.idle;
+          if (!held && st.since > SIGNAL.least && (wanted || idle)) { st.step = 1; st.since = 0; }
+        } else if (st.step === 1) {
+          if (st.since > SIGNAL.amber) { st.step = 2; st.since = 0; }
+        } else if (st.since > SIGNAL.red) { st.way = 1 - st.way; st.step = 0; st.since = 0; }
+      }
+      const k = first ? 1 : Math.min(1, dt / SIGNAL.turn);
+      for (let w = 0; w < 2; w++) {
+        const on = shared.uSigOn.value[j * 2 + w], mine = w === st.way;
+        const red = mine && st.step < 2 ? 0 : 1, amber = mine && st.step === 1 ? 1 : 0, green = mine && st.step === 0 ? 1 : 0;
+        on.x += (red - on.x) * k; on.y += (amber - on.y) * k; on.z += (green - on.z) * k;
+      }
     }
   };
 
