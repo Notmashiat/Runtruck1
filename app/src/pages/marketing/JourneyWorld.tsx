@@ -363,6 +363,7 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
         w3 = createWorld3D(glCanvas, world, { dark: isDark(), lean: leanDevice() });
         if (w3) {
           mv = makeMovers(w3, world);
+          mv.night(isDark());
           exhaust = new Exhaust(w3.smoke);
           w3.nature(e.wild < 0 ? 1 : e.wild);
           mv.rig.show(true);
@@ -387,7 +388,7 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
     glCanvas?.addEventListener('webglcontextrestored', build);
     // Day and night: the world is drawn in the new colours at once, in the same moment the page changes (so the
     // ink's picture of the page as it was, and the page under it, are each in their own theme throughout).
-    const themeWatch = new MutationObserver(() => { poke(); if (w3) { w3.theme(isDark()); draw(); } });
+    const themeWatch = new MutationObserver(() => { poke(); if (w3) { w3.theme(isDark()); mv?.night(isDark()); draw(); } });
     themeWatch.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
     // How far apart the tractor and its trailer start, to say how nearly coupled they are.
     const apart = journeyAt(0).tractor - journeyAt(0).trailer - HITCH;

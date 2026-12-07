@@ -40,6 +40,11 @@ const SPIN_MOST = 15, SPIN_STEP = 0.42;
 // (A turn signal's blink, seconds, and how much of it it is lit; how long a vehicle stands before it is parked
 // and its lamps go out.)
 const BLINK = 0.74, BLINK_ON = 0.42, PARKED_AFTER = 5;
+// (How strong each layer of a lamp's light on the road is (models/vehicles.ts: lightPool), how quickly that light
+// comes up and goes out, a second; how fast a refrigeration unit's fan turns, radians a second.)
+const POOL = 0.034, POOL_QUICK = 4, FAN_SPEED = 7.5;
+// Whether it is night (the page says: Movers.night): lamps throw their light on the road only then.
+interface Sky { night: boolean }
 const wrap = (a: number) => a - Math.PI * 2 * Math.round(a / (Math.PI * 2));
 
 class Vehicle {
@@ -54,12 +59,25 @@ class Vehicle {
   braking = false;
   private ride: Ride;
   private on = true;
-  constructor(w3: World3D, model: Rolling, ride: Ride, plainBody?: (out: Shapes) => void) {
+  // (Its lamps' light on the road, and how much of it is up; whether its tail's glow can be seen (a tractor's under
+  // its trailer cannot); its fan and how far that has turned.)
+  private glow: Mover | null = null; private glowK = 0;
+  tail = true;
+  private fan: Mover | null = null; private fanTurn = 0;
+  private sky: Sky;
+  constructor(w3: World3D, model: Rolling, ride: Ride, sky: Sky, plainBody?: (out: Shapes) => void) {
     this.ride = ride;
+    this.sky = sky;
     // (Drawn plainly, its wheels are on its body and stand still: a phone's traffic.)
     this.body = w3.mover({ draw: plainBody ?? model.body, parts: model.lamps });
     for (const name of ['brake', 'left', 'right']) this.body.part(name, false);
     if (plainBody) return;
+    if (model.glow) {
+      this.glow = w3.mover({ see: true, shadow: false, draw: model.glow.head ?? (() => {}), parts: { brake: model.glow.tail } });
+      this.glow.part('brake', false);
+      this.glow.fade(0);
+    }
+    if (model.fan) this.fan = w3.mover({ draw: () => {}, shadow: false, rotor: model.fan });
     for (const a of model.axles) {
       if (a.steers) {
         for (const side of [1, -1]) {
@@ -76,6 +94,8 @@ class Vehicle {
     this.on = on;
     this.body.show(on);
     for (const w of this.wheels) w.m.show(on);
+    this.fan?.show(on);
+    if (!on && this.glow) { this.glowK = 0; this.glow.fade(0); }
   }
   // (As if it had always stood where it is put next.)
   rest() { this.px = NaN; }
@@ -124,7 +144,23 @@ class Vehicle {
       w.m.spin(w.side < 0 ? this.turned : -this.turned);
     }
     const awake = lit && this.on && this.still < PARKED_AFTER;
-    this.body.part('brake', lit && this.on && (brake ?? this.braking));
+    const stopping = lit && this.on && (brake ?? this.braking);
+    this.body.part('brake', stopping);
+    if (this.fan) {
+      // (The refrigeration unit runs whether the rig drives or stands.)
+      if (dt > 0) this.fanTurn = wrap(this.fanTurn + Math.min(dt, 0.05) * FAN_SPEED);
+      this.fan.place(x, y, yaw, lift, pitch + this.pitch, this.roll);
+      this.fan.spin(this.fanTurn);
+    }
+    if (this.glow) {
+      // By night its lamps' light lies on the road before it, and red behind it as it brakes; it comes up and goes
+      // out softly (as it is parked, and as day comes).
+      const want = this.sky.night && awake ? 1 : 0;
+      this.glowK = dt > 0 && !far ? this.glowK + (want - this.glowK) * Math.min(1, Math.min(dt, 0.05) * POOL_QUICK) : want;
+      const k = this.glowK < 0.01 ? 0 : this.glowK * POOL;
+      this.glow.fade(k);
+      if (k > 0) { this.glow.place(x, y, yaw, lift); this.glow.part('brake', stopping && this.tail); }
+    }
     const lamp = awake && signal !== 0 && this.blink % BLINK < BLINK_ON;
     this.body.part('left', lamp && signal < 0);
     this.body.part('right', lamp && signal > 0);
@@ -139,7 +175,7 @@ export interface Rig {
   // after the last frame (0: put as it stands).
   drive(route: Path, tractor: number, trailer: number, coupled: boolean, pose: RigPose, dt: number): void;
   // Standing somewhere (a bench's picture): its two halves put there, its front wheels turned by `steer`.
-  stand(tractor: Place, trailer: Place, steer?: number): void;
+  stand(tractor: Place, trailer: Place, steer?: number, lit?: boolean): void;
   show(on: boolean): void;
 }
 // The traffic, each of TRAFFIC by its place in that list.
@@ -171,12 +207,15 @@ export interface Movers {
   train: Mover;
   rotors: Mover[];
   clouds: Mover[];
+  // Night or day (as the scene's theme is): by night the vehicles' lamps throw their light on the road.
+  night(dark: boolean): void;
 }
 
 export function makeMovers(w3: World3D, world: World): Movers {
   const vehicle = (kind: string, list: Box[]) => w3.mover({ draw: VEHICLES[kind] ?? boxes(list) });
   // Your rig.
-  const cab = new Vehicle(w3, ROLLING.tractor, RIG_RIDE), box = new Vehicle(w3, ROLLING.trailer, BOX_RIDE);
+  const sky: Sky = { night: false };
+  const cab = new Vehicle(w3, ROLLING.tractor, RIG_RIDE, sky), box = new Vehicle(w3, ROLLING.trailer, BOX_RIDE, sky);
   const rig: Rig = {
     drive(route, tractor, _trailer, coupled, pose, dt) {
       const t = pose.tractor, b = pose.trailer;
@@ -192,13 +231,16 @@ export function makeMovers(w3: World3D, world: World): Movers {
         if (Math.abs(d) > Math.abs(turn)) turn = d;
       }
       const signal = Math.abs(turn) > SIGNAL_FROM ? Math.sign(turn) : Math.abs(steer) > 0.16 ? Math.sign(steer) : 0;
+      // (Coupled, the tractor's tail is under the trailer's nose: its glow is the trailer's.)
+      cab.tail = !coupled;
       cab.move(t.x, t.y, t.yaw, dt, 0, 0, steer, signal);
       box.move(b.x, b.y, b.yaw, dt, 0, 0, 0, signal, coupled, cab.braking);
     },
-    stand(tractor, trailer, steer = 0) {
+    stand(tractor, trailer, steer = 0, lit = false) {
       cab.rest(); box.rest();
-      cab.move(tractor.x, tractor.y, tractor.yaw, 0, 0, 0, steer, 0, false);
-      box.move(trailer.x, trailer.y, trailer.yaw, 0, 0, 0, 0, 0, false);
+      cab.tail = false;
+      cab.move(tractor.x, tractor.y, tractor.yaw, 0, 0, 0, steer, 0, lit, lit);
+      box.move(trailer.x, trailer.y, trailer.yaw, 0, 0, 0, 0, 0, lit, lit);
     },
     show(on) { cab.show(on); box.show(on); },
   };
@@ -206,7 +248,7 @@ export function makeMovers(w3: World3D, world: World): Movers {
   const lean = w3.quality === 'lean';
   const cars = TRAFFIC.map((v) => {
     const kind = `traffic${v.model}`;
-    return new Vehicle(w3, ROLLING[kind], kind === 'traffic3' ? BOX_RIDE : CAR_RIDE, lean ? VEHICLES[kind] : undefined);
+    return new Vehicle(w3, ROLLING[kind], kind === 'traffic3' ? BOX_RIDE : CAR_RIDE, sky, lean ? VEHICLES[kind] : undefined);
   });
   const fleet: Fleet = {
     drive(i, x, y, yaw, lift, pitch, dt, seconds) {
@@ -254,5 +296,6 @@ export function makeMovers(w3: World3D, world: World): Movers {
     // Clouds: seen only by their shadows, soft and faint, drifting over the world (a cloud drawn between the
     // viewer and the world would hide what matters; scene.ts: MoverSpec.cloud).
     clouds: CLOUDS.map((cl) => w3.mover({ see: true, shadow: false, cloud: { size: cl.size, height: CLOUD_HEIGHT }, draw: () => {} })),
+    night(dark) { sky.night = dark; },
   };
 }

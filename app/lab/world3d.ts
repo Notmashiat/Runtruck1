@@ -24,6 +24,7 @@
 //   carx     the first car put at (carx, cary) facing cardir (radians; default pi/2, +y): over the level crossing, ~623, 880
 //   jobt     the forklifts loading and unloading your trailer, this many seconds into their scripts (and your
 //            freight where that has it; miniature.ts: LOAD_JOBS)
+//   run, du  n frames of a drive before the picture, your truck going du a frame up to `truck` (see below)
 //   trainx   the train placed with its middle at this x on the rails (to see it at the level crossing, ~620)
 //
 // For frames in a row (a script's bursts), window.__lab.at(truck, t, follow?) sets everything out again for
@@ -63,6 +64,7 @@ const b0 = performance.now();
 const w3 = createWorld3D(canvas, world, { dark, lean: q.get('lean') === '1' });
 if (!w3) throw new Error('no WebGL');
 const mv = makeMovers(w3, world);
+mv.night(dark);
 // (How long building the world took, in ms: window.__buildMs.)
 (window as unknown as { __buildMs: number }).__buildMs = Math.round(performance.now() - b0);
 const t = num('t', 20);
@@ -137,7 +139,7 @@ if (room) {
   const yaw = (num('turn', 0) * Math.PI) / 180, c = Math.cos(yaw), s = Math.sin(yaw);
   const back = 8.3 + (q.get('apart') === '1' ? 14 : 0);
   mv.rig.show(true);
-  mv.rig.stand({ x: x - 44, y, yaw }, { x: x - 44 - back * c, y: y - back * s, yaw }, (num('steer', 0) * Math.PI) / 180);
+  mv.rig.stand({ x: x - 44, y, yaw }, { x: x - 44 - back * c, y: y - back * s, yaw }, (num('steer', 0) * Math.PI) / 180, q.get('lamps') === '1');
   if (q.get('lamps') === '1') for (const half of [mv.tractor, mv.trailer]) for (const part of ['brake', 'left', 'right']) half.part(part, true);
   const row = [mv.loaders.pickup, mv.freight.pickup[0], mv.people[0], mv.boats[0]];
   row.forEach((m, i) => { m.show(true); m.fade(1); m.place(x - 26 + i * 10, y, yaw); });
@@ -249,4 +251,7 @@ const driveTo = (u: number, dt: number, follow = true) => {
   exhaust.step(pose.tractor, dt, dark, true, pose.trailer);
   draw();
 };
+// run=n: before the picture, n frames of a drive from `truck` on (du: how far your truck goes each frame, in the
+// journey's units; 0: it stands), a twentieth of a second each: lamps come on, bodies settle on their springs.
+for (let i = 0, n = num('run', 0); i < n; i++) driveTo(num('truck', 0) + (i + 1 - n) * num('du', 0), 0.05, q.get('follow') === '1');
 (window as unknown as { __lab: unknown }).__lab = { w3, mv, world, view, draw, at, drive: driveTo, pose, exhaust, jobs: (jt: number) => { jobsAt(jt); draw(); } };

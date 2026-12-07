@@ -118,7 +118,7 @@ function ribs(n: number): BufferGeometry {
   });
 }
 
-const X = new Vector3(1, 0, 0), Z = new Vector3(0, 0, 1);
+const X = new Vector3(1, 0, 0), Z = new Vector3(0, 0, 1), UP = new Vector3(0, 1, 0);
 const at = new Vector3(), size = new Vector3(), turn = new Quaternion(), m4 = new Matrix4();
 // A shared shape, its middle at the world point (x, y, z), sized (sx along x, sy across y, sz up), and tipped
 // by `pitch` (radians: its +x end up).
@@ -586,10 +586,20 @@ function tractor(out: Shapes, lamps: Lamps = LIT, c: Livery = YOURS, rolling = f
     box(out, 8.6, s > 0 ? 2.66 : -2.84, 2.3, 0.42, 0.18, 0.4, lamps.amber);
     if (fine) box(out, 7.5, s * 2.16 - 0.08, 2.4, 1.1, 0.16, 0.12, 'dark');
   }
-  // The bumper, bright, with its lower lamps.
+  // The bumper, bright, with its lower lamps and the plate; a bright strip along the bonnet's ridge, and louvres
+  // in its flanks (following its taper).
   bevelled(out, 8.95, 0, 0.92, 0.52, 5.84, 0.95, 'chrome', 0.16);
   for (const s of [-1, 1]) front(out, 9.475, s * 2.0 - 0.3, 1.2, 0.6, 0.3, lamps.head);
   front(out, 9.475, -0.7, 1.15, 1.4, 0.4, 'dark');
+  if (fine) {
+    front(out, 9.48, -0.42, 1.19, 0.84, 0.32, 'sign');
+    skinAt(out, 8.2, 4.42, 6.5, 4.731, 0, 0.16, 0, 'chrome', 0.05);
+    skinAt(out, 8.93, 4.264, 8.2, 4.42, 0, 0.16, 0, 'chrome', 0.05);
+    for (const s of [-1, 1]) for (let k = 0; k < 4; k++) {
+      turn.setFromAxisAngle(UP, s * 0.203);
+      out.add(UNIT, m4.compose(at.set(7.5 + k * 0.26, 3.6, s * (1.816 - k * 0.0535)), turn, size.set(0.12, 0.62, 0.03)), 'dark');
+    }
+  }
   // Glass: the two-piece windscreen in its rubber, with a post down its middle and a bright visor over it; the
   // doors' windows reaching forward to it, and the sleeper's small one.
   skinAt(out, 6.55, 4.82, 5.55, 7.42, 0, 4.36, 0.1, 'rubber', 0.06);
@@ -624,13 +634,19 @@ function tractor(out: Shapes, lamps: Lamps = LIT, c: Livery = YOURS, rolling = f
   // slant), and the fairings that close the gap to the trailer.
   for (const s of [-1, 1]) {
     if (fine) for (const z of [5.0, 6.5]) out.rod([6.0, s * 2.6, z], [6.2, s * 3.02, z], 0.045, 'chrome', 4);
-    bevelled(out, 6.1, s * 3.06, 4.85, 0.24, 0.3, 1.8, 'dark', 0.08);
-    if (fine) box(out, 5.98, s > 0 ? 2.94 : -3.18, 4.95, 0.13, 0.24, 1.6, 'chrome');
-    out.cylinder(0.85, s * 2.2, 2.25, 0.2, 6.55, 'chrome', 0.2, fine ? 10 : 6);
-    out.cylinder(0.85, s * 2.2, 2.9, 0.3, 3.3, 'steel', 0.3, fine ? 10 : 6);
+    bevelled(out, 6.08, s * 3.08, 4.8, 0.3, 0.36, 1.9, 'chrome', 0.1);
+    if (fine) box(out, 6.02, s > 0 ? 2.94 : -3.22, 4.92, 0.07, 0.28, 1.66, 'glasscab');
+    out.cylinder(0.85, s * 2.2, 2.25, 0.25, 6.55, 'chrome', 0.25, fine ? 12 : 6);
+    out.cylinder(0.85, s * 2.2, 2.9, 0.37, 3.4, 'chrome', 0.37, fine ? 12 : 6);
     if (fine) {
-      for (const z of [3.3, 3.9, 4.5, 5.1, 5.7]) out.cylinder(0.85, s * 2.2, z, 0.31, 0.1, 'dark', 0.31, 10);
-      out.rod([0.85, s * 2.2, 8.75], [0.62, s * 2.2, 9.05], 0.2, { top: 'dark', side: 'chrome' }, 10);
+      for (const z of [3.3, 3.9, 4.5, 5.1, 5.7]) out.cylinder(0.85, s * 2.2, z, 0.385, 0.12, 'steel', 0.385, 12);
+      out.rod([0.85, s * 2.2, 8.75], [0.58, s * 2.2, 9.08], 0.25, { top: 'dark', side: 'chrome' }, 12);
+      // The air cleaner beside the bonnet: a bright canister standing on the wing, capped, its pipe into the
+      // bonnet's flank.
+      out.cylinder(6.98, s * 2.44, 2.36, 0.4, 2.3, 'chrome', 0.4, 12);
+      out.cylinder(6.98, s * 2.44, 4.66, 0.43, 0.14, 'steel', 0.3, 12);
+      out.cylinder(6.98, s * 2.44, 2.9, 0.42, 0.1, 'steel', 0.42, 12);
+      out.rod([6.98, s * 2.3, 3.9], [6.98, s * 1.86, 3.9], 0.16, 'steel', 6);
     }
     box(out, 0.72, s * 2.58 - 0.05, 2.9, 0.62, 0.1, 5.3, c.body);
   }
@@ -677,23 +693,33 @@ function trailer(out: Shapes, lamps: Lamps = LIT, back = -9.65, c: Livery = YOUR
     { x: 7.6, hw: 2.42, z0: 2.6, z1: 8.56, r: 0.2, rb: 0.05 },
   ], c.body);
   sides(out, x0, 2.14, len - 0.2, 5.24, 0.5, c.band);
-  sides(out, x0 + 0.1, 8.36, len - 0.4, 5.22, 0.2, 'chrome');
+  // (The top rail: a bright extrusion along each upper edge and over the doors; the bottom rail's bright lip under
+  // the band.)
+  for (const s of [-1, 1]) box(out, x0 - 0.02, s > 0 ? 2.5 : -2.68, 8.38, len - 0.1, 0.18, 0.4, 'chrome');
+  box(out, x0 - 0.04, -2.66, 8.42, 0.2, 5.32, 0.36, 'chrome');
+  if (fine) sides(out, x0, 2.1, len - 0.2, 5.26, 0.07, 'chrome');
   if (fine) {
     const panels = Math.round(len / 1.42);
     for (let i = 1; i < panels; i++) {
       const x = x0 + (i * (len - 0.3)) / panels;
-      // (None across the mark.)
-      if (Math.abs(x - (mid - 0.4)) < 2.6) { sides(out, x - 0.04, 2.66, 0.08, 5.22, 0.5, c.seam); sides(out, x - 0.04, 8.02, 0.08, 5.22, 0.34, c.seam); }
-      else sides(out, x - 0.04, 2.66, 0.08, 5.22, 5.7, c.seam);
-      top(out, x - 0.05, -2.4, 8.705, 0.1, 4.8, c.seam);
+      // Each panel's post stands proud of the side (it catches the light on one flank and shades the other), a
+      // seam's dark line beside it; a bow across the roof over it. (None across the mark.)
+      const spans: [number, number][] = Math.abs(x - (mid - 0.4)) < 2.6 ? [[2.66, 0.5], [8.02, 0.34]] : [[2.66, 5.7]];
+      for (const [z, h] of spans) {
+        sides(out, x - 0.13, z, 0.05, 5.22, h, c.seam);
+        for (const s of [-1, 1]) box(out, x - 0.08, s > 0 ? 2.6 : -2.67, z, 0.16, 0.07, h, c.body);
+      }
+      box(out, x - 0.07, -2.46, 8.7, 0.14, 4.92, 0.05, c.body);
+      top(out, x - 0.13, -2.4, 8.705, 0.05, 4.8, c.seam);
     }
     // The tape along the bottom rail: red and white by turns.
     for (let x = x0 + 0.5, i = 0; x < 7.0; x += 0.62, i++) sides(out, x, 2.24, 0.56, 5.26, 0.2, i % 2 ? 'sign' : 'taillamp');
   }
   sides(out, x0 + 0.35, 3.2, len - 0.75, 5.235, 0.14, c.line);
   mark(out, mid - 0.4, 5.75, 4.6, 5.24, c.large, c.small);
-  // Marker lamps along the bottom rail, and at the top corners.
+  // Marker lamps along the bottom rail and along the top one, the last of each red.
   for (const k of [0.04, 0.5, 0.955]) sides(out, x0 + k * len - 0.14, 2.42, 0.28, 5.3, 0.16, k > 0.9 ? lamps.tail : lamps.marker);
+  for (const k of [0.03, 0.27, 0.5, 0.73, 0.965]) sides(out, x0 + k * len - 0.15, 8.5, 0.3, 5.38, 0.15, k > 0.9 ? lamps.tail : lamps.marker);
   // The rear: a steel frame round two doors, each on three hinges with two lock rods and their handles; the lamps
   // in the sill, the markers over the doors, and the guard below with its tape.
   box(out, back + 0.1, -2.56, 2.14, 0.16, 5.12, 6.5, 'steel');
@@ -780,6 +806,34 @@ function trailerSignal(out: Shapes, s: number, back = -9.65) {
   box(out, back - 0.01, s > 0 ? 0.95 : -1.35, 2.28, 0.05, 0.4, 0.38, 'signal');
   box(out, x0 + 0.5 * len - 0.16, s > 0 ? 2.62 : -2.67, 2.4, 0.32, 0.05, 0.2, 'signal');
 }
+
+// — light on the road —
+//
+// A vehicle's lamps' light lying on the road (movers.ts draws it see-through, by night only): flat shapes one in
+// another, all from the lamps' line at `x` (`half` wide there) and reaching `reach` beyond it (behind it, if less
+// than 0), `wide` either side at their round far end, each shorter and a little narrower than the last, and each
+// so faint that no one of them is seen. Where more of them lie the light is stronger: brightest by the lamps,
+// fading out along the beam and to its sides.
+export function lightPool(out: Shapes, x: number, half: number, reach: number, wide: number, paint: MaterialName, layers = 34) {
+  const g = once(`pool${x},${half},${reach},${wide},${layers}`, () => {
+    const sk = new Skin(), up: V3 = [0, 0, 1], d = Math.sign(reach), len = Math.abs(reach), arc = 8;
+    for (let k = 0; k < layers; k++) {
+      const f = 1 - 0.94 * (k / layers) ** 0.7, w = wide * (0.25 + 0.75 * f), l = Math.max(len * f, w), z = 0.2 + k * 0.002, h = Math.min(w, half * (0.45 + 0.55 * f));
+      const ring: V3[] = [[x, -h, z]];
+      for (let j = 0; j <= arc; j++) { const a = (j / arc - 0.5) * Math.PI; ring.push([x + d * (l - w + w * Math.cos(a)), w * Math.sin(a), z]); }
+      ring.push([x, h, z]);
+      for (let j = 1; j + 1 < ring.length; j++) sk.tri(ring[0], ring[j], ring[j + 1], up, up, up);
+    }
+    return sk.geometry();
+  });
+  out.add(g, m4.identity(), paint);
+}
+// (A model's: its headlamps' beam from its nose at `nose`, its lamps `half` apart either side, `reach` long; and
+// its tail lamps' glow behind its tail at `tail`.)
+const glowOf = (nose: number, tail: number, half: number, reach: number): NonNullable<Rolling['glow']> => ({
+  head: (out) => lightPool(out, nose, half, reach, half * 1.7, 'beam'),
+  tail: (out) => lightPool(out, tail, half, -half * 3.4, half * 1.5, 'taillamp', 16),
+});
 
 // — the traffic —
 
@@ -1133,6 +1187,8 @@ export interface Rolling {
   axles: Axle[];
   // (Something on it that spins by itself: where its hub is, and its shape about that, facing +x.)
   fan?: { at: [number, number, number]; draw: (out: Shapes) => void };
+  // (Its lamps' light on the road by night: its headlamps' beam, if it has any, and its tail lamps' glow as it brakes.)
+  glow?: { head?: (out: Shapes) => void; tail: (out: Shapes) => void };
   lamps: { brake: (out: Shapes) => void; left: (out: Shapes) => void; right: (out: Shapes) => void };
 }
 const lampsOf = (brake: (out: Shapes) => void, signal: (out: Shapes, s: number) => void): Rolling['lamps'] =>
@@ -1147,23 +1203,26 @@ export const ROLLING: Record<string, Rolling> = {
       { x: 0.75, track: RIG_TRACK - 0.02, kind: TWIN_WHEEL }, { x: -1.45, track: RIG_TRACK - 0.02, kind: TWIN_WHEEL },
     ],
     lamps: lampsOf(tractorBrake, tractorSignal),
+    glow: glowOf(9.5, -2.95, 2.3, 27),
   },
   trailer: {
     body: (out) => trailer(out, LIT, -9.65, YOURS, true),
     axles: [{ x: -9.65 + 4.6, track: RIG_TRACK - 0.02, kind: TWIN_WHEEL }, { x: -9.65 + 2.4, track: RIG_TRACK - 0.02, kind: TWIN_WHEEL }],
     lamps: lampsOf((out) => trailerBrake(out), (out, s) => trailerSignal(out, s)),
     fan: { at: [FAN_AT[0] + 0.03, FAN_AT[1], FAN_AT[2]], draw: reeferFan },
+    glow: { tail: glowOf(0, -9.7, 2.3, 0).tail },
   },
-  traffic0: { body: (out) => car(out, 'white', LIT, 'saloon', true), axles: carAxles, lamps: lampsOf(carBrake, carSignal) },
-  traffic1: { body: (out) => van(out, 'sun', 'white', LIT, true), axles: vanAxles, lamps: lampsOf(vanBrake, vanSignal) },
-  traffic2: { body: (out) => car(out, 'wine', LIT, 'hatch', true), axles: carAxles, lamps: lampsOf(carBrake, carSignal) },
+  traffic0: { body: (out) => car(out, 'white', LIT, 'saloon', true), axles: carAxles, lamps: lampsOf(carBrake, carSignal), glow: glowOf(3.05, -3.1, 1.25, 14) },
+  traffic1: { body: (out) => van(out, 'sun', 'white', LIT, true), axles: vanAxles, lamps: lampsOf(vanBrake, vanSignal), glow: glowOf(3.75, -3.6, 1.35, 15) },
+  traffic2: { body: (out) => car(out, 'wine', LIT, 'hatch', true), axles: carAxles, lamps: lampsOf(carBrake, carSignal), glow: glowOf(3.05, -3.1, 1.25, 14) },
   traffic3: {
     body: (out) => boxTruck(out, LIT, true),
     axles: [{ x: -2.9, track: BOX_TRACK - 0.02, kind: BOX_REAR }, { x: 3.55, track: BOX_TRACK - 0.02, kind: BOX_FRONT }],
     lamps: lampsOf(boxBrake, boxSignal),
+    glow: glowOf(5.05, -5.1, 1.75, 18),
   },
-  traffic4: { body: (out) => car(out, 'sun', LIT, 'estate', true), axles: carAxles, lamps: lampsOf(carBrake, carSignal) },
-  traffic5: { body: (out) => van(out, 'white', 'wine', LIT, true), axles: vanAxles, lamps: lampsOf(vanBrake, vanSignal) },
+  traffic4: { body: (out) => car(out, 'sun', LIT, 'estate', true), axles: carAxles, lamps: lampsOf(carBrake, carSignal), glow: glowOf(3.05, -3.1, 1.25, 14) },
+  traffic5: { body: (out) => van(out, 'white', 'wine', LIT, true), axles: vanAxles, lamps: lampsOf(vanBrake, vanSignal), glow: glowOf(3.75, -3.6, 1.35, 15) },
 };
 
 // The traffic drawn plainly (a phone's: movers.ts): as the parked models are, lighter, their wheels on them, their
