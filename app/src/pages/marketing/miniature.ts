@@ -729,7 +729,7 @@ export const LOAD_ON_FORKS: Box[] = ([{ x: 1.4, y: -1, z: 0.5, w: 2, d: 2, h: 1.
 // stacks, each container 12 long and `wide`; where the gate's barrier crosses the lane; and how high a yard
 // trailer's deck is (a container's foot on it).
 export const DEPOT = {
-  x0: 340, x1: 456, y0: 586, y1: 630, xc: 390, rail: [598.4, 627.2], rails: [372, 436], girder: 17.4, lane: 620.5, back: 594,
+  x0: 340, x1: 456, y0: 586, y1: 630, xc: 390, rail: [598.4, 627.2], rails: [372, 436], girder: 17.4, lane: 620.5, back: 590.4,
   west: 344.5, east: 452.5,
   rows: [601.6, 605.9, 610.2], cols: [371.7, 384, 396.3, 408.6, 420.9], wide: 3.95, gate: 367, deck: 1.9,
 };
