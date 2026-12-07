@@ -309,7 +309,10 @@ export function createStory(host: LifeHost, lean: boolean): Story {
       invoice = makeInvoice(); trail = makeTrail();
       scene.add(invoice, trail, beam);
       for (let i = 0; i < 2; i++) {
-        const r = new Mesh(ringGeo, ringMat);
+        // each ring its own material: they fade on their own clocks
+        const mat = ringMat.clone();
+        owned.push(mat);
+        const r = new Mesh(ringGeo, mat);
         r.position.set(CROWN.x, CROWN.z - 3.5, CROWN.y);
         r.visible = false;
         r.renderOrder = 3;
@@ -361,7 +364,7 @@ export function createStory(host: LifeHost, lean: boolean): Story {
         const e = 1 - (1 - k) ** 3;
         r.scale.setScalar(16 + 46 * e);
         r.position.y = CROWN.z - 3.5 - 6 * e;
-        ringMat.opacity = (dark ? 0.9 : 0.7) * (1 - k) ** 1.5;
+        (r.material as MeshBasicMaterial).opacity = (dark ? 0.9 : 0.7) * (1 - k) ** 1.5;
       });
       // — a plane's shadow, crossing near your truck —
       if (Number.isFinite(truckX) && !lean) {
