@@ -15,6 +15,7 @@ import {
   type JobAt, type LoaderPose, type Moment, type Place, type Pt, type Shuttling,
 } from './miniature';
 import { makeRoadLights } from './roadLights';
+import { measured, moment, phase } from '../../lib/marks';
 import { LiveScreens } from './live/LiveScreens';
 import type { Movers } from './world3d/movers';
 import { createDocks } from './world3d/docks';
@@ -187,7 +188,7 @@ const BEHIND = 0.91;
 // then, the light on its roads with it: the page builds and paints the world unseen, and the opening's logo is
 // the first thing on it.
 export function JourneyWorld({ children, lead, shown = true }: { children: ReactNode; lead?: ReactNode; shown?: boolean }) {
-  const world = useMemo(() => buildWorld(), []);
+  const world = useMemo(() => phase('world: layout', () => buildWorld()), []);
   const section = useRef<HTMLElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const board = useRef<HTMLDivElement>(null);
@@ -270,7 +271,7 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
   // The light on the roads is switched on when the world is shown (the animation loop says how).
   const lightsOn = useRef<(() => void) | null>(null);
   const shownNow = useRef(false);
-  useEffect(() => { shownNow.current = shown && ready; if (shown && ready) lightsOn.current?.(); }, [shown, ready]);
+  useEffect(() => { shownNow.current = shown && ready; if (ready) moment('world: ready'); if (shown && ready) { moment('world: shown'); lightsOn.current?.(); } }, [shown, ready]);
   // Go to a stop from a control: the page's scroll is put in the middle of that stop's stretch, and the scene
   // follows it there as it follows any scroll. A stop far away is cut to, not driven to.
   const goTo = useCallback((to: number) => {
@@ -326,25 +327,28 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
     const glView: View3D = { tx: 0, ty: 0, w: 0, h: 0, z: 1, ox, oy, dpr: 1, seconds: 0 };
     // (What was last drawn, so that a still scene is not drawn again.)
     const drawn = { tx: NaN, ty: NaN, w: 0, h: 0, z: 0, dpr: 0 };
-    let stale = true, drawnClock = -1;
+    let stale = true, drawnClock = -1, firstDraw = true;
     const isDark = () => document.documentElement.dataset.theme === 'dark';
     const draw = () => {
       if (!w3 || !glView.w) return;
       glView.seconds = 1000 + e.clock;
       drawnClock = e.clock;
-      w3.render(glView);
+      if (firstDraw) { firstDraw = false; phase('world: first frame', () => w3?.render(glView)); } else w3.render(glView);
       drawn.tx = glView.tx; drawn.ty = glView.ty; drawn.w = glView.w; drawn.h = glView.h; drawn.z = glView.z; drawn.dpr = glView.dpr;
       stale = false;
     };
     const glCanvas = gl.current;
     const build = () => {
       if (!glCanvas) { setReady(true); return; }
+      const asked = performance.now();
       import('./world3d').then(({ createWorld3D, makeMovers }) => {
+        measured('world: 3D code fetched', asked);
         if (gone) return;
-        w3 = createWorld3D(glCanvas, world, { dark: isDark(), lean: leanDevice() });
+        w3 = phase('world: 3D built', () => createWorld3D(glCanvas, world, { dark: isDark(), lean: leanDevice() }));
         if (w3) {
-          mv = makeMovers(w3, world);
-          docks.build(w3);
+          const w = w3;
+          mv = phase('world: movers', () => makeMovers(w, world));
+          phase('world: docks', () => docks.build(w));
           mv.night(isDark());
           exhaust = new Exhaust(w3.smoke);
           w3.nature(e.wild < 0 ? 1 : e.wild);
@@ -355,7 +359,8 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
           // after a while anyway.)
           const made = w3, show = () => { window.clearTimeout(waited); if (!gone && w3 === made) setReady(true); };
           const waited = window.setTimeout(show, 3000);
-          void made.ready.then(show);
+          const compiling = performance.now();
+          void made.ready.then(() => { measured('world: programs compiled', compiling); show(); });
         } else setReady(true);
         stale = true;
         poke();

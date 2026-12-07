@@ -30,6 +30,7 @@ import {
 } from 'three';
 import { DECK, RAIL_Y, SIGNAL_JUNCTIONS, thinnedOnLean, type Box, type Heading, type Patch, type Tag, type World } from '../miniature';
 import { bakeCorners, heights } from './ao';
+import { measured } from '../../../lib/marks';
 import { dress, dressFlat, openEdges, type Stamp } from './dressing';
 import { Shapes, THIN } from './geometry';
 import { createLife, type Life } from './life';
@@ -123,6 +124,7 @@ const SUN_Z = SUN.clone();
 const SUN_X = new Vector3(0, 1, 0).cross(SUN_Z).normalize();
 const SUN_Y = SUN_Z.clone().cross(SUN_X).normalize();
 const TILE = 128;
+const PROF = new Map<string, number[]>();
 const HEADING_YAW: Record<Heading, number> = { x: 0, y: Math.PI / 2, '-x': Math.PI, '-y': -Math.PI / 2 };
 // How many clouds' shadows the surfaces can show at once.
 const CLOUD_SLOTS = 6;
@@ -614,6 +616,7 @@ float thinRadius( float code, out bool rod ) {
 }`;
 
 export function createWorld3D(canvas: HTMLCanvasElement, world: World, opts: { dark: boolean; lean: boolean; quality?: string }): World3D | null {
+  const began = performance.now();
   let renderer: WebGLRenderer;
   try {
     // (No anti-aliasing of the canvas's own: the picture is drawn, anti-aliased, into a layer of its own, post.ts.)
@@ -1103,6 +1106,8 @@ ${sh.fragmentShader}`
   };
   const builtDepth = depthOf({ value: 1 }), wildDither = { value: 1 }, wildDepth = depthOf(wildDither);
 
+  measured('3D: setup', began);
+  let step = performance.now();
   // — the world's life (life.ts): made here, so that the wind is in the standing world's surfaces from the first —
   const contacts: { mat: MeshBasicMaterial; fade: number }[] = [];
   const life = createLife({
@@ -1111,6 +1116,7 @@ ${sh.fragmentShader}`
     shade: (mat) => { contacts.push({ mat, fade: 1 }); },
   });
   for (const m of [builtDepth, wildDepth]) life.wind(m);
+  measured('3D: life', step);
 
   // — the world, built once —
   const built = surface(1, 'static'), wild = surface(1, 'static');
@@ -1149,11 +1155,16 @@ ${sh.fragmentShader}`
       const out = boxes[0].nature ? t.wild : t.built;
       const draw = DRAWERS[tag.kind];
       const from = out.size;
+      const at = performance.now();
       if (draw) draw(tag, boxes, out);
       else boxes.forEach((b) => (b.mat === 'beam' ? plain(b, glows, 0) : plain(b, out)));
       life.grown(tag, out, from);
+      const k = PROF.get(tag.kind) ?? [0, 0, 0]; k[0] += performance.now() - at; k[1]++; k[2] += out.size - from; PROF.set(tag.kind, k);
     }
+    console.info('3D: kinds ' + [...PROF].sort((a, b) => b[1][0] - a[1][0]).slice(0, 25).map(([n, [ms, c, v]]) => `${n} ${ms.toFixed(0)}ms x${c} ${(v / 1000).toFixed(0)}k`).join(', '));
     life.plant((x, y) => tileOf(x, y).built);
+    measured('3D: drawers', step);
+    step = performance.now();
     for (const b of loose) {
       const t = tileOf(b.x + b.w / 2, b.y + b.d / 2);
       if (b.mat === 'beam') plain(b, glows, 0);
@@ -1227,13 +1238,20 @@ ${sh.fragmentShader}`
         g.dispose();
       }
     });
+    measured('3D: kerbs', step);
+    step = performance.now();
     const hf = heights(world);
+    let merging = 0, shading = 0;
     for (const t of tiles.values()) {
       for (const [shapes, mat, isWild] of [[t.built, built, false], [t.wild, wild, true]] as const) {
         if (!shapes.size) continue;
+        let at = performance.now();
         const mesh = new Mesh(shapes.geometry(), mat);
         life.sway(shapes, mesh.geometry);
+        merging += performance.now() - at;
+        at = performance.now();
         bakeCorners(mesh.geometry, hf, isWild);
+        shading += performance.now() - at;
         mesh.castShadow = true;
         mesh.receiveShadow = true;
         mesh.customDepthMaterial = isWild ? wildDepth : builtDepth;
@@ -1249,7 +1267,12 @@ ${sh.fragmentShader}`
         }
       }
     }
+    console.info(`3D: ${tiles.size} tiles merged in ${merging.toFixed(0)} ms, their corners shaded in ${shading.toFixed(0)} ms`);
+    measured('3D: tiles merged & shaded', step);
+    step = performance.now();
     const baked = bakeGround(world, things, loose, lean ? 1024 : 1536);
+    measured('3D: ground map', step);
+    step = performance.now();
     groundShared.uAoMap.value = baked.tex;
     groundShared.uAoRect.value.copy(baked.rect);
 
@@ -1425,6 +1448,8 @@ ${sh.fragmentShader}`
     return { mesh, mat };
   };
 
+  measured('3D: ground & water', step);
+  step = performance.now();
   // — what moves —
   const movers: Group[] = [];
   const traffic: Group[] = [];
@@ -1878,6 +1903,7 @@ ${sh.fragmentShader}`
     renderer.dispose();
   };
 
+  measured('3D: movers & the rest', step);
   return {
     theme: setTheme, nature: setNature, mover, life, render, dispose, ratio: decide,
     focus(y01: number) { post.focus = Math.min(0.85, Math.max(0.15, y01)); },

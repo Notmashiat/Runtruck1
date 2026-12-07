@@ -28,6 +28,7 @@
 // intro up for a moment; it does not make the chevron leap.
 import { useLayoutEffect, type RefObject } from 'react';
 import { onCalm } from '../../lib/calm';
+import { moment } from '../../lib/marks';
 import { prefersReducedMotion } from '../../lib/scrollFx';
 
 // The logo's own geometry (components/Logo.tsx), in its units: the truck's
@@ -209,7 +210,7 @@ export function useCoupling({ hero, stage, truck, trailer, say, word }: Coupling
     // straight (and quickly) to where the scroll has things, which is how they stay from then on.
     // (The intro's clock, in seconds: still until the page has settled, then on by a frame at a time.)
     let clock = 0, going = false, last = 0, told = false;
-    const tell = () => { if (!told) { told = true; onShown(); } };
+    const tell = () => { if (!told) { told = true; moment('intro: logo whole'); onShown(); } };
     let mode: 'intro' | 'skip' | 'scroll' = window.scrollY > SCROLLED ? 'scroll' : 'intro';
     let from: Pose | null = null;
     let skipAt = 0;
@@ -250,7 +251,7 @@ export function useCoupling({ hero, stage, truck, trailer, say, word }: Coupling
 
     measure();
     tick(performance.now());
-    const forget = onCalm(() => { going = true; last = 0; ask(); });
+    const forget = onCalm(() => { moment('intro: starts'); going = true; last = 0; ask(); });
     window.addEventListener('scroll', ask, { passive: true });
     window.addEventListener('resize', resize);
     return () => {
