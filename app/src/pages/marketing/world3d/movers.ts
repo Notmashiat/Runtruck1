@@ -30,8 +30,8 @@ interface Wheel { m: Mover; x: number; y: number; r: number; side: number }
 // what sideways pull (units a second, a second) it does about half of that, how quick and how damped its springs
 // are, and how slow a braking still lights its brake lamps.
 interface Ride { pitch: number; roll: number; pull: number; side: number; quick: number; damp: number; brake: number }
-const RIG_RIDE: Ride = { pitch: 0.03, roll: 0.036, pull: 260, side: 420, quick: 9, damp: 0.42, brake: 14 };
-const BOX_RIDE: Ride = { pitch: 0.022, roll: 0.045, pull: 260, side: 420, quick: 6.5, damp: 0.36, brake: 14 };
+const RIG_RIDE: Ride = { pitch: 0.038, roll: 0.044, pull: 260, side: 420, quick: 9, damp: 0.42, brake: 14 };
+const BOX_RIDE: Ride = { pitch: 0.024, roll: 0.05, pull: 260, side: 420, quick: 6.5, damp: 0.36, brake: 14 };
 const CAR_RIDE: Ride = { pitch: 0.035, roll: 0.05, pull: 40, side: 30, quick: 11, damp: 0.5, brake: 3 };
 // (A wheel is never shown turning more than this in a second, radians: quicker than that its holes would seem to
 // stand still or run backwards from one frame to the next; up to it, it rolls exactly as far as it goes. And never
@@ -72,7 +72,8 @@ class Vehicle {
     this.body = w3.mover({ draw: plainBody ?? model.body, parts: model.lamps });
     for (const name of ['brake', 'left', 'right']) this.body.part(name, false);
     if (plainBody) return;
-    if (model.glow) {
+    // (A phone's world is drawn without the lamps' light on the road.)
+    if (model.glow && w3.quality !== 'lean') {
       this.glow = w3.mover({ see: true, shadow: false, draw: model.glow.head ?? (() => {}), parts: { brake: model.glow.tail } });
       this.glow.part('brake', false);
       this.glow.fade(0);
