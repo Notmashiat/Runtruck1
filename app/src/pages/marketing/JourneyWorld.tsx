@@ -10,11 +10,11 @@ import { inkIsUp, inkPrelude } from '../../lib/inkTransition';
 import { prefersReducedMotion, progressOf } from '../../lib/scrollFx';
 import {
   ASIDE_AT, CLOUDS, COUPLE_AT, CRUISE, FERRIES, FORKLIFTS, FREIGHT, HITCH, JOB_LEAVES, JOB_STANDS, LEG_SECONDS, LOAD_JOBS, OUR_LANE, PALLETS, PLACES,
-  RAIL_Y, ROUTE_LENGTH, STOPS, STOP_AT, TAKES_OVER, TRAFFIC, TRAFFIC_AXLES, WALKERS, alongInto, buildWorld, cloudAt,
-  aboardAt, cameraAt, deckPose, farShare, forkLoadAt, iso, journeyAt, leastScale, legAt, loaderInto, momentOf, rigPaceAt, shareOf, shuttleInto, standsAt, stopAt, tagOf, tripsAt, trainAt,
-  type JobAt, type LoaderPose, type Moment, type Place, type Pt, type Shuttling,
+  RAIL_Y, ROUTE_LENGTH, STOPS, STOP_AT, TAKES_OVER, TRAFFIC, TRAFFIC_AXLES, WALKERS, alongInto, cloudAt,
+  aboardAt, cameraAt, deckPose, farShare, forkLoadAt, iso, journeyAt, leastScale, legAt, loaderInto, momentOf, rigPaceAt, shareOf, shuttleInto, standsAt, stopAt, tagOf, tripsAt, trainAt, worldFrame, worldSteps,
+  type JobAt, type LoaderPose, type Moment, type Place, type Pt, type Shuttling, type World,
 } from './miniature';
-import { makeRoadLights } from './roadLights';
+import { makeRoadLights, type RoadLights } from './roadLights';
 import { measured, moment, phase } from '../../lib/marks';
 import { slices } from '../../lib/slices';
 import { LiveScreens } from './live/LiveScreens';
@@ -189,7 +189,9 @@ const BEHIND = 0.91;
 // then, the light on its roads with it: the page builds and paints the world unseen, and the opening's logo is
 // the first thing on it.
 export function JourneyWorld({ children, lead, shown = true }: { children: ReactNode; lead?: ReactNode; shown?: boolean }) {
-  const world = useMemo(() => phase('world: layout', () => buildWorld()), []);
+  // The rectangle of the world a screen can show (the world itself is laid out later, a little at a time: see
+  // the animation loop).
+  const plan = useMemo(() => worldFrame(), []);
   const section = useRef<HTMLElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const board = useRef<HTMLDivElement>(null);
@@ -321,7 +323,8 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
     // downloads, and none of the world is shown before the opening's logo is whole. Then drawn here, each frame.
     // (Where the browser cannot draw in 3D, the page goes on without the world: the steps and screens are all there.)
     let w3: World3D | null = null, mv: Movers | null = null, gone = false, exhaust: Exhaust | null = null;
-    const ox = -world.minX, oy = -world.minY;
+    let world: World | null = null;
+    const ox = -plan.minX, oy = -plan.minY;
     // Where the drawing sits on the screen this frame (the page's own layers: the board, the light on the roads).
     const view = { tx: 0, ty: 0, w: 0, h: 0, z: 1 };
     // And the 3D drawing's view: on whole pixels of its own (see below), one pixel larger all round.
@@ -347,18 +350,20 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
     let builds = 0;
     const build = () => {
       if (!glCanvas) { setReady(true); return; }
+      if (!world) return;
+      const laid = world;
       const asked = performance.now(), mine = ++builds, still = () => !gone && builds === mine;
       drawable = false;
       import('./world3d').then(async ({ createWorld3D, makeMovers }) => {
         measured('world: 3D code fetched', asked);
         if (!still()) return;
         const building = performance.now(), work = slices();
-        const made = await createWorld3D(glCanvas, world, { dark: isDark(), lean: leanDevice(), slices: work });
+        const made = await createWorld3D(glCanvas, laid, { dark: isDark(), lean: leanDevice(), slices: work });
         measured('world: 3D built', building);
         if (!still()) { made?.dispose(); return; }
         w3 = made;
         if (made) {
-          mv = phase('world: movers', () => makeMovers(made, world));
+          mv = phase('world: movers', () => makeMovers(made, laid));
           if (work.due()) await work.next();
           if (!still()) return;
           phase('world: docks', () => docks.build(made));
@@ -386,7 +391,6 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
         } else { setReady(true); poke(); if (!frame) start(); }
       }, () => { if (!gone) setReady(true); });
     };
-    build();
     // If the graphics card lets the drawing go (short of memory, or its driver restarting), the world is built
     // again when it is given back.
     const onLost = (ev: Event) => { ev.preventDefault(); w3 = null; mv = null; exhaust = null; };
@@ -416,7 +420,7 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
       pin.style.left = `${-Math.round((pin.offsetWidth * k) / 2) / k}px`;
     });
     if (pin) centred.observe(pin);
-    const lights = lightsEl.current ? makeRoadLights(lightsEl.current, world.boxes) : null;
+    let lights: RoadLights | null = null;
     // When a change between day and night is over, everything picks up again.
     let wasChanging = false;
     const aside = new MutationObserver(() => {
@@ -427,8 +431,22 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
       if (!changing) wake();
     });
     aside.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
-    lightsOn.current = lights ? () => { poke(); lights.switchOn(!e.lively); } : null;
-    if (shownNow.current) lightsOn.current?.();
+    // The world, laid out a little at a time (miniature.ts: worldSteps), between the frames of the logo's intro;
+    // then its light on the roads made, and the world built in 3D.
+    void (async () => {
+      const laying = performance.now(), work = slices(), steps = worldSteps();
+      for (let r = steps.next(); ; r = steps.next()) {
+        if (r.done) { world = r.value; break; }
+        if (work.due()) await work.next();
+        if (gone) return;
+      }
+      measured('world: layout', laying);
+      const made = lightsEl.current ? makeRoadLights(lightsEl.current, world.boxes) : null;
+      lights = made;
+      lightsOn.current = made ? () => { poke(); made.switchOn(!e.lively); } : null;
+      if (shownNow.current) lightsOn.current?.();
+      build();
+    })();
     // Asked for a change of theme, the scene comes to rest first and says how long that takes; the ink waits
     // that long. (If no change then comes, it picks up again by itself.) The light on the roads never stops: it
     // keeps its own time on its own thread, through the ink and after it.
@@ -1082,7 +1100,8 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
         }
         // (The rotors face the viewer's way, across the line of sight.)
         m3.rotors.forEach((r, i) => {
-          const t = world.turbines[i];
+          const t = world?.turbines[i];
+          if (!t) return;
           r.place(t.x, t.y, Math.PI / 4);
           r.spin(((c * 70 + i * 40) * Math.PI) / 180);
         });
@@ -1127,7 +1146,7 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
     seen.observe(st);
     start();
     return () => { seen.disconnect(); stopLoop(); lightsOn.current = null; inkPrelude(null); window.clearTimeout(restGuard); lights?.dispose(); aside.disconnect(); inkWatch?.disconnect(); window.removeEventListener('click', onPress, true); window.removeEventListener('scroll', onScroll); sized.disconnect(); centred.disconnect(); gone = true; themeWatch.disconnect(); glCanvas?.removeEventListener('webglcontextlost', onLost); glCanvas?.removeEventListener('webglcontextrestored', build); w3?.dispose(); };
-  }, [world, scale]);
+  }, [plan, scale]);
 
   const onKeys = (ev: KeyboardEvent) => {
     const keys: Record<string, number> = { ArrowRight: stop + 1, ArrowLeft: stop - 1, Home: 0, End: STOPS - 1 };
@@ -1139,7 +1158,7 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
   const step = stop - 1; // -1 on the opening
   const at = (x: number, y: number, z: number) => {
     const p = iso(x, y, z);
-    return `translate(${((p.x - world.minX) * scale).toFixed(0)}px, ${((p.y - world.minY) * scale).toFixed(0)}px)`;
+    return `translate(${((p.x - plan.minX) * scale).toFixed(0)}px, ${((p.y - plan.minY) * scale).toFixed(0)}px)`;
   };
   return (
     <section className={`jw${lead ? ' is-layered' : ''}`} ref={section} aria-label="One load, from booked to paid">
@@ -1151,7 +1170,7 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
           className="jw-gl" ref={gl} role="img"
           aria-label="A miniature of the load’s round trip: your office and yard, the orchards and the cold store in Fresno where it is picked up, the switchbacks over the snowy Sierra, the warehouse district in Reno where it is delivered, downtown with the customer’s tower, and home again; with traffic, a goods train, forklifts, wind turbines and people at work."
         />
-        <div className="jw-board" ref={board} style={{ width: Math.round(world.width * scale), height: Math.round(world.height * scale) }}>
+        <div className="jw-board" ref={board} style={{ width: Math.round(plan.width * scale), height: Math.round(plan.height * scale) }}>
           <div className="jw-places" ref={places} aria-hidden="true">
             <span className="jw-place jw-ours" ref={tag}>
               <span className="jw-pin">
