@@ -1003,6 +1003,29 @@ export const RELEASES: Release[] = [
       },
     ],
   },
+  {
+    id: '1.69',
+    date: '2026-12-07',
+    title: 'How it works shows Kyngpyn itself, live, over a closer and livelier world',
+    changes: [
+      {
+        id: 'landing-live-app', kind: 'New', section: 'Website', title: 'The pictures of the app in How it works are the app itself, live (live for every company)',
+        details: 'Beside the world, each step showed a picture of a Kyngpyn page. Each now shows the page itself, running on demo data on a pane of glass: Loads, the planner, the load’s own page, the truck’s chat, delivered loads not yet invoiced, open invoices and payroll, and the dashboard further down. A pointer shows what is pressed and the page answers as it does in the app. Moving the load to its next stage there moves the journey and the truck with it, and the journey moves the load. Replay plays a step’s pointer again; Try it hands the page to the visitor. The demo keeps to itself: nothing a visitor does there reads or changes their own Kyngpyn data.',
+      },
+      {
+        id: 'landing-zoom', kind: 'Updated', section: 'Website', title: 'The page opens on the wide view and moves in close as How it works begins, the same on every monitor (live for every company)',
+        details: 'The opening shows the world from far out, with the light running along its roads, as it did at first. Scrolling into How it works, the view moves in smoothly to the truck, and out again on the way back up. The page and the world are sized from the window, so a small monitor and a large one show the same picture; a phone keeps its own layout. What no screen can reach is no longer built. On a fast computer the world is drawn at its best quality, whatever the screen’s refresh rate.',
+      },
+      {
+        id: 'world-detail', kind: 'Updated', section: 'Website', title: 'The world in How it works has real detail, and more of it moves (live for every company)',
+        details: 'Your truck is a detailed rig: its wheels roll and steer, the cab leans into bends and dips under braking, its brake lights and turn signals work, and its trailer’s doors open at the delivery dock. Roads have worn asphalt, markings, kerbs, pavements and traffic lights that change. The houses, the warehouses with their dock doors and the towers in town are modelled, not boxes. There is a container yard where a crane sets containers on yard trucks, people who walk and talk, forklifts carrying pallets, a tractor ploughing, cows, a fountain, a mail van on its round, boats on the pond, and hot-air balloons over the hills. When the load is invoiced a paper invoice flies to the customer’s tower, and when it is paid the tower marks it.',
+      },
+      {
+        id: 'world-night', kind: 'Updated', section: 'Website', title: 'By night the world is lit so its detail shows (live for every company)',
+        details: 'The moon is brighter, and lamps, docks, shop fronts and windows throw pools of light on the ground. Your truck’s headlights light the road ahead and it keeps its colour in the dark. Windows go on and off through the night.',
+      },
+    ],
+  },
 ];
 
 export const releaseIndex = (id: string) => RELEASES.findIndex((r) => r.id === id);
