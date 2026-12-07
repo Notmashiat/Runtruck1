@@ -78,8 +78,8 @@ export const MATERIALS = [
   'curtain', 'curtainoff', 'spandrel', 'mullion', 'stone', 'lobby', 'aviation', 'interior', 'curtainsky',
   // (A dock's signal lamp showing go, in the brand's mint: it shines by day too, as a stop lamp does.)
   'golamp',
-  // (Nature: a birch's pale bark; a mountain's scree, where its meadow thins over the rock in two steps; and old
-  // snow, greyed with grit, round the edge of a snow cap: so meadow, rock and snow grade into one another.)
+  // (Nature: a birch's pale bark; scree (kept in its place, no longer drawn: 'talus' below took its part); and
+  // old snow, greyed with grit, round the edge of a mountain's snow.)
   'birch', 'scree', 'scree2', 'firn',
   // (A mountain's one smooth surface, its colour worked out for each pixel (scene.ts: MAT_ALP): its meadow, the
   // meadow's deeper green, thin grass over stones, and its rock, a warm light grey; with 'firn' and 'snow'.)
