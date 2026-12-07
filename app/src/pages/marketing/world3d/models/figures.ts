@@ -388,6 +388,142 @@ export function barrier(): Rigged {
   return r;
 }
 
+// — the farm and the street —
+
+// (A wheel's dark arch on a body's flat side: a half disc round the axle at x, `r` out, on the face at y.)
+function archOn(s: Shapes, x: number, axleZ: number, r: number, y: number) {
+  s.add(arch(x, axleZ, 0.02, r, 0, 180, 0.02, 9), new Matrix4().makeTranslation(0, 0, y), 'rubber');
+}
+// (A tractor's tyre: the carcass, the lugs across its tread in two staggered rows (what shows it turn), the rim
+// in `rim` with its dark hub; axle at x, `rad` up, from y0 to y1 across.)
+function lugged(s: Shapes, x: number, rad: number, y0: number, y1: number, lugs: number, rim: MaterialName) {
+  const mid = (y0 + y1) / 2, out = Math.abs(y1) > Math.abs(y0) ? y1 : y0, sg = Math.sign(out);
+  s.rod([x, y0, rad], [x, y1, rad], rad - 0.07, 'tyre', 16);
+  const m = new Matrix4();
+  for (let k = 0; k < lugs; k++) for (const half of [0, 1]) {
+    const a = ((k + half * 0.5) / lugs) * Math.PI * 2, ya = half ? mid : y0, yb = half ? y1 : mid;
+    m.compose(atV.set(x + Math.cos(a) * (rad - 0.07), rad + Math.sin(a) * (rad - 0.07), (ya + yb) / 2), turnQ.setFromAxisAngle(SIDEWAYS, a), sizeV.set(0.16, rad * 0.26, Math.abs(yb - ya) - 0.04));
+    s.add(UNIT, m, 'tyre');
+  }
+  s.rod([x, out - sg * 0.1, rad], [x, out + sg * 0.005, rad], rad * 0.62, rim, 14);
+  s.rod([x, out, rad], [x, out + sg * 0.06, rad], rad * 0.24, 'dark', 8);
+}
+// A farm tractor, about 6 long with its plough: the bonnet tapering to its grille and the cab's platform in the
+// brand's teal, round guards over all four wheels, the cab's glass between its four posts under a white roof,
+// the big lugged rear wheels and the front ones (turning: JOINT.wheel the rear, wheel2 the front, which are
+// smaller by just the ratio wheel2 turns faster by, so neither slides), the exhaust stack, the beacon; and on
+// its three-point hitch a three-furrow plough of steel discs. The farmer sits in the cab.
+export const FARM_REAR = 1.2;
+export function farmTractor(): Rigged {
+  const r = new Rigged();
+  const front = FARM_REAR * (WHEEL_REAR / WHEEL_FRONT), FX = 2.25;
+  r.part(JOINT.none, 0, 0, SLOT.own, (s) => {
+    s.box(-1.3, -0.5, 0.8, 4.2, 1.0, 0.5, 'dark', 0.1);
+    s.add(loft([
+      { x: 0.8, hw: 0.62, z0: 1.25, z1: 2.62, r: 0.22, rb: 0.08 },
+      { x: 2.5, hw: 0.6, z0: 1.25, z1: 2.55, r: 0.3, rb: 0.08, soft: true },
+      { x: 3.1, hw: 0.5, z0: 1.3, z1: 2.28, r: 0.28, rb: 0.08 },
+    ]), new Matrix4(), 'wine');
+    s.box(3.08, -0.36, 1.45, 0.06, 0.72, 0.68, 'dark');
+    for (const y of [-0.42, 0.24]) s.box(3.05, y, 1.95, 0.08, 0.18, 0.16, 'headlamp');
+    s.box(2.0, -0.85, 0.75, 0.3, 1.7, 0.2, 'dark');
+    s.box(-1.4, -0.7, 1.3, 2.25, 1.4, 0.45, 'wine', 0.1);
+    for (const sg of [1, -1]) {
+      s.add(arch(-0.6, FARM_REAR, 1.27, 1.36, 8, 172, 0.72, 12), new Matrix4().makeTranslation(0, 0, sg * 1.06), 'wine');
+      s.add(arch(FX, front, front + 0.06, front + 0.13, 25, 155, 0.48, 9), new Matrix4().makeTranslation(0, 0, sg * 0.88), 'wine');
+      // The step up to the cab, and the stack and the beacon's side of the roof.
+      s.box(0.62, sg > 0 ? 0.95 : -1.25, 0.6, 0.3, 0.3, 0.7, 'dark');
+    }
+    // The cab: its glass all round between four dark posts, its roof with the brim over the windscreen.
+    s.box(-1.2, -0.68, 1.75, 2.0, 1.36, 2.12, 'glasscab', 0.06);
+    for (const [x, y] of [[-1.24, -0.72], [0.7, -0.72], [-1.24, 0.6], [0.7, 0.6]]) s.box(x, y, 1.75, 0.12, 0.12, 2.15, 'dark');
+    for (const z of [1.75, 2.45]) s.box(-1.24, -0.72, z, 2.06, 1.44, 0.07, 'dark');
+    s.add(loft([
+      { x: -1.42, hw: 1.0, z0: 3.86, z1: 4.06, r: 0.08 },
+      { x: -1.3, hw: 1.04, z0: 3.86, z1: 4.16, r: 0.12, soft: true },
+      { x: 0.82, hw: 1.04, z0: 3.86, z1: 4.16, r: 0.12, soft: true },
+      { x: 0.98, hw: 1.0, z0: 3.88, z1: 4.04, r: 0.08 },
+    ]), new Matrix4(), 'white');
+    s.cylinder(-0.2, 0, 4.14, 0.13, 0.08, 'dark', 0.13, 8);
+    s.cylinder(-0.2, 0, 4.2, 0.14, 0.2, 'signal', 0.08, 8);
+    s.cylinder(1.9, 0.38, 2.5, 0.09, 2.0, 'dark', 0.08, 8);
+    s.cylinder(1.9, 0.38, 4.5, 0.1, 0.06, 'steel', 0.1, 8);
+    // The farmer: a cap and a shirt behind the glass, hands to the wheel.
+    s.box(-0.65, -0.3, 2.2, 0.6, 0.6, 0.9, 'sun', 0.1);
+    s.blob(-0.4, 0, 3.3, 0.26, 0.26, 0.28, 'skin', 1);
+    s.box(-0.65, -0.28, 3.45, 0.56, 0.56, 0.16, 'wine', 0.05);
+    s.rod([0.2, 0, 2.5], [0.05, 0, 2.95], 0.04, 'dark', 4);
+    s.rod([0.05, 0, 2.95], [0.0, 0, 3.0], 0.22, 'dark', 8);
+    // The hitch and the plough: a frame, three angled discs under it, and a gauge wheel.
+    s.box(-2.3, -0.12, 1.0, 1.1, 0.24, 0.24, 'steel');
+    for (const sg of [1, -1]) s.rod([-1.3, sg * 0.4, 1.1], [-2.3, sg * 0.15, 1.12], 0.06, 'steel', 5);
+    s.box(-4.6, -1.05, 1.0, 2.4, 0.3, 0.3, 'wine', 0.05);
+    s.rod([-4.6, -1.0, 1.15], [-2.3, 0.0, 1.15], 0.13, 'wine', 6);
+    for (let k = 0; k < 3; k++) {
+      const x = -2.6 - k * 0.8, y = -0.2 - k * 0.38;
+      s.rod([x, y, 1.1], [x + 0.25, y, 0.45], 0.08, 'steel', 6);
+      s.cylinder(x + 0.25, y, 0.08, 0.42, 0.12, 'chrome', 0.42, 10);
+    }
+  });
+  for (const sg of [1, -1]) {
+    r.part(JOINT.wheel, -0.6, FARM_REAR, SLOT.own, (s) => lugged(s, -0.6, FARM_REAR, sg * 0.74, sg * 1.38, 14, 'sun'));
+    r.part(JOINT.wheel2, FX, front, SLOT.own, (s) => lugged(s, FX, front, sg * 0.66, sg * 1.1, 11, 'sun'));
+  }
+  return r;
+}
+
+// The mail van, about 5.5 long: a tall white body in one smooth skin, from its back doors over the roof to the
+// raked windscreen, the short bonnet and the nose; a teal band and a mint line along it, the cab's windows, the
+// sliding side door's seams and its handle, the back doors' seam, the grille and lamps, bumpers, mirrors on
+// their arms, its wheels in dark arches (JOINT.wheel). Its amber hazard lamps (JOINT.flash) blink as it stands.
+export const VAN_WHEEL = 0.5;
+const VAN_WHEELS: WheelKind = { r: VAN_WHEEL, w: 0.32, dish: 'out', flat: true, holes: 5, rim: 'metal' };
+export function mailVan(): Rigged {
+  const r = new Rigged();
+  r.part(JOINT.none, 0, 0, SLOT.own, (s) => {
+    s.add(loft([
+      { x: -2.78, hw: 1.02, z0: 0.46, z1: 2.92, r: 0.18, rb: 0.1 },
+      { x: -2.64, hw: 1.07, z0: 0.42, z1: 3.02, r: 0.3, rb: 0.12, soft: true },
+      { x: 1.3, hw: 1.07, z0: 0.42, z1: 3.02, r: 0.3, rb: 0.12, soft: true },
+      { x: 1.52, hw: 1.07, z0: 0.42, z1: 2.9, r: 0.26, rb: 0.12 },
+      { x: 2.2, hw: 1.04, z0: 0.42, z1: 1.78, r: 0.26, rb: 0.12, soft: true },
+      { x: 2.76, hw: 0.98, z0: 0.46, z1: 1.42, r: 0.3, rb: 0.14 },
+    ]), new Matrix4(), 'white');
+    // The windscreen in its rubber; the cab's side windows; the band and the line along both sides.
+    plate(s, 2.2, 1.78, 1.52, 2.9, 0, 1.9, 0.06, 0.04, 'rubber');
+    plate(s, 2.2, 1.78, 1.52, 2.9, 0, 1.76, 0.12, 0.07, 'glasscab');
+    for (const sg of [1, -1]) {
+      const o = (t: number) => (sg > 0 ? 1.07 : -1.07 - t);
+      s.box(0.42, o(0.05), 1.82, 1.05, 0.05, 0.86, 'glasscab');
+      s.box(-2.62, o(0.025), 1.02, 3.95, 0.025, 0.36, 'wine');
+      s.box(-2.62, o(0.03), 1.44, 3.95, 0.03, 0.09, 'sun');
+      // The sliding door's seams and handle, the cab door's seam.
+      for (const x of [-1.0, 0.32, 1.55]) s.box(x, o(0.035), 0.5, 0.03, 0.035, x > 1 ? 1.25 : 2.42, 'dark');
+      s.box(-0.1, o(0.06), 1.62, 0.3, 0.06, 0.08, 'dark');
+      // The wheels' dark arches; the mirror on its arm.
+      for (const x of [1.75, -1.75]) archOn(s, x, VAN_WHEEL, 0.66, sg > 0 ? 1.075 : -1.075);
+      s.rod([1.6, sg * 1.04, 2.1], [1.72, sg * 1.3, 2.15], 0.035, 'dark', 4);
+      s.box(1.62, sg > 0 ? 1.26 : -1.44, 1.78, 0.14, 0.18, 0.5, 'dark', 0.05);
+      // Lamps: the head lamps in the nose's corners, the tail lamps up the back's corners.
+      s.box(2.72, sg > 0 ? 0.48 : -0.88, 1.08, 0.06, 0.4, 0.22, 'headlamp');
+      s.box(-2.82, sg > 0 ? 0.62 : -0.92, 1.1, 0.06, 0.3, 0.75, 'taillamp');
+    }
+    s.box(2.74, -0.42, 0.78, 0.05, 0.84, 0.36, 'dark');
+    s.box(-2.81, -0.015, 0.55, 0.03, 0.03, 2.2, 'dark');
+    s.box(-2.81, -0.84, 2.3, 0.04, 1.68, 0.5, 'glasscab');
+    s.box(2.62, -1.0, 0.42, 0.34, 2.0, 0.36, 'dark', 0.1);
+    s.box(-2.95, -1.0, 0.42, 0.3, 2.0, 0.36, 'dark', 0.1);
+  });
+  for (const x of [1.75, -1.75]) for (const sg of [1, -1]) {
+    r.part(JOINT.wheel, x, VAN_WHEEL, SLOT.own, (s) => wheelOn(s, VAN_WHEELS, x, sg * 1.1));
+  }
+  // (Hazard lamps at the four corners, amber.)
+  for (const [x, y] of [[2.64, -1.0], [2.64, 0.82], [-2.84, -1.0], [-2.84, 0.82]]) {
+    r.part(JOINT.flash, x, 1.0, SLOT.own, (s) => s.box(x, y, 0.88, 0.2, 0.18, 0.2, 'signal'));
+  }
+  return r;
+}
+
 // — the sky —
 
 // A bird, wings spread 3 across: a body, a head, a tail, and two wings that beat about its back.
