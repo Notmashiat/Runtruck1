@@ -1824,6 +1824,7 @@ export function buildWorld(whole = false): World {
 
   const keep: Rect[] = []; // ground kept clear of trees
   keep.push([358, 380, 84, 62], [326, 444, 250, 8], [468, 352, 8, 196]);
+  keep.push([338, 364, 26, 23]); // the park's fountain and its cart (world3d/rounds.ts)
   keep.push([130 + PLOT.u0 - 5, 350, 6 * 28 + 8, 360 + 5 * 32 + PLOT.lane + PLOT.laneWide - 350]);
   // The city park, between downtown and the yard: a pond, a bandstand, paths and trees.
   // (The pond is cut out of the lawn, and a bank of sand runs round it, over the water's very edge. The lawn's

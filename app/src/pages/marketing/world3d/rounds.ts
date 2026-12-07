@@ -210,6 +210,24 @@ function droneModel(): Rigged {
   return r;
 }
 
+// A jet of water: a thin column one unit tall (stretched to its height), with a crown of spray at its head.
+function jetModel(): Rigged {
+  return new Rigged().part(JOINT.none, 0, 0, SLOT.own, (s) => {
+    s.cylinder(0, 0, 0, 0.24, 1, 'foam', 0.12, 8);
+    s.blob(0, 0, 0.97, 0.55, 0.55, 0.2, 'foam', 1);
+  });
+}
+// A ripple: a thin ring on the water, radius one (scaled as it spreads).
+function rippleModel(): Rigged {
+  return new Rigged().part(JOINT.none, 0, 0, SLOT.own, (s) => {
+    const n = 24;
+    for (let k = 0; k < n; k++) {
+      const a0 = (k / n) * TAU, a1 = ((k + 1) / n) * TAU;
+      s.rod([Math.cos(a0), Math.sin(a0), 0], [Math.cos(a1), Math.sin(a1), 0], 0.035, 'foam', 3);
+    }
+  });
+}
+
 // — the dust behind the plough: soft puffs that rise a little, swell and fade, in the soil's colour —
 const DUST = 14, DUST_EVERY = 0.42, DUST_LIFE = DUST * DUST_EVERY;
 function dustMesh(dark: { value: number }) {
@@ -220,7 +238,7 @@ function dustMesh(dark: { value: number }) {
   g.instanceCount = DUST;
   const m = new ShaderMaterial({
     transparent: true, depthWrite: false, blending: NormalBlending,
-    uniforms: { uDark: dark, uDay: { value: new Color('#d8c3a0') }, uNight: { value: new Color('#5d6b66') } },
+    uniforms: { uDark: dark, uDay: { value: new Color('#c9ae84') }, uNight: { value: new Color('#5d6b66') } },
     vertexShader: /* glsl */`
       attribute vec4 iA;
       varying vec2 vXy;
@@ -243,7 +261,7 @@ function dustMesh(dark: { value: number }) {
       void main() {
         float r = length( vXy );
         if ( r >= 1.0 ) discard;
-        float a = ( 1.0 - r * r ) * ( 1.0 - r * r ) * vA * 0.42;
+        float a = ( 1.0 - r * r ) * ( 1.0 - r * r ) * vA * 0.75;
         gl_FragColor = vec4( mix( uDay, uNight, uDark ) * ( 0.94 + 0.08 * vXy.y ), a );
       }`,
   });
@@ -256,9 +274,9 @@ function dustMesh(dark: { value: number }) {
 // — where —
 
 // The farm: the field south of the cold store (miniature.ts: field(640, 760, 350, 100), strips 12 wide along y:
-// wheat, pasture, wheat, soil). The tractor ploughs the soil strip at x 676..688; the cows graze the pasture
-// strips at 700..712 and 748..760; the scarecrow stands in the wheat at 688..700.
-const PLOUGH = { x0: 679, x1: 685, y0: 768, y1: 852 };
+// wheat, pasture, wheat, soil). The tractor ploughs the soil strip at x 724..736; the cows graze the pasture
+// strips at 700..712 and 748..760; the scarecrow stands in the wheat at 712..724.
+const PLOUGH = { x0: 727, x1: 733, y0: 768, y1: 852 };
 const PLOUGH_SPEED = 3.2;
 const COWS: { x: number; y: number; ry: number; off: number; paint: [MaterialName, MaterialName] }[] = [
   { x: 706, y: 790, ry: 10, off: 0, paint: ['white', 'dark'] },
@@ -267,10 +285,18 @@ const COWS: { x: number; y: number; ry: number; off: number; paint: [MaterialNam
   { x: 754.5, y: 834, ry: 8, off: 15.1, paint: ['white', 'dark'] },
   { x: 707, y: 842, ry: 7, off: 21.7, paint: ['white', 'dark'] },
 ];
-const SCARECROW: Pt2 = [694, 806];
-// The park (miniature.ts: the pond about (400, 410), 38 by 26; the path along y 446..450).
+const SCARECROW: Pt2 = [718, 806];
+// The park (miniature.ts: the pond about (400, 410), 38 by 26; the path across it along x 470..474).
 const JOG = { x: 400, y: 410, rx: 46, ry: 33 };
-const DOG_WALK: Pt2[] = [[372, 448], [462, 448]];
+const DOG_WALK: Pt2[] = [[472, 372], [472, 470]];
+// The fountain on the park's lawn by the corner of the loop (miniature.ts keeps the ground round it clear of
+// trees): its middle, the basin's inner radius; and the ice-cream cart beside it with its queue.
+const FOUNTAIN = { x: 346, y: 379, r: 4.4 };
+const CART: Pt2 = [356.5, 372];
+// (The queue: before the counter, and the place behind; the way the served one walks round and back; seconds each
+// is served, and to step up.)
+const QUEUE_AT: Pt2[] = [[CART[0] - 0.2, CART[1] + 2.1], [CART[0] - 0.2, CART[1] + 3.6]];
+const QUEUE = 9, STEP_UP = 1.6;
 // The suburb's rows four and five (miniature.ts: rows of plots at y 360 + 32 j, each with its lane at +18.5..22.5;
 // the lane down their east end at x 290..292.9; and the van's own link at their west end, x 117.5..122).
 const VAN_LOOP: Pt2[] = [[291.4, 508.5], [119.8, 508.5], [119.8, 540.5], [291.4, 540.5]];
@@ -378,8 +404,22 @@ export function createRounds(kit: Kit): Rounds {
   const DRONE_RUN = Math.hypot(DRONE.b[0] - DRONE.a[0], DRONE.b[1] - DRONE.a[1]) / 9, DRONE_UP = 4, DRONE_REST = 3.5;
   const DRONE_ROUND = 2 * (DRONE_UP * 2 + DRONE_RUN + DRONE_REST);
 
+  // — the fountain: a tall jet in the middle that climbs and falls back, a ring of eight small ones around it that
+  // leap in turn, and ripples spreading from the middle to the basin's wall —
+  const JETS = 9, RIPPLES = lean ? 2 : 4;
+  const jets = kit.cast(jetModel(), JETS), ripples = kit.cast(rippleModel(), RIPPLES);
+  // The people round it: two who stand and talk by the basin, and the cart's queue of three (shuffling up).
+  const CROWD = lean ? 0 : 5;
+  const crowd = CROWD ? kit.cast(person(), CROWD) : null;
+  const queueWay = roundPath([[CART[0] - 0.2, CART[1] + 2.1], [CART[0] - 2.8, CART[1] + 2.9], [CART[0] - 2.8, CART[1] + 6.4], [CART[0] - 0.2, CART[1] + 5.6], [CART[0] - 0.2, CART[1] + 3.6]].map(([x, y]) => ({ x, y })), false, 0, 1.2);
+  if (crowd) {
+    const looks: [MaterialName, MaterialName, MaterialName][] = [['sun', 'dark', 'trunk'], ['white', 'wine', 'dark'], ['wine', 'sand', 'roof'], ['sand', 'dark', 'dark'], ['brandlight', 'panel', 'trunk']];
+    looks.forEach(([a, b, d], i) => dressed(crowd, i, a, b, null, d));
+    crowd.look.needsUpdate = true;
+  }
+
   // The soft shades on the ground: the tractor, each cow, each person, the dog, the van; the drone's.
-  const nShade = 1 + herd.length + CARRIER + 1 + (dog ? 1 : 0) + 1 + (drone ? 1 : 0);
+  const nShade = 1 + herd.length + CARRIER + 1 + (dog ? 1 : 0) + 1 + (drone ? 1 : 0) + CROWD;
   const shades = kit.shades(nShade);
 
   // A person walking or running along: legs and arms swinging by the distance gone.
@@ -407,6 +447,36 @@ export function createRounds(kit: Kit): Rounds {
       o.blob(sx, sy, 4.1, 0.42, 0.42, 0.45, 'canvas', 1);
       o.cylinder(sx, sy, 4.45, 0.95, 0.08, 'wheat', 0.95, 12);
       o.cylinder(sx, sy, 4.5, 0.45, 0.42, 'wheat', 0.38, 10);
+      // The fountain's basin: a low stone wall round the water, its coping, a pedestal in the middle with its bowl,
+      // and lamps under the water's edge (lit by night).
+      {
+        const { x, y, r } = FOUNTAIN, f = tileAt(x, y);
+        f.cylinder(x, y, 0, r + 0.9, 0.85, 'concrete', r + 0.9, 28);
+        f.cylinder(x, y, 0.85, r + 1.05, 0.18, 'white', r + 1.05, 28);
+        f.cylinder(x, y, 0.86, r, 0.18, 'water', r, 28);
+        f.cylinder(x, y, 0.9, 0.7, 1.4, 'white', 0.5, 12);
+        f.cylinder(x, y, 2.2, 1.7, 0.35, 'white', 2.0, 16);
+        f.cylinder(x, y, 2.4, 1.5, 0.08, 'water', 1.5, 16);
+        for (let k = 0; k < 8; k++) {
+          const a = (k / 8) * TAU + 0.2;
+          f.box(x + Math.cos(a) * (r - 0.35) - 0.18, y + Math.sin(a) * (r - 0.35) - 0.18, 0.7, 0.36, 0.36, 0.2, 'lamp');
+        }
+        // The cart: a box on two wheels under a striped awning, mint and sand, a handle and a stand.
+        const [cx, cy] = CART, c = tileAt(cx, cy);
+        c.box(cx - 1.5, cy - 0.8, 0.7, 3.0, 1.6, 1.5, 'white', 0.15);
+        c.box(cx - 1.52, cy - 0.82, 1.6, 3.04, 1.64, 0.3, 'sun');
+        c.box(cx - 1.4, cy - 0.7, 2.2, 2.8, 1.4, 0.12, 'steel');
+        for (const y2 of [cy - 0.85, cy + 0.65]) c.rod([cx - 0.4, y2, 0.45], [cx - 0.4, y2 + 0.2, 0.45], 0.45, 'tyre', 10);
+        c.box(cx + 1.3, cy - 0.06, 0.0, 0.12, 0.12, 0.75, 'dark');
+        c.rod([cx - 1.5, cy, 1.9], [cx - 2.4, cy, 1.2], 0.06, 'dark', 4);
+        c.cylinder(cx, cy, 2.3, 0.06, 2.2, 'dark', 0.06, 4);
+        for (let k = 0; k < 8; k++) {
+          const a0 = (k / 8) * TAU, a1 = ((k + 1) / 8) * TAU, R = 2.3;
+          c.rod([cx + Math.cos(a0) * R, cy + Math.sin(a0) * R, 3.9], [cx + Math.cos(a1) * R, cy + Math.sin(a1) * R, 3.9], 0.12, k % 2 ? 'sun' : 'white', 4);
+        }
+        c.cylinder(cx, cy, 3.9, 2.3, 0.75, 'sun', 0.15, 8);
+        c.cylinder(cx, cy, 3.92, 2.1, 0.55, 'white', 0.12, 8);
+      }
       // The mailboxes on their posts by the lanes, each at the front of its plot: a dark box, a coral flag.
       for (const m of MAIL) {
         const [bx, by] = m.box, b = tileAt(bx, by);
@@ -562,6 +632,58 @@ export function createRounds(kit: Kit): Rounds {
         drone.look.needsUpdate = true;
         drone.mesh.instanceMatrix.needsUpdate = true;
         shade(x, y, yaw, 1.4 * Math.max(0.3, 1 - z / 40), 1.4 * Math.max(0.3, 1 - z / 40));
+      }
+      // The fountain.
+      {
+        const { x, y, r } = FOUNTAIN;
+        // (The middle jet: up over 3 s to its full height, holds, falls back in 2 s; a pause; and again.)
+        const P = 11, u = ((t % P) + P) % P;
+        const up = ease(u / 3) * (1 - ease((u - 7) / 2)), h = 1.2 + 6.4 * up + 0.2 * Math.sin(t * 9.1);
+        put(jets.m, 0, x, y, 2.45, 0, 1 + 0.4 * up, h, 1 + 0.4 * up);
+        for (let k = 0; k < 8; k++) {
+          // (The ring: each leaps in turn, chasing round the basin.)
+          const a = (k / 8) * TAU, q = ((t * 0.55 - k / 8) % 1 + 1) % 1, leap = Math.sin(Math.PI * Math.min(1, q / 0.45)) * (q < 0.45 ? 1 : 0);
+          const jh = 0.25 + 2.6 * leap;
+          put(jets.m, 1 + k, x + Math.cos(a) * (r - 1.0), y + Math.sin(a) * (r - 1.0), 0.95, 0, 0.8, jh, 0.8);
+        }
+        for (let k = 0; k < RIPPLES; k++) {
+          const q = ((t / 4 + k / RIPPLES) % 1 + 1) % 1, rr = 2.0 + (r - 2.1) * q;
+          put(ripples.m, k, x, y, 1.05, 0, rr, 1, rr);
+        }
+        jets.mesh.instanceMatrix.needsUpdate = true;
+        ripples.mesh.instanceMatrix.needsUpdate = true;
+        if (crowd) {
+          // Two by the basin, talking (a hand now and then); and the queue at the cart, its front one served
+          // and stepping away round the cart, the others shuffling up a place, every 9 s.
+          for (let i = 0; i < 2; i++) {
+            const a = 2.45 + i * 0.5, px = x + Math.cos(a) * (r + 2.2), py = y + Math.sin(a) * (r + 2.2);
+            const face = Math.atan2(y - py, x - px) + (i ? -1.1 : 1.1), sp = Math.max(0, Math.sin(t * 0.6 + i * 2.5));
+            put(crowd.m, i, px, py, 0, face, 0.97 + i * 0.05);
+            posed(crowd, i, 0.03 * Math.sin(t * 0.8 + i), 0, 0.1 + sp * (0.7 + 0.25 * Math.sin(t * 5.3 + i)), 0.05);
+            shade(px, py, face, 0.75, 0.75);
+          }
+          // The cart's queue: three who take turns. Each is served at the counter (an arm out for the cone),
+          // walks off round the lawn licking it and comes back to wait behind the next, who steps up.
+          for (let k = 0; k < 3; k++) {
+            const i = 2 + k, tau = (((t + k * QUEUE) % (3 * QUEUE)) + 3 * QUEUE) % (3 * QUEUE);
+            let qx = QUEUE_AT[0][0], qy = QUEUE_AT[0][1], yaw = -Math.PI / 2, sw = 0, arm = 0.05;
+            if (tau < QUEUE - STEP_UP) arm = 0.1 + 1.2 * ease((tau - 2) / 0.6) * (1 - ease((tau - 5) / 0.6));
+            else if (tau < 2 * QUEUE) {
+              const d = ((tau - (QUEUE - STEP_UP)) / (QUEUE + STEP_UP)) * queueWay.length;
+              alongInto(queueWay, d, place);
+              qx = place.x; qy = place.y; yaw = place.yaw; sw = Math.sin(d * 2.3); arm = 0.9;
+            } else {
+              const e = ease((tau - (3 * QUEUE - STEP_UP)) / STEP_UP);
+              qx = QUEUE_AT[1][0] + (QUEUE_AT[0][0] - QUEUE_AT[1][0]) * e; qy = QUEUE_AT[1][1] + (QUEUE_AT[0][1] - QUEUE_AT[1][1]) * e;
+              sw = e > 0 && e < 1 ? Math.sin(e * Math.PI * 2) : 0;
+            }
+            put(crowd.m, i, qx, qy, 0, yaw, 1);
+            posed(crowd, i, 0.45 * sw, 0.35 * sw, arm, 0.05);
+            shade(qx, qy, yaw, 0.75, 0.75);
+          }
+          crowd.mesh.instanceMatrix.needsUpdate = true;
+          crowd.pose.needsUpdate = true;
+        }
       }
       folk.mesh.instanceMatrix.needsUpdate = true;
       folk.pose.needsUpdate = true;
