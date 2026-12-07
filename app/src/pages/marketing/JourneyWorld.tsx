@@ -120,7 +120,7 @@ const TRAIN_LONG = 110;
 
 // How big the world is drawn: fixed for a screen, never animated.
 // Wide enough to see the world around each place, the way a model is seen.
-const scaleFor = (w: number) => (w < 760 ? 0.62 : Math.min(1.2, Math.max(0.88, (w / 1440) * 1.04)));
+const scaleFor = (w: number) => (w < 760 ? 0.72 : Math.min(1.5, Math.max(1.05, (w / 1440) * 1.3)));
 
 // The scene follows the moment the scroll asks for like a weight on a spring: no start, no stop, only easing
 // (this is how tight the spring is), and never faster than the truck's top speed (miniature.ts: CRUISE; a
