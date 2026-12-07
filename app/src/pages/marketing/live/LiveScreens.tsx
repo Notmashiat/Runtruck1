@@ -82,9 +82,9 @@ export function LiveScreens({ panels, panel, stop, goTo, reduced }: {
 
   const [replay, setReplay] = useState(0);
   const [playing, setPlaying] = useState(false);
-  const [trying, setTrying] = useState(false);
-  // Leaving the panel ends trying it.
-  useEffect(() => { setTrying(false); }, [panel]);
+  // The panel being tried (leaving it ends trying it).
+  const [tried, setTried] = useState(-1);
+  const trying = tried === panel;
 
   const figures = panels.map((pn, i) => {
     const spec = LIVE_PANELS[pn.key];
@@ -93,7 +93,7 @@ export function LiveScreens({ panels, panel, stop, goTo, reduced }: {
     return (
       <LiveFigure
         key={pn.key} on={on} spec={spec} trying={on && trying}
-        onTry={() => setTrying(true)} onDone={() => setTrying(false)}
+        onTry={() => setTried(i)} onDone={() => setTried(-1)}
         onReplay={() => setReplay((n) => n + 1)} playing={on && playing}
       >
         {mod && drawn.includes(i) && (

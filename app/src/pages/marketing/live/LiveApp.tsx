@@ -62,44 +62,50 @@ export function preloadPage(path: string) {
 // Opened as the first demo draws (before the app's state is read), closed a
 // moment after the last one goes (React may take a demo down and put it back
 // up at once; the sandbox stays open through that).
-let open = false;
-let mounted = 0;
+const held = { open: false, mounted: 0 };
+function holdSandbox() {
+  if (held.open) return;
+  enterSandbox();
+  held.open = true;
+}
+function mountDemo() {
+  held.mounted += 1;
+  return () => {
+    held.mounted -= 1;
+    window.setTimeout(() => {
+      if (held.mounted === 0 && held.open) {
+        held.open = false;
+        leaveSandbox();
+      }
+    }, 0);
+  };
+}
 function useSandbox() {
-  if (!open) {
-    enterSandbox();
-    open = true;
-  }
-  useEffect(() => {
-    mounted += 1;
-    return () => {
-      mounted -= 1;
-      window.setTimeout(() => {
-        if (mounted === 0 && open) {
-          open = false;
-          leaveSandbox();
-        }
-      }, 0);
-    };
-  }, []);
+  holdSandbox();
+  useEffect(mountDemo, []);
 }
 
-// The status that puts the demo load at a stage, and its invoice's standing.
+// The status that puts the demo load at a stage. Before it is invoiced the
+// load has no invoice (it is listed in Accounting as not yet invoiced); from
+// Invoiced on, its invoice is sent, and at Complete paid.
 const STATUS_AT: Record<LoadStage, LoadStatus> = { Booked: 'Booked', Dispatched: 'Dispatched', 'En route': 'In transit', Delivered: 'Delivered', Invoiced: 'Delivered', Complete: 'Delivered' };
 
-function invoiceAt(inv: InvoiceRecord, stage: LoadStage, today: string): InvoiceRecord {
-  const billed = stage === 'Invoiced' || stage === 'Complete';
+export function invoiceAt(inv: InvoiceRecord, stage: LoadStage, today: string): InvoiceRecord | null {
+  if (stage !== 'Invoiced' && stage !== 'Complete') return null;
   return {
     ...inv,
-    draft: !billed,
-    issued: billed ? inv.issued || today : inv.issued,
-    sentOn: billed ? inv.sentOn || today : undefined,
+    draft: false,
+    issued: inv.issued || today,
+    sentOn: inv.sentOn || today,
     paid: stage === 'Complete' ? inv.paid ?? { date: today, via: 'ACH', reference: 'Demo payment' } : undefined,
   };
 }
 
 // Keeps the demo load where the journey is, and the journey where the load is.
 function Bridge({ stop, onFollow }: { stop: number; onFollow: (stop: number) => void }) {
-  const { loads, invoices, updateLoad, saveInvoice } = useAppShell();
+  const { loads, invoices, updateLoad, saveInvoice, deleteInvoice } = useAppShell();
+  // The load's invoice as the demo data has it, kept while the load is not yet invoiced.
+  const kept = useRef<InvoiceRecord | null>(null);
   const load = loads.find((l) => l.id === DEMO_LOAD);
   const stage = load ? stageOf(load, billingByLoad(invoices)) : null;
   const memo = useRef(FRESH);
@@ -118,12 +124,13 @@ function Bridge({ stop, onFollow }: { stop: number; onFollow: (stop: number) => 
         updateLoad(normalizeLoad({ ...load, status, tagClass: LOAD_TAG[status] ?? load.tagClass, deliveredOn: delivered ? load.deliveredOn || today : undefined }));
       }
       const inv = invoices.find((i) => i.loads.includes(DEMO_LOAD));
-      if (inv) {
-        const next = invoiceAt(inv, to, today);
-        if (next.draft !== inv.draft || Boolean(next.paid) !== Boolean(inv.paid)) saveInvoice(next);
-      }
+      if (inv) kept.current = inv;
+      const base = inv ?? kept.current;
+      const next = base ? invoiceAt(base, to, today) : null;
+      if (!next) { if (inv) deleteInvoice(inv.id); }
+      else if (!inv || next.draft !== inv.draft || Boolean(next.paid) !== Boolean(inv.paid)) saveInvoice(next);
     }
-  }, [stop, stage, load, invoices, updateLoad, saveInvoice]);
+  }, [stop, stage, load, invoices, updateLoad, saveInvoice, deleteInvoice]);
   return null;
 }
 
