@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import {
-  faArrowLeft, faArrowPointer, faArrowRight, faClipboardList, faFileInvoiceDollar, faFileSignature, faMoneyBillWave,
+  faArrowLeft, faArrowRight, faClipboardList, faFileInvoiceDollar, faFileSignature, faMoneyBillWave,
   faRoute, faTruckFast, type IconDefinition,
 } from '@fortawesome/free-solid-svg-icons';
 import { Fa } from '../../components/Fa';
@@ -15,24 +15,11 @@ import {
   type JobAt, type LoaderPose, type Moment, type Place, type Pt, type Shuttling,
 } from './miniature';
 import { makeRoadLights } from './roadLights';
+import { LiveScreens } from './live/LiveScreens';
 import type { Movers } from './world3d/movers';
 import { Exhaust, poseRig, rigPose } from './world3d/rig';
 import { Traffic } from './world3d/traffic';
 import { canvasPixels, type View3D, type World3D } from './world3d/scene';
-import booked from '../../assets/screens/booked.webp';
-import dispatched from '../../assets/screens/dispatched.webp';
-import transit from '../../assets/screens/transit.webp';
-import delivered from '../../assets/screens/delivered.webp';
-import invoiced from '../../assets/screens/invoiced.webp';
-import paid from '../../assets/screens/paid.webp';
-import bookedDay from '../../assets/screens/booked-light.webp';
-import dispatchedDay from '../../assets/screens/dispatched-light.webp';
-import transitDay from '../../assets/screens/transit-light.webp';
-import deliveredDay from '../../assets/screens/delivered-light.webp';
-import invoicedDay from '../../assets/screens/invoiced-light.webp';
-import paidDay from '../../assets/screens/paid-light.webp';
-import truckChat from '../../assets/screens/truckchat.webp';
-import truckChatDay from '../../assets/screens/truckchat-light.webp';
 
 // How it works, on the landing page: one load's round trip, told as a
 // living miniature world. It opens on your office and yard with a line on
@@ -70,46 +57,16 @@ import truckChatDay from '../../assets/screens/truckchat-light.webp';
 // Home and End), changes are read out to screen readers, and with "reduce
 // motion" on the camera cuts between stops and the world keeps still.
 
-// Each screen as the app shows it by night (`src`) and by day (`day`): the page shows the one for the theme it wears.
-interface Screen { src: string; day: string; h: number; caption: string; alt: string; spot: [number, number, number, number]; point: [number, number] }
-const SCREENS: Screen[] = [
-  { src: booked, day: bookedDay, h: 1032, caption: 'Loads, the Booked tab', spot: [0.506, 0.688, 0.211, 0.07], point: [0.6, 0.72], alt: 'Kyngpyn’s Loads page on the Booked tab: a load with its stops, customer, commodity, weight, equipment and rate, and the button that moves it to Dispatched.' },
-  { src: dispatched, day: dispatchedDay, h: 1128, caption: 'The planner, every truck’s week', spot: [0.821, 0.879, 0.158, 0.077], point: [0.9, 0.915], alt: 'Kyngpyn’s planner: each truck and driver as a row across the week, with the loads booked on it and the empty days between, the Fresno to Reno load on truck T-114.' },
-  { src: transit, day: transitDay, h: 786, caption: 'The load’s own page', spot: [0.029, 0.472, 0.434, 0.228], point: [0.432, 0.56], alt: 'The page of the Fresno to Reno load: miles, line haul, driver pay and margin, then the pickup at Northgate Cold Storage marked complete, the fuel stop and the delivery.' },
-  { src: delivered, day: deliveredDay, h: 993, caption: 'Accounting, delivered and not yet invoiced', spot: [0.006, 0.232, 0.988, 0.114], point: [0.64, 0.29], alt: 'Kyngpyn’s Uninvoiced list: delivered loads with their customer, route, delivery day, whether the proof of delivery is attached, and the amount.' },
-  { src: invoiced, day: invoicedDay, h: 736, caption: 'Accounting, open invoices', spot: [0.006, 0.341, 0.988, 0.112], point: [0.87, 0.4], alt: 'Kyngpyn’s open invoices: each with its customer, load, issue and due dates, amount and whether it is a draft or sent.' },
-  { src: paid, day: paidDay, h: 909, caption: 'Payroll, pay runs and drivers', spot: [0.006, 0.254, 0.988, 0.122], point: [0.94, 0.315], alt: 'Kyngpyn’s payroll: pay runs with their period, pay date, gross and net marked paid, and each driver with how they are paid.' },
-];
-
-// Between Dispatched and Delivered, on the long drives, the page shows more of what Kyngpyn does (data/site.ts:
-// ASIDES). Each is a Kyngpyn screen too: the load's page and the planner again, with another part of them
-// pointed out, and the truck's chat.
-const ASIDE_SCREENS: Record<(typeof ASIDES)[number]['key'], Screen> = {
-  dock: { ...SCREENS[2], caption: 'The load’s page, each stop with its facility’s notes', spot: [0.035, 0.612, 0.436, 0.1], point: [0.33, 0.672] },
-  chat: { src: truckChat, day: truckChatDay, h: 960, caption: 'Messages, the chat of truck T-114', spot: [0.045, 0.43, 0.47, 0.485], point: [0.487, 0.676], alt: 'The chat of truck T-114 in Kyngpyn’s messages: the dispatched load posted to it with its route, dates and miles, the driver’s reply, and a photo of the bill of lading he sent, with a button to save it to a load.' },
-  earns: { ...SCREENS[2], caption: 'The load’s page, what it earns', spot: [0.002, 0.016, 0.996, 0.27], point: [0.9, 0.2] },
-  next: { ...SCREENS[1], caption: 'The planner, a truck with nothing booked', spot: [0.868, 0.5, 0.128, 0.07], point: [0.95, 0.545] },
-};
-
 // What is on screen beside the world, in the order the journey reaches it: the load's six steps, each taking
 // over where miniature.ts says (TAKES_OVER), and between them those asides (ASIDE_AT). `stop` is the step of
 // the load it belongs to (1 Booked … 6 Paid), which stays lit below while it shows.
-interface Panel { key: string; stop: number; from: number; where?: string; title: string; body: string; soon?: string; screen: Screen }
+interface Panel { key: string; stop: number; from: number; where?: string; title: string; body: string; soon?: string }
 const PANELS: Panel[] = [
-  ...JOURNEY.map((s, i): Panel => ({ key: s.key, stop: i + 1, from: TAKES_OVER[i + 1], title: s.title, body: s.body, screen: SCREENS[i] })),
-  ...ASIDES.map((a): Panel => ({ key: a.key, stop: a.step + 1, from: ASIDE_AT[a.key], where: a.where, title: a.title, body: a.body, soon: a.soon, screen: ASIDE_SCREENS[a.key] })),
+  ...JOURNEY.map((s, i): Panel => ({ key: s.key, stop: i + 1, from: TAKES_OVER[i + 1], title: s.title, body: s.body })),
+  ...ASIDES.map((a): Panel => ({ key: a.key, stop: a.step + 1, from: ASIDE_AT[a.key], where: a.where, title: a.title, body: a.body, soon: a.soon })),
 ].sort((a, b) => a.from - b.from);
 // The one showing at a moment of the journey (-1: the opening).
 const panelAt = (u: number) => { let k = -1; while (k < PANELS.length - 1 && u >= PANELS[k + 1].from) k++; return k; };
-
-// On a phone each screen is shown larger than its frame, so its words can
-// be read, placed so the control the pointer presses is in view (the
-// stylesheet works that out from the frame as it really is, which is
-// shorter on a short phone).
-const PHONE_ZOOM = 1.9;
-function phoneCrop(s: Screen): CSSProperties {
-  return { '--ar': `1368 / ${s.h}`, '--zoom': PHONE_ZOOM, '--hw': (s.h / 1368).toFixed(4), '--cx': s.point[0], '--cy': s.point[1] } as CSSProperties;
-}
 
 const ICONS: IconDefinition[] = [faClipboardList, faTruckFast, faRoute, faFileSignature, faFileInvoiceDollar, faMoneyBillWave];
 
@@ -305,17 +262,6 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
   const lightsOn = useRef<(() => void) | null>(null);
   const shownNow = useRef(false);
   useEffect(() => { shownNow.current = shown && ready; if (shown && ready) lightsOn.current?.(); }, [shown, ready]);
-  // Every screen, in both themes, is fetched once the page is quiet, so stepping on (or switching day and
-  // night) never waits for a picture.
-  useEffect(() => {
-    const fetchAll = () => PANELS.forEach(({ screen: sc }) => { new Image().src = sc.src; new Image().src = sc.day; });
-    if (typeof window.requestIdleCallback === 'function') {
-      const id = window.requestIdleCallback(fetchAll, { timeout: 5000 });
-      return () => window.cancelIdleCallback(id);
-    }
-    const timer = window.setTimeout(fetchAll, 2500);
-    return () => window.clearTimeout(timer);
-  }, []);
   // Go to a stop from a control: the page's scroll is put in the middle of that stop's stretch, and the scene
   // follows it there as it follows any scroll. A stop far away is cut to, not driven to.
   const goTo = useCallback((to: number) => {
@@ -1194,25 +1140,9 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
             ))}
           </div>
 
+          {/* Kyngpyn itself, live on demo data, on glass (live/). */}
           <div className="jw-screens" ref={screens}>
-            {PANELS.map(({ key, screen: s }, i) => (
-              <figure key={key} className={`jw-screen${i === panel ? ' is-on' : ''}`} aria-hidden={i === panel ? undefined : true}>
-                <div className="jw-shot" data-slot={`screen-${key}`} style={phoneCrop(s)}>
-                  <div className="jw-shot-in">
-                    <img className="is-night" src={s.src} alt={s.alt} width={1368} height={s.h} loading="lazy" decoding="async" />
-                    <img className="is-day" src={s.day} alt={s.alt} width={1368} height={s.h} loading="lazy" decoding="async" />
-                    <span
-                      className="jw-spot" aria-hidden="true"
-                      style={{ left: `${s.spot[0] * 100}%`, top: `${s.spot[1] * 100}%`, width: `${s.spot[2] * 100}%`, height: `${s.spot[3] * 100}%` }}
-                    />
-                    <span className="jw-pointer" aria-hidden="true" style={{ left: `${s.point[0] * 100}%`, top: `${s.point[1] * 100}%` }}>
-                      <Fa icon={faArrowPointer} />
-                    </span>
-                  </div>
-                </div>
-                <figcaption>{s.caption}</figcaption>
-              </figure>
-            ))}
+            <LiveScreens panels={PANELS} panel={panel} stop={stop} goTo={goTo} reduced={reduced} />
           </div>
 
           <div className="jw-dock" role="group" aria-label="Move the load through Kyngpyn" onKeyDown={onKeys}>

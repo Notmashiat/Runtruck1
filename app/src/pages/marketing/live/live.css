@@ -1,0 +1,114 @@
+/* The live demo beside the journey (LiveScreens.tsx, LiveApp.tsx): Kyngpyn
+   itself on a pane of glass. Sized from the page's design unit like the
+   other panels (the frame is the journey's .jw-shot; the app inside is drawn
+   1368 px wide and scaled to it). */
+
+/* — the glass — translucent, the world soft behind it, a fine light edge and a soft shadow. */
+.hm .jw-shot.lv-glass {
+  --lv-tint: oklch(16% 0.012 200 / 0.58);
+  --lv-edge: oklch(100% 0 0 / 0.16);
+  position: relative; overflow: hidden; isolation: isolate;
+  background: var(--lv-tint);
+  -webkit-backdrop-filter: blur(calc(18 * var(--hm-u))) saturate(1.25);
+  backdrop-filter: blur(calc(18 * var(--hm-u))) saturate(1.25);
+  outline: 1px solid var(--lv-edge); outline-offset: -1px;
+  box-shadow: 0 calc(1 * var(--hm-u)) 0 0 oklch(100% 0 0 / 0.08) inset, 0 calc(24 * var(--hm-u)) calc(60 * var(--hm-u)) calc(-18 * var(--hm-u)) oklch(0% 0 0 / 0.55);
+}
+:root:not([data-theme="dark"]) .hm .jw-shot.lv-glass {
+  --lv-tint: oklch(98% 0.008 85 / 0.62);
+  --lv-edge: oklch(100% 0 0 / 0.7);
+  box-shadow: 0 calc(1 * var(--hm-u)) 0 0 oklch(100% 0 0 / 0.6) inset, 0 calc(24 * var(--hm-u)) calc(60 * var(--hm-u)) calc(-20 * var(--hm-u)) oklch(25% 0.03 200 / 0.35);
+}
+/* No blur to be had, or a phone / a lean device: a more solid tint instead. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .hm .jw-shot.lv-glass { --lv-tint: oklch(16% 0.012 200 / 0.92); }
+  :root:not([data-theme="dark"]) .hm .jw-shot.lv-glass { --lv-tint: oklch(98% 0.008 85 / 0.94); }
+}
+@media (max-width: 760px), (hover: none) and (pointer: coarse) {
+  .hm .jw-shot.lv-glass { -webkit-backdrop-filter: none; backdrop-filter: none; --lv-tint: oklch(16% 0.012 200 / 0.92); }
+  :root:not([data-theme="dark"]) .hm .jw-shot.lv-glass { --lv-tint: oklch(98% 0.008 85 / 0.94); }
+}
+
+/* The app's own surfaces turn to glass too: its cards are see-through over the pane, the page behind them clear.
+   Words keep the app's own ink colours, which read on the tint (checked at both themes). */
+:root[data-theme="dark"] .lv-page {
+  --ui-bg: transparent;
+  --ui-card: oklch(19% 0.006 200 / 0.62);
+  --ui-thead: oklch(22% 0.006 200 / 0.55);
+  --ui-expand: oklch(23% 0.008 200 / 0.6);
+  --ui-island-bg: oklch(15% 0.006 200 / 0.5);
+  --ui-filter-bg: oklch(12% 0.006 200 / 0.55);
+  --ui-nav-pill: oklch(26% 0.008 200 / 0.7);
+  --ui-row: oklch(100% 0 0 / 0.08);
+  --ui-border: oklch(100% 0 0 / 0.12);
+  --ui-hover: oklch(100% 0 0 / 0.05);
+  --ui-row-hover: oklch(100% 0 0 / 0.04);
+  --ui-muted: #a3a3ab;
+}
+:root:not([data-theme="dark"]) .lv-page {
+  --ui-bg: transparent;
+  --ui-card: oklch(99.5% 0.004 85 / 0.66);
+  --ui-thead: oklch(96% 0.006 85 / 0.6);
+  --ui-expand: oklch(97.5% 0.006 85 / 0.7);
+  --ui-island-bg: oklch(97% 0.006 85 / 0.55);
+  --ui-filter-bg: oklch(94% 0.008 85 / 0.6);
+  --ui-nav-pill: oklch(99.5% 0.004 85 / 0.85);
+  --ui-row: oklch(30% 0.02 200 / 0.1);
+  --ui-border: oklch(30% 0.02 200 / 0.14);
+  --ui-muted: #4f5d5a;
+}
+
+/* — the page, drawn at the app's width and scaled into the frame — */
+.lv-box { position: absolute; inset: 0; overflow: hidden; }
+.lv-scaled { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+/* (Its transform also makes it the box the demo's popups are placed in: they open over the demo only.) */
+.lv-view { position: absolute; inset: 0; overflow: hidden; }
+.hm .lv-page {
+  width: 1368px; min-height: 100%; box-sizing: border-box; overflow: visible; flex: none;
+  padding: 14px 16px 24px;
+  font: 400 14px/1.5 "Inter", system-ui, sans-serif; letter-spacing: normal; color: var(--ui-text);
+  text-align: left;
+}
+.lv-page :where(h1, h2, h3, h4) { font-family: inherit; letter-spacing: -0.01em; }
+.lv-wait { height: 400px; }
+/* The demo's popups: in place over the demo, with the page dimmed behind. */
+.lv-scaled dialog[open] { position: fixed; inset: 0; margin: auto; z-index: 5; max-height: calc(100% - 32px); }
+.lv-scaled:has(dialog[open])::after { content: ""; position: absolute; inset: 0; z-index: 4; background: var(--ui-overlay); pointer-events: none; }
+
+/* — the pointer, what it presses, and the ring going out — */
+.lv-pointer {
+  position: absolute; left: 0; top: 0; z-index: 8; width: 26px; height: 26px; margin: -3px 0 0 -4px;
+  opacity: 0; pointer-events: none; transition: opacity 0.25s ease-out;
+  filter: drop-shadow(0 2px 3px oklch(0% 0 0 / 0.45));
+}
+.lv-pointer.is-on { opacity: 1; }
+.lv-pointer svg { display: block; overflow: visible; transition: transform 0.12s ease-out; transform-origin: 20% 10%; }
+.lv-pointer path { fill: #fff; stroke: #1a0805; stroke-width: 1.6; stroke-linejoin: round; }
+.lv-pointer.is-down svg { transform: scale(0.84); }
+.lv-press { transform: scale(0.96) !important; filter: brightness(0.92); transition: transform 0.1s ease-out, filter 0.1s ease-out; box-shadow: 0 0 0 3px var(--act, #FF7A5C) !important; }
+.lv-ring { outline: 3px solid var(--act, #FF7A5C) !important; outline-offset: 3px; border-radius: 8px; animation: lv-ring 1.4s ease-out infinite; }
+@keyframes lv-ring { 0%, 100% { outline-color: var(--act, #FF7A5C); } 50% { outline-color: color-mix(in srgb, var(--act, #FF7A5C) 45%, transparent); } }
+.lv-ripple {
+  position: absolute; left: -22px; top: -22px; z-index: 7; width: 44px; height: 44px; border-radius: 50%;
+  border: 3px solid var(--act, #FF7A5C); pointer-events: none;
+  animation: lv-ripple 0.8s cubic-bezier(.2,.7,.3,1) forwards;
+}
+@keyframes lv-ripple { from { scale: 0.3; opacity: 1; } to { scale: 2.2; opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .lv-ripple { animation: none; opacity: 0; }
+  .lv-ring { animation: none; }
+}
+
+/* — its caption: what it is, and Replay / Try it — */
+.hm .jw-screen figcaption.lv-caption { display: flex; align-items: center; gap: var(--hm-space-sm); justify-self: stretch; justify-content: space-between; padding: 0; border: 0; background: none; }
+.lv-caption > span:first-child { padding: var(--hm-space-2xs) var(--hm-space-sm); border: 1px solid var(--hm-color-rule); border-radius: var(--hm-radius-pill); background: var(--hm-color-paper); }
+.lv-acts { display: flex; gap: var(--hm-space-2xs); }
+.lv-btn {
+  min-height: calc(32 * var(--hm-u)); padding: 0 var(--hm-space-sm); border: 1px solid var(--hm-color-rule); border-radius: var(--hm-radius-pill);
+  background: var(--hm-color-paper); color: var(--hm-color-ink); font: 500 var(--hm-text-xs)/1 var(--hm-font-body); cursor: pointer;
+}
+.lv-btn:hover { border-color: var(--act); color: var(--act-words); }
+.lv-btn:disabled { opacity: 0.5; cursor: default; }
+.lv-try[aria-pressed="true"] { background: var(--act); border-color: var(--act); color: var(--on-act); }
+.jw-shot.lv-glass.is-trying { outline: 2px solid var(--act); }
+.lv-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

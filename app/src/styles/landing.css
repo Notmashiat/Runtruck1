@@ -125,17 +125,18 @@ html[data-landing], html[data-landing] body { background: var(--hm-doc-paper); }
 :root[data-theme="dark"]:has(.hm) { color-scheme: dark; }
 html:has(.hm) { scroll-padding-top: 96px; scrollbar-color: var(--hm-doc-muted) var(--hm-doc-paper); }
 .hm *, .hm *::before, .hm *::after { box-sizing: border-box; }
+/* (The live demo, the app with its own styles: the page's plain-element rules stop at it.) */
 .hm ::selection { background: color-mix(in oklab, var(--hm-color-accent) 22%, transparent); color: var(--hm-color-ink); }
 .hm :focus-visible { outline: 2px solid var(--hm-color-focus); outline-offset: 2px; }
-.hm :where(a) { color: inherit; text-decoration-thickness: 1px; text-underline-offset: 0.16em; }
-.hm h1, .hm h2, .hm h3 { margin: 0; font-family: var(--hm-font-display); font-weight: 500; font-synthesis: none; letter-spacing: -0.025em; line-height: 1.04; overflow-wrap: break-word; min-width: 0; text-wrap: balance; }
-.hm h1 { max-width: 20ch; font-size: var(--hm-text-display); }
-.hm h2 { max-width: 30ch; font-size: var(--hm-text-section); }
-.hm h3 { max-width: 40ch; font-size: var(--hm-text-title); line-height: 1.2; }
-.hm p { margin: 0; text-wrap: pretty; }
+.hm :where(a):not(:where(.lv-page *)) { color: inherit; text-decoration-thickness: 1px; text-underline-offset: 0.16em; }
+.hm h1:not(:where(.lv-page *)), .hm h2:not(:where(.lv-page *)), .hm h3:not(:where(.lv-page *)) { margin: 0; font-family: var(--hm-font-display); font-weight: 500; font-synthesis: none; letter-spacing: -0.025em; line-height: 1.04; overflow-wrap: break-word; min-width: 0; text-wrap: balance; }
+.hm h1:not(:where(.lv-page *)) { max-width: 20ch; font-size: var(--hm-text-display); }
+.hm h2:not(:where(.lv-page *)) { max-width: 30ch; font-size: var(--hm-text-section); }
+.hm h3:not(:where(.lv-page *)) { max-width: 40ch; font-size: var(--hm-text-title); line-height: 1.2; }
+.hm p:not(:where(.lv-page *)) { margin: 0; text-wrap: pretty; }
 .hm .lead { font-size: var(--hm-text-lead); line-height: 1.45; max-width: 46ch; }
-.hm img { max-width: 100%; height: auto; display: block; }
-.hm svg { display: block; }
+.hm img:not(:where(.lv-page *)) { max-width: 100%; height: auto; display: block; }
+.hm svg:not(:where(.lv-page *)) { display: block; }
 .hm .container { width: 100%; max-width: var(--hm-container); margin-inline: auto; padding-inline: var(--hm-gutter); }
 .hm [data-slot] { position: relative; overflow: hidden; background: var(--hm-color-paper-2); }
 .hm [data-slot] > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 1; }

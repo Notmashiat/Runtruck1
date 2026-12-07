@@ -119,7 +119,7 @@ export function LandingPage() {
           </nav>
           <div className="hm-nav-act">
             <ThemeToggle dark={night} flip={flipTheme} className="hm-theme" />
-            <Link className="hm-btn hm-btn-quiet" to="/login">{OPEN_APP}</Link>
+            <Link className="hm-btn hm-btn-quiet" to="/login" reloadDocument>{OPEN_APP}</Link>
           </div>
         </div>
       </header>
@@ -197,7 +197,7 @@ export function LandingPage() {
               </p>
               <div className="hm-actions">
                 {CONTACT_EMAIL && <a className="hm-btn" href={startHref}>Get started</a>}
-                <Link className={`hm-btn${CONTACT_EMAIL ? ' hm-btn-quiet' : ''}`} to="/login">{OPEN_APP}</Link>
+                <Link className={`hm-btn${CONTACT_EMAIL ? ' hm-btn-quiet' : ''}`} to="/login" reloadDocument>{OPEN_APP}</Link>
               </div>
             </div>
           </div>
@@ -228,7 +228,7 @@ export function LandingPage() {
             </nav>
             <nav aria-label="Your account">
               <h2 className="hm-footer-head">Your account</h2>
-              <Link to="/login">{OPEN_APP}</Link>
+              <Link to="/login" reloadDocument>{OPEN_APP}</Link>
             </nav>
           </div>
           <small className="hm-legal">© {new Date().getFullYear()} Kyngpyn</small>

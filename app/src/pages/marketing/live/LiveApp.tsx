@@ -1,0 +1,293 @@
+// The live demo on the website: Kyngpyn itself, its real pages and state,
+// working on demo data in memory (lib/sandbox.ts), beside the journey.
+// Loaded on its own (LiveScreens.tsx fetches it when the page is idle), so
+// the website's first paint does not wait for it.
+//
+// - LiveHost opens the sandbox and holds one AppShellProvider, the app's
+//   state, for all of its pages: a load moved on one page has moved on the
+//   next. Its Bridge keeps the demo load at the stage of the journey's step,
+//   and sends the journey on when the load is moved in the demo (link.ts).
+// - LiveSlot is one page: its own router in memory (IsolatedRouter), drawn
+//   at the app's width and scaled to the panel, cropped to the part in view
+//   (panels.ts), with the pointer that shows what is pressed (director.ts).
+import { Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { Navigate, Route, Routes } from 'react-router-dom';
+import { AppShellProvider, useAppShell } from '../../../context/AppShellContext';
+import { ErrorBoundary } from '../../../components/ErrorBoundary';
+import { TabbedSection } from '../../../components/TabbedSection';
+import { LOAD_TAG, billingByLoad, normalizeLoad, stageOf, type LoadStage, type LoadStatus } from '../../../data/loads';
+import type { InvoiceRecord } from '../../../data/invoicing';
+import { todayIso } from '../../../lib/clock';
+import { lazyNamed as page } from '../../../lib/lazyPage';
+import { enterSandbox, leaveSandbox } from '../../../lib/sandbox';
+import { IsolatedRouter } from './IsolatedRouter';
+import { DEMO_LOAD, FRESH, reconcile } from './link';
+import { play } from './director';
+import { findTarget, type LivePanel } from './panels';
+
+
+const DashboardPage = page(() => import('../../app/DashboardPage'), 'DashboardPage');
+const LoadsPage = page(() => import('../../app/LoadsPage'), 'LoadsPage');
+const LoadDetailPage = page(() => import('../../app/LoadDetailPage'), 'LoadDetailPage');
+const PlannerPage = page(() => import('../../app/PlannerPage'), 'PlannerPage');
+const UninvoicedTab = page(() => import('../../app/accounting/UninvoicedTab'), 'UninvoicedTab');
+const InvoicedTab = page(() => import('../../app/accounting/InvoicedTab'), 'InvoicedTab');
+const BatchesTab = page(() => import('../../app/accounting/BatchesTab'), 'BatchesTab');
+const PastDueTab = page(() => import('../../app/accounting/PastDueTab'), 'PastDueTab');
+const PaidTab = page(() => import('../../app/accounting/PaidTab'), 'PaidTab');
+const BillsTab = page(() => import('../../app/accounting/BillsTab'), 'BillsTab');
+const PayrollTab = page(() => import('../../app/accounting/PayrollTab'), 'PayrollTab');
+const EmployeeContractsTab = page(() => import('../../app/hr/EmployeeContractsTab'), 'EmployeeContractsTab');
+const OnboardingTab = page(() => import('../../app/hr/OnboardingTab'), 'OnboardingTab');
+const Messenger = page(() => import('../../../components/Messenger'), 'Messenger');
+
+// Fetch a panel's page code ahead of need (it is then drawn without waiting).
+const PRELOAD: Record<string, () => Promise<unknown>> = {
+  '/app/dashboard': () => import('../../app/DashboardPage'),
+  '/app/loads': () => import('../../app/LoadsPage'),
+  '/app/loads/': () => import('../../app/LoadDetailPage'),
+  '/app/planner': () => import('../../app/PlannerPage'),
+  '/app/accounting/uninvoiced': () => import('../../app/accounting/UninvoicedTab'),
+  '/app/accounting/invoiced': () => import('../../app/accounting/InvoicedTab'),
+  '/app/hr/payroll': () => import('../../app/accounting/PayrollTab'),
+  '/app/messages': () => import('../../../components/Messenger'),
+};
+export function preloadPage(path: string) {
+  const bare = path.split('?')[0];
+  const key = Object.keys(PRELOAD).find((p) => (p.endsWith('/') ? bare.startsWith(p) : bare === p));
+  if (key) PRELOAD[key]().catch(() => undefined);
+}
+
+// — the sandbox, held while a demo is on the page —
+// Opened as the first demo draws (before the app's state is read), closed a
+// moment after the last one goes (React may take a demo down and put it back
+// up at once; the sandbox stays open through that).
+let open = false;
+let mounted = 0;
+function useSandbox() {
+  if (!open) {
+    enterSandbox();
+    open = true;
+  }
+  useEffect(() => {
+    mounted += 1;
+    return () => {
+      mounted -= 1;
+      window.setTimeout(() => {
+        if (mounted === 0 && open) {
+          open = false;
+          leaveSandbox();
+        }
+      }, 0);
+    };
+  }, []);
+}
+
+// The status that puts the demo load at a stage, and its invoice's standing.
+const STATUS_AT: Record<LoadStage, LoadStatus> = { Booked: 'Booked', Dispatched: 'Dispatched', 'En route': 'In transit', Delivered: 'Delivered', Invoiced: 'Delivered', Complete: 'Delivered' };
+
+function invoiceAt(inv: InvoiceRecord, stage: LoadStage, today: string): InvoiceRecord {
+  const billed = stage === 'Invoiced' || stage === 'Complete';
+  return {
+    ...inv,
+    draft: !billed,
+    issued: billed ? inv.issued || today : inv.issued,
+    sentOn: billed ? inv.sentOn || today : undefined,
+    paid: stage === 'Complete' ? inv.paid ?? { date: today, via: 'ACH', reference: 'Demo payment' } : undefined,
+  };
+}
+
+// Keeps the demo load where the journey is, and the journey where the load is.
+function Bridge({ stop, onFollow }: { stop: number; onFollow: (stop: number) => void }) {
+  const { loads, invoices, updateLoad, saveInvoice } = useAppShell();
+  const load = loads.find((l) => l.id === DEMO_LOAD);
+  const stage = load ? stageOf(load, billingByLoad(invoices)) : null;
+  const memo = useRef(FRESH);
+  const follow = useRef(onFollow);
+  useEffect(() => { follow.current = onFollow; });
+  useEffect(() => {
+    const r = reconcile(stop, stage, memo.current);
+    memo.current = r.memo;
+    if (r.action.kind === 'follow') follow.current(r.action.stop);
+    else if (r.action.kind === 'apply' && load) {
+      const to = r.action.stage;
+      const today = todayIso();
+      const status = STATUS_AT[to];
+      const delivered = status === 'Delivered';
+      if (load.status !== status) {
+        updateLoad(normalizeLoad({ ...load, status, tagClass: LOAD_TAG[status] ?? load.tagClass, deliveredOn: delivered ? load.deliveredOn || today : undefined }));
+      }
+      const inv = invoices.find((i) => i.loads.includes(DEMO_LOAD));
+      if (inv) {
+        const next = invoiceAt(inv, to, today);
+        if (next.draft !== inv.draft || Boolean(next.paid) !== Boolean(inv.paid)) saveInvoice(next);
+      }
+    }
+  }, [stop, stage, load, invoices, updateLoad, saveInvoice]);
+  return null;
+}
+
+export function LiveHost({ stop, onFollow, children }: { stop: number; onFollow: (stop: number) => void; children: ReactNode }) {
+  useSandbox();
+  return (
+    <AppShellProvider>
+      <Bridge stop={stop} onFollow={onFollow} />
+      {children}
+    </AppShellProvider>
+  );
+}
+
+// The app's pages the demo can show, and the ones they link to.
+function DemoRoutes({ home }: { home: string }) {
+  return (
+    <Routes>
+      <Route path="/app/dashboard" element={<DashboardPage />} />
+      <Route path="/app/loads" element={<LoadsPage />} />
+      <Route path="/app/loads/:id" element={<LoadDetailPage />} />
+      <Route path="/app/planner" element={<PlannerPage />} />
+      <Route path="/app/messages" element={<Messenger mode="window" />} />
+      <Route path="/app/accounting" element={<TabbedSection />}>
+        <Route path="uninvoiced" element={<UninvoicedTab />} />
+        <Route path="invoiced" element={<InvoicedTab />} />
+        <Route path="batches" element={<BatchesTab />} />
+        <Route path="past-due" element={<PastDueTab />} />
+        <Route path="paid" element={<PaidTab />} />
+        <Route path="bills" element={<BillsTab />} />
+      </Route>
+      <Route path="/app/hr" element={<TabbedSection />}>
+        <Route path="payroll" element={<PayrollTab />} />
+        <Route path="employee-contracts" element={<EmployeeContractsTab />} />
+        <Route path="onboarding" element={<OnboardingTab />} />
+      </Route>
+      {/* Anywhere else the app would go: back to this panel's page. */}
+      <Route path="*" element={<Navigate to={home} replace />} />
+    </Routes>
+  );
+}
+
+// The app is drawn at this width (a laptop's) and scaled to the panel.
+export const DESIGN_W = 1368;
+// On a phone the page is shown larger than the panel, so its words can be read.
+const PHONE_ZOOM = 1.9;
+const phone = () => typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 60rem)').matches;
+
+export interface SlotProps {
+  spec: LivePanel;
+  // This panel is the one showing.
+  on: boolean;
+  reduced: boolean;
+  // Bumped to play the script again.
+  replay: number;
+  // The visitor took over (the pointer stops).
+  onUser?: () => void;
+  // The pointer is playing.
+  onPlaying?: (playing: boolean) => void;
+}
+
+export function LiveSlot({ spec, on, reduced, replay, onPlaying }: SlotProps) {
+  const box = useRef<HTMLDivElement>(null);
+  const scaled = useRef<HTMLDivElement>(null);
+  const view = useRef<HTMLDivElement>(null);
+  const pageEl = useRef<HTMLDivElement>(null);
+  const pointer = useRef<HTMLSpanElement>(null);
+  const [size, setSize] = useState({ k: 0, w: DESIGN_W, h: spec.h });
+  const k = useRef(0);
+  const [said, setSaid] = useState('');
+
+  // Scale to the panel: measured when its size changes, never per frame.
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return undefined;
+    const fit = () => {
+      const w = el.clientWidth;
+      const h = el.clientHeight;
+      if (!w || !h) return;
+      const scale = (w / DESIGN_W) * (phone() ? PHONE_ZOOM : 1);
+      k.current = scale;
+      setSize({ k: scale, w: w / scale, h: h / scale });
+    };
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  // The part of the page in view: the panel's top element at the top (once it is drawn).
+  useEffect(() => {
+    const v = view.current;
+    const p = pageEl.current;
+    if (!v || !p || !size.k) return undefined;
+    let tries = 0;
+    let t = 0;
+    const place = () => {
+      const anchor = spec.top ? findTarget(p, spec.top) : p.firstElementChild;
+      if (!anchor) {
+        if ((tries += 1) < 40) t = window.setTimeout(place, 100);
+        return;
+      }
+      const top = (anchor.getBoundingClientRect().top - v.getBoundingClientRect().top) / k.current + v.scrollTop;
+      v.scrollTop = Math.max(0, top - (spec.pad ?? 0));
+    };
+    place();
+    return () => window.clearTimeout(t);
+  }, [spec, size.k]);
+
+  // The pointer's script, when the panel comes in (and again on Replay).
+  useEffect(() => {
+    if (!on || !size.k || !spec.script.length) return undefined;
+    const s = scaled.current;
+    const v = view.current;
+    const p = pageEl.current;
+    const ptr = pointer.current;
+    if (!s || !v || !p || !ptr) return undefined;
+    const ctl = new AbortController();
+    // The visitor's own hand stops it.
+    const mine = (e: Event) => { if (e.isTrusted) ctl.abort(); };
+    s.addEventListener('pointerdown', mine, true);
+    s.addEventListener('keydown', mine, true);
+    // A moment for the panel to come in first.
+    const start = window.setTimeout(() => {
+      onPlaying?.(true);
+      play(spec.script, { scaled: s, view: v, page: p, pointer: ptr, scale: () => k.current, reduced, say: setSaid }, ctl.signal)
+        .catch(() => undefined)
+        .finally(() => onPlaying?.(false));
+    }, reduced ? 200 : 650);
+    return () => {
+      window.clearTimeout(start);
+      ctl.abort();
+      s.removeEventListener('pointerdown', mine, true);
+      s.removeEventListener('keydown', mine, true);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [on, size.k > 0, spec, reduced, replay]);
+
+  // Links inside the demo stay inside it: a click with a modifier would open the real app.
+  const keepIn = (e: React.MouseEvent) => {
+    const a = (e.target as Element).closest('a');
+    if (a && (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button === 1)) e.preventDefault();
+  };
+
+  return (
+    <div className="lv-box" ref={box} onClickCapture={keepIn} onAuxClick={keepIn}>
+      {size.k > 0 && (
+        <div className="lv-scaled" ref={scaled} style={{ width: size.w, height: size.h, transform: `scale(${size.k})` }}>
+          <div className="lv-view" ref={view}>
+            <IsolatedRouter path={spec.path}>
+              <div className="ui-main lv-page" ref={pageEl} data-live-app="">
+                <ErrorBoundary where="Live demo" resetKey={spec.path}>
+                  <Suspense fallback={<div className="lv-wait" aria-hidden="true" />}>
+                    <DemoRoutes home={spec.path} />
+                  </Suspense>
+                </ErrorBoundary>
+              </div>
+            </IsolatedRouter>
+          </div>
+          <span className="lv-pointer" ref={pointer} aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="26" height="26"><path d="M4 2.5l15.5 9.2-6.6 1.5 3.9 7.3-2.9 1.5-3.9-7.4L5 19.3z" /></svg>
+          </span>
+        </div>
+      )}
+      <span className="lv-sr" aria-live="polite">{on ? said : ''}</span>
+    </div>
+  );
+}

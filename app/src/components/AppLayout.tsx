@@ -14,6 +14,7 @@ import { currentSession, sessionChanged } from '../lib/auth';
 import { todayIso } from '../lib/clock';
 import { useRememberPlace } from '../lib/lastPlace';
 import { useSettings } from '../lib/settingsStore';
+import { inSandbox } from '../lib/sandbox';
 
 export function AppLayout() {
   useSettings();
@@ -60,7 +61,9 @@ export function AppLayout() {
     };
   }, []);
 
-  if (sessionChanged()) {
+  // (Also if the website's live demo still had its sandbox open in this page,
+  // lib/sandbox.ts: the app starts afresh rather than on demo data in memory.)
+  if (sessionChanged() || inSandbox()) {
     window.location.reload();
     return null;
   }
