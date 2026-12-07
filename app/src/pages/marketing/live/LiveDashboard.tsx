@@ -24,7 +24,7 @@ export function LiveDashboard({ reduced }: { reduced: boolean }) {
   useOutOfTabOrder(frame, !trying);
   return (
     <figure className="hm-dash">
-      <div className="hm-dash-shot jw-shot lv-glass" ref={frame} role="region" aria-label={spec.label} style={{ '--ar': `1368 / ${spec.h}` } as CSSProperties}>
+      <div className="hm-dash-shot lv-glass" ref={frame} role="region" aria-label={spec.label} style={{ '--ar': `1368 / ${spec.h}` } as CSSProperties}>
         {mod && near && (
           <mod.LiveHost>
             <mod.LiveSlot spec={spec} on={near} reduced={reduced} replay={0} />

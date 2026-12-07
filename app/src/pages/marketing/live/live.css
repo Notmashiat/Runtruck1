@@ -4,7 +4,7 @@
    1368 px wide and scaled to it). */
 
 /* — the glass — translucent, the world soft behind it, a fine light edge and a soft shadow. */
-.hm .jw-shot.lv-glass {
+.hm .lv-glass {
   --lv-tint: oklch(16% 0.012 200 / 0.58);
   --lv-edge: oklch(100% 0 0 / 0.16);
   position: relative; overflow: hidden; isolation: isolate;
@@ -14,19 +14,19 @@
   outline: 1px solid var(--lv-edge); outline-offset: -1px;
   box-shadow: 0 calc(1 * var(--hm-u)) 0 0 oklch(100% 0 0 / 0.08) inset, 0 calc(24 * var(--hm-u)) calc(60 * var(--hm-u)) calc(-18 * var(--hm-u)) oklch(0% 0 0 / 0.55);
 }
-:root:not([data-theme="dark"]) .hm .jw-shot.lv-glass {
+:root:not([data-theme="dark"]) .hm .lv-glass {
   --lv-tint: oklch(98% 0.008 85 / 0.62);
   --lv-edge: oklch(100% 0 0 / 0.7);
   box-shadow: 0 calc(1 * var(--hm-u)) 0 0 oklch(100% 0 0 / 0.6) inset, 0 calc(24 * var(--hm-u)) calc(60 * var(--hm-u)) calc(-20 * var(--hm-u)) oklch(25% 0.03 200 / 0.35);
 }
 /* No blur to be had, or a phone / a lean device: a more solid tint instead. */
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  .hm .jw-shot.lv-glass { --lv-tint: oklch(16% 0.012 200 / 0.92); }
-  :root:not([data-theme="dark"]) .hm .jw-shot.lv-glass { --lv-tint: oklch(98% 0.008 85 / 0.94); }
+  .hm .lv-glass { --lv-tint: oklch(16% 0.012 200 / 0.92); }
+  :root:not([data-theme="dark"]) .hm .lv-glass { --lv-tint: oklch(98% 0.008 85 / 0.94); }
 }
 @media (max-width: 760px), (hover: none) and (pointer: coarse) {
-  .hm .jw-shot.lv-glass { -webkit-backdrop-filter: none; backdrop-filter: none; --lv-tint: oklch(16% 0.012 200 / 0.92); }
-  :root:not([data-theme="dark"]) .hm .jw-shot.lv-glass { --lv-tint: oklch(98% 0.008 85 / 0.94); }
+  .hm .lv-glass { -webkit-backdrop-filter: none; backdrop-filter: none; --lv-tint: oklch(16% 0.012 200 / 0.92); }
+  :root:not([data-theme="dark"]) .hm .lv-glass { --lv-tint: oklch(98% 0.008 85 / 0.94); }
 }
 
 /* The app's own surfaces turn to glass too: its cards are see-through over the pane, the page behind them clear.
@@ -110,5 +110,5 @@
 .lv-btn:hover { border-color: var(--act); color: var(--act-words); }
 .lv-btn:disabled { opacity: 0.5; cursor: default; }
 .lv-try[aria-pressed="true"] { background: var(--act); border-color: var(--act); color: var(--on-act); }
-.jw-shot.lv-glass.is-trying { outline: 2px solid var(--act); }
+.lv-glass.is-trying { outline: 2px solid var(--act); }
 .lv-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

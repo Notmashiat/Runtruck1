@@ -138,8 +138,6 @@ html:has(.hm) { scroll-padding-top: 96px; scrollbar-color: var(--hm-doc-muted) v
 .hm img:not(:where(.lv-page *)) { max-width: 100%; height: auto; display: block; }
 .hm svg:not(:where(.lv-page *)) { display: block; }
 .hm .container { width: 100%; max-width: var(--hm-container); margin-inline: auto; padding-inline: var(--hm-gutter); }
-.hm [data-slot] { position: relative; overflow: hidden; background: var(--hm-color-paper-2); }
-.hm [data-slot] > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 1; }
 
 .hm-skip { position: absolute; left: var(--hm-space-md); top: calc(-1 * var(--hm-space-3xl)); z-index: var(--hm-z-toast); padding: var(--hm-space-xs) var(--hm-space-md); background: var(--hm-color-ink); color: var(--hm-color-paper); border-radius: var(--hm-radius-pill); }
 .hm-skip:focus-visible { top: var(--hm-space-md); }
@@ -186,7 +184,6 @@ html:has(.hm) { scroll-padding-top: 96px; scrollbar-color: var(--hm-doc-muted) v
 /* The day / night switch, the app's own (styles/shell.css), in the bar's colours. */
 .hm .hm-theme { --ui-expand: var(--hm-color-paper-2); --ui-shadow: oklch(0% 0 0 / 0.25); --ui-card: var(--hm-color-paper); --ui-border: var(--hm-color-rule); --ui-dash: var(--hm-color-muted); --ui-muted: var(--hm-color-muted); --ui-text: var(--hm-color-ink); --ui-primary: var(--hm-color-field); --ui-on-primary: var(--hm-color-on-field); flex: none; }
 /* Pictures of the app: the one taken in the theme the page wears. */
-:root[data-theme="dark"] .hm img.is-day, :root:not([data-theme="dark"]) .hm img.is-night { display: none; }
 .hm-nav-act .hm-btn { min-height: 44px; padding-inline: var(--hm-space-md); font-size: var(--hm-text-sm); }
 @media (max-width: 60rem) { .hm-links { display: none; } }
 @media (max-width: 40rem) { .hm-nav-act .hm-btn-quiet { display: none; } .hm-nav-in { padding-left: var(--hm-space-md); } }
@@ -229,7 +226,6 @@ html:has(.hm) { scroll-padding-top: 96px; scrollbar-color: var(--hm-doc-muted) v
   .hm-btn:not(.hm-btn-quiet), .jw-acts .hm-btn:not(.hm-btn-quiet), .hm-start .hm-btn:not(.hm-btn-quiet) { background: var(--act); border-color: var(--act); color: var(--on-act); }
   .hm-btn:not(.hm-btn-quiet):hover, .jw-acts .hm-btn:not(.hm-btn-quiet):hover, .hm-start .hm-btn:not(.hm-btn-quiet):hover { background: var(--act-2); border-color: var(--act-2); }
   .jw-steps .is-on button { background: var(--act); border-color: var(--act); color: var(--on-act); }
-  .jw-spot { outline-color: var(--act); }
   .jw-ours .jw-pin { background: var(--act); border-color: var(--act); }
   .jw-ours .jw-pin b { color: var(--on-act); }
   .jw-rig { stroke: var(--on-act); }
@@ -435,32 +431,6 @@ html:has(.hm) { scroll-padding-top: 96px; scrollbar-color: var(--hm-doc-muted) v
 .jw-next { min-width: 12rem; }
 .hm-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-/* The control the step is about, marked on the Kyngpyn screen: a ring
-   round it, and a pointer that moves to it and presses. */
-.jw-shot-in { position: absolute; left: 0; top: 0; width: 100%; }
-.jw-shot-in > img { width: 100%; max-width: none; height: auto; }
-.jw-spot { position: absolute; z-index: 2; border-radius: 10px; outline: 3px solid var(--hm-color-field); outline-offset: 2px; pointer-events: none; }
-.jw-pointer { position: absolute; z-index: 3; display: none; font-size: 22px; line-height: 1; color: var(--hm-color-ink); pointer-events: none; }
-.jw-pointer svg { stroke: var(--hm-color-paper); stroke-width: 28px; paint-order: stroke; overflow: visible; }
-@media (prefers-reduced-motion: no-preference) {
-  .jw-pointer { display: block; opacity: 0; }
-  .jw-screen.is-on .jw-pointer { animation: jw-point 1.1s var(--hm-ease-out) 0.35s both; }
-  .jw-screen.is-on .jw-spot { animation: jw-ring 0.5s var(--hm-ease-out) 1.2s both; }
-  .jw-stage.is-still .jw-screen.is-on .jw-pointer { animation: none; opacity: 0; }
-  .jw-stage.is-still .jw-screen.is-on .jw-spot { animation: none; }
-}
-@keyframes jw-point {
-  0% { opacity: 0; transform: translate(90px, 70px); }
-  25% { opacity: 1; }
-  75% { opacity: 1; transform: translate(0, 0) scale(1); }
-  85% { transform: translate(0, 0) scale(0.82); }
-  100% { opacity: 1; transform: translate(0, 0) scale(1); }
-}
-@keyframes jw-ring {
-  from { opacity: 0; transform: scale(1.06); }
-  to { opacity: 1; transform: none; }
-}
-
 /* The card's words come in one after another. */
 @media (prefers-reduced-motion: no-preference) {
   .jw-card.is-on > * { animation: jw-rise var(--hm-dur-long) var(--hm-ease-out) both; }
@@ -478,14 +448,10 @@ html:has(.hm) { scroll-padding-top: 96px; scrollbar-color: var(--hm-doc-muted) v
   }
   .jw-screens { align-self: start; max-width: 520px; }
   .jw-screen figcaption { display: none; }
-  /* On a phone, each screen larger than its frame, so its words can be read, with the control the pointer presses in
-     view. The frame gives up height on a short phone, so there is open town between it and the card for the truck. */
+  /* On a phone the live demo is shown larger than its frame, so its words can be read (live/LiveApp.tsx), with the
+     control its pointer presses in view. The frame gives up height on a short phone, so there is open town between it
+     and the card for the truck. */
   .hm .jw-shot { aspect-ratio: 16 / 10; max-height: max(130px, calc(100dvh - 500px)); container-type: size; }
-  .jw-shot-in {
-    --w: calc(var(--zoom) * 100cqw); --h: calc(var(--w) * var(--hw)); width: var(--w);
-    left: clamp(100cqw - var(--w), 50cqw - var(--cx) * var(--w), 0px);
-    top: clamp(100cqh - var(--h), 50cqh - var(--cy) * var(--h), 0px);
-  }
   .jw-card { padding: var(--hm-space-lg); max-width: none; }
   .jw-card p { font-size: var(--hm-text-sm); }
 }
@@ -542,8 +508,6 @@ html:has(.hm) { scroll-padding-top: 96px; scrollbar-color: var(--hm-doc-muted) v
   .jw-steps button, .jw-acts .hm-btn { min-height: calc(44 * var(--hm-u)); }
   .jw-next { min-width: calc(192 * var(--hm-u)); }
   .jw-next::after { border-width: calc(3 * var(--hm-u)); }
-  .jw-spot { border-radius: calc(10 * var(--hm-u)); outline-width: calc(3 * var(--hm-u)); outline-offset: calc(2 * var(--hm-u)); }
-  .jw-pointer { font-size: calc(22 * var(--hm-u)); }
 }
 
 /* — the product — */
@@ -622,6 +586,5 @@ html:has(.hm) { scroll-padding-top: 96px; scrollbar-color: var(--hm-doc-muted) v
 /* — motion off — */
 @media (prefers-reduced-motion: reduce) {
   .hm-nav, .hm-btn, .jw-card, .jw-screen, .jw-steps button { transition-duration: 0.01ms; transition-delay: 0s; }
-  .jw-pointer { display: none; }
   .hm-nav.is-away { transform: none; opacity: 1; }
 }
