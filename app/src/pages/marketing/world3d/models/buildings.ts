@@ -13,6 +13,7 @@ import type { MaterialName } from '../palette';
 import type { Drawer } from './common';
 import { Quads } from './quads';
 import { brandMark } from './vehicles';
+import { townBuilding } from './towers';
 
 // — shapes made once, for every building —
 
@@ -680,6 +681,7 @@ export const building: Drawer = (tag, boxes, out) => {
   if (every >= 20 && d >= 18) warehouse(out, x, y, w, d, h);
   // (A long, narrow building on the flat is the airfield's terminal: glazed, like an office.)
   else if (every >= 20) officeBlock(out, x, y, w, d, h, 'grid');
+  else if (townBuilding(out, x, y, w, d, h)) return;
   else {
     const style = styleFor(x, y), step = SETBACKS[`${x},${y}`];
     if (!step) officeBlock(out, x, y, w, d, h, style, { crown, shop: h <= 12 });
