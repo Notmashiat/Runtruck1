@@ -201,6 +201,8 @@ export function LiveSlot({ spec, on, reduced, replay, onPlaying }: SlotProps) {
   const [size, setSize] = useState({ k: 0, w: DESIGN_W, h: spec.h });
   const k = useRef(0);
   const [said, setSaid] = useState('');
+  // The page is drawn and its part in view placed: the pointer may start.
+  const [placed, setPlaced] = useState(false);
 
   // Scale to the panel: measured when its size changes, never per frame.
   useLayoutEffect(() => {
@@ -228,13 +230,17 @@ export function LiveSlot({ spec, on, reduced, replay, onPlaying }: SlotProps) {
     let tries = 0;
     let t = 0;
     const place = () => {
-      const anchor = spec.top ? findTarget(p, spec.top) : p.firstElementChild;
+      // (Drawn once the page's code is in and it shows more than the wait.)
+      const anchor = spec.top ? findTarget(p, spec.top) : p.querySelector('.lv-wait') ? null : p.firstElementChild;
       if (!anchor) {
-        if ((tries += 1) < 40) t = window.setTimeout(place, 100);
+        if ((tries += 1) < 50) t = window.setTimeout(place, 100);
+        else setPlaced(true);
         return;
       }
       const top = (anchor.getBoundingClientRect().top - v.getBoundingClientRect().top) / k.current + v.scrollTop;
       v.scrollTop = Math.max(0, top - (spec.pad ?? 0));
+      // (A moment more for what the page draws after it opens.)
+      t = window.setTimeout(() => setPlaced(true), 150);
     };
     place();
     return () => window.clearTimeout(t);
@@ -242,7 +248,7 @@ export function LiveSlot({ spec, on, reduced, replay, onPlaying }: SlotProps) {
 
   // The pointer's script, when the panel comes in (and again on Replay).
   useEffect(() => {
-    if (!on || !size.k || !spec.script.length) return undefined;
+    if (!on || !placed || !spec.script.length) return undefined;
     const s = scaled.current;
     const v = view.current;
     const p = pageEl.current;
@@ -267,7 +273,7 @@ export function LiveSlot({ spec, on, reduced, replay, onPlaying }: SlotProps) {
       s.removeEventListener('keydown', mine, true);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [on, size.k > 0, spec, reduced, replay]);
+  }, [on, placed, spec, reduced, replay]);
 
   // Links inside the demo stay inside it: a click with a modifier would open the real app.
   const keepIn = (e: React.MouseEvent) => {
