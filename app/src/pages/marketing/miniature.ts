@@ -1714,7 +1714,7 @@ export function buildWorld(whole = false): World {
   ]));
 
   // The cold store in Fresno, a reefer at its door, and the farm around it.
-  add(...building(636, 652, 48, 50, 14, 20));
+  add(...building(640, 652, 44, 50, 14, 20));
   [642, 652, 662, 672].forEach((x) => {
     add(...tagged({ kind: 'dock', x, y: 702 }, [B(x, 702, 0, 6, 0.4, 7, 'dark')]), B(x + 2.4, 702.4, 7.6, 1.2, 0.5, 0.5, 'lamp'));
     flats.push({ kind: 'glow', points: rect(x - 1, 702.6, 8, 8, 0.05) });
@@ -1838,7 +1838,7 @@ export function buildWorld(whole = false): World {
   flats.push({ kind: 'plaza', points: rect(326, 446, 250, 4) }, { kind: 'plaza', points: rect(470, 352, 4, 196) });
   // (The bandstand goes with the park's trees: behind the page's opening it is not shown.)
   add(...grown([B(458, 432, 0, 12, 12, 1, 'white'), B(459, 433, 1, 1, 1, 5, 'white'), B(468, 433, 1, 1, 1, 5, 'white'), B(459, 442, 1, 1, 1, 5, 'white'), B(468, 442, 1, 1, 1, 5, 'white'), B(457, 431, 6, 14, 14, 1.6, 'wine'), B(461, 435, 7.6, 6, 6, 1.4, 'white')]));
-  add(...tagged({ kind: 'swan', x: 397, y: 405 }, [B(396, 404, 0, 2.2, 2.2, 1.2, 'white'), B(397.6, 404.8, 1.2, 0.6, 0.6, 1.5, 'white')]), ...tagged({ kind: 'bench', x: 350, y: 480 }, [B(350.4, 480.9, 0, 3.4, 1.3, 1.5, 'pallet'), B(354.6, 481.1, 0, 0.8, 0.8, 1.1, 'dark'), B(356.2, 480.9, 0, 3.4, 1.3, 1.5, 'pallet')]), ...tagged({ kind: 'kiosk', x: 352, y: 500 }, [B(352, 500, 0, 3, 3, 5, 'glass'), B(349.5, 497.5, 5, 8, 8, 0.8, 'wine')]));
+  add(...tagged({ kind: 'swan', x: 400, y: 410 }, [B(399, 409, 0, 2.2, 2.2, 1.2, 'white'), B(400.6, 409.8, 1.2, 0.6, 0.6, 1.5, 'white')]), ...tagged({ kind: 'bench', x: 350, y: 480 }, [B(350.4, 480.9, 0, 3.4, 1.3, 1.5, 'pallet'), B(354.6, 481.1, 0, 0.8, 0.8, 1.1, 'dark'), B(356.2, 480.9, 0, 3.4, 1.3, 1.5, 'pallet')]), ...tagged({ kind: 'kiosk', x: 352, y: 500 }, [B(352, 500, 0, 3, 3, 5, 'glass'), B(349.5, 497.5, 5, 8, 8, 0.8, 'wine')]));
 
   // — beyond the square: what the camera sees as it follows the truck out to the edges —
   const rand2 = seeded(7741);
@@ -1938,7 +1938,7 @@ export function buildWorld(whole = false): World {
   // Out at sea: an island with a cabin, boats under sail, a liner, turbines, and a very large duck.
   flats.push({ kind: 'sand', points: island });
   add(...standing(tagged({ kind: 'islet', x: 1265, y: 560, w: 30, d: 28, h: 3 }, [B(1250, 546, 0, 30, 28, 3, 'hill')])[0], [], [...tagged({ kind: 'cabin', x: 1258, y: 553 }, [B(1258, 553, 3, 10, 8, 5, 'pallet', 'wine')]), ...pine(1255, 551, 0.9, 2.9), ...pine(1274, 566, 1.1, 2.9), ...pine(1272, 551, 0.8, 2.9)]), ...tagged({ kind: 'jetty', x: 1222, y: 558, s: -1 }, [B(1222, 558, 0.2, 12, 3, 0.6, 'pallet')]));
-  add(...sailboat(1180, 640, 'sun'), ...sailboat(1215, 716, 'glass'), ...sailboat(1300, 430, 'sun'), ...sailboat(1168, 150, 'glass'), ...sailboat(1190, 830, 'pallet'), ...sailboat(1150, -10, 'sun'));
+  add(...sailboat(1180, 640, 'sun'), ...sailboat(1215, 716, 'glass'), ...sailboat(1300, 430, 'sun'), ...sailboat(1182, 150, 'glass'), ...sailboat(1190, 830, 'pallet'), ...sailboat(1150, -10, 'sun'));
   add(...tagged({ kind: 'liner', x: 1290, y: 236, w: 18, d: 92 }, [B(1290, 236, 0, 18, 92, 4, 'white'), B(1292, 248, 4, 14, 66, 3, 'white'), B(1293.5, 256, 7, 11, 48, 3, 'white'), B(1306, 250, 5, 0.3, 62, 1.2, 'glass'), B(1304.5, 258, 8, 0.3, 44, 1.2, 'glass'), B(1296, 288, 10, 6, 8, 5, 'wine'), B(1296, 272, 10, 6, 8, 5, 'wine')]));
   add(...tagged({ kind: 'duck', x: 1170, y: 500 }, [B(1170, 500, 0, 11, 11, 6, 'glass'), B(1176, 502.5, 6, 6.5, 6.5, 5.5, 'glass'), B(1182.5, 504.4, 7.6, 2.6, 2.6, 1.4, 'pallet'), B(1168, 503, 3, 2, 5, 3, 'glass')]));
   [P(1200, 120), P(1252, 60), P(1312, 150)].forEach((t) => { turbines.push(t); add(...tagged({ kind: 'turbine', x: t.x, y: t.y, z: 0, s: 1 }, [B(t.x - 1, t.y - 1, 0, 2, 2, 26, 'white'), B(t.x - 1.6, t.y - 2, 26, 3.2, 4, 2.4, 'white'), B(t.x - 3, t.y - 3, 0, 6, 6, 1.2, 'glass')])); });

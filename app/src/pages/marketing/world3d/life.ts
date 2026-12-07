@@ -199,22 +199,22 @@ export const WALKS: Walk[] = [
   // The customer's plaza, and the office's.
   W([[410, 293], [458, 293]], { off: 1 }),
   W([[412, 256], [412, 294], [450, 298]], { off: 13 }),
-  W([[456, 296], [404, 296]], { off: 21, speed: 2.9 }),
-  W([[204, 608], [276, 608]], { off: 6 }),
-  W([[225, 599], [225, 606], [238, 606], [238, 631]], { off: 15 }),
-  W([[274, 612], [206, 612]], { off: 30, speed: 3.0 }),
+  W([[456, 290.8], [404, 290.8]], { off: 21, speed: 2.9 }),
+  W([[204, 610.6], [276, 610.6]], { off: 6 }),
+  W([[228, 599], [228, 614.2], [238, 614.2], [238, 631]], { off: 15 }),
+  W([[274, 612.4], [206, 612.4]], { off: 30, speed: 3.0 }),
   // The footpaths through the town and round the park.
   W([[330, 448], [574, 448]], { off: 0 }),
-  W([[572, 448.6], [334, 448.6]], { off: 44, speed: 2.9 }),
-  W([[472, 354], [472, 546]], { off: 17 }),
-  W([[471.4, 540], [471.4, 360]], { off: 60, speed: 2.4 }),
-  W([[440, 447.4], [330, 447.4]], { off: 71 }),
+  W([[572, 449.2], [334, 449.2]], { off: 44, speed: 2.9 }),
+  W([[473.1, 354], [473.1, 546]], { off: 17 }),
+  W([[471, 546], [471, 477]], { off: 60, speed: 2.4 }),
+  W([[440, 446.8], [330, 446.8]], { off: 71 }),
   // The houses: along the verge by the road, and down the lanes between the rows.
-  W([[284.6, 350], [284.6, 470]], { off: 12 }),
+  W([[290.75, 350], [290.75, 470]], { off: 12 }),
   W([[210, 381], [284, 381]], { off: 3 }),
   W([[284, 413.5], [212, 413.5]], { off: 26 }),
-  W([[228, 445], [284.5, 445], [284.5, 404]], { off: 7 }),
-  W([[284.2, 468], [284.2, 352]], { off: 51, speed: 3.1 }),
+  W([[228, 445], [288, 445]], { off: 7 }),
+  W([[293.1, 468], [293.1, 352]], { off: 51, speed: 3.1 }),
   // Your yard's forecourt, by the office.
   W([[503, 660], [503, 728]], { worker: true, off: 14 }),
   // Along the pier and the quay, at the fair and on the apron.
@@ -250,7 +250,7 @@ export const STANDS: Stand[] = [
   { at: [222, 600], yaw: Math.PI / 2, act: 'idle', off: 3 },
   ...pair(262, 379.2, 0, false, 4), // by the lane's edge, clear of its walkers
   ...pair(236, 411.4, 0.05, false, 8),
-  { at: [248, 373], yaw: Math.PI / 2, act: 'idle', off: 2 },
+  { at: [248.8, 374], yaw: Math.PI / 2, act: 'idle', off: 2 },
   { at: [276, 437], yaw: Math.PI / 2, act: 'point', off: 6 },
   ...pair(505, 692, 1.0, true, 6),
   // The park's path (and a child on the lawn flying a kite: the park, above), the port.
@@ -410,7 +410,7 @@ interface Depot {
 }
 function depotOf(): Depot {
   const D = DEPOT, H = DEPOT_BOX.h;
-  const loop = roundPath([{ x: D.west, y: D.lane }, { x: D.east, y: D.lane }, { x: D.east, y: D.back }, { x: D.west, y: D.back }], true, 0, 13);
+  const loop = roundPath([{ x: D.west, y: D.lane }, { x: D.east, y: D.lane }, { x: D.east, y: D.back }, { x: D.west, y: D.back }], true, 0, 15);
   const sC = distanceTo(loop, { x: D.xc - TRAILER_BOX, y: D.lane }), sG = distanceTo(loop, { x: D.gate - 7.7, y: D.lane });
   // The trailer behind: its axles drawn along by the kingpin, twice round, so that it begins as it ends.
   const n = Math.ceil(loop.length / 0.25), dev = new Float32Array(n + 1);
@@ -457,7 +457,7 @@ function depotOf(): Depot {
 // A flock keeps to a wide circuit high over a part of the world: an oval, flown at a steady pace.
 const FLOCKS: { cx: number; cy: number; rx: number; ry: number; z: number; n: number; pace: number; off: number; gull?: boolean }[] = [
   { cx: 560, cy: 668, rx: 170, ry: 70, z: 44, n: 5, pace: 11, off: 0 },
-  { cx: 430, cy: 380, rx: 200, ry: 95, z: 50, n: 6, pace: 12, off: 40 },
+  { cx: 430, cy: 380, rx: 200, ry: 82, z: 50, n: 6, pace: 12, off: 40 },
   { cx: 1110, cy: 380, rx: 90, ry: 150, z: 38, n: 5, pace: 9, off: 10, gull: true },
   { cx: 700, cy: 520, rx: 110, ry: 150, z: 56, n: 4, pace: 13, off: 70 },
 ];

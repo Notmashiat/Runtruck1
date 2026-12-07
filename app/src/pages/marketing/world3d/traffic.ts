@@ -35,10 +35,10 @@ function meets(a: Obb, b: Obb): boolean {
 const SIZES = TRAFFIC_MODELS.map((boxes) => {
   let x0 = Infinity, x1 = -Infinity, w = 0;
   for (const b of boxes) { x0 = Math.min(x0, b.x); x1 = Math.max(x1, b.x + b.w); w = Math.max(w, Math.abs(b.y), Math.abs(b.y + b.d)); }
-  return { x0: x0 - 0.2, x1: x1 + 0.2, hw: w + 0.15 };
+  return { x0: x0 - 0.2, x1: x1 + 0.2, hw: w + 0.3 };
 });
 // Your rig as boxes: the tractor's and the trailer's (in their own frames, as models/vehicles.ts draws them).
-const TRACTOR_BOX = { x0: -2.8, x1: 9.45, hw: 2.65 }, TRAILER_BOX = { x0: -9.7, x1: 8.1, hw: 2.65 };
+const TRACTOR_BOX = { x0: -2.8, x1: 9.45, hw: 3.0 }, TRAILER_BOX = { x0: -9.7, x1: 8.1, hw: 2.95 };
 // The train, and the line ahead of it for as long as a vehicle takes to get over a level crossing (WARN seconds):
 // a vehicle about to go onto a crossing with the train that near waits for it to pass; one already on it (on the
 // line's width, TRACK either side of it) gets over it, quickly.
