@@ -92,7 +92,11 @@
 .lv-scaled dialog[open] { position: fixed; inset: 0; margin: auto; z-index: 5; max-height: calc(100% - 32px); }
 /* What the app sizes from the window (100vw) is sized from the demo's box instead: within the transformed box,
    100% is the demo's width (912 design px), 100vw the real window's. */
-.lv-scaled .rp-sheet { width: min(980px, calc(100% - 32px)); }
+.lv-scaled .rp-sheet { width: min(980px, calc(100% - 32px)); max-height: calc(100% - 40px); overflow-y: auto; overscroll-behavior: contain; }
+/* And what the app lays out by the window's width is laid out for the demo's (912 design px at most, narrower
+   than any of these): no summary column or key hints beside a dialog's form, two fields to a row, not four. */
+.lv-scaled :is(.nl-sum, .nl-keys) { display: none; }
+@media (min-width: 1024px) { .lv-scaled :is(.nl-g.lg-4, .fu-own) { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .lv-scaled :is(dialog, .rp-sheet) { max-width: calc(100% - 32px); }
 .lv-scaled:has(dialog[open])::after { content: ""; position: absolute; inset: 0; z-index: 4; background: var(--ui-overlay); pointer-events: none; }
 
@@ -124,9 +128,11 @@
 }
 
 /* — its caption: what it is, and Replay / Try it — */
-.hm figcaption.lv-caption, .hm .jw-screen figcaption.lv-caption { display: flex; align-items: center; gap: var(--hm-space-sm); justify-self: stretch; justify-content: space-between; padding: 0; border: 0; background: none; }
-.lv-caption > span:first-child { padding: var(--hm-space-2xs) var(--hm-space-sm); border: 1px solid var(--hm-color-rule); border-radius: var(--hm-radius-pill); background: var(--hm-color-paper); }
-.lv-acts { display: flex; gap: var(--hm-space-2xs); }
+.hm figcaption.lv-caption, .hm .jw-screen figcaption.lv-caption { display: flex; align-items: center; gap: var(--hm-space-sm); justify-self: stretch; justify-content: space-between; min-width: 0; padding: 0; border: 0; background: none; }
+.lv-caption > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: var(--hm-space-2xs) var(--hm-space-sm); border: 1px solid var(--hm-color-rule); border-radius: var(--hm-radius-pill); background: var(--hm-color-paper); }
+/* (The buttons never shrink or wrap: on a narrow screen the caption gives way, cut short with an ellipsis.) */
+.lv-acts { display: flex; flex: none; gap: var(--hm-space-2xs); }
+.lv-acts .lv-btn { flex: none; white-space: nowrap; }
 .lv-btn {
   min-height: calc(32 * var(--hm-u)); padding: 0 var(--hm-space-sm); border: 1px solid var(--hm-color-rule); border-radius: var(--hm-radius-pill);
   background: var(--hm-color-paper); color: var(--hm-color-ink); font: 500 var(--hm-text-xs)/1 var(--hm-font-body); cursor: pointer;

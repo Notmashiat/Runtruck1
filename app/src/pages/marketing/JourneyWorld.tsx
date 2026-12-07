@@ -551,7 +551,15 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
           lay.fx = w / 2;
           // (On the opening no screen is shown above: the truck sits a little higher, so that the yard's pin
           // below it stands clear of the card.)
-          lay.fy = (g.bottom - s0.top + (on.top - s0.top)) / 2 + (shown?.classList.contains('jw-hero') ? 0 : LOW);
+          if (shown?.classList.contains('jw-hero')) lay.fy = (g.bottom - s0.top + (on.top - s0.top)) / 2;
+          else {
+            // (Your truck with its label over it, as one, in the room between the screen and the card: the label
+            // stands well above the truck (the cab's roof and the pin's own height), and is kept clear of the
+            // screen and its caption row below it.)
+            const rise = Math.max(0, -ourBox[1]) + (iso(0, 0, 0).y - iso(0, 0, 20).y) * lay.near;
+            const top = g.bottom - s0.top, bottom = on.top - s0.top;
+            lay.fy = Math.min(bottom - 6, Math.max((top + rise + bottom) / 2 + LOW * 0.5, top + rise + 8));
+          }
         }
       }
       // The camera's two scales for this window. Neither is ever so small that the window would show past the
