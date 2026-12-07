@@ -16,7 +16,8 @@ import {
 } from 'three';
 import { LOADER_FORKS, type JobAt, type Tag, type World } from '../miniature';
 import type { Shapes } from './geometry';
-import { FORKS_FROM, type Rigged, WHEEL_FRONT, WHEEL_REAR, bird, forklift, palletLoad, person } from './models/figures';
+import { FORKS_FROM, JOINT, Rigged, SLOT, WHEEL_FRONT, WHEEL_REAR, bird, forklift, palletLoad, person } from './models/figures';
+import { CRANE, CRANE_BOX, SPREADER, craneBox, craneSpreader, craneTrolley } from './models/port';
 import { M, type MaterialName } from './palette';
 import { alongInto, roundPath, smooth, type Heading, type Path, type Place } from './path';
 import type { Mover } from './scene';
@@ -198,6 +199,14 @@ const WALKS: Walk[] = [
   W([[472, 354], [472, 546]], { off: 17 }),
   W([[471.4, 540], [471.4, 360]], { off: 60, speed: 2.4 }),
   W([[440, 447.4], [330, 447.4]], { off: 71 }),
+  // The houses: along the verge by the road, and down the lanes between the rows.
+  W([[284.6, 350], [284.6, 470]], { off: 12 }),
+  W([[210, 381], [284, 381]], { off: 3 }),
+  W([[284, 413.5], [212, 413.5]], { off: 26 }),
+  W([[228, 445], [284.5, 445], [284.5, 404]], { off: 7 }),
+  W([[284.2, 468], [284.2, 352]], { off: 51, speed: 3.1 }),
+  // Your yard's forecourt, by the office.
+  W([[503, 660], [503, 728]], { worker: true, off: 14 }),
   // Along the pier and the quay, at the fair and on the apron.
   W([[1104, 576], [1160, 576]], { off: 2 }),
   W([[1158, 577], [1108, 577]], { off: 20 }),
@@ -225,6 +234,11 @@ const STANDS: Stand[] = [
   ...pair(446, 250, 0.2, false, 2),
   ...pair(430, 297.5, 2.6, false, 7),
   { at: [222, 600], yaw: Math.PI / 2, act: 'idle', off: 3 },
+  ...pair(262, 380, 0.3, false, 4),
+  ...pair(236, 412.5, 1.9, false, 8),
+  { at: [248, 373], yaw: Math.PI / 2, act: 'idle', off: 2 },
+  { at: [276, 437], yaw: Math.PI / 2, act: 'point', off: 6 },
+  ...pair(505, 692, 1.0, true, 6),
   // The park's path, the port.
   ...pair(400, 449, 0, false, 3),
   ...pair(472, 452, 1.57, false, 9),
@@ -290,6 +304,65 @@ function yardOf(spots: Spot[], off: number): Yard {
   return { steps, length: t, spots, carries, off, at: 0 };
 }
 
+// — the port's cranes —
+// A crane that works the ship keeps two containers moving between the trailer waiting on the quay and two
+// places side by side on the ship's deck: one out to the ship, the other back to the trailer, and so on; a
+// container goes each way, and after four trips all is as it began. Each trip: the spreader comes down on its
+// four ropes onto the container, locks, hoists it clear, the trolley runs along the boom, the spreader lowers
+// it onto its place, lets go and comes up. (A Step's ax, bx: the trolley along the boom; l0, l1: the spreader's
+// foot; yaw0, yaw1: whether that height is on the ship, which rises and falls.)
+interface CraneJob { x0: number; yc: number; steps: Step[]; length: number; rests: [number, number, number][]; carries: Yard['carries']; off: number; at: number }
+function craneJobs(world: World): CraneJob[] {
+  const jobs: CraneJob[] = [];
+  const cranes = new Set<Tag>();
+  for (const b of world.boxes) if (b.tag?.kind === 'crane') cranes.add(b.tag);
+  for (const tag of cranes) {
+    const x0 = tag.x, yc = tag.y + CRANE.mid;
+    const job: CraneJob = { x0, yc, steps: [], length: 1, rests: [], carries: [], off: jobs.length * 23, at: 0 };
+    jobs.push(job);
+    // The ship's stacks under the boom: the lower of the two is worked (the nearer, if they are alike).
+    const tops = [1098, 1107].map((cx) => {
+      let top = 0;
+      for (const b of world.boxes) if (b.tag?.kind === 'container' && b.x === cx && Math.abs(b.y + b.d / 2 - yc) < 1) top = Math.max(top, b.z + b.h);
+      return top;
+    });
+    if (!tops[0] || !tops[1]) continue;
+    const col = tops[1] < tops[0] ? 1 : 0, cx = col ? 1107 : 1098, zs = tops[col] + 0.02;
+    const half = CRANE_BOX.w / 2;
+    job.rests = [[x0 + CRANE.quay, CRANE.deck + 0.02, 0], [cx + half, zs, 1], [cx + 8 - half, zs, 1]];
+    const H = CRANE_BOX.h, top = (at: number) => job.rests[at][1] + H;
+    const carry = Math.min(CRANE.park + 0.4, Math.max(zs + H + 2.4, col ? tops[0] + H + 1 : 0));
+    let t = 0, x = job.rests[0][0], l = CRANE.park;
+    const seg = (time: number, x1: number, l1: number, f0 = 0, f1 = 0) => {
+      job.steps.push({ t0: t, t1: t + time, ax: x, ay: 0, bx: x1, by: 0, yaw0: f0, yaw1: f1, l0: l, l1 });
+      t += time; x = x1; l = l1;
+    };
+    const hoist = (l1: number, f0: number, f1: number) => seg(Math.abs(l1 - l) / 3.4 + 0.9, x, l1, f0, f1);
+    const run = (x1: number) => { if (Math.abs(x1 - x) > 0.01) seg(Math.abs(x1 - x) / 5.5 + 1.1, x1, l); };
+    const hop = (p: number, from: number, to: number) => {
+      const f = job.rests[from][2], g = job.rests[to][2];
+      run(job.rests[from][0]);
+      hoist(top(from), 0, f);
+      const c0 = t;
+      seg(0.9, x, l, f, f);
+      hoist(carry, f, 0);
+      run(job.rests[to][0]);
+      hoist(top(to), 0, g);
+      job.carries.push({ p, t0: c0, t1: t, to });
+      seg(0.9, x, l, g, g);
+      hoist(to ? carry : CRANE.park, g, 0);
+    };
+    hop(0, 0, 1);
+    hop(1, 2, 0);
+    seg(4.5, x, l);
+    hop(1, 0, 2);
+    hop(0, 1, 0);
+    seg(4.5, x, l);
+    job.length = t;
+  }
+  return jobs;
+}
+
 // — the birds —
 // A flock keeps to a wide circuit high over a part of the world: an oval, flown at a steady pace.
 const FLOCKS: { cx: number; cy: number; rx: number; ry: number; z: number; n: number; pace: number; off: number; gull?: boolean }[] = [
@@ -302,6 +375,7 @@ const FLOCKS: { cx: number; cy: number; rx: number; ry: number; z: number; n: nu
 // — flags —
 const FLAGS: { x: number; y: number; h?: number; paint: [MaterialName, MaterialName] }[] = [
   { x: 312.5, y: 655, paint: ['wine', 'sun'] }, { x: 312.5, y: 660, paint: ['brand', 'white'] }, { x: 312.5, y: 665, paint: ['wine', 'sun'] },
+  { x: 502, y: 655.5, paint: ['wine', 'sun'] }, { x: 507, y: 655.5, paint: ['brand', 'white'] },
   { x: 631.5, y: 731.5, paint: ['wine', 'sun'] }, { x: 692.5, y: 704.5, paint: ['sun', 'white'] },
   { x: 549.5, y: 322.5, paint: ['wine', 'sun'] }, { x: 638.5, y: 322.5, paint: ['sun', 'white'] },
   { x: 201.5, y: 614, paint: ['wine', 'sun'] }, { x: 206.5, y: 614, paint: ['brand', 'white'] }, { x: 211.5, y: 614, paint: ['wine', 'sun'] },
@@ -591,6 +665,62 @@ export function createLife(host: LifeHost): Life {
     birds.pose.needsUpdate = true;
   };
 
+  // — the port's cranes —
+  const craneJob = craneJobs(host.world);
+  const rigged = (draw: (s: Shapes) => void, slot: number = SLOT.own) => new Rigged().part(JOINT.none, 0, 0, slot, draw);
+  const working = craneJob.filter((j) => j.steps.length);
+  const trolleys = craneJob.length ? cast(rigged(craneTrolley), craneJob.length) : null;
+  const spreaders = craneJob.length ? cast(rigged(craneSpreader), craneJob.length) : null;
+  const ropes = craneJob.length ? cast(rigged((s) => s.cylinder(0, 0, 0, 1, 1, 'dark', 1, 5)), craneJob.length * 4) : null;
+  const boxes = working.length ? cast(rigged(craneBox, SLOT.a), working.length * 2) : null;
+  const BOX_PAINT: MaterialName[] = ['container2', 'container1', 'container4', 'container3'];
+  if (boxes) { for (let i = 0; i < working.length * 2; i++) dressed(boxes, i, BOX_PAINT[i % BOX_PAINT.length]); boxes.look.needsUpdate = true; }
+  const moveCranes = (t: number) => {
+    if (!trolleys || !spreaders || !ropes) return;
+    const heave = heaveAt(t % 3600, SHIP_PHASE), railZ = CRANE.girder + 0.5, rm = ropes.m;
+    let w = 0;
+    for (let k = 0; k < craneJob.length; k++) {
+      const j = craneJob[k];
+      let tx = j.x0 + 23, foot = CRANE.park, sx = tx;
+      if (j.steps.length) {
+        const u = (((t + j.off) % j.length) + j.length) % j.length;
+        if (u < j.steps[j.at].t0) j.at = 0;
+        while (j.at < j.steps.length - 1 && u > j.steps[j.at].t1) j.at++;
+        const st = j.steps[j.at], q = Math.min(1, Math.max(0, (u - st.t0) / (st.t1 - st.t0))), e = smooth(q);
+        tx = st.ax + (st.bx - st.ax) * e;
+        foot = st.l0 + (st.l1 - st.l0) * e + heave * (st.yaw0 + (st.yaw1 - st.yaw0) * e);
+        // (The load hangs back a little as the trolley gathers way, and swings on as it slows: more on a long rope.)
+        const v = ((st.bx - st.ax) * 6 * q * (1 - q)) / (st.t1 - st.t0), a = ((st.bx - st.ax) * 6 * (1 - 2 * q)) / ((st.t1 - st.t0) * (st.t1 - st.t0));
+        sx = tx - Math.max(-0.9, Math.min(0.9, a * 0.11 + v * 0.02)) * Math.min(1, (railZ - foot) / 12);
+        for (let p = 0; p < 2; p++) {
+          let at = p ? 2 : 0, held = false;
+          for (const c of j.carries) {
+            if (c.p !== p) continue;
+            if (u >= c.t0 && u <= c.t1) { held = true; break; }
+            if (u > c.t1) at = c.to;
+          }
+          const r = j.rests[at];
+          if (boxes) { if (held) put(boxes.m, w * 2 + p, sx, j.yc, foot - CRANE_BOX.h, 0); else put(boxes.m, w * 2 + p, r[0], j.yc, r[1] + heave * r[2], 0); }
+        }
+        w++;
+      }
+      put(trolleys.m, k, tx, j.yc, 0, 0);
+      put(spreaders.m, k, sx, j.yc, foot, 0);
+      // The four ropes, from the trolley down to the spreader's head: each a thin rod stretched between its ends.
+      for (let r = 0; r < 4; r++) {
+        const o = (k * 4 + r) * 16, [rx, ry] = SPREADER.ropes[r], z1 = foot + SPREADER.head;
+        rm[o] = 0.07; rm[o + 1] = 0; rm[o + 2] = 0; rm[o + 3] = 0;
+        rm[o + 4] = sx - tx; rm[o + 5] = railZ - z1; rm[o + 6] = 0; rm[o + 7] = 0;
+        rm[o + 8] = 0; rm[o + 9] = 0; rm[o + 10] = 0.07; rm[o + 11] = 0;
+        rm[o + 12] = sx + rx * 0.9; rm[o + 13] = z1; rm[o + 14] = j.yc + ry; rm[o + 15] = 1;
+      }
+    }
+    trolleys.mesh.instanceMatrix.needsUpdate = true;
+    spreaders.mesh.instanceMatrix.needsUpdate = true;
+    ropes.mesh.instanceMatrix.needsUpdate = true;
+    if (boxes) boxes.mesh.instanceMatrix.needsUpdate = true;
+  };
+
   // — the wind —
   const wind = (m: Material) => {
     const base = m.onBeforeCompile;
@@ -681,6 +811,7 @@ export function createLife(host: LifeHost): Life {
       movePeople(seconds);
       moveLifts(seconds);
       moveBirds(seconds);
+      moveCranes(seconds);
     },
     dispose() {
       for (const m of owned) m.dispose();

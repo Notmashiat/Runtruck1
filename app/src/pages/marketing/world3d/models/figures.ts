@@ -47,33 +47,33 @@ export class Rigged {
 
 // — people —
 
-// A person, about 3.6 tall (a truck's cab is about 7.5): shoes, legs, a torso with two bands round it (a vest's
+// A person, about 3.7 tall (a truck's cab is about 7.5): shoes, legs, a torso with two bands round it (a vest's
 // reflective bands, or nothing: the instance's colours say), arms with hands, a head with hair, and a hard hat
 // for those who wear one. Colours: a the top, b the legs, c the hat (0: none), d the hair.
 export const HIP = 1.62, SHOULDER = 2.72;
 export function person(): Rigged {
   const r = new Rigged();
   for (const side of [1, -1]) {
-    const y0 = side > 0 ? 0.05 : -0.37, leg = side > 0 ? JOINT.legL : JOINT.legR, arm = side > 0 ? JOINT.armL : JOINT.armR;
-    r.part(leg, 0, HIP, SLOT.b, (s) => s.box(-0.17, y0, 0.18, 0.34, 0.32, 1.5, 'dark', 0.1));
-    r.part(leg, 0, HIP, SLOT.own, (s) => s.box(-0.2, y0 - 0.01, 0, 0.58, 0.34, 0.24, 'rubber'));
-    const ay = side > 0 ? 0.43 : -0.67;
-    r.part(arm, 0, SHOULDER, SLOT.a, (s) => s.box(-0.13, ay, 1.74, 0.26, 0.24, 1.1, 'white', 0.09));
-    r.part(arm, 0, SHOULDER, SLOT.own, (s) => s.blob(0.01, ay + 0.12, 1.66, 0.14, 0.13, 0.17, 'skin', 0));
+    const y0 = side > 0 ? 0.07 : -0.43, leg = side > 0 ? JOINT.legL : JOINT.legR, arm = side > 0 ? JOINT.armL : JOINT.armR;
+    r.part(leg, 0, HIP, SLOT.b, (s) => s.box(-0.19, y0, 0.14, 0.38, 0.36, 1.54, 'dark', 0.1));
+    r.part(leg, 0, HIP, SLOT.own, (s) => s.box(-0.2, y0 - 0.01, 0, 0.52, 0.38, 0.2, 'rubber'));
+    const ay = side > 0 ? 0.46 : -0.72;
+    r.part(arm, 0, SHOULDER, SLOT.a, (s) => s.box(-0.14, ay, 1.78, 0.28, 0.26, 1.08, 'white', 0.1));
+    r.part(arm, 0, SHOULDER, SLOT.own, (s) => s.blob(0.01, ay + 0.13, 1.7, 0.15, 0.14, 0.18, 'skin', 0));
   }
-  r.part(JOINT.none, 0, 0, SLOT.a, (s) => s.box(-0.27, -0.43, 1.56, 0.54, 0.86, 1.3, 'white', 0.16));
+  r.part(JOINT.none, 0, 0, SLOT.a, (s) => s.box(-0.3, -0.46, 1.56, 0.6, 0.92, 1.32, 'white', 0.17));
   r.part(JOINT.none, 0, 0, SLOT.band, (s) => {
-    s.box(-0.285, -0.445, 1.9, 0.57, 0.89, 0.13, 'white');
-    s.box(-0.285, -0.445, 2.3, 0.57, 0.89, 0.13, 'white');
+    s.box(-0.31, -0.445, 1.92, 0.62, 0.89, 0.1, 'white');
+    s.box(-0.31, -0.445, 2.32, 0.62, 0.89, 0.1, 'white');
   });
   r.part(JOINT.none, 0, 0, SLOT.own, (s) => {
-    s.cylinder(0, 0, 2.8, 0.13, 0.22, 'skin', 0.13, 6);
-    s.blob(0.02, 0, 3.2, 0.3, 0.29, 0.33, 'skin', 1);
+    s.cylinder(0, 0, 2.82, 0.14, 0.2, 'skin', 0.14, 6);
+    s.blob(0.02, 0, 3.26, 0.33, 0.32, 0.36, 'skin', 1);
   });
-  r.part(JOINT.none, 0, 0, SLOT.d, (s) => s.blob(-0.07, 0, 3.27, 0.3, 0.31, 0.3, 'dark', 1));
-  r.part(JOINT.hat, 0, 3.3, SLOT.c, (s) => {
-    s.cylinder(0, 0, 3.32, 0.34, 0.27, 'white', 0.2, 10);
-    s.cylinder(0.06, 0, 3.3, 0.42, 0.05, 'white', 0.42, 10);
+  r.part(JOINT.none, 0, 0, SLOT.d, (s) => s.blob(-0.08, 0, 3.34, 0.33, 0.34, 0.32, 'dark', 1));
+  r.part(JOINT.hat, 0, 3.4, SLOT.c, (s) => {
+    s.cylinder(0, 0, 3.4, 0.36, 0.3, 'white', 0.22, 10);
+    s.cylinder(0.1, 0, 3.39, 0.4, 0.05, 'white', 0.4, 10);
   });
   return r;
 }

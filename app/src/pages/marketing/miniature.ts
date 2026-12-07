@@ -1353,9 +1353,11 @@ export function buildWorld(): World {
     const high = Math.floor(rand2() * 4);
     for (let i = 0; i < high; i++) add(...tagged({ kind: 'container', x, y, z: i * 4.2, w: 12, d: 5, h: 4.2 }, [B(x, y, i * 4.2, 12, 5, 4.2, pick(CRATES))]));
   }));
-  [244, 288, 384].forEach((y) => add(...tagged({ kind: 'crane', x: 1058, y }, [
-    B(1066, y, 0, 2, 2, 24, 'wine'), B(1084, y, 0, 2, 2, 24, 'wine'), B(1066, y + 10, 0, 2, 2, 24, 'wine'), B(1084, y + 10, 0, 2, 2, 24, 'wine'),
-    B(1058, y + 2, 24, 58, 8, 2.4, 'wine', 'sun'), B(1098, y + 4, 19.6, 5, 4, 4.4, 'white'), B(1072, y + 3, 26.4, 6, 6, 4, 'white', 'roof'),
+  // (Two stand each over a row of the ship's deck cargo, which they work; the third beyond its stern. Their legs
+  // stand wide enough apart for a container to pass between them lengthwise: world3d/models/port.ts.)
+  [256, 295, 384].forEach((y) => add(...tagged({ kind: 'crane', x: 1058, y }, [
+    B(1066, y - 2.5, 0, 2, 2, 24, 'wine'), B(1084, y - 2.5, 0, 2, 2, 24, 'wine'), B(1066, y + 12.5, 0, 2, 2, 24, 'wine'), B(1084, y + 12.5, 0, 2, 2, 24, 'wine'),
+    B(1058, y + 2, 24, 58, 8, 2.4, 'wine', 'sun'), B(1072, y + 3, 26.4, 6, 6, 4, 'white', 'roof'),
   ])));
   add(...building(1014, 296, 28, 22, 10, 20), ...tagged({ kind: 'shed', x: 1056, y: 300 }, [B(1056, 300, 0, 8, 6, 5, 'white', 'roof')]));
   add(...tagged({ kind: 'ship', x: 1096, y: 250, w: 20, d: 112 }, [B(1096, 250, 0, 20, 112, 5, 'dark'), B(1096, 250, 5, 20, 112, 0.8, 'wine'), B(1098, 338, 5.8, 16, 18, 12, 'white'), B(1099, 339, 17.8, 14, 4, 3, 'glass'), B(1103, 348, 17.8, 6, 6, 6, 'wine')]));
