@@ -91,8 +91,11 @@ export async function play(script: Move[], s: Stage, signal: AbortSignal): Promi
       const er = el.getBoundingClientRect();
       const top = (er.top - vr.top) / k + s.view.scrollTop;
       const to = scrollFor(s.view.scrollTop, s.view.clientHeight, top, er.height / k, s.view.scrollHeight - s.view.clientHeight);
-      if (to !== null) {
-        s.view.scrollTo({ top: to, behavior: s.reduced ? 'instant' : 'smooth' });
+      // (Across too: on a phone the panel shows a part of the page's width.)
+      const left = (er.left - vr.left) / k + s.view.scrollLeft;
+      const across = scrollFor(s.view.scrollLeft, s.view.clientWidth, left, Math.min(er.width / k, s.view.clientWidth / 2), s.view.scrollWidth - s.view.clientWidth, 16);
+      if (to !== null || across !== null) {
+        s.view.scrollTo({ top: to ?? s.view.scrollTop, left: across ?? s.view.scrollLeft, behavior: s.reduced ? 'instant' : 'smooth' });
         await wait(s.reduced ? 0 : 450, signal);
       }
       // Where it is now, in the scaled box's design px.

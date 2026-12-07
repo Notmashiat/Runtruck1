@@ -20,6 +20,9 @@ describe('the pointer’s arithmetic', () => {
     expect(scrollFor(0, 800, 1200, 40, 2000)).toBe(820);
     expect(scrollFor(0, 800, 1950, 40, 1000)).toBe(1000);
     expect(scrollFor(500, 800, 10, 40, 2000)).toBe(0);
+    // Across, on a phone: a control past the right edge is brought in (a narrower margin).
+    expect(scrollFor(0, 477, 800, 90, 435, 16)).toBe(435);
+    expect(scrollFor(0, 477, 100, 90, 435, 16)).toBeNull();
   });
 });
 
