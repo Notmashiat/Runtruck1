@@ -21,10 +21,9 @@ const PUFFS = 9, PUFF_LIFE = 9;
 // The balloons: where each drifts about (the middle of its round, x y on the ground, z its height), how far it
 // wanders, how fast round, and its colours (the envelope's gores, in turn).
 const BALLOONS: { x: number; y: number; z: number; rx: number; ry: number; pace: number; off: number; size: number; paint: string[] }[] = [
-  { x: 610, y: 520, z: 96, rx: 30, ry: 18, pace: 0.011, off: 0.0, size: 1.0, paint: ['#ee5c3e', '#f3e6c8'] },
-  { x: 680, y: 430, z: 112, rx: 24, ry: 30, pace: 0.008, off: 2.1, size: 0.86, paint: ['#1f6b68', '#7fdcb4', '#f3e6c8', '#7fdcb4'] },
-  { x: 540, y: 610, z: 84, rx: 26, ry: 16, pace: 0.0095, off: 4.0, size: 0.8, paint: ['#f2b84b', '#ee5c3e', '#f3e6c8', '#ee5c3e'] },
-  { x: 450, y: 330, z: 104, rx: 30, ry: 20, pace: 0.007, off: 1.2, size: 0.92, paint: ['#7fdcb4', '#ffffff'] },
+  { x: 848, y: 422, z: 60, rx: 10, ry: 7, pace: 0.011, off: 0.0, size: 1.0, paint: ['#ee5c3e', '#f3e6c8'] },
+  { x: 850, y: 350, z: 70, rx: 8, ry: 10, pace: 0.008, off: 2.1, size: 0.86, paint: ['#1f6b68', '#7fdcb4', '#f3e6c8', '#7fdcb4'] },
+  { x: 813, y: 477, z: 70, rx: 9, ry: 7, pace: 0.0095, off: 4.0, size: 0.8, paint: ['#f2b84b', '#ee5c3e', '#f3e6c8', '#ee5c3e'] },
 ];
 export interface Ambient {
   note(tag: Tag): void;
