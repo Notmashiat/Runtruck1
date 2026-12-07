@@ -94,7 +94,9 @@ function curtain(out: Shapes, q: Quads, f: Face, u0: number, u1: number, zb: num
       const a = u0 + i * bw + GAP, b = u0 + (i + 1) * bw - GAP;
       // (Each pane split in two, a vision pane over a lower one, its tone each its own.)
       const t = hash(i * 3.7 + seed, k * 2.9 + f.plane) * 2 - 1;
-      pane(out, f, a, b, z0, z1, 0.04, m, t);
+      // (By day the sky and its clouds mirrored in the glass: soft diagonal streaks of paler panes.)
+      const sky = Math.sin((a - u0) * 0.33 + z0 * 0.21 + seed) + Math.sin((a - u0) * 0.11 - z0 * 0.07 + seed * 0.3) * 0.8 + t * 0.35;
+      pane(out, f, a, b, z0, z1, 0.04, m === 'curtain' && sky > 1.15 ? 'curtainsky' : m, t);
     }
     // The transom at the head of each floor's glass: a slim bar standing out, with its shaded underside.
     if (f.along === 'x') q.box('mullion', u0, f.plane, z1 - 0.02, u1 - u0, 0.16, 0.14);
@@ -203,9 +205,8 @@ function plant(out: Shapes, q: Quads, x: number, y: number, w: number, d: number
   out.rod([x + w - r, y + r, z + 0.25], [x + w - r, y + d - r, z + 0.25], 0.08, 'steel', 4);
   out.box(x + w - 4.2, y + d - 3.6, z, 2.4, 2.0, 1.5, { top: 'steel', side: 'hivis' });
   out.rod([x + w - 3.0, y + d - 2.6, z + 1.5], [x + w - 3.0, y + d - 2.6, z + 3.6], 0.12, 'steel', 6);
-  out.rod([x + w - 3.0, y + d - 2.6, z + 3.6], [x + w + 0.4, y + d + 0.4, z + 3.6], 0.1, 'steel', 6);
-  out.box(x + w - 0.4, y + d - 0.3, z - 1.2, 2.2, 0.8, 0.9, { top: 'steel', side: 'hivis' });
-  for (const [ax, ay] of [[x + w + 0.4, y + d + 0.4]] as const) out.rod([ax, ay, z + 3.6], [ax + 0.3, ay, z - 0.3], 0.025, 'steel', 3);
+  out.rod([x + w - 3.0, y + d - 2.6, z + 3.6], [x + w - 1.2, y + d - 0.8, z + 3.6], 0.1, 'steel', 6);
+  out.rod([x + w - 1.2, y + d - 0.8, z + 3.6], [x + w - 1.2, y + d - 0.8, z + 2.6], 0.03, 'steel', 3);
   if (mast) {
     const mx = px + pw * 0.6, my = py + pd * 0.5, mz = z + 3.0;
     out.cylinder(mx, my, mz, 0.32, 13, 'steel', 0.1, 6);
@@ -408,15 +409,15 @@ function midrise(out: Shapes, x: number, y: number, w: number, d: number, h: num
         const balcony = o.balconies && (i + k) % 2 === 0 && i > 0 && i < bays - 1;
         const wz0 = balcony ? zf + 0.05 : zf + 0.85, wz1 = zf + fl - 0.55;
         // (The reveal: the window set back in the wall's depth, its frame dark.)
-        fb(out, f, a, b - a, wz0, wz1 - wz0, -0.3, 0.02, 'mullion');
+        fb(out, f, a, b - a, wz0, wz1 - wz0, -0.3, 0.02, 'steel');
         pane(out, f, a + 0.1, b - 0.1, wz0 + 0.08, wz1 - 0.08, 0.04, roomGlass(seed + k * 11 + i * 3 + f.plane, false), hash(i + seed, k) * 2 - 1);
         q.plate('mullion', f.along, f.plane, (a + b) / 2 - 0.05, (a + b) / 2 + 0.05, wz0, wz1, 0.06);
         if (balcony) {
           // The balcony: a slab out from the wall, a glass balustrade with its rail, and a plant pot.
           fb(out, f, a - 0.4, b - a + 0.8, zf - 0.1, 0.22, 0, 1.4, { top: 'deck', side: 'white' });
-          q.plate('glasscab', f.along, f.plane + 1.38, a - 0.4, b + 0.4, zf + 0.12, zf + 1.1, 0);
-          if (f.along === 'x') { q.box('steel', a - 0.4, f.plane + 1.3, zf + 1.1, b - a + 0.8, 0.1, 0.07); q.box('glasscab', a - 0.45, f.plane, zf + 0.12, 0.05, 1.4, 0.98); }
-          else { q.box('steel', f.plane + 1.3, a - 0.4, zf + 1.1, 0.1, b - a + 0.8, 0.07); q.box('glasscab', f.plane, a - 0.45, zf + 0.12, 1.4, 0.05, 0.98); }
+          q.plate('metal', f.along, f.plane + 1.38, a - 0.4, b + 0.4, zf + 0.12, zf + 1.1, 0);
+          if (f.along === 'x') { q.box('steel', a - 0.4, f.plane + 1.3, zf + 1.1, b - a + 0.8, 0.1, 0.07); q.box('metal', a - 0.45, f.plane, zf + 0.12, 0.05, 1.4, 0.98); }
+          else { q.box('steel', f.plane + 1.3, a - 0.4, zf + 1.1, 0.1, b - a + 0.8, 0.07); q.box('metal', f.plane, a - 0.45, zf + 0.12, 1.4, 0.05, 0.98); }
           if (hash(i, k + seed) > 0.5) {
             const [px, py] = f.along === 'x' ? [a + 0.3, f.plane + 0.7] : [f.plane + 0.7, a + 0.3];
             out.cylinder(px, py, zf + 0.12, 0.22, 0.4, 'stone', 0.28, 6);
