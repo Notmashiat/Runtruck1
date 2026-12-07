@@ -72,6 +72,10 @@ export const MATERIALS = [
   'roofdeck', 'roofteal',
   // (A room with its lamps on, seen through an office's glass: warm by day, glowing by night.)
   'roomlit',
+  // (The town's glass towers: a curtain wall's glass, lit warm by night, and the same glass in a room with its
+  // lights off; the dark spandrel between floors and the slim mullions; sand stone; a lobby's or a shop's glass,
+  // lit from inside; an aircraft warning lamp; a shop's interior seen through its window.)
+  'curtain', 'curtainoff', 'spandrel', 'mullion', 'stone', 'lobby', 'aviation', 'interior', 'curtainsky',
 ] as const;
 export type MaterialName = (typeof MATERIALS)[number];
 export const M = Object.fromEntries(MATERIALS.map((m, i) => [m, i])) as Record<MaterialName, number>;
@@ -126,6 +130,11 @@ const DAY: Theme = {
     shutter: { albedo: '#465655', rough: 0.6 }, blind: { albedo: '#e9e2d0', rough: 0.9, spec: 0.4 },
     roofdeck: { albedo: '#7b8886', rough: 0.9 }, roofteal: { albedo: '#1a6862', rough: 0.95, spec: 0.5 },
     roomlit: { albedo: '#c9b98c', glow: '#ffd9a0', strength: 0.22, rough: 0.3, spec: 1.3 },
+    curtain: { albedo: '#3f7f7a', rough: 0.06, spec: 2.3 }, curtainoff: { albedo: '#4a8a88', rough: 0.06, spec: 2.3 },
+    spandrel: { albedo: '#1d3637', rough: 0.3, spec: 1.3 }, mullion: { albedo: '#26302f', rough: 0.4, spec: 1.1 },
+    stone: { albedo: '#e6d8b8', rough: 0.85 }, lobby: { albedo: '#8fb3ab', glow: '#ffe6b8', strength: 0.18, rough: 0.12, spec: 1.6 },
+    aviation: { albedo: '#d2412e', glow: '#ff3a22', strength: 0.5, rough: 0.3 }, interior: { albedo: '#d8c79e', glow: '#ffdca0', strength: 0.12 },
+    curtainsky: { albedo: '#86b4ae', rough: 0.05, spec: 2.4 },
   },
 };
 
@@ -177,6 +186,11 @@ const NIGHT: Theme = {
     shutter: { albedo: '#232e2e', rough: 0.6 }, blind: { albedo: '#3b4444', glow: '#ffcf8a', strength: 0.5, rough: 0.9, spec: 0.4 },
     roofdeck: { albedo: '#263130', rough: 0.9 }, roofteal: { albedo: '#1f635d', rough: 0.95, spec: 0.5 },
     roomlit: { albedo: '#1b2a2c', glow: '#ffd08a', strength: 1.45, rough: 0.3, spec: 1.3 },
+    curtain: { albedo: '#14282a', glow: '#ffc372', strength: 1.05, rough: 0.1, spec: 1.8 }, curtainoff: { albedo: '#101f21', glow: '#8fc4e8', strength: 0.05, rough: 0.08, spec: 1.9 },
+    spandrel: { albedo: '#0d1819', rough: 0.3, spec: 1.2 }, mullion: { albedo: '#0b1313', rough: 0.4, spec: 1.0 },
+    stone: { albedo: '#5f5c50', rough: 0.85 }, lobby: { albedo: '#2a3a36', glow: '#ffd596', strength: 1.5, rough: 0.12, spec: 1.5 },
+    aviation: { albedo: '#c8301f', glow: '#ff1e0a', strength: 2.6, rough: 0.3 }, interior: { albedo: '#5a4a34', glow: '#ffcf86', strength: 1.5 },
+    curtainsky: { albedo: '#14282a', glow: '#ffc372', strength: 1.05, rough: 0.1, spec: 1.8 },
   },
 };
 
