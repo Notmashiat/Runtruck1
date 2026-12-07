@@ -412,7 +412,9 @@ interface Depot {
 }
 function depotOf(): Depot {
   const D = DEPOT, H = DEPOT_BOX.h;
-  const loop = roundPath([{ x: D.west, y: D.lane }, { x: D.east, y: D.lane }, { x: D.east, y: D.back }, { x: D.west, y: D.back }], true, 0, 15);
+  // (The bend into the back lane a little wider: the container's nose swings less close behind the cab there. The
+  // first bend stays as it is: the loop begins where it ends, and the two tractors' timing hangs on that.)
+  const loop = roundPath([{ x: D.west, y: D.lane }, { x: D.east, y: D.lane }, { x: D.east, y: D.back }, { x: D.west, y: D.back }], true, 0, (i) => (i === 2 ? 15 : 13));
   const sC = distanceTo(loop, { x: D.xc - TRAILER_BOX, y: D.lane }), sG = distanceTo(loop, { x: D.gate - 7.7, y: D.lane });
   // The trailer behind: its axles drawn along by the kingpin, twice round, so that it begins as it ends.
   const n = Math.ceil(loop.length / 0.25), dev = new Float32Array(n + 1);
