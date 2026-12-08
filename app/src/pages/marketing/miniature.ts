@@ -1648,6 +1648,15 @@ function streetFurniture(paths: [Pt[], boolean][], junctions: Junction[], boxes:
 
 // (`whole`: for the bench only, all that is laid out, nothing cut away: to compare with what is kept.)
 export function buildWorld(whole = false): World {
+  const steps = worldSteps(whole);
+  for (;;) {
+    const r = steps.next();
+    if (r.done) return r.value;
+  }
+}
+// (The same a step at a time: a generator, yielding between the parts of the world, so that whoever builds it
+// can give the page a moment between them. JourneyWorld.tsx does.)
+export function* worldSteps(whole = false): Generator<void, World, void> {
   const boxes: Box[] = [];
   const add = (...bs: Box[]) => boxes.push(...bs);
   const flats: Patch[] = [];
@@ -1657,6 +1666,7 @@ export function buildWorld(whole = false): World {
   // (And holes in the ground where something is dug into it: the quarry.)
   const pits: Corner[][] = [];
 
+  yield;
   // Your office, by the corner of the loop.
   add(...building(205, 566, 40, 28, 18, 6));
   add(...tagged({ kind: 'roofsign', x: 212, y: 576 }, [B(212, 576, 18, 22, 3, 5, 'wine'), B(212, 579, 18, 22, 0.4, 1, 'sun')]), ...tagged({ kind: 'porch', x: 220, y: 594.4 }, [B(220, 594.4, 0, 10, 3, 5.5, 'sun')]));
@@ -1668,6 +1678,7 @@ export function buildWorld(whole = false): World {
   flats.push({ kind: 'plaza', points: rect(232, 616, 12, 18) });
   add(...tree(192, 560), ...tree(196, 600, 0.8), ...tree(284, 566), ...tree(286, 600, 0.9));
 
+  yield;
   // The yard: the fleet, the fuel island and the shop. Home.
   flats.push({ kind: 'plaza', points: rect(310, 652, 200, 80) });
   add(B(310, 653, 0, 120, 0.8, 2, 'white'), B(450, 653, 0, 60, 0.8, 2, 'white'));
@@ -1683,6 +1694,7 @@ export function buildWorld(whole = false): World {
   add(...building(452, 664, 46, 34, 12, 20), ...tagged({ kind: 'dock', x: 462, y: 698 }, [B(462, 698, 0, 16, 0.4, 8, 'dark')]));
   add(...tree(322, 720, 0.8), ...tree(490, 724), ...tree(516, 668, 0.9));
 
+  yield;
   // The container depot across the road from the yard: a paved yard with rows of stacked containers, a gantry
   // crane on rails spanning them and the lane the yard tractors drive under it, and a gate with a barrier. What
   // moves there (the crane's trolley and spreader, the two tractors with their trailers, the containers they
@@ -1713,6 +1725,7 @@ export function buildWorld(whole = false): World {
     B(DEPOT.gate - 4.4, DEPOT.lane + 4.2, 0, 3.4, 2.6, 4.4, 'white', 'roof'),
   ]));
 
+  yield;
   // The cold store in Fresno, a reefer at its door, and the farm around it.
   add(...building(636, 652, 48, 50, 14, 20));
   [642, 652, 662, 672].forEach((x) => {
@@ -1730,13 +1743,15 @@ export function buildWorld(whole = false): World {
   flats.push(...field(10, 900, 600, 90, ['pasture', 'wheat'], 'y', 14));
   flats.push(...field(630, 900, 360, 90, ['soil', 'wheat'], 'x', 9));
 
+  yield;
   // The mountains: two massifs with snow on top, the switchbacks between, and a lower one by Reno.
   // Each is one rolling surface over its ground, rising through its tiers (terrain.ts says how high it is
   // anywhere); its lowest tier is its ground, a low slab that keeps lamps, trees and the clear ground off it (the
   // ground bake leaves it unshaded: the hill rises on its own line inside it). Trees stand on its slopes in groves where the ground is not too steep, fewer
   // and smaller the higher up, pines mostly, a few broad-leaved trees low down, bushes about the groves' edges;
   // each stands where the ground is, sunk into it a little.
-  const massif = (tiers: [number, number, number, number][], seed: number) => {
+  // (A step at a time: a row of its ground each.)
+  const massif = function* (tiers: [number, number, number, number][], seed: number) {
     const land = terrainOf(tiers.map(([x, y, w, d]) => ({ x, y, w, d })));
     const slabs = tiers.map(([x, y, w, d], i) => B(x, y, i ? 12 * i : 0, w, d, i ? 12 : 0.6, i === tiers.length - 1 ? 'white' : 'hill'));
     add(...tagged({ kind: 'massif', x: tiers[0][0], y: tiers[0][1] }, standing(slabs[0], slabs.slice(1), [])));
@@ -1746,40 +1761,44 @@ export function buildWorld(whole = false): World {
     const stood: [number, number, number][] = bouldersOf(land).map((b) => [b.x, b.y, b.r]);
     const room = (x: number, y: number, r: number) => stood.every(([sx, sy, sr]) => (sx - x) ** 2 + (sy - y) ** 2 > (r + sr) ** 2);
     const STEP = 5;
-    for (let gy = y0; gy < y0 + d0; gy += STEP) for (let gx = x0; gx < x0 + w0; gx += STEP) {
-      const x = gx + rand() * STEP, y = gy + rand() * STEP, r1 = rand(), r2 = rand(), r3 = rand();
-      if (inFrom(land, x, y) < 6) continue;
-      const { steep } = slopeAt(land, x, y), up = heightAt(land, x, y) / land.top;
-      if (up > 0.66 || steep > 0.85) continue;
-      // (The lowest of the ground round its foot, a little below it: the drawn ground is a mesh of facets,
-      // never more than a few tenths from the ground's own height.)
-      let z = heightAt(land, x, y);
-      for (let a = 0; a < 6; a++) z = Math.min(z, heightAt(land, x + Math.cos(a * 1.047) * 1.3, y + Math.sin(a * 1.047) * 1.3));
-      z = Math.max(0, z) - 0.3;
-      // (Groves where the grove noise is high; a lone tree now and then between them.)
-      const grove = groveAt(x, y);
-      const thick = Math.min(1, Math.max(0, (grove - 0.45) / 0.22)) * (1 - up / 0.7) * (1 - steep * 0.6);
-      if (r1 > thick + 0.05) {
-        // Bushes about a grove's edge.
-        const s = 1 + r2 * 0.5;
-        if (grove > 0.36 && grove < 0.5 && r3 < 0.3 && steep < 0.6 && room(x, y, 1.3 * s)) {
-          stood.push([x, y, 1.3 * s]);
-          add(...bush(x, y, s, z));
+    for (let gy = y0; gy < y0 + d0; gy += STEP) {
+      if (gy > y0) yield;
+      for (let gx = x0; gx < x0 + w0; gx += STEP) {
+        const x = gx + rand() * STEP, y = gy + rand() * STEP, r1 = rand(), r2 = rand(), r3 = rand();
+        if (inFrom(land, x, y) < 6) continue;
+        const { steep } = slopeAt(land, x, y), up = heightAt(land, x, y) / land.top;
+        if (up > 0.66 || steep > 0.85) continue;
+        // (The lowest of the ground round its foot, a little below it: the drawn ground is a mesh of facets,
+        // never more than a few tenths from the ground's own height.)
+        let z = heightAt(land, x, y);
+        for (let a = 0; a < 6; a++) z = Math.min(z, heightAt(land, x + Math.cos(a * 1.047) * 1.3, y + Math.sin(a * 1.047) * 1.3));
+        z = Math.max(0, z) - 0.3;
+        // (Groves where the grove noise is high; a lone tree now and then between them.)
+        const grove = groveAt(x, y);
+        const thick = Math.min(1, Math.max(0, (grove - 0.45) / 0.22)) * (1 - up / 0.7) * (1 - steep * 0.6);
+        if (r1 > thick + 0.05) {
+          // Bushes about a grove's edge.
+          const s = 1 + r2 * 0.5;
+          if (grove > 0.36 && grove < 0.5 && r3 < 0.3 && steep < 0.6 && room(x, y, 1.3 * s)) {
+            stood.push([x, y, 1.3 * s]);
+            add(...bush(x, y, s, z));
+          }
+          continue;
         }
-        continue;
+        const s = (0.72 + r2 * 0.45) * (1 - up * 0.4);
+        if (!room(x, y, 2.3 * s)) continue;
+        stood.push([x, y, 2.3 * s]);
+        add(...(up < 0.22 && r3 < 0.3 ? tree(x, y, s, z) : pine(x, y, s, z)));
       }
-      const s = (0.72 + r2 * 0.45) * (1 - up * 0.4);
-      if (!room(x, y, 2.3 * s)) continue;
-      stood.push([x, y, 2.3 * s]);
-      add(...(up < 0.22 && r3 < 0.3 ? tree(x, y, s, z) : pine(x, y, s, z)));
     }
   };
-  massif([[598, 430, 92, 180], [606, 444, 68, 140], [616, 462, 44, 100], [626, 480, 24, 60], [631, 494, 13, 30]], 5101);
-  massif([[806, 430, 120, 300], [816, 452, 92, 246], [830, 484, 62, 180], [842, 516, 38, 110], [852, 544, 18, 54]], 5102);
-  massif([[704, 360, 76, 80], [714, 372, 52, 54], [726, 384, 26, 28]], 5103);
+  yield* massif([[598, 430, 92, 180], [606, 444, 68, 140], [616, 462, 44, 100], [626, 480, 24, 60], [631, 494, 13, 30]], 5101);
+  yield* massif([[806, 430, 120, 300], [816, 452, 92, 246], [830, 484, 62, 180], [842, 516, 38, 110], [852, 544, 18, 54]], 5102);
+  yield* massif([[704, 360, 76, 80], [714, 372, 52, 54], [726, 384, 26, 28]], 5103);
   turbines.push(P(952, 452), P(968, 520), P(950, 590), P(972, 660));
   turbines.forEach((t) => add(...tagged({ kind: 'turbine', x: t.x, y: t.y }, [B(t.x - 1, t.y - 1, 0, 2, 2, 26, 'white'), B(t.x - 1.6, t.y - 2, 26, 3.2, 4, 2.4, 'white')])));
 
+  yield;
   // Reno: the distribution centre, two rigs at its docks, the solar farm.
   add(...building(550, 236, 90, 64, 15, 30));
   for (let x = 556; x < 636; x += 13) {
@@ -1791,12 +1810,14 @@ export function buildWorld(whole = false): World {
   add(...tagged({ kind: 'crates', x: 604, y: 302 }, [B(604, 302, 0, 4, 4, 2.4, 'pallet'), B(604, 302, 2.4, 4, 4, 2.4, 'pallet'), B(610, 302, 0, 4, 4, 2.4, 'pallet')]));
   for (let y = 206; y < 300; y += 12) add(...tagged({ kind: 'solar', x: 662, y, w: 104, d: 6 }, [B(662, y, 1, 104, 6, 1.2, 'panel')]));
 
+  yield;
   // Downtown: the customer's tower with its burgundy crown, and its neighbours.
   add(...building(420, 262, 26, 26, 64, 6, 'wine'));
   add(...building(456, 268, 22, 22, 40, 7), ...building(358, 270, 24, 22, 30, 7), ...building(470, 196, 24, 24, 52, 7));
   add(...building(366, 194, 24, 26, 46, 7), ...building(420, 190, 20, 20, 28, 7), ...building(496, 254, 18, 18, 22, 7));
   flats.push({ kind: 'plaza', points: rect(408, 252, 52, 44) });
   add(...tree(452, 300, 0.8), ...tree(412, 302, 0.8), ...tree(350, 300, 0.7));
+  yield;
   // By night the lobbies' and the shops' light spilling out on the pavement at their feet (world3d/models/
   // towers.ts): a pool in front of each lobby's door, and one before each shop along the seen faces.
   for (const [x, y, w, d, shops] of [[420, 262, 26, 26, 0], [456, 268, 22, 22, 0], [470, 196, 24, 24, 0], [366, 194, 24, 26, 0], [358, 270, 24, 22, 1], [420, 190, 20, 20, 1], [496, 254, 18, 18, 1]] as const) {
@@ -1805,6 +1826,7 @@ export function buildWorld(whole = false): World {
     for (let u = y + 1; u + 6 <= y + d; u += 8.5) flats.push({ kind: 'glow', points: rect(x + w - 0.5, u, 4.5, 7, 0.05) });
   }
 
+  yield;
   // The suburb west of the highway.
   // Six rows of plots, each row along a paved lane that runs out to the pavement by the highway; every plot a
   // lawn inside its hedges, with a house of one of six kinds, turned one way or the other, no two neighbours in
@@ -1826,6 +1848,7 @@ export function buildWorld(whole = false): World {
   keep.push([358, 380, 84, 62], [326, 444, 250, 8], [468, 352, 8, 196]);
   keep.push([338, 364, 26, 23]); // the park's fountain and its cart (world3d/rounds.ts)
   keep.push([130 + PLOT.u0 - 5, 350, 6 * 28 + 8, 360 + 5 * 32 + PLOT.lane + PLOT.laneWide - 350]);
+  yield;
   // The city park, between downtown and the yard: a pond, a bandstand, paths and trees.
   // (The pond is cut out of the lawn, and a bank of sand runs round it, over the water's very edge. The lawn's
   // hole is the bank's own outline: the two meet edge to edge and never lie one over the other, where their thin
@@ -1834,6 +1857,7 @@ export function buildWorld(whole = false): World {
   inland.push(parkPond);
   const parkBank = shore(parkPond);
   flats.push({ kind: 'pasture', points: rect(326, 352, 250, 196), holes: [parkBank.points] }, { kind: 'water', points: parkPond }, parkBank);
+  yield;
   // The paths: along the park, past the pond with a strip of lawn between them, and across it by the bandstand.
   flats.push({ kind: 'plaza', points: rect(326, 446, 250, 4) }, { kind: 'plaza', points: rect(470, 352, 4, 196) });
   // (The bandstand goes with the park's trees: behind the page's opening it is not shown.)
@@ -1845,6 +1869,7 @@ export function buildWorld(whole = false): World {
   const pick = <T,>(list: T[]) => list[Math.floor(rand2() * list.length)];
   const ground2 = (kind: Flat, x: number, y: number, w: number, d: number) => { flats.push({ kind, points: rect(x, y, w, d, 0.02) }); keep.push([x, y, w, d]); };
 
+  yield;
   // East: the sea, out to far beyond any screen. At the port its edge is the quay: a wall, the water at its foot
   // lower than the land (see QUAY). Out at sea, the island is cut out of it, so that it has a shore of its own.
   const island = pond(1265, 560, 30, 27, [1, 0.9, 1.05, 0.95, 1, 1.1, 0.92, 1, 0.96, 1.06]);
@@ -1864,6 +1889,7 @@ export function buildWorld(whole = false): World {
   for (let k = (cut.outAt + 1) % edge.length; ; k = (k + 1) % edge.length) { landEdge.push(edge[k]); if (k === cut.inAt) break; }
   // (At the quay's foot, the water in strips, each sloping up from the wall to the sea's level.)
   quaySteps.slice(1).forEach((y) => flats.push({ kind: 'water', points: [[QUAY.x, y - 4, -quayDrop(y - 4)], [QUAY.x + QUAY.out, y - 4, 0], [QUAY.x + QUAY.out, y, 0], [QUAY.x, y, -quayDrop(y)]] }));
+  yield;
   // The wall: concrete, from under the water to a coping just over the quay's paving, black fenders down its face
   // and bollards along its edge, clear of the ship's own (models/port.ts: ship).
   add(B(QUAY.x - 1.2, QUAY.y0, -QUAY.drop - 0.2, 1.2, QUAY.y1 - QUAY.y0, QUAY.drop + 0.5, 'roof'));
@@ -1874,6 +1900,7 @@ export function buildWorld(whole = false): World {
     if ([251, 256, 356, 361].some((s) => Math.abs(s - (y + 0.4)) < 3)) continue;
     add(B(QUAY.x - 0.9, y, 0.3, 0.8, 0.8, 0.7, 'dark'));
   }
+  yield;
   // A shingle shore along the rest of the coast, from just over the water's edge up onto the land.
   const quayAt = coastFar.findIndex((c) => c.x === QUAY.x && c.y === QUAY.y0);
   flats.push({ kind: 'sand', points: band(coastFar.slice(0, quayAt + 1), -2.6, 0.35) }, { kind: 'sand', points: band(coastFar.slice(quayAt + 1), -2.6, 0.35) });
@@ -1884,6 +1911,7 @@ export function buildWorld(whole = false): World {
     if (inView(x, y)) rand2();
   }
 
+  yield;
   // The container port, where the road east ends: stacks, three gantry cranes and a ship alongside.
   ground2('plaza', 1008, 236, 82, 188);
   const CRATES: Mat[] = ['wine', 'sun', 'pallet', 'panel', 'white', 'glass'];
@@ -1908,6 +1936,7 @@ export function buildWorld(whole = false): World {
   add(...tagged({ kind: 'lighthouse', x: 1096, y: 448 }, [B(1089, 441, 0, 14, 14, 2, 'roof'), B(1093, 445, 2, 6, 6, 5, 'white'), B(1093, 445, 7, 6, 6, 5, 'wine'), B(1093, 445, 12, 6, 6, 5, 'white'),
     B(1092.5, 444.5, 17, 7, 7, 1, 'dark'), B(1094, 446, 18, 4, 4, 3, 'glass'), B(1093.5, 445.5, 21, 5, 5, 1.2, 'wine')]));
 
+  yield;
   // The beach: sand, huts, umbrellas; the pier with the big wheel at its end.
   // (The beach's sand along the coast as it is drawn, round its rounded corners: none of it out in the sea.)
   // (Tapering to nothing over its last BEACH_TAPER units at either end, never cut off square.)
@@ -1932,9 +1961,11 @@ export function buildWorld(whole = false): World {
     const a = (i / 10) * Math.PI * 2;
     add(...tagged(wheel, [B(1166 + Math.cos(a) * 11.5 - 1.3, 583, 17.2 + Math.sin(a) * 11.5 - 1.3, 2.6, 2.6, 2.6, BRIGHT[i % 4])]));
   }
+  yield;
   // A seaside row south of the pier.
   [[1066, 612, 5, 2], [1066, 632, 3, 5], [1066, 652, 1, 6], [1066, 672, 0, 0]].forEach(([x, y, kind, look], i) => add(...house(x, y, kind, { bare: true, flip: i % 2 === 1, look }).boxes));
 
+  yield;
   // Out at sea: an island with a cabin, boats under sail, a liner, turbines, and a very large duck.
   flats.push({ kind: 'sand', points: island });
   add(...standing(tagged({ kind: 'islet', x: 1265, y: 560, w: 30, d: 28, h: 3 }, [B(1250, 546, 0, 30, 28, 3, 'hill')])[0], [], [...tagged({ kind: 'cabin', x: 1258, y: 553 }, [B(1258, 553, 3, 10, 8, 5, 'pallet', 'wine')]), ...pine(1255, 551, 0.9, 2.9), ...pine(1274, 566, 1.1, 2.9), ...pine(1272, 551, 0.8, 2.9)]), ...tagged({ kind: 'jetty', x: 1222, y: 558, s: -1 }, [B(1222, 558, 0.2, 12, 3, 0.6, 'pallet')]));
@@ -1943,10 +1974,12 @@ export function buildWorld(whole = false): World {
   add(...tagged({ kind: 'duck', x: 1170, y: 500 }, [B(1170, 500, 0, 11, 11, 6, 'glass'), B(1176, 502.5, 6, 6.5, 6.5, 5.5, 'glass'), B(1182.5, 504.4, 7.6, 2.6, 2.6, 1.4, 'pallet'), B(1168, 503, 3, 2, 5, 3, 'glass')]));
   [P(1200, 120), P(1252, 60), P(1312, 150)].forEach((t) => { turbines.push(t); add(...tagged({ kind: 'turbine', x: t.x, y: t.y, z: 0, s: 1 }, [B(t.x - 1, t.y - 1, 0, 2, 2, 26, 'white'), B(t.x - 1.6, t.y - 2, 26, 3.2, 4, 2.4, 'white'), B(t.x - 3, t.y - 3, 0, 6, 6, 1.2, 'glass')])); });
   [P(1150, 470), P(1210, 590), P(1140, 760), P(1160, 300)].forEach((b) => add(...tagged({ kind: 'buoy', x: b.x, y: b.y }, [B(b.x, b.y, 0, 1.2, 1.2, 1.8, 'pallet')])));
+  yield;
   // The railway leaves the land on a causeway: a bank of rock armour out into the sea, its ballast on top (rail.ts).
   // (Standing in the water, it has the water's foam along both its sides: scene.ts, afloat.)
   add(...tagged({ kind: 'railway', x: 1090, y: RAIL_Y - 7, w: 250, s: 2 }, [B(1090, RAIL_Y - 7, 0, 250, 14, 0.7, 'dark')]));
 
+  yield;
   // South: a lake with a pier, an island, boats and a swan; a campsite on its north shore.
   const lake = pond(480, 1130, 96, 62, [1, 0.94, 1.06, 0.9, 1, 1.08, 0.95, 1.02, 0.9, 1.05, 0.97, 1.03]);
   inland.push(lake);
@@ -1963,6 +1996,7 @@ export function buildWorld(whole = false): World {
   // (The lake road ends in the campsite's little car park, up to the camp shop's porch, where the van stands.)
   ground2('plaza', 518, 1032, 48, 20);
 
+  yield;
   // The airfield: a runway, a terminal and its tower, hangars, and aircraft out on the apron.
   flats.push({ kind: 'asphalt', points: rect(690, 1090, 330, 24, 0.04) }, { kind: 'asphalt', points: rect(770, 1058, 12, 34, 0.04) }, { kind: 'plaza', points: rect(700, 1012, 200, 46) });
   keep.push([684, 1006, 340, 114]);
@@ -1975,6 +2009,7 @@ export function buildWorld(whole = false): World {
   flats.push(...field(640, 1132, 330, 96, ['wheat', 'pasture', 'soil'], 'y', 13));
   keep.push([640, 1132, 330, 96]);
 
+  yield;
   // North: the stadium, lit for a match, with its car park.
   ground2('plaza', 330, -148, 40, 58);
   // (Its drive in off the highway: paving that meets the road's edge, where the kerb opens for it.)
@@ -1991,6 +2026,7 @@ export function buildWorld(whole = false): World {
   [[386, -146], [468, -146], [386, -58], [468, -58]].forEach(([x, y]) => flats.push({ kind: 'flood', points: ring(x + (430 - x) * 0.42, y + (-96 - y) * 0.42, 14, 20) }));
   flats.push({ kind: 'flood', points: ring(360, -136, 10, 20) });
 
+  yield;
   // The fair: the big top, a carousel, stalls, food trucks, and a balloon going up.
   ground2('pasture', 552, -176, 160, 124);
   add(...tagged({ kind: 'bigtop', x: 596, y: -150, w: 44, d: 44 }, [B(596, -150, 0, 44, 44, 7, 'wine'), B(602, -144, 7, 32, 32, 5, 'white'), B(608, -138, 12, 20, 20, 4, 'wine'), B(614, -132, 16, 8, 8, 3, 'white'), B(617.5, -128.5, 19, 1, 1, 5, 'dark'), B(618, -128.4, 22.4, 3.4, 0.4, 1.6, 'glass')]));
@@ -2001,12 +2037,14 @@ export function buildWorld(whole = false): World {
   add(...placed(van('glass'), 652, -70, 'x', 'van'), ...placed(van('wine'), 672, -66, 'x', 'van'), ...tagged({ kind: 'stall', x: 630, y: -76, w: 8, d: 5, mat: 'pallet' }, [B(630, -76, 0, 8, 5, 3, 'pallet', 'white')]), ...tagged({ kind: 'stall', x: 612, y: -74, w: 6, d: 5, mat: 'wine' }, [B(612, -74, 0, 6, 5, 3, 'wine', 'white')]));
   add(...tagged({ kind: 'balloon', x: 702, y: -159 }, [B(700.5, -160.5, 18, 3, 3, 2, 'pallet'), B(697, -164, 24, 10, 10, 6, 'wine'), B(695.5, -165.5, 30, 13, 13, 7, 'glass'), B(697, -164, 37, 10, 10, 4, 'wine'), B(699, -162, 41, 6, 6, 2, 'glass')]));
 
+  yield;
   // The drive-in: tonight's film on the screen, a field of cars watching.
   // (Its lot runs out to the road's edge, so the road from the west opens onto it.)
   ground2('plaza', 792, -156, 104, 122);
   add(...tagged({ kind: 'screen', x: 796, y: -153, w: 92, h: 24 }, [B(800, -152, 0, 2, 2, 6, 'dark'), B(884, -152, 0, 2, 2, 6, 'dark'), B(796, -153, 6, 92, 2.4, 24, 'white'), B(802, -150.6, 9, 80, 0.3, 18, 'glass')]), ...tagged({ kind: 'stall', x: 838, y: -62, w: 9, d: 7, mat: 'wine' }, [B(838, -62, 0, 9, 7, 5, 'wine', 'roof')]));
   for (let y = -116; y <= -70; y += 15) for (let x = 802; x <= 886; x += 10) if (rand2() < 0.78) add(...placed(car(pick(['white', 'wine', 'sun', 'panel', 'roof'] as Mat[])), x, y, '-y', 'car'));
 
+  yield;
   // Further north: a reservoir, an observatory on its hill, a radio mast.
   const reservoir = pond(770, -330, 120, 58, [1, 0.92, 1.05, 0.96, 1.08, 0.9, 1, 1.04, 0.94, 1.02]);
   inland.push(reservoir);
@@ -2019,6 +2057,7 @@ export function buildWorld(whole = false): World {
   for (let z = 0, i = 0; z < 48; z += 6, i++) add(...tagged(mast, [B(918, -244, z, 2, 2, 6, i % 2 ? 'white' : 'wine')]));
   add(...tagged(mast, [B(917, -245, 48, 4, 4, 1, 'lamp')]));
 
+  yield;
   // West: a farm, with its elevator, barn, water tower and cows; a quarry further up.
   ground2('pasture', -150, 410, 140, 110);
   for (let i = 0; i < 4; i++) add(...tagged({ kind: 'silo', x: -58 + i * 10, y: 556 }, [B(-58 + i * 10, 556, 0, 8, 8, 24, 'white', 'roof')]));
@@ -2037,6 +2076,7 @@ export function buildWorld(whole = false): World {
   flats.push({ kind: 'soil', points: rect(-70.2, 386, 62, 5.5, 0.02) }, { kind: 'soil', points: rect(-8.2, 306, 6, 85.5, 0.02) });
   add(...tagged({ kind: 'crusher', x: -2, y: 300 }, [B(-2, 300, 0, 10, 8, 10, 'panel', 'roof'), B(8, 303, 6, 24, 2, 1, 'dark')]), ...tagged({ kind: 'shed', x: -40, y: 392 }, [B(-40, 392, 0, 6, 4, 3, 'white'), B(-36, 393.4, 3, 9, 1.2, 1.2, 'roof')]), ...placed(boxTruck, -16, 396, 'x', 'boxtruck'));
 
+  yield;
   // The roads: their asphalt, corners rounded, and what is painted on them (see roadSurface); and street lamps
   // round the loop, lit, wherever there is room for one.
   const roadPaths: [Pt[], boolean][] = [[LOOP, true], ...SPURS.map((s): [Pt[], boolean] => [s, false])];
@@ -2061,17 +2101,20 @@ export function buildWorld(whole = false): World {
     }
   });
 
+  yield;
   // The railway along the south, sleepers and two rails, and on over the sea.
   for (let x = RAIL_FROM; x < RAIL_TO; x += 60) {
     const w = Math.min(60, RAIL_TO - x);
     add(...tagged({ kind: 'railway', x, y: RAIL_Y, w, s: x === RAIL_FROM ? 1 : 0 }, [B(x, RAIL_Y - 4.5, 0, w, 9, 0.9, 'dark')]));
   }
 
+  yield;
   // Two more fields up north, kept clear of the woods round them.
   const northFields: Rect[] = [[180, -150, 100, 130], [940, -30, 90, 110]];
   flats.push(...field(180, -150, 100, 130, ['wheat', 'soil'], 'x', 10), ...field(940, -30, 90, 110, ['pasture', 'wheat'], 'y', 12));
   keep.push(...northFields);
 
+  yield;
   // Forests, grown where nothing else is.
   const built: Rect[] = [
     ...roadPaths.flatMap(([points, loop]) => roadRects(points, loop, HALF + 6)),
@@ -2095,6 +2138,7 @@ export function buildWorld(whole = false): World {
     return (x: number, y: number) => (cells.get(Math.floor(x / 32) * 4096 + Math.floor(y / 32)) ?? []).some(([cx, cy, w, d]) => x > cx && x < cx + w && y > cy && y < cy + d);
   };
   const inClear = index(clear), inBuilt = index(built);
+  yield;
   // Nothing grows on what is built or kept clear, in the sea, or where no screen will ever show it.
   const isClear = (x: number, y: number) => x < coastAt(y) - 8 && inView(x, y, 40) && !inClear(x, y);
   const rand = seeded(40218);
@@ -2113,6 +2157,7 @@ export function buildWorld(whole = false): World {
     const list = stood.get(k);
     if (list) list.push([x, y, r]); else stood.set(k, [[x, y, r]]);
   };
+  yield;
   // Woods grow in groves: a few trees of a kind close together, the biggest in the middle, a bush or two about
   // the grove's edge; now and then a tree on its own. (`count` is about how many trees a zone is given.)
   const grow = (zone: Rect, count: number, kind: 'pine' | 'tree' | 'mix') => {
@@ -2149,6 +2194,7 @@ export function buildWorld(whole = false): World {
   grow([150, 250, 140, 90], 25, 'tree');
   grow([500, 560, 100, 70], 20, 'tree');
   grow([330, 356, 240, 188], 46, 'tree');
+  yield;
   // Beyond the square: woods and scattered trees between everything else, thinning out to open meadow.
   grow([1000, -160, 96, 380], 60, 'mix');
   grow([1000, 430, 80, 440], 46, 'tree');
@@ -2159,6 +2205,7 @@ export function buildWorld(whole = false): World {
   grow([310, -330, 700, 300], 190, 'mix');
   grow([400, -600, 640, 280], 110, 'pine');
   grow([-230, 180, 240, 470], 90, 'mix');
+  yield;
   // Hedgerows along the two sides of the north fields the page looks at: bushes close together, a tree now
   // and then.
   for (const [fx, fy, fw, fd] of northFields) {
@@ -2174,11 +2221,13 @@ export function buildWorld(whole = false): World {
     }
   }
 
+  yield;
   // What stands along the roads (streetFurniture), once everything else is where it is.
   const street = streetFurniture(roadPaths, junctions, boxes, flats);
   add(...street.boxes);
   flats.push(...street.flats);
 
+  yield;
   // Every flat thing at its kind's height (LAYER); water keeps how far below its level it is (at the quay's foot).
   for (const f of flats) {
     const h = LAYER[f.kind];
@@ -2190,6 +2239,7 @@ export function buildWorld(whole = false): World {
 
   // (What grows, the hills, and whatever stands on a hill are nature: the page's opening shows the world without them.)
   const wild = (b: Box): boolean => b.nature === true || b.mat === 'hill' || (b.on ? wild(b.on.base) : false);
+  yield;
   // Only what a screen can ever show is kept (seenArea): the rest is never built, held or drawn. A thing is kept
   // whole, if any part of it shows: its footprint, as far up the screen as it is tall, and as far round as its
   // shadow can reach.
@@ -2210,14 +2260,23 @@ export function buildWorld(whole = false): World {
   };
   const lying = flats.filter(lies);
 
+  yield;
   // The drawing is the rectangle of the world a screen can show, and the ground fills it: there is no edge to see.
-  const minX = area.u0 * COS * UNIT, maxX = area.u1 * COS * UNIT, minY = (area.v0 / 2) * UNIT, maxY = (area.v1 / 2) * UNIT;
+  const { minX, minY, width, height } = worldFrame(whole);
   // (Its corners on the ground: u = x - y across the screen, v = x + y down it.)
   const ground = ([[area.u0, area.v0], [area.u1, area.v0], [area.u1, area.v1], [area.u0, area.v1]] as const).map(([u, v]): [number, number] => [(u + v) / 2, (v - u) / 2]);
   // (The ground: to the coast, and on round the far edge; a hole under each pond and lake, a little bigger than
   // the water, under its bank.)
   const land = { outline: landEdge, holes: [...inland.map((w) => outset(w, 0.5)), ...pits].map((w) => w.map(([x, y]): [number, number] => [x, y])) };
-  return { boxes: seen, flats: lying, turbines, ground, land, minX, minY, width: Math.ceil(maxX - minX), height: Math.ceil(maxY - minY) };
+  return { boxes: seen, flats: lying, turbines, ground, land, minX, minY, width, height };
+}
+
+// The rectangle of the world a screen can show, as the world has it (World: minX, minY, width, height), known
+// without building the world.
+export function worldFrame(whole = false): Pick<World, 'minX' | 'minY' | 'width' | 'height'> {
+  const area = whole ? VIEW : seenArea();
+  const minX = area.u0 * COS * UNIT, maxX = area.u1 * COS * UNIT, minY = (area.v0 / 2) * UNIT, maxY = (area.v1 / 2) * UNIT;
+  return { minX, minY, width: Math.ceil(maxX - minX), height: Math.ceil(maxY - minY) };
 }
 
 // — the life of the world —

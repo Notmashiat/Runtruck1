@@ -324,6 +324,8 @@ html:has(.hm) { scroll-padding-top: 96px; scrollbar-color: var(--hm-doc-muted) v
 .jw-lights { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 /* Over the world while the page opens, in the page's own colour: the world is built and painted out of sight,
    and comes in when the opening's logo is whole (only its fading, which the graphics card does by itself). */
+/* (Only over the world and what stands on it: the scene's words and screens, after it, stay above it, so a reader
+   who scrolls into the journey before the world is ready reads them at once.) */
 .jw-cover { position: absolute; inset: 0; background: var(--hm-color-paper); pointer-events: none; transition: opacity 1.2s var(--hm-ease-in-out), visibility 0s 1.2s; }
 .jw-cover.is-gone { opacity: 0; visibility: hidden; }
 .jw.is-layered { height: calc(var(--hm-hero-h) + 100dvh + 11.4 * 90dvh); }

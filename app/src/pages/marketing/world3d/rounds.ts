@@ -232,7 +232,8 @@ const place: Place = { x: 0, y: 0, yaw: 0 };
 const P0: [number, number] = [0, 0], P1: [number, number] = [0, 0], P2: [number, number] = [0, 0];
 const ease = (q: number) => smooth(q);
 
-export function createRounds(kit: Kit): Rounds {
+// (Made a part at a time, a moment for the page between them if `breathe` gives one: scene.ts.)
+export async function createRounds(kit: Kit, breathe?: () => Promise<void> | undefined): Promise<Rounds> {
   const { lean, put, posed, dressed } = kit;
   const owned: { dispose(): void }[] = [];
   const dark = { value: 0 };
@@ -257,6 +258,7 @@ export function createRounds(kit: Kit): Rounds {
     return roundPath(pts, true, 0, 2.2);
   });
 
+  await breathe?.();
   // — people: the joggers, the dog walker, the mail carrier —
   const JOGGERS = lean ? 0 : 2, WALKER = lean ? -1 : JOGGERS, CARRIER = lean ? 0 : JOGGERS + 1;
   const folk = kit.cast(person(), CARRIER + 1);
@@ -277,6 +279,7 @@ export function createRounds(kit: Kit): Rounds {
   })();
   const walkWay = roundPath(DOG_WALK.map(([x, y]) => ({ x, y })), false, 0, 1);
 
+  await breathe?.();
   // — the mail van —
   const van = kit.cast(mailVan(), 1);
   const vanWay = roundPath(VAN_LOOP.map(([x, y]) => ({ x, y })), true, 0, 2.4);
@@ -311,11 +314,13 @@ export function createRounds(kit: Kit): Rounds {
     return { d: 0, stood: -1, stop: -1, q: 0 };
   };
 
+  await breathe?.();
   // — the drone —
   const drone = lean ? null : kit.cast(droneModel(), 1);
   const DRONE_RUN = Math.hypot(DRONE.b[0] - DRONE.a[0], DRONE.b[1] - DRONE.a[1]) / 9, DRONE_UP = 4, DRONE_REST = 3.5;
   const DRONE_ROUND = 2 * (DRONE_UP * 2 + DRONE_RUN + DRONE_REST);
 
+  await breathe?.();
   // — the fountain: a tall jet in the middle that climbs and falls back, a ring of eight small ones around it that
   // leap in turn, and ripples spreading from the middle to the basin's wall —
   const JETS = 9, RIPPLES = lean ? 2 : 4;

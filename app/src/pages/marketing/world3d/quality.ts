@@ -23,6 +23,8 @@
 // frame to the next where the reader looks. Until it is shown, nothing more is decided.
 //
 // To try a tier: ?quality=ultra|high|medium|lean on the page holds it there.
+import { nameCard } from '../../../lib/card';
+
 export type TierName = 'ultra' | 'high' | 'medium' | 'lean';
 export interface Tier {
   name: TierName;
@@ -126,7 +128,7 @@ export class Governor {
     let card = opts.card ?? '';
     if (gl && opts.card === undefined) {
       const info = gl.getExtension('WEBGL_debug_renderer_info') as { UNMASKED_RENDERER_WEBGL: number } | null;
-      if (info) card = String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL) ?? '');
+      if (info) { card = String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL) ?? ''); nameCard(card); }
     }
     this.tier = TIERS[want ?? (opts.lean ? 'lean' : startTier(card))];
     // (A phone stays lean.)

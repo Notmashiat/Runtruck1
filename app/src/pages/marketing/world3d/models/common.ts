@@ -5,7 +5,9 @@ import type { Shapes } from '../geometry';
 import type { MaterialName } from '../palette';
 
 // Draws one thing of the world: its tag says what it is and where, its boxes how the world's model made it.
-export type Drawer = (tag: Tag, boxes: Box[], out: Shapes) => void;
+// (A drawer with a great deal to do may do it in steps, a generator that yields between them: the world is built
+// a little at a time, scene.ts. Whoever calls one goes through all its steps.)
+export type Drawer = (tag: Tag, boxes: Box[], out: Shapes) => void | Generator<void, void, void>;
 
 // How round a box's edges are: a little, more on bigger things, never so much that it looks soft.
 export const roundFor = (b: Box, k = 0.1, most = 0.45) => Math.min(most, k * Math.min(b.w, b.d, b.h));

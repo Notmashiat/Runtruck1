@@ -77,7 +77,7 @@ const full = buildWorld(q.get('whole') === '1');
 const world: World = room ? { ...full, boxes: [], flats: [], turbines: [] } : full;
 const canvas = document.getElementById('c') as HTMLCanvasElement;
 const b0 = performance.now();
-const w3 = createWorld3D(canvas, world, { dark, lean: q.get('lean') === '1' });
+const w3 = await createWorld3D(canvas, world, { dark, lean: q.get('lean') === '1' });
 if (!w3) throw new Error('no WebGL');
 const mv = makeMovers(w3, world);
 mv.night(dark);

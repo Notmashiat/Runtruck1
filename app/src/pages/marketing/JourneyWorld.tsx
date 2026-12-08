@@ -10,11 +10,13 @@ import { inkIsUp, inkPrelude } from '../../lib/inkTransition';
 import { prefersReducedMotion, progressOf } from '../../lib/scrollFx';
 import {
   ASIDE_AT, CLOUDS, COUPLE_AT, CRUISE, FERRIES, FORKLIFTS, FREIGHT, HITCH, JOB_LEAVES, JOB_STANDS, LEG_SECONDS, LOAD_JOBS, OUR_LANE, PALLETS, PLACES,
-  RAIL_Y, ROUTE_LENGTH, STOPS, STOP_AT, TAKES_OVER, TRAFFIC, TRAFFIC_AXLES, WALKERS, alongInto, buildWorld, cloudAt,
-  aboardAt, cameraAt, deckPose, farShare, forkLoadAt, iso, journeyAt, leastScale, legAt, loaderInto, momentOf, rigPaceAt, shareOf, shuttleInto, standsAt, stopAt, tagOf, tripsAt, trainAt,
-  type JobAt, type LoaderPose, type Moment, type Place, type Pt, type Shuttling,
+  RAIL_Y, ROUTE_LENGTH, STOPS, STOP_AT, TAKES_OVER, TRAFFIC, TRAFFIC_AXLES, WALKERS, alongInto, cloudAt,
+  aboardAt, cameraAt, deckPose, farShare, forkLoadAt, iso, journeyAt, leastScale, legAt, loaderInto, momentOf, rigPaceAt, shareOf, shuttleInto, standsAt, stopAt, tagOf, tripsAt, trainAt, worldFrame, worldSteps,
+  type JobAt, type LoaderPose, type Moment, type Place, type Pt, type Shuttling, type World,
 } from './miniature';
-import { makeRoadLights } from './roadLights';
+import { makeRoadLights, type RoadLights } from './roadLights';
+import { measured, moment, phase } from '../../lib/marks';
+import { slices } from '../../lib/slices';
 import { LiveScreens } from './live/LiveScreens';
 import type { Movers } from './world3d/movers';
 import { createDocks } from './world3d/docks';
@@ -187,7 +189,9 @@ const BEHIND = 0.91;
 // then, the light on its roads with it: the page builds and paints the world unseen, and the opening's logo is
 // the first thing on it.
 export function JourneyWorld({ children, lead, shown = true }: { children: ReactNode; lead?: ReactNode; shown?: boolean }) {
-  const world = useMemo(() => buildWorld(), []);
+  // The rectangle of the world a screen can show (the world itself is laid out later, a little at a time: see
+  // the animation loop).
+  const plan = useMemo(() => worldFrame(), []);
   const section = useRef<HTMLElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const board = useRef<HTMLDivElement>(null);
@@ -270,7 +274,14 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
   // The light on the roads is switched on when the world is shown (the animation loop says how).
   const lightsOn = useRef<(() => void) | null>(null);
   const shownNow = useRef(false);
-  useEffect(() => { shownNow.current = shown && ready; if (shown && ready) lightsOn.current?.(); }, [shown, ready]);
+  // (Kept once the opening's logo is whole, `shown`: the world's longest steps on the graphics card wait for it.)
+  const [opened] = useState(() => {
+    let open = () => {};
+    const then = new Promise<void>((go) => { open = go; });
+    return { open, then };
+  });
+  useEffect(() => { if (shown) opened.open(); }, [shown, opened]);
+  useEffect(() => { shownNow.current = shown && ready; if (ready) moment('world: ready'); if (shown && ready) { moment('world: shown'); lightsOn.current?.(); } }, [shown, ready]);
   // Go to a stop from a control: the page's scroll is put in the middle of that stop's stretch, and the scene
   // follows it there as it follows any scroll. A stop far away is cut to, not driven to.
   const goTo = useCallback((to: number) => {
@@ -319,50 +330,85 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
     // downloads, and none of the world is shown before the opening's logo is whole. Then drawn here, each frame.
     // (Where the browser cannot draw in 3D, the page goes on without the world: the steps and screens are all there.)
     let w3: World3D | null = null, mv: Movers | null = null, gone = false, exhaust: Exhaust | null = null;
-    const ox = -world.minX, oy = -world.minY;
+    const { then: intro } = opened;
+    let world: World | null = null;
+    // (A reader already past the opening, the world not yet shown, is waiting for it: it is finished in longer
+    // moments, there being nothing on the screen to keep moving.)
+    const waiting = () => !shownNow.current && window.scrollY > (leadBox.current?.offsetHeight ?? 0) * 0.6;
+    const ox = -plan.minX, oy = -plan.minY;
     // Where the drawing sits on the screen this frame (the page's own layers: the board, the light on the roads).
     const view = { tx: 0, ty: 0, w: 0, h: 0, z: 1 };
     // And the 3D drawing's view: on whole pixels of its own (see below), one pixel larger all round.
     const glView: View3D = { tx: 0, ty: 0, w: 0, h: 0, z: 1, ox, oy, dpr: 1, seconds: 0 };
     // (What was last drawn, so that a still scene is not drawn again.)
     const drawn = { tx: NaN, ty: NaN, w: 0, h: 0, z: 0, dpr: 0 };
-    let stale = true, drawnClock = -1;
+    // (Nothing is drawn until every program the world needs is made: see build.)
+    let stale = true, drawnClock = -1, firstDraw = true, drawable = false;
     const isDark = () => document.documentElement.dataset.theme === 'dark';
     const draw = () => {
-      if (!w3 || !glView.w) return;
+      if (!w3 || !glView.w || !drawable) return;
       glView.seconds = 1000 + e.clock;
       drawnClock = e.clock;
-      w3.render(glView);
+      if (firstDraw) { firstDraw = false; phase('world: first frame', () => w3?.render(glView)); } else w3.render(glView);
       drawn.tx = glView.tx; drawn.ty = glView.ty; drawn.w = glView.w; drawn.h = glView.h; drawn.z = glView.z; drawn.dpr = glView.dpr;
       stale = false;
     };
     const glCanvas = gl.current;
+    // Built a little at a time (lib/slices.ts), between the frames of the logo's intro, which goes on smoothly
+    // meanwhile. Then its programs are made, off the page's thread where the graphics card can (KHR_parallel_
+    // shader_compile), and only then is it first drawn: a first frame drawn sooner would make them all at once,
+    // holding up the page.
+    let builds = 0;
     const build = () => {
       if (!glCanvas) { setReady(true); return; }
-      import('./world3d').then(({ createWorld3D, makeMovers }) => {
-        if (gone) return;
-        w3 = createWorld3D(glCanvas, world, { dark: isDark(), lean: leanDevice() });
-        if (w3) {
-          mv = makeMovers(w3, world);
-          docks.build(w3);
+      if (!world) return;
+      const laid = world;
+      const asked = performance.now(), mine = ++builds, still = () => !gone && builds === mine;
+      drawable = false;
+      import('./world3d').then(async ({ createWorld3D, makeMovers }) => {
+        measured('world: 3D code fetched', asked);
+        if (!still()) return;
+        const building = performance.now(), work = slices(waiting);
+        const made = await createWorld3D(glCanvas, laid, { dark: isDark(), lean: leanDevice(), slices: work, after: intro });
+        measured('world: 3D built', building);
+        // (What moves is made in a moment of its own.)
+        if (made && still()) await work.next();
+        if (!still()) { made?.dispose(); return; }
+        w3 = made;
+        if (made) {
+          mv = phase('world: movers', () => makeMovers(made, laid));
+          if (work.due()) await work.next();
+          if (!still()) return;
+          phase('world: docks', () => docks.build(made));
+          performance.mark('world: built', { detail: { moments: work.count, busy: Math.round(work.busy) } });
+          // (In the theme the page is in now: it may have changed while the world was being built.)
+          made.theme(isDark());
           mv.night(isDark());
-          exhaust = new Exhaust(w3.smoke);
-          w3.nature(e.wild < 0 ? 1 : e.wild);
+          exhaust = new Exhaust(made.smoke);
+          made.nature(e.wild < 0 ? 1 : e.wild);
           mv.rig.show(true);
           carShown.fill(-1);
           trainShown = -1;
           // (The world is shown once every program it can need is made, so none is made while it moves; or
           // after a while anyway.)
-          const made = w3, show = () => { window.clearTimeout(waited); if (!gone && w3 === made) setReady(true); };
-          const waited = window.setTimeout(show, 3000);
-          void made.ready.then(show);
-        } else setReady(true);
-        stale = true;
-        poke();
-        if (frame) draw(); else start();
+          const show = () => {
+            window.clearTimeout(waited);
+            if (!still() || w3 !== made || drawable) return;
+            drawable = true;
+            stale = true;
+            poke();
+            if (frame) draw(); else start();
+            setReady(true);
+          };
+          // (Nothing is drawn before the opening's logo is whole: a frame drawn behind the cover while it draws
+          // would make the programs then, all at once, and hold it up.)
+          let waited = 0;
+          void intro.then(() => { if (still()) waited = window.setTimeout(show, 3000); });
+          const compiling = performance.now();
+          void Promise.all([made.ready, intro]).then(() => { measured('world: programs compiled', compiling); show(); });
+        } else { setReady(true); poke(); if (!frame) start(); }
       }, () => { if (!gone) setReady(true); });
     };
-    build();
     // If the graphics card lets the drawing go (short of memory, or its driver restarting), the world is built
     // again when it is given back.
     const onLost = (ev: Event) => { ev.preventDefault(); w3 = null; mv = null; exhaust = null; };
@@ -392,7 +438,12 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
       pin.style.left = `${-Math.round((pin.offsetWidth * k) / 2) / k}px`;
     });
     if (pin) centred.observe(pin);
-    const lights = lightsEl.current ? makeRoadLights(lightsEl.current) : null;
+    // The light on the roads needs nothing of the world but its roads, which are known from the start: it is
+    // made at once, on its own thread, and its first (costly) drawing is done long before it is shown.
+    const lights: RoadLights | null = lightsEl.current ? makeRoadLights(lightsEl.current) : null;
+    lightsOn.current = lights ? () => { poke(); lights.switchOn(!e.lively); } : null;
+    // (Should the world be up already, as when this is set up a second time: switched on as soon as all below is.)
+    if (shownNow.current) queueMicrotask(() => lightsOn.current?.());
     // When a change between day and night is over, everything picks up again.
     let wasChanging = false;
     const aside = new MutationObserver(() => {
@@ -403,8 +454,18 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
       if (!changing) wake();
     });
     aside.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
-    lightsOn.current = lights ? () => { poke(); lights.switchOn(!e.lively); } : null;
-    if (shownNow.current) lightsOn.current?.();
+    // The world, laid out a little at a time (miniature.ts: worldSteps), between the frames of the logo's intro;
+    // then built in 3D.
+    void (async () => {
+      const laying = performance.now(), work = slices(waiting), steps = worldSteps();
+      for (let r = steps.next(); ; r = steps.next()) {
+        if (r.done) { world = r.value; break; }
+        if (work.due()) await work.next();
+        if (gone) return;
+      }
+      measured('world: layout', laying);
+      build();
+    })();
     // Asked for a change of theme, the scene comes to rest first and says how long that takes; the ink waits
     // that long. (If no change then comes, it picks up again by itself.) The light on the roads never stops: it
     // keeps its own time on its own thread, through the ink and after it.
@@ -1058,7 +1119,8 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
         }
         // (The rotors face the viewer's way, across the line of sight.)
         m3.rotors.forEach((r, i) => {
-          const t = world.turbines[i];
+          const t = world?.turbines[i];
+          if (!t) return;
           r.place(t.x, t.y, Math.PI / 4);
           r.spin(((c * 70 + i * 40) * Math.PI) / 180);
         });
@@ -1103,7 +1165,7 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
     seen.observe(st);
     start();
     return () => { seen.disconnect(); stopLoop(); lightsOn.current = null; inkPrelude(null); window.clearTimeout(restGuard); lights?.dispose(); aside.disconnect(); inkWatch?.disconnect(); window.removeEventListener('click', onPress, true); window.removeEventListener('scroll', onScroll); sized.disconnect(); centred.disconnect(); gone = true; themeWatch.disconnect(); glCanvas?.removeEventListener('webglcontextlost', onLost); glCanvas?.removeEventListener('webglcontextrestored', build); w3?.dispose(); };
-  }, [world, scale]);
+  }, [plan, scale, opened]);
 
   const onKeys = (ev: KeyboardEvent) => {
     const keys: Record<string, number> = { ArrowRight: stop + 1, ArrowLeft: stop - 1, Home: 0, End: STOPS - 1 };
@@ -1115,7 +1177,7 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
   const step = stop - 1; // -1 on the opening
   const at = (x: number, y: number, z: number) => {
     const p = iso(x, y, z);
-    return `translate(${((p.x - world.minX) * scale).toFixed(0)}px, ${((p.y - world.minY) * scale).toFixed(0)}px)`;
+    return `translate(${((p.x - plan.minX) * scale).toFixed(0)}px, ${((p.y - plan.minY) * scale).toFixed(0)}px)`;
   };
   return (
     <section className={`jw${lead ? ' is-layered' : ''}`} ref={section} aria-label="One load, from booked to paid">
@@ -1127,7 +1189,7 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
           className="jw-gl" ref={gl} role="img"
           aria-label="A miniature of the load’s round trip: your office and yard, the orchards and the cold store in Fresno where it is picked up, the switchbacks over the snowy Sierra, the warehouse district in Reno where it is delivered, downtown with the customer’s tower, and home again; with traffic, a goods train, forklifts, wind turbines and people at work."
         />
-        <div className="jw-board" ref={board} style={{ width: Math.round(world.width * scale), height: Math.round(world.height * scale) }}>
+        <div className="jw-board" ref={board} style={{ width: Math.round(plan.width * scale), height: Math.round(plan.height * scale) }}>
           <div className="jw-places" ref={places} aria-hidden="true">
             <span className="jw-place jw-ours" ref={tag}>
               <span className="jw-pin">
@@ -1148,7 +1210,7 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
         {metered && <div className="jw-meter" ref={meter} aria-hidden="true" />}
         <div className="jw-dim" ref={dim} aria-hidden="true" />
         {lead && <canvas className="jw-lights" ref={lightsEl} aria-hidden="true" />}
-        {lead && <div className={`jw-cover${shown && ready ? ' is-gone' : ''}`} aria-hidden="true" />}
+        <div className={`jw-cover${shown && ready ? ' is-gone' : ''}`} aria-hidden="true" />
         <div className="jw-veil jw-veil-top" ref={veilTop} aria-hidden="true" />
         <div className="jw-veil jw-veil-bottom" ref={veilBottom} aria-hidden="true" />
         <div className="jw-ui" ref={ui}>
