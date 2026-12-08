@@ -1029,7 +1029,7 @@ export const RELEASES: Release[] = [
   {
     id: '1.70',
     date: '2026-12-07',
-    title: 'The light on the roads runs unbroken and a little brighter, and small things are put right',
+    title: 'The website opens smoothly, the light on the roads runs unbroken, and small things are put right',
     changes: [
       {
         id: 'lights-unbroken', kind: 'Fixed', section: 'Website', title: 'The light on the roads has no gaps, and is a little brighter (live for every company)',
@@ -1038,6 +1038,14 @@ export const RELEASES: Release[] = [
       {
         id: 'theme-switch-clean', kind: 'Fixed', section: 'Website', title: 'The day and night switch sits straight, with a clean sun and moon (live for every company)',
         details: 'On the website the switch’s knob sat a pixel high and to the left in its pill, and the sun looked like a cog. The knob is now exactly centred at every window size, the switch is drawn on whole pixels so nothing about it is soft, and the sun and the moon are redrawn: a round sun with eight even rays and a plain crescent. The same switch in the app’s sidebar has the new sun and moon too.',
+      },
+      {
+        id: 'landing-load', kind: 'Updated', section: 'Website', title: 'The website opens smoothly: the logo starts at once, and nothing holds it up while it draws (live for every company)',
+        details: 'The world behind the page had grown, and it was all built in one go as the page opened, so the page stood plain for a while before the logo began, and the logo could stall as it drew. The world is now built a little at a time between the screen’s frames while the logo draws, its heavy graphics work waits until the logo is whole, and it is shown only once it is complete. The finished picture is the same. On a slow computer the bar and the headline can now come in a moment before the world fades in behind them; someone who scrolls straight into How it works sees the words and the live screens at once and the world a moment later.',
+      },
+      {
+        id: 'world-overlaps', kind: 'Fixed', section: 'Website', title: 'Moving things in the world no longer pass through other things (live for every company)',
+        details: 'Every moving thing was measured against everything near it, and what overlapped was put right: people who walked through parked cars, a garage and garden walls now keep to the pavement; two people who walked on the water beside the pier walk on its deck; the fishing boat no longer sails through the moored sailboat, nor a rowing boat through the swan; birds no longer fly through the tall tower; a truck rounding the corner by the cold store no longer looks as if it is on its roof; and a car waiting at a junction now lets your trailer swing past before it sets off. People whose paths cross at an angle can still brush past each other for a moment.',
       },
       {
         id: 'world-small-fixes', kind: 'Fixed', section: 'Website', title: 'Your truck’s headlights when backing, and the trucks in the container yard (live for every company)',

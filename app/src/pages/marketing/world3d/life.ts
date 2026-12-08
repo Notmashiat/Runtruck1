@@ -173,7 +173,8 @@ const clothesOf = (i: number, worker: boolean): Clothes => {
 
 type Pt2 = [number, number];
 // Someone walking: to and fro along a way (turning round at its ends after a pause), or round and round it.
-interface Walk { way: Pt2[]; loop?: boolean; speed?: number; pause?: number; off?: number; worker?: boolean }
+// (`z`: how high the ground is that it walks on, as a pier's deck.)
+interface Walk { way: Pt2[]; loop?: boolean; speed?: number; pause?: number; off?: number; worker?: boolean; z?: number }
 // Someone standing: where, facing which way (radians), and what they are doing.
 interface Stand { at: Pt2; yaw: number; act: 'talk' | 'beckon' | 'idle' | 'point'; off?: number; worker?: boolean }
 const W = (way: Pt2[], more: Partial<Walk> = {}): Walk => ({ way, ...more });
@@ -200,30 +201,31 @@ export const WALKS: Walk[] = [
   W([[551, 306], [551, 322], [566, 322]], { worker: true, off: 8 }),
   // The customer's plaza, and the office's.
   W([[410, 293], [458, 293]], { off: 1 }),
-  W([[412, 256], [412, 294], [450, 298]], { off: 13 }),
-  W([[456, 296], [404, 296]], { off: 21, speed: 2.9 }),
-  W([[204, 608], [276, 608]], { off: 6 }),
-  W([[225, 599], [225, 606], [238, 606], [238, 631]], { off: 15 }),
-  W([[274, 612], [206, 612]], { off: 30, speed: 3.0 }),
+  W([[412, 256], [412, 295.5], [446, 295.5]], { off: 13 }),
+  W([[456, 290.8], [404, 290.8]], { off: 21, speed: 2.9 }),
+  W([[204, 610.6], [276, 610.6]], { off: 6 }),
+  W([[226, 600.6], [243, 600.6], [243, 631]], { off: 15 }),
+  W([[274, 612.4], [206, 612.4]], { off: 30, speed: 3.0 }),
   // The footpaths through the town and round the park.
   W([[330, 448], [574, 448]], { off: 0 }),
-  W([[572, 448.6], [334, 448.6]], { off: 44, speed: 2.9 }),
-  W([[472, 354], [472, 546]], { off: 17 }),
-  W([[471.4, 540], [471.4, 360]], { off: 60, speed: 2.4 }),
-  W([[440, 447.4], [330, 447.4]], { off: 71 }),
+  W([[572, 449.5], [334, 449.5]], { off: 44, speed: 2.9 }),
+  W([[473.5, 354], [473.5, 546]], { off: 17 }),
+  W([[471, 546], [471, 477]], { off: 60, speed: 2.4 }),
+  W([[440, 446.5], [330, 446.5]], { off: 71 }),
   // The houses: along the verge by the road, and down the lanes between the rows.
-  W([[284.6, 350], [284.6, 470]], { off: 12 }),
-  W([[210, 381], [284, 381]], { off: 3 }),
-  W([[284, 413.5], [212, 413.5]], { off: 26 }),
-  W([[228, 445], [284.5, 445], [284.5, 404]], { off: 7 }),
-  W([[284.2, 468], [284.2, 352]], { off: 51, speed: 3.1 }),
+  W([[290.8, 351.2], [290.8, 468.5]], { off: 12 }),
+  W([[210, 379.3], [284, 379.3]], { off: 3 }),
+  W([[284, 412], [212, 412]], { off: 26 }),
+  W([[228, 443.3], [288, 443.3]], { off: 7 }),
+  W([[293.1, 468], [293.1, 352]], { off: 51, speed: 3.1 }),
   // Your yard's forecourt, by the office.
-  W([[503, 660], [503, 728]], { worker: true, off: 14 }),
+  W([[502.9, 660], [502.9, 728]], { worker: true, off: 14 }),
   // Along the pier and the quay, at the fair and on the apron.
-  W([[1104, 576], [1160, 576]], { off: 2 }),
-  W([[1158, 577], [1108, 577]], { off: 20 }),
+  // (On the pier's deck, 1.1 up: past the kiosk on the shore side of it, and past the other on the sea side.)
+  W([[1104, 586.9], [1143, 586.9]], { off: 2, z: 1.1 }),
+  W([[1163.5, 581.8], [1152.8, 581.8]], { off: 20, z: 1.1 }),
   W([[1061, 430], [1061, 346]], { worker: true, off: 9 }),
-  W([[1088, 268], [1088, 330]], { worker: true, off: 4 }),
+  W([[1082.2, 268], [1082.2, 316]], { worker: true, off: 4 }),
   W([[560, -60], [650, -60]], { off: 6 }),
   W([[712, 1062], [760, 1062]], { worker: true, off: 3 }),
 ];
@@ -237,7 +239,7 @@ export const STANDS: Stand[] = [
   ...pair(DEPOT.gate + 4.6, DEPOT.lane + 5.3, 0.3, true, 5),
   { at: [DEPOT.cols[3] + 5, DEPOT.rows[2] + 5.6], yaw: Math.PI / 2, act: 'point', worker: true, off: 2 },
   // Fresno: two by the dock's corner, and one waving your trailer in.
-  ...pair(688, 720, -0.5, true, 1),
+  ...pair(687.4, 720, -0.5, true, 1),
   { at: [684.5, 731.5], yaw: Math.PI * 0.86, act: 'beckon', worker: true },
   { at: [649.5, 714], yaw: 0, act: 'idle', worker: true, off: 6 },
   // Reno: by the far doors, and one waving the trailer in.
@@ -250,15 +252,15 @@ export const STANDS: Stand[] = [
   ...pair(446, 250, 0.2, false, 2),
   ...pair(430, 297.5, 2.6, false, 7),
   { at: [222, 600], yaw: Math.PI / 2, act: 'idle', off: 3 },
-  ...pair(262, 379.2, 0, false, 4), // by the lane's edge, clear of its walkers
-  ...pair(236, 411.4, 0.05, false, 8),
-  { at: [248, 373], yaw: Math.PI / 2, act: 'idle', off: 2 },
+  ...pair(196, 380.5, 0, false, 4), // at the lane's end, clear of its walkers
+  ...pair(200, 411.4, 0.05, false, 8), // at the lane's end, clear of its walkers
+  { at: [248.8, 374], yaw: Math.PI / 2, act: 'idle', off: 2 },
   { at: [276, 437], yaw: Math.PI / 2, act: 'point', off: 6 },
   ...pair(505, 692, 1.0, true, 6),
   // The park's path (and a child on the lawn flying a kite: the park, above), the port.
   { at: [496, 478], yaw: Math.atan2(0.447, 0.894), act: 'idle', off: 4 },
   ...pair(400, 451.6, 0, false, 3), // beside the footpath, not on it
-  ...pair(475, 452, 1.57, false, 9),
+  ...pair(475.3, 452.1, 1.57, false, 9),
   ...pair(1070, 334, 0.7, true, 1),
   { at: [1071.5, 268], yaw: 0, act: 'beckon', worker: true, off: 5 },
   { at: [1071.5, 307], yaw: 0, act: 'point', worker: true, off: 0 },
@@ -412,7 +414,9 @@ interface Depot {
 }
 function depotOf(): Depot {
   const D = DEPOT, H = DEPOT_BOX.h;
-  const loop = roundPath([{ x: D.west, y: D.lane }, { x: D.east, y: D.lane }, { x: D.east, y: D.back }, { x: D.west, y: D.back }], true, 0, 13);
+  // (The bend into the back lane a little wider: the container's nose swings less close behind the cab there. The
+  // first bend stays as it is: the loop begins where it ends, and the two tractors' timing hangs on that.)
+  const loop = roundPath([{ x: D.west, y: D.lane }, { x: D.east, y: D.lane }, { x: D.east, y: D.back }, { x: D.west, y: D.back }], true, 0, (i) => (i === 2 ? 15 : 13));
   const sC = distanceTo(loop, { x: D.xc - TRAILER_BOX, y: D.lane }), sG = distanceTo(loop, { x: D.gate - 7.7, y: D.lane });
   // The trailer behind: its axles drawn along by the kingpin, twice round, so that it begins as it ends.
   const n = Math.ceil(loop.length / 0.25), dev = new Float32Array(n + 1);
@@ -455,11 +459,15 @@ function depotOf(): Depot {
   return { loop, sC, gap: sC - sG, dev, n, steps, at: 0, places, carries };
 }
 
+// The park's pond, as its rowing boats go round it (miniature.ts: the pond about (400, 410)): its middle, and the
+// half-sizes of the oval they keep to; one pair rows at 0.95 of it, the other inside at 0.52, oars clear of oars.
+export const POND = { x: 400, y: 410, rx: 21, ry: 13, rings: [0.95, 0.52] };
+
 // — the birds —
 // A flock keeps to a wide circuit high over a part of the world: an oval, flown at a steady pace.
-const FLOCKS: { cx: number; cy: number; rx: number; ry: number; z: number; n: number; pace: number; off: number; gull?: boolean }[] = [
+export const FLOCKS: { cx: number; cy: number; rx: number; ry: number; z: number; n: number; pace: number; off: number; gull?: boolean }[] = [
   { cx: 560, cy: 668, rx: 170, ry: 70, z: 44, n: 5, pace: 11, off: 0 },
-  { cx: 430, cy: 380, rx: 200, ry: 95, z: 50, n: 6, pace: 12, off: 40 },
+  { cx: 430, cy: 380, rx: 200, ry: 82, z: 50, n: 6, pace: 12, off: 40 },
   { cx: 1110, cy: 380, rx: 90, ry: 150, z: 38, n: 5, pace: 9, off: 10, gull: true },
   { cx: 700, cy: 520, rx: 110, ry: 150, z: 56, n: 4, pace: 13, off: 70 },
 ];
@@ -612,9 +620,9 @@ export async function createLife(host: LifeHost): Promise<Life> {
       const shuffle = turnAbout > 0 && turnAbout < 1 ? Math.sin(turnAbout * Math.PI) : 0;
       const stride = pace + shuffle * 0.35, swing = Math.sin(phase + shuffle * turnAbout * 9);
       const bob = 0.07 * stride * (0.5 - 0.5 * Math.cos(phase * 2)) * w.size;
-      put(people.m, i, place.x, place.y, bob, yaw, w.size);
+      put(people.m, i, place.x, place.y, (w.z ?? 0) + bob, yaw, w.size);
       posed(people, i, LEG_SWING * stride * swing, ARM_SWING * pace * swing, 0.04, 0.04);
-      put(peopleShadeM, i, place.x, place.y, 0.17, yaw, 0.75, 1, 0.75);
+      put(peopleShadeM, i, place.x, place.y, (w.z ?? 0) + 0.17, yaw, 0.75, 1, 0.75);
     }
     for (let k = 0; k < stands.length; k++) {
       const s = stands[k], i = walkers.length + k, u = t + (s.off ?? 0) + k * 1.9, size = 0.95 + hash(k, 8.8, 4) * 0.12;
@@ -843,7 +851,6 @@ export async function createLife(host: LifeHost): Promise<Life> {
   // Two rowing boats go slowly round the pond (miniature.ts: the park's pond, about (400, 410)), each surging
   // forward with its rower's stroke and easing between strokes, rocking a little; on the lawn east of it a child
   // flies a kite in the brand's coral and mint, high downwind on its string, ducking and climbing in the gusts.
-  const POND = { x: 400, y: 410, rx: 21, ry: 13 };
   const rowboat = rigged((o) => {
     o.box(-1.7, -0.6, 0, 3.4, 1.2, 0.45, { top: 'deck', side: 'white' }, 0.25);
     o.box(1.4, -0.32, 0.05, 0.6, 0.64, 0.38, 'white', 0.2);
@@ -873,7 +880,7 @@ export async function createLife(host: LifeHost): Promise<Life> {
       for (let i = 0; i < BOATS; i++) {
         // (A stroke every 2.4 s: a quick surge, then the glide. Two go round one way, two the other, inside them.)
         const st = t / 2.4 + i * 0.37, surge = (st - Math.floor(st)), u = (t * 0.022 + i * 0.27 + 0.01 * Math.sin(surge * Math.PI * 2)) * TAU;
-        const dir = i % 2 ? -1 : 1, a = dir * u, r = i % 2 ? 0.58 : 0.95;
+        const dir = i % 2 ? -1 : 1, a = dir * u, r = POND.rings[i % 2];
         const x = POND.x + Math.cos(a) * POND.rx * r, y = POND.y + Math.sin(a) * POND.ry * r;
         const yaw = Math.atan2(dir * Math.cos(a) * POND.ry, -dir * Math.sin(a) * POND.rx);
         put(boats2.m, i, x, y, 0.02 + 0.04 * Math.sin(t * 1.7 + i), yaw, 1.3);
