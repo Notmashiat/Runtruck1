@@ -180,9 +180,9 @@ type Canvas = HTMLCanvasElement | OffscreenCanvas;
 type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 
 // One frame of them. `seconds`: the time the pulses run by. `spread`: 0 to 1, how far the light has spread
-// from where it is switched on (1: everywhere). `lean`: for a device that is struggling, half the strands
-// and no bloom.
-function paint(canvas: Canvas, ctx: Ctx, lines: Strand[], state: LightState, seconds: number, strength: number, spread: number, lean: boolean) {
+// from where it is switched on (1: everywhere). `lean`: 0 to 1, how far toward the drawing for a device that
+// is struggling, half the strands and no bloom (the other half and the bloom fade out on the way to it).
+function paint(canvas: Canvas, ctx: Ctx, lines: Strand[], state: LightState, seconds: number, strength: number, spread: number, lean: number) {
   const { view, dark, cx, cy } = state;
   const dpr = view.dpr;
   const W = Math.round(view.w * dpr), H = Math.round(view.h * dpr);
@@ -194,10 +194,20 @@ function paint(canvas: Canvas, ctx: Ctx, lines: Strand[], state: LightState, sec
   ctx.lineCap = 'butt';
   const hues = dark ? NIGHT : DAY;
   const pad = 40;
+  const thin = lean * lean * (3 - 2 * lean);
   const onScreen = (p: Pt) => { const s = iso(p.x, p.y, 0.2); return { x: (s.x + view.ox) * view.z + view.tx, y: (s.y + view.oy) * view.z + view.ty }; };
   for (const line of lines) {
-    if (lean && !line.lean) continue;
-    const passes = lean ? FINE : line.passes;
+    if (thin >= 1 && !line.lean) continue;
+    const fade = line.lean ? 1 : 1 - thin;
+    const stroke = () => {
+      for (const pass of line.passes) {
+        const bloom = BLOOM.includes(pass);
+        if (bloom && thin >= 1) continue;
+        ctx.lineWidth = Math.max(0.75, pass[0] * 5 * view.z);
+        ctx.globalAlpha = Math.min(1, strength * pass[1] * (dark ? 1 : BY_DAY)) * fade * (bloom ? 1 - thin : 1);
+        ctx.stroke();
+      }
+    };
     // Where, along the strand, a pulse's head is (the others are whole gaps from it), and how lit a place
     // along it is: full at a head, falling away down its tail behind, and coming up softly just ahead.
     const head = (((line.phase + line.speed * seconds) % line.apart) + line.apart) % line.apart;
@@ -245,11 +255,7 @@ function paint(canvas: Canvas, ctx: Ctx, lines: Strand[], state: LightState, sec
         ctx.beginPath();
         ctx.moveTo(a.x, a.y);
         ctx.lineTo(b.x, b.y);
-        for (const [wide, strong] of passes) {
-          ctx.lineWidth = Math.max(0.75, wide * 5 * view.z);
-          ctx.globalAlpha = Math.min(1, strength * strong * (dark ? 1 : BY_DAY));
-          ctx.stroke();
-        }
+        stroke();
       }
       // The bend into the next stretch.
       if (cornerAfter) {
@@ -267,11 +273,7 @@ function paint(canvas: Canvas, ctx: Ctx, lines: Strand[], state: LightState, sec
         ctx.beginPath();
         ctx.moveTo(b.x, b.y);
         ctx.quadraticCurveTo(c.x, c.y, e.x, e.y);
-        for (const [wide, strong] of passes) {
-          ctx.lineWidth = Math.max(0.75, wide * 5 * view.z);
-          ctx.globalAlpha = Math.min(1, strength * strong * (dark ? 1 : BY_DAY));
-          ctx.stroke();
-        }
+        stroke();
       }
     }
   }
@@ -292,12 +294,14 @@ function paint(canvas: Canvas, ctx: Ctx, lines: Strand[], state: LightState, sec
 // How long after they are switched on the light sets out, and how long it takes to spread (ms).
 const AFTER = 500;
 const SPREAD = 2600;
-// Frames slower than SLOW seconds, for PATIENCE seconds on end, and they are drawn lean: half the strands, no
-// bloom. That can be a moment's trouble (the page still loading), so after RELIEF seconds of quick frames they
-// are drawn in full again; a device that then slows a second time is a slow device, and they stay lean.
-const SLOW = 0.03;
+// Frames slower than SLOW seconds (under about 22 a second: a screen held to 30 is not struggling), for
+// PATIENCE seconds on end, and they are drawn lean: half the strands, no bloom. That can be a moment's trouble
+// (the page still loading), so after RELIEF seconds of quick frames they are drawn in full again, a wait that
+// doubles with every slow spell. Either way they ease there over EASE seconds, never all at once.
+const SLOW = 0.045;
 const PATIENCE = 1.5;
 const RELIEF = 4;
+const EASE = 0.8;
 
 // The lights, running by themselves: given a canvas and a way to be called each frame, they keep their own
 // time and draw themselves for as long as there is anything to see. Whoever owns them only says where the
@@ -307,7 +311,7 @@ export function lightsEngine(canvas: Canvas, eachFrame: (run: (now: number) => v
   const ctx = canvas.getContext('2d') as Ctx | null;
   const lines = strands();
   let state: LightState | null = null;
-  let onAt = -1, still = false, lean = false, slow = 0, quick = 0, leaned = 0, clock = 0, last = 0, frame = 0, drawn = false, warmed = false;
+  let onAt = -1, still = false, lean = false, thin = 0, slow = 0, quick = 0, leaned = 0, clock = 0, last = 0, frame = 0, drawn = false, warmed = false;
   // How fast their time runs (1: as usual; 0: at rest), eased from one pace to another; and whether anything
   // has changed since they were last drawn (at rest and unchanged, they need no drawing).
   let rate = 1, rateFrom = 1, rateTo = 1, rateAt = 0, rateOver = 0, fresh = true;
@@ -326,7 +330,7 @@ export function lightsEngine(canvas: Canvas, eachFrame: (run: (now: number) => v
     if (onAt < 0) {
       // (Before they are switched on they are drawn once, all but unseen: the first drawing is the costly one,
       // and it is done with before anything is moving.)
-      if (!warmed && state.view.w > 0) { warmed = true; paint(canvas, ctx, lines, state, 0, 0.004, 1, false); drawn = true; }
+      if (!warmed && state.view.w > 0) { warmed = true; paint(canvas, ctx, lines, state, 0, 0.004, 1, 0); drawn = true; }
       return;
     }
     if (onAt === 0) onAt = now;
@@ -342,10 +346,12 @@ export function lightsEngine(canvas: Canvas, eachFrame: (run: (now: number) => v
     slow = dt > SLOW ? slow + dt : 0;
     quick = dt > SLOW ? 0 : quick + dt;
     if (slow > PATIENCE && !lean) { lean = true; leaned++; }
-    else if (lean && leaned < 2 && quick > RELIEF) lean = false;
-    if (on > 0 && (fresh || rate > 0 || on < 1)) { paint(canvas, ctx, lines, state, clock, state.strength, still ? 1 : on * on * (3 - 2 * on), lean); drawn = true; fresh = false; }
+    else if (lean && quick > RELIEF * 2 ** (leaned - 1)) lean = false;
+    const easing = thin !== (lean ? 1 : 0);
+    if (easing) thin = Math.min(1, Math.max(0, thin + (lean ? dt : -dt) / EASE));
+    if (on > 0 && (fresh || rate > 0 || on < 1 || easing)) { paint(canvas, ctx, lines, state, clock, state.strength, still ? 1 : on * on * (3 - 2 * on), thin); drawn = true; fresh = false; }
     // (Still, they need drawing again only when something about them changes.)
-    if (!still || on < 1) frame = eachFrame(tick);
+    if (!still || on < 1 || easing) frame = eachFrame(tick);
   };
   const wake = () => { if (!frame) frame = eachFrame(tick); };
   return {
