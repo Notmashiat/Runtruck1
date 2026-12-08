@@ -480,7 +480,11 @@ function garden(q: Quads, out: Shapes, plan: Plan, X: number, Y: number, sc: Sch
   }
   // Bins by the garage.
   if (plan.drive && plan.kind !== 5) {
-    const bx = X + (plan.flip ? plan.drive.u - 1.3 : plan.drive.u + plan.drive.w + 0.4), by = Y + plan.drive.v - 2.6;
+    // (On the side of the drive away from the house; on the other where that side has no room inside the hedges,
+    // as on a row's last plot with its garage by the far hedge: there they stood out into the pavement.)
+    const near = X + plan.drive.u - 1.3, far = X + plan.drive.u + plan.drive.w + 0.4;
+    const fits = (x: number) => x >= x0 + 0.95 && x + 0.8 <= x1 - (last ? 0.95 : 0);
+    const bx = plan.flip ? (fits(near) ? near : far) : fits(far) ? far : near, by = Y + plan.drive.v - 2.6;
     out.box(bx, by, 0, 0.8, 0.8, 1.15, { top: 'dark', side: 'wine' });
     out.box(bx, by + 1.0, 0, 0.8, 0.8, 1.15, { top: 'dark', side: 'tyre' });
   }
