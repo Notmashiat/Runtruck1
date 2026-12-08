@@ -179,7 +179,7 @@ describe('what moves keeps clear of what stands', () => {
       // (Over the level crossings it drives on their deck: by design.)
       for (const [k, w] of own) if (!/ railway at /.test(k)) out.set(k, w);
     });
-    goes('mail van', pts(VAN_LOOP), true, 2.4, { hl: 2.4, hw: 1.1, h: 2.7 }, out);
+    goes('mail van', pts(VAN_LOOP), true, 2.4, { hl: 2.4, hw: 1.1, h: 3.0 }, out);
     // The yard trucks round the container depot, laden (a container's top at the deck plus its height), along its
     // two straight lanes, the gate's lane and the back lane behind the stacks.
     for (const y of [DEPOT.lane, DEPOT.back]) {

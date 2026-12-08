@@ -212,7 +212,7 @@ const QUEUE_AT: Pt2[] = [[CART[0] - 0.2, CART[1] + 2.1], [CART[0] - 0.2, CART[1]
 const QUEUE = 9, STEP_UP = 1.6, LEAVE = 1.4;
 // The suburb's rows four and five (miniature.ts: rows of plots at y 360 + 32 j, each with its lane at +18.5..22.5;
 // the lane down their east end at x 290..292.9; and the van's own link at their west end, x 117.5..122).
-export const VAN_LOOP: Pt2[] = [[291.4, 507.8], [119.8, 507.8], [119.8, 540.5], [291.4, 540.5]];
+export const VAN_LOOP: Pt2[] = [[291.4, 507.3], [119.8, 507.3], [119.8, 540.5], [291.4, 540.5]];
 // Its stops: where along the loop it stands (x), and the mailbox it goes to (the box's x and y).
 const MAIL: { x: number; box: Pt2 }[] = [
   { x: 271, box: [270, 505.7] }, { x: 215, box: [214, 505.7] }, { x: 159, box: [158, 505.7] },
