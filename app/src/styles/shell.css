@@ -1014,9 +1014,10 @@ label.ui-btn:focus-within { outline: 2px solid var(--ui-primary); outline-offset
   position: absolute; top: var(--ts-gap); left: var(--ts-gap); display: grid; place-items: center;
   width: calc(var(--ts-h) - 2px - 2 * var(--ts-gap)); height: calc(var(--ts-h) - 2px - 2 * var(--ts-gap));
   color: var(--ui-on-primary); background: var(--ui-primary); border-radius: 999px; box-shadow: 0 1px 3px var(--ui-shadow);
-  transition: transform 420ms cubic-bezier(0.65, 0, 0.35, 1), scale 110ms ease-out, background-color 220ms ease-out;
+  transition: translate 420ms cubic-bezier(0.65, 0, 0.35, 1), scale 110ms ease-out, background-color 220ms ease-out;
 }
-.ui-theme.is-dark .ui-theme-knob { transform: translateX(calc(var(--ts-w) - var(--ts-h))); }
+/* (Slid with `translate`, which comes before `scale`: pressed, the knob gives about its own centre.) */
+.ui-theme.is-dark .ui-theme-knob { translate: calc(var(--ts-w) - var(--ts-h)) 0; }
 .ui-theme-knob-face { grid-area: 1 / 1; display: grid; place-items: center; font-size: inherit; transition: opacity 220ms ease-out, transform 420ms cubic-bezier(0.65, 0, 0.35, 1); }
 .ui-theme-knob-face.is-moon { opacity: 0; transform: rotate(-90deg); }
 .ui-theme.is-dark .ui-theme-knob-face.is-sun { opacity: 0; transform: rotate(90deg); }
@@ -1322,7 +1323,7 @@ a.ui-link { padding-block: 7px; margin-block: -7px; }
 .ui-foot-row > .ui-theme { background: var(--ui-card); }
 .ui-sidebar.is-collapsed .ui-foot-row { flex-direction: column; align-items: stretch; }
 .ui-sidebar.is-collapsed .ui-foot-row > .ui-theme { flex-direction: column; align-self: center; width: var(--ts-h); height: var(--ts-w); padding: calc(var(--ts-h) / 2 - 0.5em - 1px) 0; }
-.ui-sidebar.is-collapsed .ui-theme.is-dark .ui-theme-knob { transform: translateY(calc(var(--ts-w) - var(--ts-h))); }
+.ui-sidebar.is-collapsed .ui-theme.is-dark .ui-theme-knob { translate: 0 calc(var(--ts-w) - var(--ts-h)); }
 
 /* The theme changing as ink (lib/inkTransition.ts). While it spreads, the
    browser's view transition holds a picture of the page as it was (ink-old),
