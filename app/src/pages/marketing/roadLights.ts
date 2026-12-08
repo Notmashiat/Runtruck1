@@ -39,6 +39,9 @@ const HOT = 0.75;
 // A road's corners are rounded for the light, this far back from each (the world's units): it bends, as a
 // stream does, where the road turns square.
 const BEND = 6;
+// Where along a pulse its light turns: just ahead of its head (negative: ahead, in units), and down its tail
+// (fractions of the tail).
+const TURNS = [-4, -0.01, 0, 0.06, 0.14, 0.3, 0.55, 1];
 // A road that ends: its light fades over this far (the world's units).
 const FADE = 18;
 
@@ -242,7 +245,7 @@ function paint(canvas: Canvas, ctx: Ctx, lines: Strand[], state: LightState, sec
         const first = Math.floor((s0 - head) / line.apart) - 1, end = Math.ceil((s1 - head) / line.apart) + 1;
         for (let k = first; k <= end; k++) {
           const h = head + k * line.apart;
-          for (const back of [-4, -0.01, 0, 0.06, 0.14, 0.3, 0.55, 1]) {
+          for (const back of TURNS) {
             const d = back < 0 ? h - back : h - back * line.tail;
             if (d > s0 && d < s1) turns.push(d);
           }
@@ -265,10 +268,26 @@ function paint(canvas: Canvas, ctx: Ctx, lines: Strand[], state: LightState, sec
         const r2 = Math.min(BEND, next / 2);
         const c = onScreen(p1), e = onScreen({ x: p1.x + ((q.x - p1.x) / next) * r2, y: p1.y + ((q.y - p1.y) / next) * r2 });
         if (Math.max(b.x, e.x) < -pad || Math.min(b.x, e.x) > view.w + pad || Math.max(b.y, e.y) < -pad || Math.min(b.y, e.y) > view.h + pad) continue;
+        // (Its light turns where a straight's would, at each head and down its tail, so a pulse keeps its
+        // brightness through the bend. A place along the bend is its point on the curve, `u` 0 to 1, the
+        // corner at a half; the gradient runs straight from end to end, so each goes where that point falls.)
+        const turns = [d1 - r, d1, d1 + r2];
+        const first = Math.floor((d1 - r - head) / line.apart) - 1, end = Math.ceil((d1 + r2 - head) / line.apart) + 1;
+        for (let k = first; k <= end; k++) {
+          const h = head + k * line.apart;
+          for (const back of TURNS) {
+            const d = back < 0 ? h - back : h - back * line.tail;
+            if (d > d1 - r && d < d1 + r2) turns.push(d);
+          }
+        }
+        turns.sort((x, y) => x - y);
+        const ex = e.x - b.x, ey = e.y - b.y, ee = ex * ex + ey * ey || 1;
         const shade = ctx.createLinearGradient(b.x, b.y, e.x, e.y);
-        shade.addColorStop(0, inkAt(d1 - r, i - 1));
-        shade.addColorStop(0.5, inkAt(d1, i - 1, 0.5));
-        shade.addColorStop(1, inkAt(d1 + r2, i - 1, 1));
+        for (const d of turns) {
+          const u = d < d1 ? 0.5 * (d - (d1 - r)) / r : 0.5 + 0.5 * (d - d1) / r2;
+          const px = 2 * u * (1 - u) * (c.x - b.x) + u * u * ex, py = 2 * u * (1 - u) * (c.y - b.y) + u * u * ey;
+          shade.addColorStop(Math.min(1, Math.max(0, (px * ex + py * ey) / ee)), inkAt(d, i - 1, u));
+        }
         ctx.strokeStyle = shade;
         ctx.beginPath();
         ctx.moveTo(b.x, b.y);
