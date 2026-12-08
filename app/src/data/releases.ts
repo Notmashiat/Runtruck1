@@ -1029,7 +1029,7 @@ export const RELEASES: Release[] = [
   {
     id: '1.70',
     date: '2026-12-07',
-    title: 'The website opens smoothly, the light on the roads runs unbroken, and small things are put right',
+    title: 'Day mode by default, a website that opens smoothly, unbroken light on the roads, and small things put right',
     changes: [
       {
         id: 'lights-unbroken', kind: 'Fixed', section: 'Website', title: 'The light on the roads has no gaps, and is a little brighter (live for every company)',
@@ -1046,6 +1046,10 @@ export const RELEASES: Release[] = [
       {
         id: 'world-overlaps', kind: 'Fixed', section: 'Website', title: 'Moving things in the world no longer pass through other things (live for every company)',
         details: 'Every moving thing was measured against everything near it, and what overlapped was put right: people who walked through parked cars, a garage and garden walls now keep to the pavement; two people who walked on the water beside the pier walk on its deck; the fishing boat no longer sails through the moored sailboat, nor a rowing boat through the swan; birds no longer fly through the tall tower; a truck rounding the corner by the cold store no longer looks as if it is on its roof; and a car waiting at a junction now lets your trailer swing past before it sets off. People whose paths cross at an angle can still brush past each other for a moment.',
+      },
+      {
+        id: 'day-by-default', kind: 'Updated', section: 'Website', title: 'Day mode is the default everywhere (live for every company)',
+        details: 'The website and the app now open in day mode. Night mode is one press of the sun-and-moon switch away, and a choice of night is remembered. Because night used to be the default, every browser and account is put back to day once; after that, whatever is chosen stays.',
       },
       {
         id: 'world-small-fixes', kind: 'Fixed', section: 'Website', title: 'Your truck’s headlights when backing, and the trucks in the container yard (live for every company)',

@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { mergeSettings, startingSettings, type Settings, type StartingCompany, type StartingPerson } from '../data/settings';
 import { COMPANY_ID, IS_DEMO, MEMBER_ID, OWNER_MEMBER_ID, readRegistry, readScoped, scopedKey } from './account';
-import { onStorageChange, readText, writeJson } from './storage';
+import { onStorageChange, writeJson, writeText } from './storage';
 
 // The saved settings, readable anywhere with getSettings() and in components
 // with useSettings(). lib/applySettings.ts carries changes into the rest of
@@ -11,6 +11,8 @@ import { onStorageChange, readText, writeJson } from './storage';
 
 const KEY = 'runtruck-settings';
 const PERSONAL_KEY = `runtruck-member-${MEMBER_ID}-settings`;
+// Whether this account's theme has been put to day once (see load).
+const DAY_KEY = `runtruck-member-${MEMBER_ID}-day-default`;
 
 type Stored = Partial<Settings> | null;
 
@@ -38,8 +40,15 @@ function load(): Settings {
   // before each account had its own.
   const personal = parse(readScoped(PERSONAL_KEY)) ?? (MEMBER_ID === OWNER_MEMBER_ID && shared ? { profile: shared.profile, appearance: shared.appearance } : null);
   const s = mergeSettings({ ...(shared ?? {}), profile: personal?.profile, appearance: personal?.appearance }, defaultSettings());
-  // Before Settings existed, dark mode was saved on its own.
-  if (!personal && readText('runtruck-theme') === 'dark') s.appearance.theme = 'Dark';
+  // Day is the default. Night was until release 1.70, saved with each account's settings as if it had been
+  // chosen: so once, for each account, a saved Dark is put to Light; a choice made after that is kept.
+  if (readScoped(DAY_KEY) !== '1') {
+    if (s.appearance.theme === 'Dark') {
+      s.appearance = { ...s.appearance, theme: 'Light' };
+      if (personal) writeJson(scopedKey(PERSONAL_KEY), { profile: s.profile, appearance: s.appearance });
+    }
+    writeText(scopedKey(DAY_KEY), '1');
+  }
   return s;
 }
 

@@ -155,7 +155,7 @@ export const DEFAULT_SETTINGS: Settings = {
     { id: 'U-4', name: 'Grace Whitman', email: 'grace.whitman@sunridgefreight.com', phone: '(209) 555-0107', role: 'Accounting', active: true },
     { id: 'U-5', name: 'Daniel Soto', email: 'daniel.soto@sunridgefreight.com', phone: '(209) 555-0108', role: 'Safety & compliance', active: true },
   ],
-  appearance: { theme: 'Dark', lightStyle: 'Sand', darkStyle: 'Midnight', accent: 'Cyprus', textSize: 'Default', density: 'Comfortable', startPage: 'dashboard', palette: 'cyprus-sand' },
+  appearance: { theme: 'Light', lightStyle: 'Sand', darkStyle: 'Midnight', accent: 'Cyprus', textSize: 'Default', density: 'Comfortable', startPage: 'dashboard', palette: 'cyprus-sand' },
   integrations: { twilioSid: '', twilioToken: '', twilioFrom: '' },
 };
 

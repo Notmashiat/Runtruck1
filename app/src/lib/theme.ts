@@ -1,7 +1,7 @@
 // Light or dark for the whole site. The choice is kept in localStorage and
 // applied as data-theme on <html>, which shell.css (the app) and app.css (the
 // marketing site) key their colour tokens off.
-import { readText, writeText } from './storage';
+import { readText, removeKey, writeText } from './storage';
 
 export type Theme = 'light' | 'dark';
 
@@ -14,14 +14,14 @@ export function getTheme(): Theme {
 }
 
 // The landing page ('/') has a theme of its own, kept apart from the app's
-// (which follows each person's Appearance setting): dark, unless it has been
-// switched to day with the switch in its top bar. While the landing page is
+// (which follows each person's Appearance setting): day, unless it has been
+// switched to night with the switch in its top bar. While the landing page is
 // showing, it is the one the page wears.
 const LANDING_KEY = 'runtruck-landing-theme';
 let onLanding = false;
 
 export function landingTheme(): Theme {
-  return readText(LANDING_KEY) === 'light' ? 'light' : 'dark';
+  return readText(LANDING_KEY) === 'dark' ? 'dark' : 'light';
 }
 
 export function setLandingTheme(theme: Theme) {
@@ -31,8 +31,21 @@ export function setLandingTheme(theme: Theme) {
   else document.documentElement.dataset.theme = theme;
 }
 
-// Dark unless light has been chosen.
-const appTheme = (): Theme => (readText(STORAGE_KEY) === 'light' ? 'light' : 'dark');
+// Day unless night has been chosen.
+const appTheme = (): Theme => (readText(STORAGE_KEY) === 'dark' ? 'dark' : 'light');
+
+// Day is the default everywhere. Night was until release 1.70, and it was saved
+// as if it had been chosen: so once, in each browser, what is saved is put to
+// day (public/theme-init.js does the same before the page paints); a choice
+// made after that is kept. (Each account's own Appearance setting is put to
+// day once in the same way: lib/settingsStore.ts.)
+const DAY_DEFAULT_KEY = 'runtruck-day-default';
+function dayByDefault() {
+  if (readText(DAY_DEFAULT_KEY) === '1') return;
+  removeKey(LANDING_KEY);
+  writeText(STORAGE_KEY, 'light');
+  writeText(DAY_DEFAULT_KEY, '1');
+}
 
 // Puts the landing page's theme on. Returns what puts the app's back, for
 // when the landing page is left.
@@ -99,6 +112,7 @@ export function applyLightStyle(style: 'sand' | 'white') {
 // Runs before the first React render. public/theme-init.js applies the same
 // choice even earlier, before the stylesheet paints.
 export function initTheme() {
+  dayByDefault();
   onLanding = window.location.pathname === '/';
   document.documentElement.dataset.theme = onLanding ? landingTheme() : appTheme();
   if (readText(DARK_STYLE_KEY) === 'classic') document.documentElement.dataset.dark = 'classic';
