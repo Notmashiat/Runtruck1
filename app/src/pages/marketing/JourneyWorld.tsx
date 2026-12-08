@@ -275,13 +275,12 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
   const lightsOn = useRef<(() => void) | null>(null);
   const shownNow = useRef(false);
   // (Kept once the opening's logo is whole, `shown`: the world's longest steps on the graphics card wait for it.)
-  const opened = useRef<{ is: boolean; open: () => void; then: Promise<void> } | null>(null);
-  if (!opened.current) {
+  const [opened] = useState(() => {
     let open = () => {};
     const then = new Promise<void>((go) => { open = go; });
-    opened.current = { is: false, open, then };
-  }
-  useEffect(() => { const o = opened.current; if (shown && o && !o.is) { o.is = true; o.open(); } }, [shown]);
+    return { open, then };
+  });
+  useEffect(() => { if (shown) opened.open(); }, [shown, opened]);
   useEffect(() => { shownNow.current = shown && ready; if (ready) moment('world: ready'); if (shown && ready) { moment('world: shown'); lightsOn.current?.(); } }, [shown, ready]);
   // Go to a stop from a control: the page's scroll is put in the middle of that stop's stretch, and the scene
   // follows it there as it follows any scroll. A stop far away is cut to, not driven to.
@@ -331,6 +330,7 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
     // downloads, and none of the world is shown before the opening's logo is whole. Then drawn here, each frame.
     // (Where the browser cannot draw in 3D, the page goes on without the world: the steps and screens are all there.)
     let w3: World3D | null = null, mv: Movers | null = null, gone = false, exhaust: Exhaust | null = null;
+    const { then: intro } = opened;
     let world: World | null = null;
     // (A reader already past the opening, the world not yet shown, is waiting for it: it is finished in longer
     // moments, there being nothing on the screen to keep moving.)
@@ -369,7 +369,7 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
         measured('world: 3D code fetched', asked);
         if (!still()) return;
         const building = performance.now(), work = slices(waiting);
-        const made = await createWorld3D(glCanvas, laid, { dark: isDark(), lean: leanDevice(), slices: work, after: opened.current?.then });
+        const made = await createWorld3D(glCanvas, laid, { dark: isDark(), lean: leanDevice(), slices: work, after: intro });
         measured('world: 3D built', building);
         // (What moves is made in a moment of its own.)
         if (made && still()) await work.next();
@@ -403,9 +403,9 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
           // (Nothing is drawn before the opening's logo is whole: a frame drawn behind the cover while it draws
           // would make the programs then, all at once, and hold it up.)
           let waited = 0;
-          void opened.current?.then.then(() => { if (still()) waited = window.setTimeout(show, 3000); });
+          void intro.then(() => { if (still()) waited = window.setTimeout(show, 3000); });
           const compiling = performance.now();
-          void Promise.all([made.ready, opened.current?.then]).then(() => { measured('world: programs compiled', compiling); show(); });
+          void Promise.all([made.ready, intro]).then(() => { measured('world: programs compiled', compiling); show(); });
         } else { setReady(true); poke(); if (!frame) start(); }
       }, () => { if (!gone) setReady(true); });
     };
@@ -1164,7 +1164,7 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
     seen.observe(st);
     start();
     return () => { seen.disconnect(); stopLoop(); lightsOn.current = null; inkPrelude(null); window.clearTimeout(restGuard); lights?.dispose(); aside.disconnect(); inkWatch?.disconnect(); window.removeEventListener('click', onPress, true); window.removeEventListener('scroll', onScroll); sized.disconnect(); centred.disconnect(); gone = true; themeWatch.disconnect(); glCanvas?.removeEventListener('webglcontextlost', onLost); glCanvas?.removeEventListener('webglcontextrestored', build); w3?.dispose(); };
-  }, [plan, scale]);
+  }, [plan, scale, opened]);
 
   const onKeys = (ev: KeyboardEvent) => {
     const keys: Record<string, number> = { ArrowRight: stop + 1, ArrowLeft: stop - 1, Home: 0, End: STOPS - 1 };
