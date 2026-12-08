@@ -39,6 +39,9 @@ const SIZES = TRAFFIC_MODELS.map((boxes) => {
 });
 // Your rig as boxes: the tractor's and the trailer's (in their own frames, as models/vehicles.ts draws them).
 const TRACTOR_BOX = { x0: -2.8, x1: 9.45, hw: 3.0 }, TRAILER_BOX = { x0: -9.7, x1: 8.1, hw: 2.95 };
+// (Standing, only its body counts, mirrors in: the width above keeps room from a rig that is moving, and
+// across a junction a rig at rest would hold the next lane with it for as long as the page rests.)
+const BODY_HW = 2.65;
 // The train, and the line ahead of it for as long as a vehicle takes to get over a level crossing (WARN seconds):
 // a vehicle about to go onto a crossing with the train that near waits for it to pass; one already on it (on the
 // line's width, TRACK either side of it) gets over it, quickly.
@@ -88,12 +91,13 @@ export class Traffic {
     const used = parked ? Math.min(1, rigs.length) : rigs.length;
     const room = parked ? 0.3 : ROOM + 0.3, wide = parked ? 0.1 : 0.3;
     while (this.rig.length < rigs.length * 2) { this.rig.push(obb()); this.rigBody.push(obb()); }
+    const tractorHw = parked ? BODY_HW : TRACTOR_BOX.hw, trailerHw = parked ? BODY_HW : TRAILER_BOX.hw;
     for (let k = 0; k < used; k++) {
       const rig = rigs[k];
-      setObb(this.rig[k * 2], rig.tractor.x, rig.tractor.y, rig.tractor.yaw, TRACTOR_BOX.x0 - room, TRACTOR_BOX.x1 + room, TRACTOR_BOX.hw + wide);
-      setObb(this.rig[k * 2 + 1], rig.trailer.x, rig.trailer.y, rig.trailer.yaw, TRAILER_BOX.x0 - room, TRAILER_BOX.x1 + room, TRAILER_BOX.hw + wide);
-      setObb(this.rigBody[k * 2], rig.tractor.x, rig.tractor.y, rig.tractor.yaw, TRACTOR_BOX.x0, TRACTOR_BOX.x1, TRACTOR_BOX.hw);
-      setObb(this.rigBody[k * 2 + 1], rig.trailer.x, rig.trailer.y, rig.trailer.yaw, TRAILER_BOX.x0, TRAILER_BOX.x1, TRAILER_BOX.hw);
+      setObb(this.rig[k * 2], rig.tractor.x, rig.tractor.y, rig.tractor.yaw, TRACTOR_BOX.x0 - room, TRACTOR_BOX.x1 + room, tractorHw + wide);
+      setObb(this.rig[k * 2 + 1], rig.trailer.x, rig.trailer.y, rig.trailer.yaw, TRAILER_BOX.x0 - room, TRAILER_BOX.x1 + room, trailerHw + wide);
+      setObb(this.rigBody[k * 2], rig.tractor.x, rig.tractor.y, rig.tractor.yaw, TRACTOR_BOX.x0, TRACTOR_BOX.x1, tractorHw);
+      setObb(this.rigBody[k * 2 + 1], rig.trailer.x, rig.trailer.y, rig.trailer.yaw, TRAILER_BOX.x0, TRAILER_BOX.x1, trailerHw);
     }
     const rigBoxes = used * 2;
     const front = trainXAt(seconds);
@@ -108,7 +112,7 @@ export class Traffic {
       const l = this.look;
       setObb(this.ahead[i], l.x, l.y, l.yaw, size.x0 - ROOM, size.x1 + ROOM, size.hw + 0.15);
       // (And without the room it keeps: where it would be, against a rig standing still.)
-      setObb(this.close[i], l.x, l.y, l.yaw, size.x0, size.x1, size.hw);
+      setObb(this.close[i], l.x, l.y, l.yaw, size.x0, size.x1, parked ? size.hw - 0.15 : size.hw);
       if (!parked) {
         trafficInto(v, seconds - this.lag[i] + FAR, this.look);
         setObb(this.far[i], this.look.x, this.look.y, this.look.yaw, size.x0, size.x1, size.hw + 0.15);
