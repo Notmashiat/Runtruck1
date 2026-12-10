@@ -37,7 +37,7 @@ import { Shapes, THIN } from './geometry';
 import { createLife, type Life } from './life';
 import { DRAWERS } from './models';
 import { plain } from './models/common';
-import { natureDetail } from './models/nature';
+import { natureDetail, shadowCopies } from './models/nature';
 import { MATERIAL_COUNT, M, MATERIALS, THEMES, type Theme } from './palette';
 import { Post } from './post';
 import { Governor, pixelRatio, samplesAt, type Tier, type TierName } from './quality';
@@ -1199,6 +1199,10 @@ ${sh.fragmentShader}`
   const statics = new Group();
   scene.add(statics);
   const natureMeshes: Mesh[] = [];
+  // The trees, as the picture shows them, cast no shadow of their own: a lighter copy of each casts it (nature.ts:
+  // shadowCopies), drawn only into the sun's shadow map (where it is drawn: below, after `nature`). Every other part of nature, a
+  // mountain, a boulder, casts its own.
+  const treeShadows: Mesh[] = [];
   {
     // Each thing is drawn by its kind's drawer, from all its boxes together; anything else box by box. The world
     // is cut into tiles, so that only what is on screen is drawn.
@@ -1208,25 +1212,34 @@ ${sh.fragmentShader}`
       if (b.tag && lean && thinnedOnLean(b.tag)) continue;
       if (b.tag) { const list = things.get(b.tag); if (list) list.push(b); else things.set(b.tag, [b]); } else loose.push(b);
     }
-    const tiles = new Map<string, { built: Shapes; wild: Shapes }>();
+    const tiles = new Map<string, { built: Shapes; wild: Shapes; trees: Shapes; shade: Shapes }>();
     const tileOf = (x: number, y: number) => {
       const key = `${Math.floor(x / TILE)}|${Math.floor(y / TILE)}`;
       let t = tiles.get(key);
-      if (!t) { t = { built: new Shapes(), wild: new Shapes() }; tiles.set(key, t); }
+      if (!t) { t = { built: new Shapes(), wild: new Shapes(), trees: new Shapes(), shade: new Shapes() }; tiles.set(key, t); }
       return t;
     };
+    const TREES = new Set(['tree', 'pine', 'orchard']);
     const glows = new Shapes();
     for (const [tag, boxes] of things) {
       await breathe();
       const t = tileOf(tag.x, tag.y);
-      const out = boxes[0].nature ? t.wild : t.built;
       const draw = DRAWERS[tag.kind];
+      const tree = !!draw && boxes[0].nature && TREES.has(tag.kind);
+      const out = tree ? t.trees : boxes[0].nature ? t.wild : t.built;
       const from = out.size;
       // (A drawer with a great deal to do does it in steps, each a moment of its own.)
       const steps = draw?.(tag, boxes, out);
       if (steps) await stepped(steps);
       if (!draw) boxes.forEach((b) => (b.mat === 'beam' ? plain(b, glows, 0) : plain(b, out)));
       life.grown(tag, out, from);
+      if (tree) {
+        // (Its shadow's copy, swaying with it.)
+        const at = t.shade.size;
+        shadowCopies(true);
+        try { draw(tag, boxes, t.shade); } finally { shadowCopies(false); }
+        life.grown(tag, t.shade, at);
+      }
     }
     await breathe();
     await breathe();
@@ -1313,16 +1326,26 @@ ${sh.fragmentShader}`
     step = performance.now();
     const hf = heights(world);
     for (const t of tiles.values()) {
-      for (const [shapes, mat, isWild] of [[t.built, built, false], [t.wild, wild, true]] as const) {
+      for (const [shapes, mat, isWild] of [[t.built, built, false], [t.wild, wild, true], [t.trees, wild, true], [t.shade, wild, true]] as const) {
         if (!shapes.size) continue;
         await breathe();
         const mesh = new Mesh(shapes.geometry(), mat);
         life.sway(shapes, mesh.geometry);
+        mesh.customDepthMaterial = isWild ? wildDepth : builtDepth;
+        if (shapes === t.shade) {
+          // (Only ever drawn into the shadow map: hidden from the picture.)
+          keptByCard(mesh.geometry);
+          mesh.castShadow = true;
+          mesh.visible = false;
+          statics.add(mesh);
+          treeShadows.push(mesh);
+          continue;
+        }
         bakeCorners(mesh.geometry, hf, isWild);
         keptByCard(mesh.geometry);
-        mesh.castShadow = true;
+        mesh.castShadow = shapes !== t.trees;
+        mesh.userData.ownShadow = mesh.castShadow;
         mesh.receiveShadow = true;
-        mesh.customDepthMaterial = isWild ? wildDepth : builtDepth;
         statics.add(mesh);
         if (isWild) {
           natureMeshes.push(mesh);
@@ -1768,9 +1791,19 @@ ${sh.fragmentShader}`
     groundShared.uNature.value = k;
     const through = k < 0.999;
     if (wild.transparent !== through) { wild.transparent = through; wild.needsUpdate = true; }
-    for (const m of natureMeshes) { m.visible = k > 0.001; m.castShadow = k > 0.02; }
+    for (const m of natureMeshes) { m.visible = k > 0.001; m.castShadow = !!m.userData.ownShadow && k > 0.02; }
     for (const m of natureFirst) m.visible = through && k > 0.001;
   };
+  // The sun's shadow map is drawn (three.js: WebGLShadowMap) with the trees' lighter copies in it, shown for that
+  // alone: the picture's own list of what to draw is made before it, without them.
+  {
+    const castAll = renderer.shadowMap.render;
+    renderer.shadowMap.render = function (lights, s, c) {
+      const on = natureNow > 0.02;
+      for (const m of treeShadows) m.visible = on;
+      try { castAll.call(this, lights, s, c); } finally { for (const m of treeShadows) m.visible = false; }
+    };
+  }
 
   // — every program, compiled up front —
   // Once the page has made what moves (just after the world is built), while it is idle: each surface both solid
@@ -1836,7 +1869,8 @@ ${sh.fragmentShader}`
     // (And nature's shadow, which is drawn only once nature has begun to come in, maybe well into the page:
     // compileAsync makes no shadow programs, so one frame is drawn here with nature casting, under the same light
     // as every frame after the first, and its program is made now.)
-    for (const m of natureMeshes) { m.visible = true; m.castShadow = true; }
+    for (const m of natureMeshes) { m.visible = true; m.castShadow = !!m.userData.ownShadow; }
+    for (const m of treeShadows) m.visible = true;
     const casting = performance.now();
     await shadowPrograms();
     measured('3D: the shadow\'s programs', casting);
@@ -1845,7 +1879,8 @@ ${sh.fragmentShader}`
     const shadows = performance.now();
     renderer.render(scene, camera);
     measured('3D: a frame for the shadows', shadows);
-    for (const m of natureMeshes) { m.visible = natureNow > 0.001; m.castShadow = natureNow > 0.02; }
+    for (const m of natureMeshes) { m.visible = natureNow > 0.001; m.castShadow = !!m.userData.ownShadow && natureNow > 0.02; }
+    for (const m of treeShadows) m.visible = false;
     const passes = performance.now();
     post.compile();
     measured('3D: the picture\'s passes', passes);
