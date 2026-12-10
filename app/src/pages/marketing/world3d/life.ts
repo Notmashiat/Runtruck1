@@ -15,7 +15,7 @@ import {
   BoxGeometry, BufferAttribute, BufferGeometry, DoubleSide, InstancedMesh, Matrix4, type Material, MeshBasicMaterial, MeshDepthMaterial,
   type MeshStandardMaterial, type Scene,
 } from 'three';
-import { DEPOT, LOADER_FORKS, type JobAt, type Tag, type World } from '../miniature';
+import { DEPOT, LOADER_FORKS, LOOP, type JobAt, type Tag, type World } from '../miniature';
 import type { Shapes } from './geometry';
 import {
   FORKS_FROM, JOINT, Rigged, SLOT, TRAILER_BOX, WHEEL_FRONT, WHEEL_REAR, YARD_WHEEL, barrier, bird, forklift, palletLoad, person,
@@ -574,8 +574,21 @@ export async function createLife(host: LifeHost): Promise<Life> {
 
   await breathe();
   // — people —
-  const walks = lean ? WALKS.filter((_, i) => i % 2 === 0) : WALKS;
-  const stands = lean ? STANDS.filter((s) => s.act !== 'idle' && s.act !== 'point') : STANDS;
+  // Who is out, the same on every device: everyone within NEAR of your truck's road (the people the camera passes
+  // close by), and one in three of those further off. (Some forty in all, where there were seventy-five: figures
+  // are drawn twice a frame, with their shadows, wherever they are.)
+  const NEAR = 25;
+  const fromLoop = (x: number, y: number) => {
+    let d = Infinity;
+    for (let i = 0; i < LOOP.length; i++) {
+      const a = LOOP[i], b = LOOP[(i + 1) % LOOP.length], dx = b.x - a.x, dy = b.y - a.y;
+      const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy || 1)));
+      d = Math.min(d, Math.hypot(x - a.x - t * dx, y - a.y - t * dy));
+    }
+    return d;
+  };
+  const walks = WALKS.filter((w, i) => Math.min(...w.way.map(([x, y]) => fromLoop(x, y))) <= NEAR || i % 3 === 0);
+  const stands = STANDS.filter((s, i) => fromLoop(s.at[0], s.at[1]) <= NEAR || i % 3 === 0);
   const walkers = walks.map((w, i) => {
     const way = w.way.map(([x, y]) => ({ x, y }));
     const path: Path = roundPath(w.loop ? way : way, !!w.loop, 0, 1.6);

@@ -1067,8 +1067,8 @@ export const RELEASES: Release[] = [
         details: 'The world in How it works looks exactly as before, but the page no longer keeps a second copy of the whole world in its own memory once the graphics card has it, stores the world more compactly, and drops a shadow layer that was never used. On a laptop’s high-density screen (a MacBook’s, for one) the picture is smoothed with two samples a pixel instead of four, which looks the same at that density and halves the largest thing the page holds. The light on the roads is drawn at most 60 times a second, however quick the screen. On a 13-inch MacBook the page’s own memory falls by about half and its graphics memory by about a third.',
       },
       {
-        id: 'landing-tree-shadows', kind: 'Updated', section: 'Website', title: 'The trees’ shadows take a fifth less work to draw (live for every company)',
-        details: 'Every frame the graphics card draws the whole world once more from the sun, for its shadows, and the trees were most of that. Each tree now casts its shadow from a lighter copy of itself: the same shape in the same place, swaying with it, made with fewer corners. Its shadow on the ground looks the same, and the sun’s drawing of the world takes about a fifth less work.',
+        id: 'landing-tree-shadows', kind: 'Updated', section: 'Website', title: 'A lighter world, the same on every device (live for every company)',
+        details: 'Trees were well over half of everything the graphics card drew, twice every frame with their shadows. They are now made with fewer corners (their crowns still lit as rounded clumps), and in the woods away from your truck’s road one tree in three is left out; the woods the road passes stay whole. Some forty people are about instead of seventy-five: everyone near the road, and one in three further off. Parked cars have simpler rounded corners. Every device draws this same world: about a third less of it than before.',
       },
       {
         id: 'landing-busy-laptops', kind: 'Updated', section: 'Website', title: 'On a laptop that cannot keep up, the world eases off at once and stays smooth (live for every company)',

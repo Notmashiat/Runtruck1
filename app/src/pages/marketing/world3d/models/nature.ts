@@ -211,8 +211,8 @@ class Mesher {
 
 // A trunk: from a little under the ground (so it stands in it on a slope too), flaring out at its roots, tapering
 // up to `top` where it is lost in the crown. (Radius `r` at breast height; part 0.)
-function trunk(m: Mesher, r: number, top: number, sides = 7) {
-  if (forShadow) sides = 5;
+function trunk(m: Mesher, r: number, top: number, sides = TRUNK_SIDES) {
+  sides = Math.min(sides, TRUNK_SIDES);
   const prof: [number, number, number][] = [[r * 1.7, -0.7, -0.3], [r * 1.55, 0, -0.25], [r * 1.12, 0.35, -0.1], [r, 0.9, 0], [r * 0.62, top, 0.1]];
   m.lathe(P(0, 0, 0), prof.length, sides, (i, u) => {
     const [rr, y, t] = prof[i];
@@ -247,8 +247,7 @@ function cluster(rand: () => number, y: number, core: number, n: number, out: nu
 type Kind = 'oak' | 'maple' | 'poplar' | 'birch' | 'bush' | 'orchard' | 'spruce' | 'pine' | 'stone' | 'fruit';
 function make(kind: Kind, rand: () => number, seed: number): BufferGeometry {
   const m = new Mesher();
-  // (The crown's corners: fewer for a shadow's copy.)
-  const crown = forShadow ? 2 : crownDetail();
+  const crown = CROWN;
   const ends = (lobes: Lobes, k: number) => lobes.slice(1, 1 + k).map(([c]) => c.clone().multiplyScalar(0.62).setY(c.y - 0.2));
   if (kind === 'oak') {
     const lobes = cluster(rand, 4.7, 1.75, 5, 1.45, 1.15, 0.55, 1.0);
@@ -295,7 +294,7 @@ function make(kind: Kind, rand: () => number, seed: number): BufferGeometry {
     // A spruce is skirted nearly to the ground; a pine stands on a taller bare trunk with fewer, rounder skirts.
     const spruce = kind === 'spruce';
     // (Each bough three corners round the hem, its tip, and its sides, so the hem is a soft scallop, not a saw.)
-    const tiers = spruce ? 4 : 3, boughs = 6, sides = boughs * (forShadow ? 2 : 3);
+    const tiers = spruce ? 4 : 3, boughs = 6, sides = boughs * SKIRT_SIDES;
     const foot = spruce ? 1.0 : 2.9, height = spruce ? 9.8 : 9.2;
     trunk(m, spruce ? 0.24 : 0.27, height - 1.2, 6);
     for (let i = 0; i < tiers; i++) {
@@ -325,28 +324,13 @@ function make(kind: Kind, rand: () => number, seed: number): BufferGeometry {
 // (The shared shapes, made once when first wanted: several of each kind, so that neighbours differ.)
 const VARIANTS = 2;
 const kit = new Map<Kind, BufferGeometry[]>();
-// How finely a broad-leaved crown is made: 162 corners (detail 3) on phones, 252 (detail 4) elsewhere, where
-// close up the fewer corners showed as facets in the outline and the light.
-let crown = 4;
-const crownDetail = () => crown;
-export function natureDetail(fine: boolean) {
-  const d = fine ? 4 : 3;
-  if (d === crown) return;
-  crown = d;
-  for (const list of [...kit.values(), ...shadowKit.values()]) for (const g of list) g.dispose();
-  kit.clear();
-  shadowKit.clear();
-}
-// A tree's shadow is cast by a lighter copy of it, made by the same recipe from the same numbers (so the same
-// shape, standing in the same place), with fewer corners: its crown a ball of 92 (detail 2) where the tree's own
-// has 252, its trunk five-sided, a conifer's skirts twelve-sided where its own are eighteen. On the ground its
-// shadow is soft at its edge, and the two cast the same: the copy is only ever drawn into the sun's shadow map
-// (scene.ts), and saves the graphics card more than half of all it draws there.
-let forShadow = false;
-const shadowKit = new Map<Kind, BufferGeometry[]>();
-export function shadowCopies(on: boolean) { forShadow = on; }
+// How finely a tree is made, the same on every device: a broad-leaved crown a ball of 92 corners (detail 2), a
+// trunk five-sided, a conifer's skirts twelve-sided. (They were 252, seven and eighteen: trees were well over
+// half of everything the graphics card drew, twice a frame with their shadows, and a laptop could not keep up.
+// The light still reads each crown's clumps from its normals, which are the surface's own.)
+const CROWN = 2, TRUNK_SIDES = 5, SKIRT_SIDES = 2;
 function shapesOf(kind: Kind): BufferGeometry[] {
-  const made = forShadow ? shadowKit : kit;
+  const made = kit;
   let list = made.get(kind);
   if (!list) {
     const base = [...kind].reduce((a, c) => a * 31 + c.charCodeAt(0), 7);

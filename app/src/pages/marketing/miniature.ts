@@ -2159,7 +2159,21 @@ export function* worldSteps(whole = false): Generator<void, World, void> {
   };
   yield;
   // Woods grow in groves: a few trees of a kind close together, the biggest in the middle, a bush or two about
-  // the grove's edge; now and then a tree on its own. (`count` is about how many trees a zone is given.)
+  // the grove's edge; now and then a tree on its own. (`count` is about how many trees a zone is given.) Away from
+  // your truck's road (more than SPARSE from the loop) one tree in three is left out, the same ones every time:
+  // its place is kept, so the woods round it grow as they did, only thinner. (Trees were most of what the
+  // graphics card drew; the woods the camera passes close by stay whole.)
+  const SPARSE = 60;
+  const fromLoop = (x: number, y: number) => {
+    let d = Infinity;
+    for (let i = 0; i < LOOP.length; i++) {
+      const a = LOOP[i], b = LOOP[(i + 1) % LOOP.length], dx = b.x - a.x, dy = b.y - a.y;
+      const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy || 1)));
+      d = Math.min(d, Math.hypot(x - a.x - t * dx, y - a.y - t * dy));
+    }
+    return d;
+  };
+  const leftOut = (x: number, y: number) => fromLoop(x, y) > SPARSE && ((Math.sin(x * 12.9898 + y * 78.233) * 43758.5453) % 1 + 1) % 1 < 1 / 3;
   const grow = (zone: Rect, count: number, kind: 'pine' | 'tree' | 'mix') => {
     const groves = Math.round(count / 2.9);
     for (let g = 0; g < groves; g++) {
@@ -2172,6 +2186,7 @@ export function* worldSteps(whole = false): Generator<void, World, void> {
         const s = (0.8 + s0 * 0.5) * (1 - d / 40);
         if (!isClear(x, y) || !room(x, y, 2.1 * s)) continue;
         stand(x, y, 2.1 * s);
+        if (leftOut(x, y)) continue;
         add(...((kind === 'mix' && odd < 0.12 ? !pines : pines) ? pine(x, y, s) : tree(x, y, s)));
       }
       const bushes = Math.floor(rand() * 2.6);

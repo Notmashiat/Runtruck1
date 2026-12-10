@@ -62,6 +62,9 @@ function capped(sides: number): BufferGeometry {
 // (Round enough to read as round close up; the models parked about the world, only ever seen from further off
 // and many times over, keep fewer facets: see parkedModel.)
 let fine = true;
+// (Parked: rounder corners in a single bevel, not two or three steps: a car park's cars are many, small on the
+// screen and still, and drawn twice a frame with their shadows.)
+let parked = false;
 const tyreOf = (small: boolean) => (fine ? capped(small ? 12 : 14) : capped(small ? 8 : 10));
 const hubOf = () => (fine ? capped(8) : capped(6));
 
@@ -345,7 +348,7 @@ export function loft(rings: Ring[], seg = 3, caps = 3): BufferGeometry {
     return sk.geometry();
   });
 }
-const lofted = (out: Shapes, rings: Ring[], paint: Paint, seg = fine ? 3 : 2) => out.add(loft(rings, seg), m4.identity(), paint);
+const lofted = (out: Shapes, rings: Ring[], paint: Paint, seg = fine ? 3 : parked ? 1 : 2) => out.add(loft(rings, seg), m4.identity(), paint);
 
 // A shape turned on a lathe about an axle (the 3D drawing's own up, as a cylinder is made: `across` and `along`
 // lay it down): its profile as (radius, place along the axle) pairs, the surface to the left of the way they
@@ -1290,7 +1293,7 @@ export const PLAIN_TRAFFIC: Record<string, (out: Shapes) => void> = {
 const parkedModels = new Map<string, Shapes>();
 function parkedModel(key: string, draw: (out: Shapes) => void): Shapes {
   let s = parkedModels.get(key);
-  if (!s) { s = new Shapes(); fine = false; draw(s); fine = true; parkedModels.set(key, s); }
+  if (!s) { s = new Shapes(); fine = false; parked = true; try { draw(s); } finally { fine = true; parked = false; } parkedModels.set(key, s); }
   return s;
 }
 const YAW: Record<Heading, number> = { x: 0, y: Math.PI / 2, '-x': Math.PI, '-y': -Math.PI / 2 };
