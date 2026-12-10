@@ -22,8 +22,8 @@
 // unevenness. A cloud is no geometry at all, only its shadow, worked out where it falls (one sample of a small
 // texture per cloud). How much of this a frame asks for is the quality governor's (quality.ts).
 import {
-  AdditiveBlending, BackSide, BufferAttribute, BufferGeometry, Color, DataTexture, DirectionalLight, DoubleSide, FrontSide, Group, InstancedMesh,
-  HemisphereLight, LinearFilter, LinearSRGBColorSpace, Matrix4, Mesh, MeshBasicMaterial, MeshDepthMaterial, MeshStandardMaterial,
+  AdditiveBlending, BackSide, BufferAttribute, BufferGeometry, Color, DataTexture, DepthFormat, DepthTexture, DirectionalLight, DoubleSide, FrontSide, Group, InstancedMesh,
+  HemisphereLight, LessEqualCompare, LinearFilter, NearestFilter, UnsignedIntType, LinearSRGBColorSpace, Matrix4, Mesh, MeshBasicMaterial, MeshDepthMaterial, MeshStandardMaterial,
   NoToneMapping, Object3D, OrthographicCamera, PCFShadowMap, RedFormat, RepeatWrapping,
   RGBAFormat, RGFormat, Scene, ShaderChunk, ShapeUtils, UnsignedByteType, Vector2, Vector3, Vector4, WebGLRenderer, WebGLRenderTarget,
   type Material, type Side, type Texture,
@@ -431,6 +431,34 @@ function groundNoise(): DataTexture {
 // the taller it is; where two meet, the deeper wins. (Only the cells near something are touched, so it costs
 // little however big the texture.) `rect` maps the world's (x, y) to the texture: (x0, y0, 1/span, 1/span).
 // (A step at a time: a generator, yielding between them. See createWorld3D.)
+// What stands still is kept by the graphics card, not twice over. A shape's numbers are needed only until the card
+// has them; then they are let go, and the page does not hold a second copy of the whole world in its own memory
+// (some 60 MB). Nothing reads them again: if the card loses the drawing, the world is built afresh
+// (JourneyWorld.tsx). Its normals are kept as 16-bit numbers and its materials as bytes (the shaders read them as
+// before, to within a hundred-thousandth: the picture is the same), which takes a fifth off what the card holds.
+function letGo(this: { array: unknown }) { this.array = null; }
+export function keptByCard(g: BufferGeometry): BufferGeometry {
+  const n = g.getAttribute('normal') as BufferAttribute | undefined;
+  if (n && n.array instanceof Float32Array) {
+    const a = n.array, out = new Int16Array(a.length);
+    for (let i = 0; i < a.length; i++) out[i] = Math.round(Math.max(-1, Math.min(1, a[i])) * 32767);
+    g.setAttribute('normal', new BufferAttribute(out, 3, true));
+  }
+  const m = g.getAttribute('mat') as BufferAttribute | undefined;
+  if (m && m.array instanceof Float32Array) {
+    const a = m.array;
+    let whole = true;
+    for (let i = 0; i < a.length && whole; i++) whole = a[i] >= 0 && a[i] < 256 && a[i] === Math.round(a[i]);
+    if (whole) g.setAttribute('mat', new BufferAttribute(Uint8Array.from(a), 1));
+  }
+  // (Its bounds, which three.js works out from the numbers when it first needs them, are worked out now.)
+  if (!g.boundingSphere) g.computeBoundingSphere();
+  if (!g.boundingBox) g.computeBoundingBox();
+  for (const attr of Object.values(g.attributes)) (attr as BufferAttribute).onUpload(letGo);
+  g.index?.onUpload(letGo);
+  return g;
+}
+
 function* bakeGround(world: World, things: Map<Tag, Box[]>, loose: Box[], n: number): Generator<void, { tex: DataTexture; rect: Vector4 }, void> {
   const xs = world.ground.map((p) => p[0]), ys = world.ground.map((p) => p[1]);
   const x0 = Math.min(...xs), y0 = Math.min(...ys);
@@ -505,6 +533,8 @@ function* bakeGround(world: World, things: Map<Tag, Box[]>, loose: Box[], n: num
   const tex = new DataTexture(data, n, n, RGBAFormat, UnsignedByteType);
   tex.magFilter = tex.minFilter = LinearFilter;
   tex.needsUpdate = true;
+  // (Once the card has it, the page lets its own copy go.)
+  tex.onUpdate = () => { (tex.image as { data: unknown }).data = null; };
   return { tex, rect: new Vector4(x0, y0, 1 / span, 1 / span) };
 }
 
@@ -679,6 +709,21 @@ export async function createWorld3D(canvas: HTMLCanvasElement, world: World, opt
   sun.castShadow = true;
   let MAP = governor.tier.map;
   sun.shadow.mapSize.set(MAP, MAP);
+  // The shadow map is a depth map, but three.js gives it a full colour layer as well, as large again and never
+  // read: this one has a layer of a single byte a pixel instead (a quarter of the size). Otherwise it is made as
+  // three.js makes it (WebGLShadowMap: a depth texture compared as it is read, filtered).
+  const shadowTarget = (w: number, h: number) => {
+    const t = new WebGLRenderTarget(w, h, { format: RedFormat, type: UnsignedByteType, minFilter: NearestFilter, magFilter: NearestFilter, generateMipmaps: false, stencilBuffer: false });
+    t.texture.name = 'sun.shadowMapColour';
+    const d = new DepthTexture(w, h, UnsignedIntType);
+    d.name = 'sun.shadowMap';
+    d.format = DepthFormat;
+    d.compareFunction = LessEqualCompare;
+    d.minFilter = d.magFilter = LinearFilter;
+    t.depthTexture = d;
+    return t;
+  };
+  sun.shadow.map = shadowTarget(MAP, MAP);
   // (The spacing of the shadow's grid of samples, in its own pixels: see softShadows.)
   sun.shadow.radius = governor.tier.radius;
   // (Each point is tested a fiftieth of a unit nearer the sun than it is, over the shadow camera's depth (near 1 to
@@ -1274,6 +1319,7 @@ ${sh.fragmentShader}`
         const mesh = new Mesh(shapes.geometry(), mat);
         life.sway(shapes, mesh.geometry);
         bakeCorners(mesh.geometry, hf, isWild);
+        keptByCard(mesh.geometry);
         mesh.castShadow = true;
         mesh.receiveShadow = true;
         mesh.customDepthMaterial = isWild ? wildDepth : builtDepth;
@@ -1391,7 +1437,7 @@ ${sh.fragmentShader}`
     lights.setAttribute('position', new BufferAttribute(new Float32Array(pools), 3));
     lights.setAttribute('mat', new BufferAttribute(new Float32Array(poolMat), 1));
     lights.setAttribute('local', new BufferAttribute(new Float32Array(poolLocal), 2));
-    const groundMesh = new Mesh(flatGeometry(groundAt), surface(1, 'ground'));
+    const groundMesh = new Mesh(keptByCard(flatGeometry(groundAt)), surface(1, 'ground'));
     groundMesh.receiveShadow = true;
     scene.add(groundMesh);
     // The water: a surface of its own (water.ts), told where its beaches are (where the sand meets it) and what
@@ -1420,6 +1466,7 @@ ${sh.fragmentShader}`
       waterMat.polygonOffset = true;
       waterMat.polygonOffsetFactor = 1;
       waterMat.polygonOffsetUnits = 2;
+      // (Not let go: the water reads its own shape again whenever its map of shores is made, water.ts.)
       const waterMesh = new Mesh(flatGeometry(water), waterMat);
       waterMesh.receiveShadow = true;
       scene.add(waterMesh);
@@ -1432,7 +1479,7 @@ ${sh.fragmentShader}`
     beams.setAttribute('local', new BufferAttribute(even, 2));
     for (const g of [lights, beams]) {
       if (!g.getAttribute('position').count) continue;
-      const m = new Mesh(g, glowMaterial());
+      const m = new Mesh(keptByCard(g), glowMaterial());
       m.renderOrder = 2;
       m.userData.glow = true;
       scene.add(m);
@@ -1850,8 +1897,10 @@ ${sh.fragmentShader}`
       await idle();
       if (gone) return;
       await precompile();
-    } catch {
-      // (The drawing was lost meanwhile: the page builds the world again when it is given back.)
+    } catch (err) {
+      // (The drawing was lost meanwhile: the page builds the world again when it is given back. Anything else is
+      // a fault, said where a developer sees it: the world still shows, but makes its programs as it goes.)
+      if (import.meta.env.DEV) console.warn('world3d: getting ready failed', err);
     }
   })();
 
@@ -1908,7 +1957,7 @@ ${sh.fragmentShader}`
       f.mw = mw; f.mh = mh;
       sun.shadow.mapSize.set(mw, mh);
       sun.shadow.map?.dispose();
-      sun.shadow.map = null;
+      sun.shadow.map = shadowTarget(mw, mh);
     }
   };
   // (Where the camera's picture sits on the grid of its blurred copies: see render.)

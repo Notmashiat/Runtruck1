@@ -318,6 +318,9 @@ const SPREAD = 2600;
 // (the page still loading), so after RELIEF seconds of quick frames they are drawn in full again, a wait that
 // doubles with every slow spell. Either way they ease there over EASE seconds, never all at once.
 const SLOW = 0.045;
+// At most 60 drawings a second, whatever the screen's own refresh (ms between two, less a little for a frame that
+// comes early): on a quicker screen, a laptop's at 120, the pulses look the same and cost half as much.
+const GAP = 1000 / 60 - 2.5;
 const PATIENCE = 1.5;
 const RELIEF = 4;
 const EASE = 0.8;
@@ -344,6 +347,9 @@ export function lightsEngine(canvas: Canvas, eachFrame: (run: (now: number) => v
   const tick = (now: number) => {
     frame = 0;
     if (!ctx || !state) return;
+    // (Too soon after the last drawing: this refresh is let go by. Not when the view has moved: then they are drawn
+    // at once, with the world under them.)
+    if (onAt > 0 && last && now - last < GAP && state.strength > 0.004 && !fresh) { frame = eachFrame(tick); return; }
     const dt = Math.min(0.05, last ? (now - last) / 1000 : 0);
     last = now;
     if (onAt < 0) {

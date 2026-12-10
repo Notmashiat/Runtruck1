@@ -1057,6 +1057,17 @@ export const RELEASES: Release[] = [
       },
     ],
   },
+  {
+    id: '1.71',
+    date: '2026-12-10',
+    title: 'A lighter website: the same picture, with far less memory and work',
+    changes: [
+      {
+        id: 'landing-lighter', kind: 'Updated', section: 'Website', title: 'The website uses far less memory and asks less of the graphics card, so laptops stay cooler (live for every company)',
+        details: 'The world in How it works looks exactly as before, but the page no longer keeps a second copy of the whole world in its own memory once the graphics card has it, stores the world more compactly, and drops a shadow layer that was never used. On a laptop’s high-density screen (a MacBook’s, for one) the picture is smoothed with two samples a pixel instead of four, which looks the same at that density and halves the largest thing the page holds. The light on the roads is drawn at most 60 times a second, however quick the screen. On a 13-inch MacBook the page’s own memory falls by about half and its graphics memory by about a third.',
+      },
+    ],
+  },
 ];
 
 export const releaseIndex = (id: string) => RELEASES.findIndex((r) => r.id === id);

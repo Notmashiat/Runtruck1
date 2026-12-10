@@ -60,9 +60,13 @@ export function pixelRatio(dpr: number, t: Tier, area: number): number {
   return dpr / Math.ceil(dpr / t.dpr - 1e-6);
 }
 // Its samples a pixel: the tier's, or 2 where its ratio was raised above the tier's; and 4 at the most where
-// the picture is large (eight only where it is small enough for them to be cheap).
+// the picture is large (eight only where it is small enough for them to be cheap). At two of the screen's pixels
+// or more to a CSS pixel (a laptop's Retina screen, a 4K monitor at 200%), 2: each CSS pixel is already four
+// pixels drawn, eight samples in all, and 4 a pixel look no smoother there, while costing twice the memory (the
+// largest single thing the page asks of the card: some 90 MB on a 13-inch laptop) and twice the work.
 export function samplesAt(ratio: number, t: Tier, area: number): number {
   const s = ratio > t.dpr ? Math.min(2, t.samples) : t.samples;
+  if (ratio >= 2) return Math.min(2, s);
   return s > 4 && area * ratio * ratio > 4.2e6 ? 4 : s;
 }
 
