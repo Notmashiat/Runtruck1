@@ -343,7 +343,7 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
     // (What was last drawn, so that a still scene is not drawn again.)
     const drawn = { tx: NaN, ty: NaN, w: 0, h: 0, z: 0, dpr: 0 };
     // (Nothing is drawn until every program the world needs is made: see build.)
-    let stale = true, drawnClock = -1, firstDraw = true, drawable = false;
+    let stale = true, drawnClock = -1, firstDraw = true, drawable = false, lightAt = 0;
     const isDark = () => document.documentElement.dataset.theme === 'dark';
     const draw = () => {
       if (!w3 || !glView.w || !drawable) return;
@@ -1136,11 +1136,14 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
         tick60++;
         const changed = stale || smoking || glView.tx !== drawn.tx || glView.ty !== drawn.ty || glView.w !== drawn.w || glView.h !== drawn.h || glView.z !== drawn.z || glView.dpr !== drawn.dpr;
         const halve = (layered && behind > 0.6) || (rest && e.beat < 11);
+        // (On the lightest tier, for a computer that cannot keep up, at most 30 drawings a second, moving or not:
+        // steady rather than uneven. quality.ts: light.)
+        const due = w3?.quality !== 'light' || now - lightAt >= 1000 / 30 - 4;
         // (At rest for a change of theme, its time stopped: nothing to draw again.)
         const still = dt === 0 && e.clock === drawnClock;
         // (The quality governor is told how many of the screen's refreshes this frame stands for.)
         e.skipped++;
-        if (e.lively && !still ? !halve || tick60 % 2 === 0 || (changed && !rest) : changed) { glView.every = e.skipped; e.skipped = 0; draw(); }
+        if (e.lively && !still ? due && (!halve || tick60 % 2 === 0 || (changed && !rest)) : changed) { glView.every = e.skipped; e.skipped = 0; lightAt = now; draw(); }
       }
 
       if (meterEl) run.work += performance.now() - began;

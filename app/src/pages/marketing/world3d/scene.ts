@@ -1952,8 +1952,9 @@ ${sh.fragmentShader}`
   let fadedAt = 0;
   const decide = (view: View3D) => {
     const { w, h } = view;
-    if (governor.pending && (view.covered || view.moving || w !== size.w || h !== size.h || !size.dpr)) {
+    if (governor.pending && (governor.urgent || view.covered || view.moving || w !== size.w || h !== size.h || !size.dpr)) {
       governor.pending = null;
+      governor.urgent = false;
       applyTier(true);
     }
     const t = governor.tier, area = w * h;

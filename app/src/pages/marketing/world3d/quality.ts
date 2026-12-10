@@ -12,6 +12,14 @@
 //   medium  up to 1.5 screen pixels a CSS pixel (see pixelRatio), 4 samples, plain soft shadows (9 reads), no depth of field,
 //           the glow at 4 sizes (the same glow: only the lean tier has none)
 //   lean    a phone's: up to 1.5, 2 samples, a smaller shadow map, plain soft shadows, nothing else
+//   light   lean, drawn at most 30 times a second: for a computer that cannot keep up even with lean (a laptop
+//           whose graphics are built in, busy with other work); smooth and steady rather than quick and uneven
+//
+// Where it starts: at the top on a graphics card of its own; on a Mac's own graphics, high; on a computer whose
+// graphics are built in (most office laptops) or unknown, medium, and up from there in a few seconds if frames are
+// easy. On real slowness it does not wait: frames under about 27 a second (or a card busy for more than a frame's
+// worth) step it down after a single second, by two tiers when very slow, and that change is shown at once, not
+// kept for a moment the camera moves (a lag the reader is sitting through is worse than one change of sharpness).
 //
 // The frame's cost is taken from the graphics card's own clock where it tells it (EXT_disjoint_timer_query);
 // where it does not, from how often frames come (the page says when it draws only every other refresh, so that
@@ -22,10 +30,10 @@
 // depth of field, the glow and the shadow's softness, which fade (post.ts, scene.ts): nothing changes from one
 // frame to the next where the reader looks. Until it is shown, nothing more is decided.
 //
-// To try a tier: ?quality=ultra|high|medium|lean on the page holds it there.
+// To try a tier: ?quality=ultra|high|medium|lean|light on the page holds it there.
 import { nameCard } from '../../../lib/card';
 
-export type TierName = 'ultra' | 'high' | 'medium' | 'lean';
+export type TierName = 'ultra' | 'high' | 'medium' | 'lean' | 'light';
 export interface Tier {
   name: TierName;
   dpr: number;            // the most screen pixels to a CSS pixel
@@ -36,14 +44,16 @@ export interface Tier {
   dof: boolean;
   bloomMips: number;
   map: number;            // the sun's shadow map, on a side
+  half?: boolean;         // drawn at most 30 times a second
 }
 export const TIERS: Record<TierName, Tier> = {
   ultra: { name: 'ultra', dpr: 2, samples: 8, taps: 4, pcss: true, radius: 1, dof: true, bloomMips: 4, map: 2048 },
   high: { name: 'high', dpr: 2, samples: 4, taps: 4, pcss: true, radius: 1, dof: true, bloomMips: 4, map: 2048 },
   medium: { name: 'medium', dpr: 1.5, samples: 4, taps: 3, pcss: false, radius: 1.4, dof: false, bloomMips: 4, map: 2048 },
   lean: { name: 'lean', dpr: 1.5, samples: 2, taps: 3, pcss: false, radius: 1.1, dof: false, bloomMips: 0, map: 1024 },
+  light: { name: 'light', dpr: 1.5, samples: 2, taps: 3, pcss: false, radius: 1.1, dof: false, bloomMips: 0, map: 1024, half: true },
 };
-const ORDER: TierName[] = ['lean', 'medium', 'high', 'ultra'];
+const ORDER: TierName[] = ['light', 'lean', 'medium', 'high', 'ultra'];
 
 // The drawing's own pixels to a CSS pixel, for a screen of `dpr` and a picture `area` CSS pixels large: the
 // screen's ratio divided by a whole number, so that each pixel drawn is shown as a whole block of the screen's
@@ -86,6 +96,10 @@ const SLOW_COST = 0.72, EASY_COST = 0.42;
 // Without it, by how often frames come: slow when a tenth of them took more than a frame and a fifth of the
 // budget (under 50 a second); easy when they come on time.
 const SLOW_GAP = 1.2, EASY_GAP = 1.08;
+// Really slow, and stepped down at once (after one window, shown without waiting): three frames in four, with the
+// card's clock, busy for more than this share of a frame; without it, this many budgets apart (under about 27 a
+// second). Two tiers at once past the second of each.
+const SEVERE_COST = [1.1, 1.8], SEVERE_GAP = [2.2, 3.2];
 // How long a window is (ms) and the fewest frames in one; how many slow windows running step down, and how many
 // easy ones step up.
 const WINDOW = 1000, FRAMES = 20, DOWN_AFTER = 2, UP_AFTER = 2;
@@ -95,20 +109,24 @@ const WARM = 2500, STALL = 1000, AFTER_STALL = 600, AFTER_CHANGE = 700;
 // A step up taken back is not tried again for this long (ms), twice as long each time, and after this many never.
 const RETRY = 30000, RETRIES = 3;
 
-// Where it starts on a computer: at the top if the graphics card is one of its own (as its name tells), a tier
-// lower otherwise, and at the bottom where there is none (the drawing done by the processor). It moves from
-// there by what it measures.
+// Where it starts on a computer: at the top if the graphics card is one of its own (as its name tells), high on a
+// Mac's own (it does well, but the lighter Macs warm up), medium where the graphics are built in or the name is
+// not told, and lean where there is none (the drawing done by the processor). It moves from there by what it
+// measures.
 export function startTier(card: string): TierName {
   const c = card.toLowerCase();
   if (/swiftshader|llvmpipe|software|basic render/.test(c)) return 'lean';
-  if (/nvidia|geforce|rtx|gtx|quadro|radeon (rx|pro)|\barc\b|apple m\d|apple gpu/.test(c)) return 'ultra';
-  return 'high';
+  if (/nvidia|geforce|rtx|gtx|quadro|radeon (rx|pro)|\barc\b/.test(c)) return 'ultra';
+  if (/apple m\d|apple gpu/.test(c)) return 'high';
+  return 'medium';
 }
 
 export class Governor {
   tier: Tier;
   // A change waiting for a moment it will not be seen (the picture's size and samples, the shadow's map and reads).
   pending: Tier | null = null;
+  // Whether that change is to be shown at once (a step down on real slowness), not kept for a moment it is not seen.
+  urgent = false;
   private readonly fixed: boolean;
   private readonly top: number;
   private readonly timer: Timer | null;
@@ -122,8 +140,8 @@ export class Governor {
   private easy = 0;                                    // easy windows running
   private waited = false;                              // a change was waiting to be shown last frame
   private tried = -1;                                  // the tier last stepped up to (its place in ORDER), on trial
-  private readonly failed = [0, 0, 0, 0];              // how often a step up to each tier was taken back
-  private readonly barred = [0, 0, 0, 0];              // and until when it is not tried again (ms)
+  private readonly failed = [0, 0, 0, 0, 0];           // how often a step up to each tier was taken back
+  private readonly barred = [0, 0, 0, 0, 0];           // and until when it is not tried again (ms)
 
   // (`card`: the graphics card's name, if the caller knows it; asked of the drawing otherwise.)
   constructor(gl: WebGL2RenderingContext | WebGLRenderingContext | null, opts: { lean: boolean; want?: string | null; card?: string }) {
@@ -196,17 +214,24 @@ export class Governor {
     // A window's worth: its slow end (the 90th percentile).
     const costs = Array.from(this.cost.subarray(0, n)).sort((a, b) => a - b);
     const p90 = costs[Math.floor(n * 0.9)];
+    // (And its quick end, the 25th percentile: slow even there, three frames in four, is real slowness, never a
+    // hitch.)
+    const p25 = costs[Math.floor(n * 0.25)];
     this.restart(now);
     const at = ORDER.indexOf(this.tier.name);
     if (p90 > BUDGET * (t ? SLOW_COST : SLOW_GAP)) {
       this.easy = 0;
       // (A step up that was too much is taken back at once, and not tried again for a while.)
       const trial = at === this.tried;
-      if (!trial && ++this.slow < DOWN_AFTER) return false;
+      const severe = t ? SEVERE_COST : SEVERE_GAP;
+      const steps = p25 > BUDGET * severe[1] ? 2 : p25 > BUDGET * severe[0] ? 1 : 0;
+      if (!trial && !steps && ++this.slow < DOWN_AFTER) return false;
       this.slow = 0;
       if (trial) { this.failed[at]++; this.barred[at] = now + RETRY * 2 ** (this.failed[at] - 1); }
       this.tried = -1;
-      return at > 0 ? this.go(ORDER[at - 1]) : false;
+      if (at === 0) return false;
+      this.urgent = steps > 0;
+      return this.go(ORDER[Math.max(0, at - Math.max(1, steps))]);
     }
     this.slow = 0;
     if (at === this.tried) {

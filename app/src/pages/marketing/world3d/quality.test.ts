@@ -36,12 +36,14 @@ function run(g: Governor, clock: { now: number }, seconds: number, gap: number, 
 }
 
 describe('where the quality starts', () => {
-  it('at the top on a graphics card of its own, a tier lower on one built in, at the bottom with none', () => {
+  it('at the top on a graphics card of its own, high on a Mac, medium on one built in, lean with none', () => {
     expect(startTier('ANGLE (NVIDIA, NVIDIA GeForce RTX 2080 Ti (0x00001E07) Direct3D11 vs_5_0 ps_5_0, D3D11)')).toBe('ultra');
     expect(startTier('ANGLE (AMD, AMD Radeon RX 6700 XT Direct3D11 vs_5_0 ps_5_0, D3D11)')).toBe('ultra');
-    expect(startTier('ANGLE (Apple, ANGLE Metal Renderer: Apple M2, Unspecified Version)')).toBe('ultra');
-    expect(startTier('ANGLE (Intel, Intel(R) UHD Graphics 620 Direct3D11 vs_5_0 ps_5_0, D3D11)')).toBe('high');
-    expect(startTier('')).toBe('high');
+    expect(startTier('ANGLE (Apple, ANGLE Metal Renderer: Apple M2, Unspecified Version)')).toBe('high');
+    expect(startTier('Apple GPU')).toBe('high');
+    expect(startTier('ANGLE (Intel, Intel(R) UHD Graphics 620 Direct3D11 vs_5_0 ps_5_0, D3D11)')).toBe('medium');
+    expect(startTier('ANGLE (AMD, AMD Radeon(TM) Graphics Direct3D11 vs_5_0 ps_5_0, D3D11)')).toBe('medium');
+    expect(startTier('')).toBe('medium');
     expect(startTier('ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)')).toBe('lean');
   });
   it('a phone starts lean and stays lean, however easy its frames', () => {
@@ -73,13 +75,32 @@ describe('the governor with the card’s clock', () => {
     expect(run(g, { now: 100000 }, 60, 1000 / 167)).toEqual([]);
     expect(g.tier.name).toBe('ultra');
   });
-  it('a built-in card with room steps up from high within a few seconds', () => {
+  it('a built-in card with room steps up from medium within a few seconds', () => {
     const { gl, state } = fakeCard('ANGLE (Intel, Intel(R) Iris(R) Xe Graphics Direct3D11 vs_5_0 ps_5_0, D3D11)');
     const g = new Governor(gl, { lean: false });
-    expect(g.tier.name).toBe('high');
+    expect(g.tier.name).toBe('medium');
     state.cost = 4;
     const clock = { now: 1000 };
-    expect(run(g, clock, 6, 1000 / 60)).toEqual(['ultra']);
+    expect(run(g, clock, 15, 1000 / 60)).toEqual(['high', 'ultra']);
+  });
+  it('a busy laptop that cannot keep up steps down at once, shows it at once, and settles where it can', () => {
+    const { gl, state } = fakeCard('ANGLE (Intel, Intel(R) UHD Graphics 620 Direct3D11 vs_5_0 ps_5_0, D3D11)');
+    const g = new Governor(gl, { lean: false });
+    const clock = { now: 1000 };
+    // (Every frame keeps the card busy for 40 ms at medium: far past a frame. Down two tiers, after one second.)
+    const went: TierName[] = [];
+    for (const end = clock.now + 6000; clock.now < end; clock.now += 1000 / 60) {
+      state.cost = g.tier.name === 'medium' ? 40 : g.tier.name === 'lean' ? 22 : 9;
+      if (g.frame(clock.now)) { went.push(g.tier.name); expect(g.urgent).toBe(true); g.pending = null; g.urgent = false; }
+      g.begin();
+      g.end();
+    }
+    expect(went).toEqual(['light']);
+  });
+  it('the lightest tier is drawn at most 30 times a second', async () => {
+    const { TIERS } = await import('./quality');
+    expect(TIERS.light.half).toBe(true);
+    expect(TIERS.lean.half).toBeFalsy();
   });
   it('steps down only on slowness that lasts', () => {
     const { gl, state } = fakeCard();
@@ -101,7 +122,7 @@ describe('the governor with the card’s clock', () => {
     expect(g.tier.name).toBe(went[went.length - 1]);
   });
   it('a step up that was too much is taken back and not tried again for a good while', () => {
-    const { gl, state } = fakeCard('ANGLE (Intel, Intel(R) UHD Graphics Direct3D11 vs_5_0 ps_5_0, D3D11)');
+    const { gl, state } = fakeCard('ANGLE (Apple, ANGLE Metal Renderer: Apple M1, Unspecified Version)');
     const g = new Governor(gl, { lean: false });
     const clock = { now: 1000 };
     const went: TierName[] = [];
@@ -162,7 +183,7 @@ describe('the governor without the card’s clock', () => {
     expect(BUDGET).toBeCloseTo(16.67, 1);
   });
   it('steps down when frames really are slow for seconds, and tries a step up again later', () => {
-    const g = new Governor(null, { lean: false, card: 'Intel UHD' });
+    const g = new Governor(null, { lean: false, card: 'Apple M2' });
     const clock = { now: 1000 };
     expect(g.tier.name).toBe('high');
     // (30 a second for five seconds.)
@@ -173,8 +194,20 @@ describe('the governor without the card’s clock', () => {
     expect(up[0]).toBe(down.length > 1 ? 'medium' : 'high');
     expect(up[up.length - 1]).toBe('ultra');
   });
-  it('a trial step up that drops frames is taken back', () => {
+  it('frames under about 27 a second step it down at once, two tiers when under 20', () => {
     const g = new Governor(null, { lean: false, card: 'Intel UHD' });
+    const clock = { now: 1000 };
+    expect(g.tier.name).toBe('medium');
+    run(g, clock, 3, 1000 / 60);
+    const once = run(g, clock, 2.5, 1000 / 24);
+    expect(once).toEqual(['lean']);
+    const g2 = new Governor(null, { lean: false, card: 'Intel UHD' });
+    const c2 = { now: 1000 };
+    run(g2, c2, 3, 1000 / 60);
+    expect(run(g2, c2, 2.5, 1000 / 15)).toEqual(['light']);
+  });
+  it('a trial step up that drops frames is taken back', () => {
+    const g = new Governor(null, { lean: false, card: 'Apple M2' });
     const clock = { now: 1000 };
     const went: TierName[] = [];
     for (const end = clock.now + 25000; clock.now < end;) {

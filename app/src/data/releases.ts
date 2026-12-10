@@ -1070,6 +1070,10 @@ export const RELEASES: Release[] = [
         id: 'landing-tree-shadows', kind: 'Updated', section: 'Website', title: 'The trees’ shadows take a fifth less work to draw (live for every company)',
         details: 'Every frame the graphics card draws the whole world once more from the sun, for its shadows, and the trees were most of that. Each tree now casts its shadow from a lighter copy of itself: the same shape in the same place, swaying with it, made with fewer corners. Its shadow on the ground looks the same, and the sun’s drawing of the world takes about a fifth less work.',
       },
+      {
+        id: 'landing-busy-laptops', kind: 'Updated', section: 'Website', title: 'On a laptop that cannot keep up, the world eases off at once and stays smooth (live for every company)',
+        details: 'The world in How it works picks how much detail to draw from how quickly the computer keeps up. It now starts a step lower on laptops whose graphics are built in (most office laptops) and on Macs, and steps up within seconds if there is room. When frames really are slow it steps down after a single second, two steps at once if very slow, and shows the change straight away instead of waiting for the page to be scrolled. Below the lightest level it had, there is now one more for a computer busy with other work: the same picture, drawn thirty times a second, steady rather than uneven. A computer with a graphics card of its own is unchanged.',
+      },
     ],
   },
 ];
