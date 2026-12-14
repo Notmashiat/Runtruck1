@@ -124,12 +124,14 @@ const ZOOM = [0.25, 0.98] as const, ZOOM_FOLLOW = 9, ZOOM_CUT = 0.3;
 // journey instead of making it leap.
 const FOLLOW = 5;
 const HURRY = 1.4;
-// Left further behind than this (in the journey's units: a hard fling, the End key, a drag of the scroll bar),
-// or sent by a button to a step that is not the next one, the truck is not raced there: the scene dips to the
-// page's colour, is there, and comes back (seconds, each way).
+// Left further behind than this (in the journey's units: a hard fling, a drag of the scroll bar), or scrolled
+// faster than RACE, the scene does not race the truck after the page: it keeps up with the page itself, the truck
+// where the page is at each moment (its jobs at the docks done as it passes), so the reader always sees where
+// they are. A leap in one go (the End key, a link, a button to a step that is not the next one) dips to the
+// page's colour for a moment, is there, and comes straight back (CUT seconds, each way).
 const FAR = 700;
 const CUT = 0.22;
-// (It stays dark only while the page is raced through faster than this, in units a second.)
+// (Faster than this, in units a second, the page is raced through.)
 const RACE = CRUISE * 6;
 // The most the truck's speed changes in a second (units a second, a second): it pulls away, it does not leap.
 const PULL = 900;
@@ -778,7 +780,7 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
       }
 
       // The moment of the journey: the scene follows the one the scroll asks for.
-      let dip = 0;
+      let dip = 0, scrub = false;
       // (How fast the page is being scrolled, evened out over a quarter of a second since scroll comes in
       // bursts; a single leap of the page counts for little.)
       const flow = dt > 0 ? Math.min(RACE * 6, Math.max(-RACE * 6, (e.want - e.wantWas) / dt)) : 0;
@@ -797,13 +799,18 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
           // (from rest: given the page's speed, it would run past where the page stops and come back).
           e.u = e.want;
           e.v = 0;
+        } else if (!e.paced && !c && (Math.abs(e.rush) > RACE || (Math.abs(e.want - e.u) > FAR && !leapt))) {
+          // Raced through, or left far behind: kept up with the page (see FAR).
+          e.u = e.want;
+          e.v = 0;
+          scrub = true;
         } else {
           const gap = e.want - e.u;
           // (How far the scene has fallen behind the page, 0 to 1: the further, the shorter it stands at the docks.)
           e.lag = Math.min(1, Math.max(0, (Math.abs(gap) - 200) / 300));
           // The page leapt, or is raced through: the scene is not driven after it but cut to it. Read at a steady
           // pace, however brisk, the truck chases it instead (a cut only if it is left very far behind).
-          if (!c && !e.paced && Math.abs(gap) > FAR && (leapt || Math.abs(e.rush) > 2 * CRUISE || Math.abs(gap) > 2 * FAR)) e.cut = { k: 0, phase: 'in' };
+          if (!c && !e.paced && Math.abs(gap) > FAR && leapt) e.cut = { k: 0, phase: 'in' };
           const was = e.v;
           e.v += Math.min(PULL, Math.max(-PULL, FOLLOW * FOLLOW * gap - 2 * FOLLOW * e.v)) * dt;
           const leg = legAt(gap >= 0 ? e.u + 1e-6 : e.u - 1e-6);
@@ -840,8 +847,8 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
         }
         if (c) {
           if (c.phase === 'in') { c.k = Math.min(1, c.k + dt / CUT); if (c.k >= 1) c.phase = 'hold'; }
-          else if (c.phase === 'hold') { if (Math.abs(e.rush) < RACE) c.phase = 'out'; }
-          else { c.k = Math.max(0, c.k - dt / CUT); if (Math.abs(e.rush) > RACE) c.phase = 'in'; else if (c.k <= 0) e.cut = null; }
+          else if (c.phase === 'hold') c.phase = 'out';
+          else { c.k = Math.max(0, c.k - dt / CUT); if (c.k <= 0) e.cut = null; }
           dip = c.k;
         }
       }
@@ -959,7 +966,7 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
       if (mv) {
         // (As it drives: its wheels rolling and steering, its body on its springs, its lamps: movers.ts.)
         jobT.pickup = jobs.pickup.t; jobT.drop = jobs.drop.t;
-        const dock = docks.step(m, jobT, box.x, box.y, e.lively ? dt : 0, !e.lively || dip > 0.9, onScreenAt);
+        const dock = docks.step(m, jobT, box.x, box.y, e.lively ? dt : 0, !e.lively || dip > 0.9 || scrub, onScreenAt);
         mv.rig.doors(dock.open, dock.cargo);
         mv.rig.drive(OUR_LANE, m.tractor, m.trailer, m.coupled, pose, e.lively ? dt : 0);
       }
@@ -1013,7 +1020,7 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
         const goal = job.trips[tripsAt(m, at)];
         const area = FREIGHT[at][1];
         const first = job.carry[0][0], last = job.carry[job.carry.length - 1][1];
-        if (!e.lively || dip > 0.9 || js.snap || offScreen(area.x, area.y)) { js.t = goal; js.snap = false; }
+        if (!e.lively || dip > 0.9 || scrub || js.snap || offScreen(area.x, area.y)) { js.t = goal; js.snap = false; }
         else if (goal !== js.t) {
           // (Freight still to move: forward, up to the last stack's; back, down to the first's.)
           const work = goal > js.t ? Math.max(0, last - js.t) : Math.max(0, js.t - first);
@@ -1047,7 +1054,7 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
       // (Your rig does not leave until the count is done and has been read for a moment, BEAT: until then it says
       // what it is counting, the last pallet too.)
       const pallets = aboardOf(m);
-      if (!e.lively || dip > 0.9 || !dt) e.aboard = pallets;
+      if (!e.lively || dip > 0.9 || scrub || !dt) e.aboard = pallets;
       else if (e.aboard !== pallets) {
         const step = Math.max(e.held ? COUNT * 2 : COUNT, Math.abs(pallets - e.aboard) * 3) * dt;
         e.aboard = Math.abs(pallets - e.aboard) <= step ? pallets : e.aboard + Math.sign(pallets - e.aboard) * step;

@@ -1090,6 +1090,10 @@ export const RELEASES: Release[] = [
         id: 'landing-far-lighter', kind: 'Updated', section: 'Website', title: 'Away from your truck’s road, the world is drawn more simply (live for every company)',
         details: 'Your truck, the road, and everything beside it are drawn as before. Further off (the woods, the hills, the far side of town) things no longer cast shadows from the sun, though the ground at their foot is still shaded, and the trees there are made more simply. Every frame now asks about half as much of the graphics card as it did before this round of work began.',
       },
+      {
+        id: 'landing-fast-scroll', kind: 'Fixed', section: 'Website', title: 'Scrolling fast through How it works keeps the world in view (live for every company)',
+        details: 'Scrolled quickly, the world used to fade to the page’s colour and stay blank until the scrolling slowed. It now keeps up with the page: the truck is wherever the page is, its loading done as it passes, so you always see where you are. A jump in one go (the End key, a link) no longer leaves it blank either.',
+      },
     ],
   },
 ];
