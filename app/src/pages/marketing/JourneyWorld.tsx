@@ -306,17 +306,30 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
   useEffect(() => {
     const el = section.current;
     if (!el) return;
-    const onScroll = () => {
+    // (Where the journey is on the page, read when the page's size changes, not on every scroll: a reading of the
+    // layout there, after the frame's writes, made the browser lay the whole page out again each time.)
+    const at = { top: 0, height: 0, before: 0, view: 0 };
+    const place = () => {
       const rect = el.getBoundingClientRect();
-      const before = leadBox.current?.offsetHeight ?? 0;
+      at.top = rect.top + window.scrollY; at.height = rect.height;
+      at.before = leadBox.current?.offsetHeight ?? 0;
+      at.view = window.innerHeight;
+    };
+    const onScroll = () => {
       const e = engine.current;
-      e.want = momentOf(progressOf(rect.top + before, rect.height - before, window.innerHeight, 'through'));
+      e.want = momentOf(progressOf(at.top - window.scrollY + at.before, at.height - at.before, at.view, 'through'));
       // Scrolled away from where a button sent it: the scroll leads again.
       if (e.paced && Math.abs(e.want - e.goal) > 6) e.paced = false;
     };
+    const sized = new ResizeObserver(() => { place(); onScroll(); });
+    sized.observe(document.body);
+    sized.observe(el);
+    place();
     onScroll();
+    const resized = () => { place(); onScroll(); };
     window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
+    window.addEventListener('resize', resized);
+    return () => { window.removeEventListener('scroll', onScroll); window.removeEventListener('resize', resized); sized.disconnect(); };
   }, []);
 
   // The animation loop, running while the scene is on screen.

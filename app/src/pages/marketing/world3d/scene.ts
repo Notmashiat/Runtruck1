@@ -1972,6 +1972,7 @@ ${sh.fragmentShader}`
     const { w, h } = view;
     if (!w || !h) return;
     const now = performance.now();
+    governor.climb = !!view.covered;
     governor.frame(now, view.every ?? 1);
     fadeShadow(fadedAt ? Math.min(0.1, (now - fadedAt) / 1000) / SHADOW_FADE : 1);
     fadedAt = now;

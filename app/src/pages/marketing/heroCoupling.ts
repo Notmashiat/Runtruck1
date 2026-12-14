@@ -215,7 +215,15 @@ export function useCoupling({ hero, stage, truck, trailer, say, word }: Coupling
     let from: Pose | null = null;
     let skipAt = 0;
     let frame = 0;
-    const closed = () => scrollClosed(-h.getBoundingClientRect().top, h.offsetHeight - st.offsetHeight);
+    // (Where the hero is, read once and again only when the page's size changes: the scroll alone moves it, and a
+    // reading of the page's layout on every scroll, after the moves below have been written, made the browser lay
+    // the whole page out again each time, a large part of a frame on a busy laptop.)
+    const at = { top: 0, track: 0 };
+    const place = () => { at.top = h.getBoundingClientRect().top + window.scrollY; at.track = h.offsetHeight - st.offsetHeight; };
+    place();
+    const closed = () => scrollClosed(window.scrollY - at.top, at.track);
+    // (And once the brackets are closed, as they stay all down the page, nothing is written again.)
+    let shownClosed = -1;
     const tick = (now: number) => {
       frame = 0;
       if (!geo) { clear(); if (going) tell(); return; }
@@ -230,7 +238,10 @@ export function useCoupling({ hero, stage, truck, trailer, say, word }: Coupling
       if (mode === 'intro' && t >= INTRO_SECONDS) mode = 'scroll';
       // (Not before the page has settled: what comes in would stutter.)
       if (going && (mode !== 'intro' || t >= SHOW)) tell();
-      const there = scrollPose(geo, closed());
+      const shut = closed();
+      if (mode === 'scroll' && shut === shownClosed) return;
+      const there = scrollPose(geo, shut);
+      shownClosed = mode === 'scroll' ? shut : -1;
       if (mode === 'intro') show(introPose(geo, introAt(t)));
       else if (mode === 'skip' && from) {
         const u = clamp((now - skipAt) / (SKIP * 1000));
@@ -247,7 +258,10 @@ export function useCoupling({ hero, stage, truck, trailer, say, word }: Coupling
       if (mode === 'skip' || (mode === 'intro' && going)) frame = requestAnimationFrame(tick);
     };
     const ask = () => { if (!frame) frame = requestAnimationFrame(tick); };
-    const resize = () => { clear(); measure(); ask(); };
+    const resize = () => { clear(); measure(); place(); shownClosed = -1; ask(); };
+    // (The page's height changes as what it holds comes in: the hero's place is read again then too.)
+    const sized = new ResizeObserver(() => { place(); shownClosed = -1; ask(); });
+    sized.observe(document.body);
 
     measure();
     tick(performance.now());
@@ -259,6 +273,7 @@ export function useCoupling({ hero, stage, truck, trailer, say, word }: Coupling
       forget();
       window.removeEventListener('scroll', ask);
       window.removeEventListener('resize', resize);
+      sized.disconnect();
       clear();
     };
   }, [hero, stage, truck, trailer, say, word, onShown]);

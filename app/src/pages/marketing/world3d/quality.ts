@@ -15,9 +15,11 @@
 //   light   lean, drawn at most 30 times a second: for a computer that cannot keep up even with lean (a laptop
 //           whose graphics are built in, busy with other work); smooth and steady rather than quick and uneven
 //
-// Where it starts: at the top on a graphics card of its own; on a Mac's own graphics, high; on a computer whose
-// graphics are built in (most office laptops) or unknown, medium, and up from there in a few seconds if frames are
-// easy. On real slowness it does not wait: frames under about 27 a second (or a card busy for more than a frame's
+// Where it starts: at the top on a graphics card of its own; on a Mac's own graphics, medium; on a computer whose
+// graphics are built in (most office laptops) or unknown, lean; and up from there in a few seconds if frames are
+// easy. (The page opens with the world dimmed behind its headline, where the tiers look alike and a change is
+// shown at once: a laptop starts light, so its first seconds are smooth, and has found its level by the time the
+// reader scrolls to the world.) On real slowness it does not wait: frames under about 27 a second (or a card busy for more than a frame's
 // worth) step it down after a single second, by two tiers when very slow, and that change is shown at once, not
 // kept for a moment the camera moves (a lag the reader is sitting through is worse than one change of sharpness).
 //
@@ -105,20 +107,19 @@ const SEVERE_COST = [1.1, 1.8], SEVERE_GAP = [2.2, 3.2];
 const WINDOW = 1000, FRAMES = 20, DOWN_AFTER = 2, UP_AFTER = 2;
 // What never counts: the first moments (ms), a gap this long (ms: the page hidden or stalled) and the moment after
 // it, and the moment after a change of tier is shown.
-const WARM = 2500, STALL = 1000, AFTER_STALL = 600, AFTER_CHANGE = 700;
+const WARM = 1200, STALL = 1000, AFTER_STALL = 600, AFTER_CHANGE = 700;
 // A step up taken back is not tried again for this long (ms), twice as long each time, and after this many never.
 const RETRY = 30000, RETRIES = 3;
 
-// Where it starts on a computer: at the top if the graphics card is one of its own (as its name tells), high on a
-// Mac's own (it does well, but the lighter Macs warm up), medium where the graphics are built in or the name is
-// not told, and lean where there is none (the drawing done by the processor). It moves from there by what it
-// measures.
+// Where it starts on a computer: at the top if the graphics card is one of its own (as its name tells), medium on
+// a Mac's own (it does well, but the lighter Macs warm up), and lean where the graphics are built in, the name is
+// not told, or there is none (the drawing done by the processor). It moves from there by what it measures.
 export function startTier(card: string): TierName {
   const c = card.toLowerCase();
   if (/swiftshader|llvmpipe|software|basic render/.test(c)) return 'lean';
   if (/nvidia|geforce|rtx|gtx|quadro|radeon (rx|pro)|\barc\b/.test(c)) return 'ultra';
-  if (/apple m\d|apple gpu/.test(c)) return 'high';
-  return 'medium';
+  if (/apple m\d|apple gpu/.test(c)) return 'medium';
+  return 'lean';
 }
 
 export class Governor {
@@ -127,6 +128,13 @@ export class Governor {
   pending: Tier | null = null;
   // Whether that change is to be shown at once (a step down on real slowness), not kept for a moment it is not seen.
   urgent = false;
+  // Whether it may step up now. On a graphics card of its own, always; otherwise only while the page has the world
+  // covered (behind its opening), where a change costs nothing to see: a step up on a laptop's screen makes the
+  // picture's layers again at a higher density, a moment's hitch, and one tried in the middle of the drive (and
+  // taken back if it was too much) was a stall the reader saw. Down there, it only steps down. (Set each frame by
+  // the scene.)
+  climb = true;
+  private readonly ownCard: boolean;
   private readonly fixed: boolean;
   private readonly top: number;
   private readonly timer: Timer | null;
@@ -152,6 +160,7 @@ export class Governor {
       const info = gl.getExtension('WEBGL_debug_renderer_info') as { UNMASKED_RENDERER_WEBGL: number } | null;
       if (info) { card = String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL) ?? ''); nameCard(card); }
     }
+    this.ownCard = startTier(card) === 'ultra';
     this.tier = TIERS[want ?? (opts.lean ? 'lean' : startTier(card))];
     // (A phone stays lean.)
     this.top = ORDER.indexOf(opts.lean && !want ? 'lean' : 'ultra');
@@ -217,6 +226,9 @@ export class Governor {
     // (And its quick end, the 25th percentile: slow even there, three frames in four, is real slowness, never a
     // hitch.)
     const p25 = costs[Math.floor(n * 0.25)];
+    // (And its middle: a step down for slowness short of real slowness waits until half of a window's frames are
+    // slow, so that a hitch across the end of one window and the start of the next is never taken for it.)
+    const p50 = costs[Math.floor(n * 0.5)];
     this.restart(now);
     const at = ORDER.indexOf(this.tier.name);
     if (p90 > BUDGET * (t ? SLOW_COST : SLOW_GAP)) {
@@ -225,7 +237,7 @@ export class Governor {
       const trial = at === this.tried;
       const severe = t ? SEVERE_COST : SEVERE_GAP;
       const steps = p25 > BUDGET * severe[1] ? 2 : p25 > BUDGET * severe[0] ? 1 : 0;
-      if (!trial && !steps && ++this.slow < DOWN_AFTER) return false;
+      if (!trial && !steps && (++this.slow < DOWN_AFTER || p50 <= BUDGET * (t ? SLOW_COST : SLOW_GAP))) return false;
       this.slow = 0;
       if (trial) { this.failed[at]++; this.barred[at] = now + RETRY * 2 ** (this.failed[at] - 1); }
       this.tried = -1;
@@ -241,7 +253,7 @@ export class Governor {
     }
     if (p90 < BUDGET * (t ? EASY_COST : EASY_GAP)) {
       const up = at + 1;
-      if (++this.easy >= UP_AFTER && up <= this.top && this.failed[up] < RETRIES && now >= this.barred[up]) {
+      if (++this.easy >= UP_AFTER && up <= this.top && (this.ownCard || this.climb) && this.failed[up] < RETRIES && now >= this.barred[up]) {
         this.easy = 0;
         this.tried = up;
         return this.go(ORDER[up]);

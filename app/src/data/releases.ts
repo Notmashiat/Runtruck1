@@ -1078,6 +1078,10 @@ export const RELEASES: Release[] = [
         id: 'landing-memory-2', kind: 'Updated', section: 'Website', title: 'The website lets go of memory it does not need (live for every company)',
         details: 'The picture of the world no longer keeps a full-size depth layer it never used. While the light on the roads is faded out (all the way through How it works) its canvas is let go, and made again when you scroll back up to it. Once you read on past How it works, to the prices and the questions, the world lets go of its picture’s layers and its shadows, and makes them again before you scroll back to it. Nothing looks different.',
       },
+      {
+        id: 'landing-scroll-smooth', kind: 'Fixed', section: 'Website', title: 'Scrolling the website no longer stalls on laptops (live for every company)',
+        details: 'The opening’s logo, and the journey through How it works, asked the browser where things were on the page at every step of a scroll, just after moving things, so the browser laid out the whole page again each time: on a busy laptop, a large part of every frame. They now keep where things are and read it again only when the page changes size. On a laptop whose graphics are built in, the world starts at its lightest level while it is dimmed behind the opening, judges after about a second instead of two and a half, steps up there if the laptop keeps up, and once you scroll into the journey only steps down, never up (a step up there made its picture again mid-drive, a stall you could see).',
+      },
     ],
   },
 ];
