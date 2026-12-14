@@ -281,12 +281,7 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
     return { open, then };
   });
   useEffect(() => { if (shown) opened.open(); }, [shown, opened]);
-  useEffect(() => { shownNow.current = shown && ready; if (ready) moment('world: ready'); if (shown && ready) moment('world: shown'); }, [shown, ready]);
-  // The light on the roads comes first, as soon as the opening's logo is whole: it needs only the roads, and is
-  // drawn over the page's plain paper (above .jw-cover) while the world is still being built; the world then
-  // fades in under it.
-  const lightsDue = useRef(false);
-  useEffect(() => { if (!shown) return; lightsDue.current = true; moment('world: lights on'); lightsOn.current?.(); }, [shown]);
+  useEffect(() => { shownNow.current = shown && ready; if (ready) moment('world: ready'); if (shown && ready) { moment('world: shown'); lightsOn.current?.(); } }, [shown, ready]);
   // Go to a stop from a control: the page's scroll is put in the middle of that stop's stretch, and the scene
   // follows it there as it follows any scroll. A stop far away is cut to, not driven to.
   const goTo = useCallback((to: number) => {
@@ -461,7 +456,7 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
     const lights: RoadLights | null = lightsEl.current ? makeRoadLights(lightsEl.current) : null;
     lightsOn.current = lights ? () => { poke(); lights.switchOn(!e.lively); } : null;
     // (Should the world be up already, as when this is set up a second time: switched on as soon as all below is.)
-    if (lightsDue.current) queueMicrotask(() => lightsOn.current?.());
+    if (shownNow.current) queueMicrotask(() => lightsOn.current?.());
     // When a change between day and night is over, everything picks up again.
     let wasChanging = false;
     const aside = new MutationObserver(() => {
@@ -1241,8 +1236,8 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
         <div className="jw-cut" ref={cutEl} aria-hidden="true" />
         {metered && <div className="jw-meter" ref={meter} aria-hidden="true" />}
         <div className="jw-dim" ref={dim} aria-hidden="true" />
-        <div className={`jw-cover${shown && ready ? ' is-gone' : ''}`} aria-hidden="true" />
         {lead && <canvas className="jw-lights" ref={lightsEl} aria-hidden="true" />}
+        <div className={`jw-cover${shown && ready ? ' is-gone' : ''}`} aria-hidden="true" />
         <div className="jw-veil jw-veil-top" ref={veilTop} aria-hidden="true" />
         <div className="jw-veil jw-veil-bottom" ref={veilBottom} aria-hidden="true" />
         <div className="jw-ui" ref={ui}>
