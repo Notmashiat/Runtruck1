@@ -1074,6 +1074,10 @@ export const RELEASES: Release[] = [
         id: 'landing-busy-laptops', kind: 'Updated', section: 'Website', title: 'On a laptop that cannot keep up, the world eases off at once and stays smooth (live for every company)',
         details: 'The world in How it works picks how much detail to draw from how quickly the computer keeps up. It now starts a step lower on laptops whose graphics are built in (most office laptops) and on Macs, and steps up within seconds if there is room. When frames really are slow it steps down after a single second, two steps at once if very slow, and shows the change straight away instead of waiting for the page to be scrolled. Below the lightest level it had, there is now one more for a computer busy with other work: the same picture, drawn thirty times a second, steady rather than uneven. A computer with a graphics card of its own is unchanged.',
       },
+      {
+        id: 'landing-memory-2', kind: 'Updated', section: 'Website', title: 'The website lets go of memory it does not need (live for every company)',
+        details: 'The picture of the world no longer keeps a full-size depth layer it never used. While the light on the roads is faded out (all the way through How it works) its canvas is let go, and made again when you scroll back up to it. Once you read on past How it works, to the prices and the questions, the world lets go of its picture’s layers and its shadows, and makes them again before you scroll back to it. Nothing looks different.',
+      },
     ],
   },
 ];

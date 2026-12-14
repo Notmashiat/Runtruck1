@@ -93,6 +93,9 @@ export interface World3D {
   life: Life;
   render(view: View3D): void;
   dispose(): void;
+  // Whether the world is far off the screen: its picture's layers and the shadow map are let go meanwhile, and
+  // made again when it is near (and at the latest when it is next drawn).
+  away(far: boolean): void;
   // Where the screen is in focus (0 its top, 1 its bottom; 0.5 by default): the miniature's depth of field.
   focus(y01: number): void;
   // Puffs of smoke (smoke.ts), placed by the page each frame.
@@ -1545,16 +1548,19 @@ ${sh.fragmentShader}`
     const body = spec.cloud ? null : meshOf(spec.draw);
     if (body) g.add(body);
     const contact = body && !spec.see ? contactOf(body.geometry) : null;
+    // (Its shape's numbers are let go by the page once the graphics card has them, as the still world's are.)
+    if (body) keptByCard(body.geometry);
     const shade = contact ? { mat: contact.mat, fade: 1 } : null;
     if (contact && shade) { g.add(contact.mesh); contacts.push(shade); contact.mat.opacity = theme.contact; }
     const parts: Record<string, Object3D> = {};
-    for (const [name, draw] of Object.entries(spec.parts ?? {})) { parts[name] = meshOf(draw); g.add(parts[name]); }
+    for (const [name, draw] of Object.entries(spec.parts ?? {})) { parts[name] = meshOf(draw); keptByCard((parts[name] as Mesh).geometry); g.add(parts[name]); }
     let rotor: Object3D | null = null;
     if (spec.rotor) {
       const [x, y, z] = spec.rotor.at;
       const hub = new Group();
       hub.position.set(x, z, y);
       rotor = meshOf(spec.rotor.draw);
+      keptByCard((rotor as Mesh).geometry);
       hub.add(rotor);
       g.add(hub);
     }
@@ -2045,6 +2051,7 @@ ${sh.fragmentShader}`
     waterTime(view.seconds ?? performance.now() / 1000);
     signals(view.seconds ?? performance.now() / 1000);
     life.update(view.seconds ?? performance.now() / 1000);
+    if (!sun.shadow.map) away(false);
     governor.begin();
     post.render(scene, camera);
     governor.end();
@@ -2069,9 +2076,23 @@ ${sh.fragmentShader}`
     renderer.dispose();
   };
 
+  // Far off the screen: the picture's layers (post.ts: free) and the sun's shadow map let go; near again, made
+  // again, so that the first frame drawn has them ready. (Rendering itself makes them too, should it come first.)
+  const away = (far: boolean) => {
+    if (far) {
+      if (post.isFree) return;
+      post.free();
+      sun.shadow.map?.dispose();
+      sun.shadow.map = null;
+      return;
+    }
+    post.restore();
+    if (!sun.shadow.map) sun.shadow.map = shadowTarget(sun.shadow.mapSize.x, sun.shadow.mapSize.y);
+  };
+
   measured('3D: movers & the rest', step);
   return {
-    theme: setTheme, nature: setNature, mover, life, render, dispose, ratio: decide,
+    theme: setTheme, nature: setNature, mover, life, render, dispose, ratio: decide, away,
     focus(y01: number) { post.focus = Math.min(0.85, Math.max(0.15, y01)); },
     smoke: puffs.smoke,
     get quality() { return governor.tier.name; },

@@ -1166,8 +1166,13 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
       else stopLoop();
     });
     seen.observe(st);
+    // Far off the screen (the page read on past the world by more than a screen: pricing, the questions), the world
+    // lets go of its picture's layers and shadow map, most of what it holds on the graphics card (world3d/scene.ts:
+    // away); coming within a screen again, it makes them again before it is next drawn.
+    const near = new IntersectionObserver(([entry]) => { w3?.away(!entry.isIntersecting); }, { rootMargin: '100% 0px' });
+    near.observe(st);
     start();
-    return () => { seen.disconnect(); stopLoop(); lightsOn.current = null; inkPrelude(null); window.clearTimeout(restGuard); lights?.dispose(); aside.disconnect(); inkWatch?.disconnect(); window.removeEventListener('click', onPress, true); window.removeEventListener('scroll', onScroll); sized.disconnect(); centred.disconnect(); gone = true; themeWatch.disconnect(); glCanvas?.removeEventListener('webglcontextlost', onLost); glCanvas?.removeEventListener('webglcontextrestored', build); w3?.dispose(); };
+    return () => { seen.disconnect(); near.disconnect(); stopLoop(); lightsOn.current = null; inkPrelude(null); window.clearTimeout(restGuard); lights?.dispose(); aside.disconnect(); inkWatch?.disconnect(); window.removeEventListener('click', onPress, true); window.removeEventListener('scroll', onScroll); sized.disconnect(); centred.disconnect(); gone = true; themeWatch.disconnect(); glCanvas?.removeEventListener('webglcontextlost', onLost); glCanvas?.removeEventListener('webglcontextrestored', build); w3?.dispose(); };
   }, [plan, scale, opened]);
 
   const onKeys = (ev: KeyboardEvent) => {

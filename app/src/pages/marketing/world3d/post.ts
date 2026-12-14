@@ -194,9 +194,52 @@ export class Post {
       samples: Math.max(0, Math.min(samples, this.renderer.capabilities.maxSamples)),
       type, minFilter: LinearFilter, magFilter: LinearFilter, generateMipmaps: false,
       depthBuffer: samples >= 0, stencilBuffer: false,
+      // (Only its colour is wanted once its samples are resolved: see slim.)
+      resolveDepthBuffer: false,
     });
     if (type === UnsignedByteType) t.texture.colorSpace = SRGBColorSpace;
     return t;
+  }
+
+  // A picture drawn with several samples a pixel is kept twice by three.js: the samples, colour and depth, and the
+  // resolved picture, which it gives a full-size depth buffer of its own as well. Nothing reads that depth (the
+  // passes read the colour alone), so once three.js has set the picture up its depth buffer is let go: a fifth
+  // of what the picture takes (22 MB on a 13-inch laptop's screen).
+  private slimmed = new WeakSet<WebGLRenderTarget>();
+  private slim(t: WebGLRenderTarget) {
+    if (this.slimmed.has(t) || t.samples <= 0) return;
+    const p = this.renderer.properties.get(t) as { __webglFramebuffer?: WebGLFramebuffer; __webglDepthbuffer?: WebGLRenderbuffer | null };
+    if (!p.__webglFramebuffer) return;
+    this.slimmed.add(t);
+    if (!p.__webglDepthbuffer) return;
+    const gl = this.renderer.getContext(), state = this.renderer.state;
+    state.bindFramebuffer(gl.FRAMEBUFFER, p.__webglFramebuffer);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, null);
+    gl.deleteRenderbuffer(p.__webglDepthbuffer);
+    p.__webglDepthbuffer = null;
+    state.bindFramebuffer(gl.FRAMEBUFFER, null);
+  }
+
+  // While the world is far off the screen (the page read on past it), its layers are let go, and made again before
+  // it comes back: they are most of what it holds on the graphics card. (`main` is kept as a pixel, so that
+  // nothing that reads it ever finds none.)
+  private freed = false;
+  free() {
+    if (this.freed) return;
+    this.freed = true;
+    this.main.dispose();
+    this.main = this.target(1, 1, this.settings.samples);
+    for (const t of [this.near, this.far, ...this.downs, ...this.ups]) t?.dispose();
+    this.near = this.far = null;
+    this.downs = []; this.ups = [];
+  }
+  get isFree() { return this.freed; }
+  restore() {
+    if (!this.freed) return;
+    this.freed = false;
+    const w = this.size.x, h = this.size.y;
+    this.size.set(0, 0);
+    this.configure(this.screen.x, this.screen.y, w, h, this.dpr, this.settings);
   }
 
   // The size of the screen (the canvas) and of the picture drawn round it (a multiple of 16 each way, at least),
@@ -267,8 +310,10 @@ export class Post {
     this.dofK = s.dof ? Math.min(1, this.dofK + step) : Math.max(0, this.dofK - step);
     this.glowK = s.bloomMips > 0 ? Math.min(1, this.glowK + step) : Math.max(0, this.glowK - step);
     const dofK = this.dofK * this.dofK * (3 - 2 * this.dofK), glowK = this.glowK * this.glowK * (3 - 2 * this.glowK);
+    if (this.freed) this.restore();
     r.setRenderTarget(this.main);
     r.render(scene, camera);
+    this.slim(this.main);
     const w = this.size.x, h = this.size.y;
     const u = this.last.uniforms;
     u.tMain.value = this.main.texture;

@@ -360,7 +360,13 @@ export function lightsEngine(canvas: Canvas, eachFrame: (run: (now: number) => v
     }
     if (onAt === 0) onAt = now;
     const on = Math.min(1, Math.max(0, (now - onAt - AFTER) / SPREAD));
-    if (state.strength <= 0.004) { clear(); last = 0; return; }   // nothing to see: at rest until told otherwise
+    if (state.strength <= 0.004) {
+      // Nothing to see: at rest until told otherwise, and the canvas's pixels let go (a whole screen's worth at the
+      // screen's own density, kept twice over), drawn at full size again when the lights come back.
+      clear(); last = 0;
+      if (canvas.width > 1) { canvas.width = 1; canvas.height = 1; }
+      return;
+    }
     if (rateOver > 0) {
       // (Eased between the two paces: slowing to rest, and picking up again.)
       const u = Math.min(1, (now - rateAt) / rateOver);
