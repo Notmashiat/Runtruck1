@@ -18,9 +18,9 @@ export function useLiveModule(want: boolean): LiveModule | null {
     let alive = true;
     const go = () => { loadLive().then((m) => { if (alive) setMod(m); }).catch(() => undefined); };
     if (want) { go(); return () => { alive = false; }; }
-    // Not wanted yet: fetched when the page is quiet all the same, but not while the opening's logo draws itself
-    // nor while the bar and the headline come in after it (heroCoupling.ts: those are the one thing the page does
-    // then, so that they never stutter): once the reader starts to scroll, or three seconds on.
+    // Not wanted yet: fetched when the page is quiet all the same, but not while the opening's logo draws itself,
+    // the bar and the headline come in after it, or the world and then its lights come in (each takes its turn,
+    // so that none of them stutters): once the reader starts to scroll, or a few seconds after the lights.
     let idle = 0, later = 0;
     const soon = () => {
       window.removeEventListener('scroll', soon);
@@ -33,7 +33,7 @@ export function useLiveModule(want: boolean): LiveModule | null {
     void after('intro: logo whole').then(() => {
       if (!alive) return;
       window.addEventListener('scroll', soon, { passive: true });
-      later = window.setTimeout(soon, 3000);
+      void after('world: lights on', 20000).then(() => { if (alive) later = window.setTimeout(soon, 2500); });
     });
     return () => {
       alive = false;

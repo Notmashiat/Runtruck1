@@ -1090,6 +1090,10 @@ export const RELEASES: Release[] = [
         id: 'landing-far-lighter', kind: 'Updated', section: 'Website', title: 'Away from your truck’s road, the world is drawn more simply (live for every company)',
         details: 'Your truck, the road, and everything beside it are drawn as before. Further off (the woods, the hills, the far side of town) things no longer cast shadows from the sun, though the ground at their foot is still shaded, and the trees there are made more simply. Every frame now asks about half as much of the graphics card as it did before this round of work began.',
       },
+      {
+        id: 'landing-in-turns', kind: 'Updated', section: 'Website', title: 'The website comes in one thing at a time (live for every company)',
+        details: 'As the website opens, each part now takes its turn instead of several at once: the logo draws itself, then the bar and the headline come in, then the world fades in on its own, then the light on its roads spreads once the world is all the way in, and the live screens of How it works load a few seconds after that (or as soon as you start to scroll).',
+      },
     ],
   },
 ];

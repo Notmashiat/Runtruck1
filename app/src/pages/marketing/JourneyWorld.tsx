@@ -281,7 +281,16 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
     return { open, then };
   });
   useEffect(() => { if (shown) opened.open(); }, [shown, opened]);
-  useEffect(() => { shownNow.current = shown && ready; if (ready) moment('world: ready'); if (shown && ready) { moment('world: shown'); lightsOn.current?.(); } }, [shown, ready]);
+  // (The world comes in first, on its own; the light on the roads once it is all the way in (the cover's fade,
+  // 1.2 s: landing.css), so the two never load the graphics card at once.)
+  useEffect(() => {
+    shownNow.current = shown && ready;
+    if (ready) moment('world: ready');
+    if (!(shown && ready)) return undefined;
+    moment('world: shown');
+    const t = window.setTimeout(() => { moment('world: lights on'); lightsOn.current?.(); }, 1250);
+    return () => window.clearTimeout(t);
+  }, [shown, ready]);
   // Go to a stop from a control: the page's scroll is put in the middle of that stop's stretch, and the scene
   // follows it there as it follows any scroll. A stop far away is cut to, not driven to.
   const goTo = useCallback((to: number) => {
