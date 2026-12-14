@@ -1092,7 +1092,7 @@ export const RELEASES: Release[] = [
       },
       {
         id: 'landing-in-turns', kind: 'Updated', section: 'Website', title: 'The website comes in one thing at a time (live for every company)',
-        details: 'As the website opens, each part now takes its turn instead of several at once: the logo draws itself, then the bar and the headline come in, then the world fades in on its own, then the light on its roads spreads once the world is all the way in, and the live screens of How it works load a few seconds after that (or as soon as you start to scroll).',
+        details: 'As the website opens, each part now takes its turn instead of several at once: the logo draws itself, then the bar and the headline come in, then the light on the roads spreads out over the plain page, then the world fades in beneath it, and the live screens of How it works load a few seconds after that (or as soon as you start to scroll).',
       },
     ],
   },

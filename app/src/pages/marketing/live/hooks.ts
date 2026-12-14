@@ -19,8 +19,8 @@ export function useLiveModule(want: boolean): LiveModule | null {
     const go = () => { loadLive().then((m) => { if (alive) setMod(m); }).catch(() => undefined); };
     if (want) { go(); return () => { alive = false; }; }
     // Not wanted yet: fetched when the page is quiet all the same, but not while the opening's logo draws itself,
-    // the bar and the headline come in after it, or the world and then its lights come in (each takes its turn,
-    // so that none of them stutters): once the reader starts to scroll, or a few seconds after the lights.
+    // the bar and the headline come in after it, or the light on the roads and then the world come in (each takes
+    // its turn, so that none of them stutters): once the reader starts to scroll, or a few seconds after the world.
     let idle = 0, later = 0;
     const soon = () => {
       window.removeEventListener('scroll', soon);
@@ -33,7 +33,7 @@ export function useLiveModule(want: boolean): LiveModule | null {
     void after('intro: logo whole').then(() => {
       if (!alive) return;
       window.addEventListener('scroll', soon, { passive: true });
-      void after('world: lights on', 20000).then(() => { if (alive) later = window.setTimeout(soon, 2500); });
+      void after('world: shown', 20000).then(() => { if (alive) later = window.setTimeout(soon, 2500); });
     });
     return () => {
       alive = false;
