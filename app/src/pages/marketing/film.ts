@@ -9,9 +9,11 @@
 // and then the journey with the page asked for a steadily rising moment; the pictures are put together as a
 // video, one for the day and one for the night, for a wide window and for a phone (public/film/; lab/film).
 //
-// Played by seeking: the picture shown is chosen from where the page is (through the opening, how far it is
-// scrolled; along the journey, the moment it asks for), eased so that a scroll's steps do not jolt it, and the
-// video is asked for that picture, one request at a time.
+// Played as the page is scrolled: the picture to show is chosen from where the page is (through the opening, how
+// far it is scrolled; along the journey, the moment it asks for), eased so that a scroll's steps do not jolt it.
+// Scrolled on, the video plays forward to it, as fast as it must to get there in a moment: playing is what a
+// video does smoothly, a picture every time the screen shows one. Scrolled back, or a long way at once, it is
+// sought (each seek a moment's work for the browser, so one at a time, the last asked for meanwhile next).
 
 export type FilmKind = 'desk' | 'phone';
 
@@ -61,7 +63,7 @@ export function filmFit(d: FilmData, w: number, h: number, near: number) {
   return Math.max(near / d.near, w / d.w, h / d.h);
 }
 
-interface Reel { el: HTMLVideoElement; dark: boolean; asked: number; shown: number; next: number; seeking: boolean; loaded: boolean }
+interface Reel { el: HTMLVideoElement; dark: boolean; asked: number; shown: number; next: number; seeking: boolean; loaded: boolean; playing: boolean; noPlay: boolean }
 
 export interface Film {
   readonly kind: FilmKind;
@@ -81,6 +83,8 @@ export interface Film {
 const EASE = 12;          // how quickly the picture follows the page (a spring's rate, a second)
 const LEAP = 90;          // pictures: further than this, it goes straight there
 const SYNC_AFTER = 400;   // ms with the page still before the other theme's film is brought to the same picture
+const PLAY_MAX = 45;      // pictures ahead: as far as it plays to (further, it seeks)
+const PLAY_IN = 0.15;     // seconds it plays to get there in, at up to 8 times its speed
 
 export function makeFilm(host: HTMLElement, kind: FilmKind, dark: boolean, opts: { base?: string; onShown: () => void; onFail: () => void }): Film {
   const base = opts.base ?? '/film/';
@@ -103,7 +107,22 @@ export function makeFilm(host: HTMLElement, kind: FilmKind, dark: boolean, opts:
     el.preload = 'none';
     el.style.visibility = 'hidden';
     host.append(el);
-    const r: Reel = { el, dark: isDark, asked: -1, shown: -1, next: -1, seeking: false, loaded: false };
+    const r: Reel = { el, dark: isDark, asked: -1, shown: -1, next: -1, seeking: false, loaded: false, playing: false, noPlay: false };
+    el.addEventListener('pause', () => { r.playing = false; });
+    // (As it plays, the picture shown is each one the screen shows, as the browser says; where it cannot say, where
+    // the video is, read each frame: drive.)
+    if ('requestVideoFrameCallback' in el) {
+      const each = (_now: number, meta: VideoFrameCallbackMetadata) => {
+        if (gone) return;
+        if (r.playing && data) {
+          r.shown = Math.max(0, Math.min(data.frames.length - 1, Math.floor(meta.mediaTime * data.fps + 0.01)));
+          if (r === active) show();
+          opts.onShown();
+        }
+        el.requestVideoFrameCallback(each);
+      };
+      el.requestVideoFrameCallback(each);
+    }
     el.addEventListener('loadedmetadata', () => { r.loaded = true; if (r.next >= 0) seek(r, r.next); });
     el.addEventListener('seeked', () => {
       r.seeking = false;
@@ -133,9 +152,38 @@ export function makeFilm(host: HTMLElement, kind: FilmKind, dark: boolean, opts:
   function seek(r: Reel, i: number) {
     r.next = i;
     if (!r.loaded || r.seeking || i === r.asked || !data) return;
+    if (r.playing) { r.el.pause(); r.playing = false; }
     r.asked = i;
     r.seeking = true;
     r.el.currentTime = (i + 0.5) / data.fps;
+  }
+  // (Asked for a picture as the page moves: played forward to, a little way on; otherwise sought.)
+  const timed = typeof HTMLVideoElement !== 'undefined' && 'requestVideoFrameCallback' in HTMLVideoElement.prototype;
+  function drive(r: Reel, i: number) {
+    if (!data || !r.loaded || r.seeking || r.noPlay) { seek(r, i); return; }
+    const last = data.frames.length - 1;
+    const at = r.el.currentTime * data.fps - 0.5, ahead = i - at;
+    if (ahead > 0.75 && ahead < PLAY_MAX) {
+      r.next = i;
+      const rate = Math.min(8, Math.max(0.25, ahead / (data.fps * PLAY_IN)));
+      if (Math.abs(r.el.playbackRate - rate) > 0.05 * rate) r.el.playbackRate = rate;
+      if (!r.playing) {
+        r.playing = true;
+        // (Where it may not play by itself, as on a phone saving power: sought, from then on.)
+        r.el.play().catch(() => { r.playing = false; r.noPlay = true; r.asked = -1; seek(r, r.next); });
+      }
+      if (!timed) { r.shown = Math.max(0, Math.min(last, Math.floor(r.el.currentTime * data.fps))); if (r === active) show(); }
+      return;
+    }
+    if (r.playing) {
+      r.el.pause();
+      r.playing = false;
+      // (Where it stopped; a picture or two past where it was going is left as it is, not sought back to.)
+      const here = Math.max(0, Math.min(last, Math.round(at)));
+      r.shown = here;
+      r.asked = i < here && here - i <= 2 ? i : here;
+    }
+    seek(r, i);
   }
   // (The active film is the one seen, once it has a picture; until then the other, if it has one.)
   function show() {
@@ -177,7 +225,7 @@ export function makeFilm(host: HTMLElement, kind: FilmKind, dark: boolean, opts:
       const i = Math.max(0, Math.min(data.frames.length - 1, Math.round(pos)));
       const now = performance.now();
       if (i !== active.next) still = now;
-      seek(active, i);
+      drive(active, i);
       // The other theme's film, once this one has all come: brought to the same picture while the page is still,
       // so that a change of theme shows the same moment at once.
       const other = active === light ? night : light;
@@ -202,6 +250,7 @@ export function makeFilm(host: HTMLElement, kind: FilmKind, dark: boolean, opts:
     theme(isDark) {
       const next = isDark ? night : light;
       if (next === active) return;
+      if (active.playing) active.el.pause();
       active = next;
       load(active);
       if (pos >= 0 && data) seek(active, Math.max(0, Math.min(data.frames.length - 1, Math.round(pos))));
@@ -209,7 +258,7 @@ export function makeFilm(host: HTMLElement, kind: FilmKind, dark: boolean, opts:
     },
     dispose() {
       gone = true;
-      for (const r of [light, night]) { r.el.removeAttribute('src'); r.el.load(); r.el.remove(); }
+      for (const r of [light, night]) { r.el.pause(); r.el.removeAttribute('src'); r.el.load(); r.el.remove(); }
     },
   };
 }
