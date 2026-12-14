@@ -3,6 +3,7 @@
 // browser, and what "Try it" does.
 import { useEffect, useState, useSyncExternalStore, type KeyboardEvent, type RefObject } from 'react';
 import { cardName } from '../../../lib/card';
+import { after } from '../../../lib/marks';
 import { useOutOfTabOrder } from './tabOrder';
 
 type LiveModule = typeof import('./LiveApp');
@@ -17,12 +18,27 @@ export function useLiveModule(want: boolean): LiveModule | null {
     let alive = true;
     const go = () => { loadLive().then((m) => { if (alive) setMod(m); }).catch(() => undefined); };
     if (want) { go(); return () => { alive = false; }; }
-    // Not wanted yet: fetched when the page is quiet all the same.
-    const idle = typeof window.requestIdleCallback === 'function'
-      ? window.requestIdleCallback(go, { timeout: 6000 })
-      : window.setTimeout(go, 3500);
+    // Not wanted yet: fetched when the page is quiet all the same, but not while the opening's logo draws itself
+    // nor while the bar and the headline come in after it (heroCoupling.ts: those are the one thing the page does
+    // then, so that they never stutter): once the reader starts to scroll, or three seconds on.
+    let idle = 0, later = 0;
+    const soon = () => {
+      window.removeEventListener('scroll', soon);
+      window.clearTimeout(later);
+      if (!alive || idle) return;
+      idle = typeof window.requestIdleCallback === 'function'
+        ? window.requestIdleCallback(go, { timeout: 4000 })
+        : window.setTimeout(go, 500);
+    };
+    void after('intro: logo whole').then(() => {
+      if (!alive) return;
+      window.addEventListener('scroll', soon, { passive: true });
+      later = window.setTimeout(soon, 3000);
+    });
     return () => {
       alive = false;
+      window.removeEventListener('scroll', soon);
+      window.clearTimeout(later);
       if (typeof window.cancelIdleCallback === 'function') window.cancelIdleCallback(idle);
       else window.clearTimeout(idle);
     };

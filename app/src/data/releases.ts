@@ -1082,6 +1082,10 @@ export const RELEASES: Release[] = [
         id: 'landing-scroll-smooth', kind: 'Fixed', section: 'Website', title: 'Scrolling the website no longer stalls on laptops (live for every company)',
         details: 'The opening’s logo, and the journey through How it works, asked the browser where things were on the page at every step of a scroll, just after moving things, so the browser laid out the whole page again each time: on a busy laptop, a large part of every frame. They now keep where things are and read it again only when the page changes size. On a laptop whose graphics are built in, the world starts at its lightest level while it is dimmed behind the opening, judges after about a second instead of two and a half, steps up there if the laptop keeps up, and once you scroll into the journey only steps down, never up (a step up there made its picture again mid-drive, a stall you could see).',
       },
+      {
+        id: 'landing-intro-smooth', kind: 'Fixed', section: 'Website', title: 'The opening logo draws itself smoothly (live for every company)',
+        details: 'While the logo’s chevrons and name drew themselves, the page was also laying out and building the 3D world and loading the live screens of How it works, and on a slower computer the logo stuttered. The logo, and the bar and headline coming in after it, are now the only thing the page does then: the world is built just after, and the live screens load once you start to scroll or a few seconds on. The world fades in a moment later than before.',
+      },
     ],
   },
 ];

@@ -18,11 +18,27 @@ export function measured(name: string, from: number) {
   }
 }
 
-// A moment (performance.mark).
+// A moment (performance.mark); and what waits for one (`after`).
+const waiting = new Map<string, (() => void)[]>();
+const passed = new Set<string>();
 export function moment(name: string) {
   try {
     performance.mark(name);
   } catch {
     // (As above.)
   }
+  passed.add(name);
+  for (const go of waiting.get(name) ?? []) go();
+  waiting.delete(name);
+}
+
+// Settled once the moment has come (at once if it has), or after `most` ms whatever happens.
+export function after(name: string, most = 8000): Promise<void> {
+  if (passed.has(name)) return Promise.resolve();
+  return new Promise((go) => {
+    const list = waiting.get(name) ?? [];
+    list.push(go);
+    waiting.set(name, list);
+    if (typeof window !== 'undefined') window.setTimeout(go, most);
+  });
 }

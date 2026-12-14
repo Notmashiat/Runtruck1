@@ -467,9 +467,15 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
       if (!changing) wake();
     });
     aside.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
-    // The world, laid out a little at a time (miniature.ts: worldSteps), between the frames of the logo's intro;
-    // then built in 3D.
+    // The world, laid out a little at a time (miniature.ts: worldSteps), then built in 3D: from the moment the
+    // opening's logo is whole. (While it draws itself it is the one thing the page does: laid out and built
+    // between its frames, in pieces that a slow laptop could not keep small, the world made it stutter.)
     void (async () => {
+      await intro;
+      // (And not while the bar and the headline come in after it, 0.9 s: landing.css, hm-nav-in. Unless the reader
+      // is already on the way down to the world.)
+      if (!waiting()) await new Promise((go) => window.setTimeout(go, 950));
+      if (gone) return;
       const laying = performance.now(), work = slices(waiting), steps = worldSteps();
       for (let r = steps.next(); ; r = steps.next()) {
         if (r.done) { world = r.value; break; }
