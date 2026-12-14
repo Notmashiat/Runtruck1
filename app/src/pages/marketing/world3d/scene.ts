@@ -28,12 +28,13 @@ import {
   RGBAFormat, RGFormat, Scene, ShaderChunk, ShapeUtils, UnsignedByteType, Vector2, Vector3, Vector4, WebGLRenderer, WebGLRenderTarget,
   type Material, type Side, type Texture,
 } from 'three';
-import { DECK, RAIL_Y, SIGNAL_JUNCTIONS, thinnedOnLean, type Box, type Heading, type Patch, type Tag, type World } from '../miniature';
+import { DECK, LOOP, RAIL_Y, SIGNAL_JUNCTIONS, thinnedOnLean, type Box, type Heading, type Patch, type Tag, type World } from '../miniature';
 import { bakeCorners, heights } from './ao';
 import { measured } from '../../../lib/marks';
 import type { Slices } from '../../../lib/slices';
 import { dress, dressFlat, openEdges, type Stamp } from './dressing';
 import { Shapes, THIN } from './geometry';
+import { farTrees } from './models/nature';
 import { createLife, type Life } from './life';
 import { DRAWERS } from './models';
 import { plain } from './models/common';
@@ -1209,11 +1210,26 @@ ${sh.fragmentShader}`
       if (b.tag && lean && thinnedOnLean(b.tag)) continue;
       if (b.tag) { const list = things.get(b.tag); if (list) list.push(b); else things.set(b.tag, [b]); } else loose.push(b);
     }
-    const tiles = new Map<string, { built: Shapes; wild: Shapes }>();
+    // Near your truck's road (within NEAR of the loop: the road, what stands beside it, the towns it runs through)
+    // the world is drawn as it is; further off, in tiles of its own, it casts no shadow on the sun's map (its ground
+    // is still shaded at its foot, the ground map: dressing.ts) and its trees are lighter still (nature.ts:
+    // farTrees). Most of what the graphics card drew, twice a frame, was out there.
+    const NEAR = 45;
+    const fromLoop = (x: number, y: number) => {
+      let d = Infinity;
+      for (let i = 0; i < LOOP.length; i++) {
+        const a = LOOP[i], b = LOOP[(i + 1) % LOOP.length], dx = b.x - a.x, dy = b.y - a.y;
+        const u = Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy || 1)));
+        d = Math.min(d, Math.hypot(x - a.x - u * dx, y - a.y - u * dy));
+      }
+      return d;
+    };
+    const tiles = new Map<string, { built: Shapes; wild: Shapes; far: boolean }>();
     const tileOf = (x: number, y: number) => {
-      const key = `${Math.floor(x / TILE)}|${Math.floor(y / TILE)}`;
+      const far = fromLoop(x, y) > NEAR;
+      const key = `${Math.floor(x / TILE)}|${Math.floor(y / TILE)}|${far ? 'f' : 'n'}`;
       let t = tiles.get(key);
-      if (!t) { t = { built: new Shapes(), wild: new Shapes() }; tiles.set(key, t); }
+      if (!t) { t = { built: new Shapes(), wild: new Shapes(), far }; tiles.set(key, t); }
       return t;
     };
     const glows = new Shapes();
@@ -1224,7 +1240,9 @@ ${sh.fragmentShader}`
       const out = boxes[0].nature ? t.wild : t.built;
       const from = out.size;
       // (A drawer with a great deal to do does it in steps, each a moment of its own.)
-      const steps = draw?.(tag, boxes, out);
+      farTrees(t.far);
+      let steps;
+      try { steps = draw?.(tag, boxes, out); } finally { farTrees(false); }
       if (steps) await stepped(steps);
       if (!draw) boxes.forEach((b) => (b.mat === 'beam' ? plain(b, glows, 0) : plain(b, out)));
       life.grown(tag, out, from);
@@ -1322,7 +1340,8 @@ ${sh.fragmentShader}`
         mesh.customDepthMaterial = isWild ? wildDepth : builtDepth;
         bakeCorners(mesh.geometry, hf, isWild);
         keptByCard(mesh.geometry);
-        mesh.castShadow = true;
+        mesh.castShadow = !t.far;
+        mesh.userData.casts = !t.far;
         mesh.receiveShadow = true;
         statics.add(mesh);
         if (isWild) {
@@ -1772,7 +1791,7 @@ ${sh.fragmentShader}`
     groundShared.uNature.value = k;
     const through = k < 0.999;
     if (wild.transparent !== through) { wild.transparent = through; wild.needsUpdate = true; }
-    for (const m of natureMeshes) { m.visible = k > 0.001; m.castShadow = k > 0.02; }
+    for (const m of natureMeshes) { m.visible = k > 0.001; m.castShadow = m.userData.casts !== false && k > 0.02; }
     for (const m of natureFirst) m.visible = through && k > 0.001;
   };
 
@@ -1840,7 +1859,7 @@ ${sh.fragmentShader}`
     // (And nature's shadow, which is drawn only once nature has begun to come in, maybe well into the page:
     // compileAsync makes no shadow programs, so one frame is drawn here with nature casting, under the same light
     // as every frame after the first, and its program is made now.)
-    for (const m of natureMeshes) { m.visible = true; m.castShadow = true; }
+    for (const m of natureMeshes) { m.visible = true; m.castShadow = m.userData.casts !== false; }
     const casting = performance.now();
     await shadowPrograms();
     measured('3D: the shadow\'s programs', casting);
@@ -1849,7 +1868,7 @@ ${sh.fragmentShader}`
     const shadows = performance.now();
     renderer.render(scene, camera);
     measured('3D: a frame for the shadows', shadows);
-    for (const m of natureMeshes) { m.visible = natureNow > 0.001; m.castShadow = natureNow > 0.02; }
+    for (const m of natureMeshes) { m.visible = natureNow > 0.001; m.castShadow = m.userData.casts !== false && natureNow > 0.02; }
     const passes = performance.now();
     post.compile();
     measured('3D: the picture\'s passes', passes);

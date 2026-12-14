@@ -1086,6 +1086,10 @@ export const RELEASES: Release[] = [
         id: 'landing-intro-smooth', kind: 'Fixed', section: 'Website', title: 'The opening logo draws itself smoothly (live for every company)',
         details: 'While the logo’s chevrons and name drew themselves, the page was also laying out and building the 3D world and loading the live screens of How it works, and on a slower computer the logo stuttered. The logo, and the bar and headline coming in after it, are now the only thing the page does then: the world is built just after, and the live screens load once you start to scroll or a few seconds on. The world fades in a moment later than before.',
       },
+      {
+        id: 'landing-far-lighter', kind: 'Updated', section: 'Website', title: 'Away from your truck’s road, the world is drawn more simply (live for every company)',
+        details: 'Your truck, the road, and everything beside it are drawn as before. Further off (the woods, the hills, the far side of town) things no longer cast shadows from the sun, though the ground at their foot is still shaded, and the trees there are made more simply. Every frame now asks about half as much of the graphics card as it did before this round of work began.',
+      },
     ],
   },
 ];

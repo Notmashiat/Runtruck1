@@ -212,7 +212,7 @@ class Mesher {
 // A trunk: from a little under the ground (so it stands in it on a slope too), flaring out at its roots, tapering
 // up to `top` where it is lost in the crown. (Radius `r` at breast height; part 0.)
 function trunk(m: Mesher, r: number, top: number, sides = TRUNK_SIDES) {
-  sides = Math.min(sides, TRUNK_SIDES);
+  sides = Math.min(sides, far ? 4 : TRUNK_SIDES);
   const prof: [number, number, number][] = [[r * 1.7, -0.7, -0.3], [r * 1.55, 0, -0.25], [r * 1.12, 0.35, -0.1], [r, 0.9, 0], [r * 0.62, top, 0.1]];
   m.lathe(P(0, 0, 0), prof.length, sides, (i, u) => {
     const [rr, y, t] = prof[i];
@@ -247,7 +247,7 @@ function cluster(rand: () => number, y: number, core: number, n: number, out: nu
 type Kind = 'oak' | 'maple' | 'poplar' | 'birch' | 'bush' | 'orchard' | 'spruce' | 'pine' | 'stone' | 'fruit';
 function make(kind: Kind, rand: () => number, seed: number): BufferGeometry {
   const m = new Mesher();
-  const crown = CROWN;
+  const crown = far ? 1 : CROWN;
   const ends = (lobes: Lobes, k: number) => lobes.slice(1, 1 + k).map(([c]) => c.clone().multiplyScalar(0.62).setY(c.y - 0.2));
   if (kind === 'oak') {
     const lobes = cluster(rand, 4.7, 1.75, 5, 1.45, 1.15, 0.55, 1.0);
@@ -294,7 +294,7 @@ function make(kind: Kind, rand: () => number, seed: number): BufferGeometry {
     // A spruce is skirted nearly to the ground; a pine stands on a taller bare trunk with fewer, rounder skirts.
     const spruce = kind === 'spruce';
     // (Each bough three corners round the hem, its tip, and its sides, so the hem is a soft scallop, not a saw.)
-    const tiers = spruce ? 4 : 3, boughs = 6, sides = boughs * SKIRT_SIDES;
+    const tiers = spruce ? 4 : 3, boughs = 6, sides = boughs * (far ? 1 : SKIRT_SIDES);
     const foot = spruce ? 1.0 : 2.9, height = spruce ? 9.8 : 9.2;
     trunk(m, spruce ? 0.24 : 0.27, height - 1.2, 6);
     for (let i = 0; i < tiers; i++) {
@@ -329,8 +329,13 @@ const kit = new Map<Kind, BufferGeometry[]>();
 // half of everything the graphics card drew, twice a frame with their shadows, and a laptop could not keep up.
 // The light still reads each crown's clumps from its normals, which are the surface's own.)
 const CROWN = 2, TRUNK_SIDES = 5, SKIRT_SIDES = 2;
+// Away from your truck's road (scene.ts: far), lighter still: a crown a ball of 42 corners, a trunk four-sided, a
+// conifer's skirts six-sided, one corner a bough. Seen from further off and never close up.
+let far = false;
+const farKit = new Map<Kind, BufferGeometry[]>();
+export function farTrees(on: boolean) { far = on; }
 function shapesOf(kind: Kind): BufferGeometry[] {
-  const made = kit;
+  const made = far ? farKit : kit;
   let list = made.get(kind);
   if (!list) {
     const base = [...kind].reduce((a, c) => a * 31 + c.charCodeAt(0), 7);
