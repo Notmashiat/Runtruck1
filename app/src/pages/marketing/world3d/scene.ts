@@ -31,6 +31,7 @@ import {
 import { DECK, LOOP, RAIL_Y, SIGNAL_JUNCTIONS, thinnedOnLean, type Box, type Heading, type Patch, type Tag, type World } from '../miniature';
 import { bakeCorners, heights } from './ao';
 import { measured } from '../../../lib/marks';
+import { canvasPixels } from './pixels';
 import type { Slices } from '../../../lib/slices';
 import { dress, dressFlat, openEdges, type Stamp } from './dressing';
 import { Shapes, THIN } from './geometry';
@@ -59,9 +60,9 @@ import { SIGNAL_STOP } from './traffic';
 // draws every other one, which is not a slow frame.)
 export interface View3D { tx: number; ty: number; z: number; w: number; h: number; ox: number; oy: number; dpr: number; seconds?: number; covered?: boolean; moving?: boolean; every?: number }
 
-// The canvas's own pixels for `css` CSS pixels at the drawing's ratio (the page sizes the canvas on the screen by
-// the same rule, so that each pixel drawn is a whole block of the screen's).
-export const canvasPixels = (css: number, ratio: number) => Math.max(1, Math.round(css * ratio));
+// The canvas's own pixels for `css` CSS pixels at the drawing's ratio: pixels.ts (kept apart, so that the page can
+// size the canvas without fetching the 3D code).
+export { canvasPixels };
 
 export interface Mover {
   // Where it is: on the ground at (x, y), facing `heading` (or `yaw`, radians, 0 facing +x and turning toward
