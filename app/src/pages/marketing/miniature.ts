@@ -2027,7 +2027,7 @@ export function* worldSteps(whole = false): Generator<void, World, void> {
   flats.push({ kind: 'flood', points: ring(360, -136, 10, 20) });
 
   yield;
-  // The fair: the big top, a carousel, stalls, food trucks, and a balloon going up.
+  // The fair: the big top, a carousel, stalls and food trucks.
   ground2('pasture', 552, -176, 160, 124);
   add(...tagged({ kind: 'bigtop', x: 596, y: -150, w: 44, d: 44 }, [B(596, -150, 0, 44, 44, 7, 'wine'), B(602, -144, 7, 32, 32, 5, 'white'), B(608, -138, 12, 20, 20, 4, 'wine'), B(614, -132, 16, 8, 8, 3, 'white'), B(617.5, -128.5, 19, 1, 1, 5, 'dark'), B(618, -128.4, 22.4, 3.4, 0.4, 1.6, 'glass')]));
   const carousel: Tag = { kind: 'carousel', x: 574, y: -88 };
@@ -2035,7 +2035,7 @@ export function* worldSteps(whole = false): Generator<void, World, void> {
   [[568, -94, 'white'], [578, -94, 'pallet'], [568, -84, 'pallet'], [578, -84, 'white']].forEach(([x, y, c]) => add(...tagged(carousel, [B(x as number, y as number, 1, 1.6, 2.6, 1.6, c as Mat)])));
   add(...tagged({ kind: 'marquee', x: 660, y: -150, w: 14, mat: 'wine' }, [B(660, -150, 0, 14, 14, 4, 'glass'), B(662, -148, 4, 10, 10, 3, 'white'), B(665, -145, 7, 4, 4, 2, 'glass')]), ...tagged({ kind: 'marquee', x: 684, y: -124, w: 12, mat: 'sun' }, [B(684, -124, 0, 12, 12, 4, 'sun'), B(686, -122, 4, 8, 8, 3, 'white'), B(688.5, -119.5, 7, 3, 3, 2, 'sun')]));
   add(...placed(van('glass'), 652, -70, 'x', 'van'), ...placed(van('wine'), 672, -66, 'x', 'van'), ...tagged({ kind: 'stall', x: 630, y: -76, w: 8, d: 5, mat: 'pallet' }, [B(630, -76, 0, 8, 5, 3, 'pallet', 'white')]), ...tagged({ kind: 'stall', x: 612, y: -74, w: 6, d: 5, mat: 'wine' }, [B(612, -74, 0, 6, 5, 3, 'wine', 'white')]));
-  add(...tagged({ kind: 'balloon', x: 702, y: -159 }, [B(700.5, -160.5, 18, 3, 3, 2, 'pallet'), B(697, -164, 24, 10, 10, 6, 'wine'), B(695.5, -165.5, 30, 13, 13, 7, 'glass'), B(697, -164, 37, 10, 10, 4, 'wine'), B(699, -162, 41, 6, 6, 2, 'glass')]));
+  // (The balloon going up from the fair is gone, to lighten the page.)
 
   yield;
   // The drive-in: tonight's film on the screen, a field of cars watching.
@@ -2058,15 +2058,13 @@ export function* worldSteps(whole = false): Generator<void, World, void> {
   add(...tagged(mast, [B(917, -245, 48, 4, 4, 1, 'lamp')]));
 
   yield;
-  // West: a farm, with its elevator, barn, water tower and cows; a quarry further up.
+  // West: a farm, with its elevator, barn and water tower; a quarry further up.
   ground2('pasture', -150, 410, 140, 110);
   for (let i = 0; i < 4; i++) add(...tagged({ kind: 'silo', x: -58 + i * 10, y: 556 }, [B(-58 + i * 10, 556, 0, 8, 8, 24, 'white', 'roof')]));
   add(...tagged({ kind: 'elevator', x: -60, y: 544, w: 42, d: 10, h: 30 }, [B(-60, 544, 0, 42, 10, 30, 'white', 'roof')]), ...tagged({ kind: 'shed', x: -74, y: 560 }, [B(-74, 560, 0, 12, 4, 3, 'dark')]), ...tagged({ kind: 'barn', x: -108, y: 470, w: 22, d: 16, h: 9, s: 1 }, [B(-108, 470, 0, 22, 16, 9, 'pallet'), B(-109, 469, 9, 24, 18, 3, 'dark'), B(-98, 486, 0, 6, 0.4, 6, 'white')]));
   add(...house(-70, 478, 4, { bare: true, look: 0 }).boxes, ...tagged({ kind: 'watertower', x: -19, y: 529, h: 12 }, [B(-24, 524, 0, 1, 1, 12, 'dark'), B(-15, 524, 0, 1, 1, 12, 'dark'), B(-24, 533, 0, 1, 1, 12, 'dark'), B(-15, 533, 0, 1, 1, 12, 'dark'), B(-26, 522, 12, 14, 14, 7, 'white', 'roof')]));
-  for (let i = 0; i < 11; i++) {
-    const x = -140 + rand2() * 118, y = 416 + rand2() * 46, along = rand2() < 0.5, c = pick(['white', 'dark', 'pallet'] as Mat[]);
-    add(...tagged({ kind: 'cow', x: x + (along ? 1.5 : 0.7), y: y + (along ? 0.7 : 1.5), heading: along ? 'x' : 'y', mat: c }, [B(x, y, 0.6, along ? 3 : 1.4, along ? 1.4 : 3, 1.3, c), B(x + (along ? 2.8 : 0.3), y + (along ? 0.3 : 2.8), 1, 0.9, 0.9, 1.1, c)]));
-  }
+  // (The cows are gone, to lighten the page; their numbers are still drawn, so that all after them is where it was.)
+  for (let i = 0; i < 11; i++) { rand2(); rand2(); rand2(); pick(['white', 'dark', 'pallet'] as Mat[]); }
   // (The quarry is a pit: the ground has a hole over it, a little inside its rim, and its drawer builds it down
   // from the plain's level. Its box is only its ground, kept clear.)
   add(...tagged({ kind: 'quarry', x: -110, y: 262, w: 96, d: 124 }, [B(-110, 262, 0, 96, 124, 0.1, 'roof')]));

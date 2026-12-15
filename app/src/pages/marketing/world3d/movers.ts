@@ -32,7 +32,6 @@ interface Wheel { m: Mover; x: number; y: number; r: number; side: number }
 interface Ride { pitch: number; roll: number; pull: number; side: number; quick: number; damp: number; brake: number }
 const RIG_RIDE: Ride = { pitch: 0.038, roll: 0.044, pull: 260, side: 420, quick: 9, damp: 0.42, brake: 14 };
 const BOX_RIDE: Ride = { pitch: 0.024, roll: 0.05, pull: 260, side: 420, quick: 6.5, damp: 0.36, brake: 14 };
-const CAR_RIDE: Ride = { pitch: 0.035, roll: 0.05, pull: 40, side: 30, quick: 11, damp: 0.5, brake: 3 };
 // (A wheel is never shown turning more than this in a second, radians: quicker than that its holes would seem to
 // stand still or run backwards from one frame to the next; up to it, it rolls exactly as far as it goes. And never
 // more than SPIN_STEP in one frame, however long the frame.)
@@ -270,12 +269,8 @@ export function makeMovers(w3: World3D, world: World): Movers {
     },
     show(on) { cab.show(on); box.show(on); rigShown = on; for (const d of doors) d.show(on && doorsOpen > 0); },
   };
-  // The traffic: on a phone its wheels stand on its bodies, and do not roll.
-  const lean = w3.quality === 'lean';
-  const cars = TRAFFIC.map((v) => {
-    const kind = `traffic${v.model}`;
-    return new Vehicle(w3, ROLLING[kind], kind === 'traffic3' ? BOX_RIDE : CAR_RIDE, sky, lean ? VEHICLES[kind] : undefined);
-  });
+  // The traffic: none now (only your truck is on the roads, to lighten the page); the fleet stays, empty.
+  const cars: Vehicle[] = [];
   const fleet: Fleet = {
     drive(i, x, y, yaw, lift, pitch, dt, seconds) {
       // (A bend within a second or so on its timetable.)

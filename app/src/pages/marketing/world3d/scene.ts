@@ -22,10 +22,10 @@
 // unevenness. A cloud is no geometry at all, only its shadow, worked out where it falls (one sample of a small
 // texture per cloud). How much of this a frame asks for is the quality governor's (quality.ts).
 import {
-  AdditiveBlending, BackSide, BufferAttribute, BufferGeometry, Color, DataTexture, DepthFormat, DepthTexture, DirectionalLight, DoubleSide, FrontSide, Group, InstancedMesh,
+  AdditiveBlending, BackSide, BufferAttribute, BufferGeometry, Color, DataTexture, DepthFormat, DepthTexture, DirectionalLight, DoubleSide, FrontSide, Frustum, Group, InstancedMesh,
   HemisphereLight, LessEqualCompare, LinearFilter, NearestFilter, UnsignedIntType, LinearSRGBColorSpace, Matrix4, Mesh, MeshBasicMaterial, MeshDepthMaterial, MeshStandardMaterial,
   NoToneMapping, Object3D, OrthographicCamera, PCFShadowMap, RedFormat, RepeatWrapping,
-  RGBAFormat, RGFormat, Scene, ShaderChunk, ShapeUtils, UnsignedByteType, Vector2, Vector3, Vector4, WebGLRenderer, WebGLRenderTarget,
+  RGBAFormat, RGFormat, Scene, ShaderChunk, ShapeUtils, Sphere, UnsignedByteType, Vector2, Vector3, Vector4, WebGLRenderer, WebGLRenderTarget,
   type Material, type Side, type Texture,
 } from 'three';
 import { DECK, LOOP, RAIL_Y, SIGNAL_JUNCTIONS, thinnedOnLean, type Box, type Heading, type Patch, type Tag, type World } from '../miniature';
@@ -1552,6 +1552,8 @@ ${sh.fragmentShader}`
   // same program), see setNature.)
   const fading: MeshStandardMaterial[] = [wild];
   const cloudMovers: { g: Group; size: number; height: number; opacity: () => number }[] = [];
+  const sight = new Frustum(), viewOf = new Matrix4(), ball = new Sphere();
+  const inSight = (x: number, y: number, z: number, r: number) => { ball.center.set(x, y, z); ball.radius = r; return sight.intersectsSphere(ball); };
   const mover = (spec: MoverSpec): Mover => {
     const g = new Group();
     const mat = surface(1, spec.see ? 'see' : 'mover');
@@ -2070,7 +2072,11 @@ ${sh.fragmentShader}`
     // everything else.)
     waterTime(view.seconds ?? performance.now() / 1000);
     signals(view.seconds ?? performance.now() / 1000);
-    life.update(view.seconds ?? performance.now() / 1000);
+    // (What the camera sees, for the figures: those out of it are not drawn. The camera only ever turns once, at
+    // the start; its frame changes each time.)
+    viewOf.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    sight.setFromProjectionMatrix(viewOf);
+    life.update(view.seconds ?? performance.now() / 1000, inSight);
     if (!sun.shadow.map) away(false);
     governor.begin();
     post.render(scene, camera);

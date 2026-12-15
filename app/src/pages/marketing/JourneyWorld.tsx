@@ -10,8 +10,8 @@ import { inkIsUp, inkPrelude } from '../../lib/inkTransition';
 import { prefersReducedMotion, progressOf } from '../../lib/scrollFx';
 import {
   ASIDE_AT, CLOUDS, COUPLE_AT, CRUISE, FERRIES, FORKLIFTS, FREIGHT, HITCH, JOB_LEAVES, JOB_STANDS, LEG_SECONDS, LOAD_JOBS, OUR_LANE, PALLETS, PLACES,
-  RAIL_Y, ROUTE_LENGTH, STOPS, STOP_AT, TAKES_OVER, TRAFFIC, TRAFFIC_AXLES, WALKERS, alongInto, cloudAt,
-  aboardAt, cameraAt, deckPose, farShare, forkLoadAt, iso, journeyAt, leastScale, legAt, loaderInto, momentOf, rigPaceAt, shareOf, shuttleInto, standsAt, stopAt, tagOf, tripsAt, trainAt, worldFrame, worldSteps,
+  RAIL_Y, ROUTE_LENGTH, STOPS, STOP_AT, TAKES_OVER, WALKERS, alongInto, cloudAt,
+  aboardAt, cameraAt, farShare, forkLoadAt, iso, journeyAt, leastScale, legAt, loaderInto, momentOf, rigPaceAt, shareOf, shuttleInto, standsAt, stopAt, tagOf, tripsAt, trainAt, worldFrame, worldSteps,
   type JobAt, type LoaderPose, type Moment, type Place, type Pt, type Shuttling, type World,
 } from './miniature';
 import { makeRoadLights, type RoadLights } from './roadLights';
@@ -21,7 +21,6 @@ import { LiveScreens } from './live/LiveScreens';
 import type { Movers } from './world3d/movers';
 import { createDocks } from './world3d/docks';
 import { Exhaust, poseRig, rigPose } from './world3d/rig';
-import { Traffic } from './world3d/traffic';
 import { canvasPixels, type View3D, type World3D } from './world3d/scene';
 
 // How it works, on the landing page: one load's round trip, told as a
@@ -411,7 +410,6 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
           exhaust = new Exhaust(made.smoke);
           made.nature(e.wild < 0 ? 1 : e.wild);
           mv.rig.show(true);
-          carShown.fill(-1);
           trainShown = -1;
           // (The world is shown once every program it can need is made, so none is made while it moves; or
           // after a while anyway.)
@@ -705,9 +703,8 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
       if (cam) { cam.w = w; cam.h = h; cam.fx = lay.fx; cam.fy = lay.fy; cam.near = lay.near; cam.far = lay.far; cam.asked = [fit.near, fit.far]; cam.ui = ui; }
     };
 
-    // Things that come and go (the traffic out of sight at its ends, the train) only ever do so off the screen:
-    // one that should go while it is in sight stays until it is out of it.
-    const carShown = TRAFFIC.map(() => -1);
+    // Things that come and go (the train) only ever do so off the screen: one that should go while it is in sight
+    // stays until it is out of it. (There is no traffic on the roads now, to lighten the page: only your truck.)
     let trainShown = -1;
     const PAD = 90;
     const offScreen = (x: number, y: number) => {
@@ -715,9 +712,8 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
       return px < -PAD || px > view.w + PAD || py < -PAD - 60 || py > view.h + PAD;
     };
     // (Kept between frames, so that nothing is made anew each one.)
-    // (Your rig where it is, and where it is about to be either way, for the traffic to keep out of its way.)
-    const pose = rigPose(), rigs = [pose, rigPose(), rigPose(), rigPose(), rigPose()];
-    const traffic = new Traffic();
+    // (Your rig where it is.)
+    const pose = rigPose();
     // (Each load job's forklift: how far through its script it is, in seconds; and whether to put it where the
     // scroll has it at once.)
     const jobs = { pickup: { t: 0, snap: true }, drop: { t: 0, snap: true } };
@@ -734,7 +730,6 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
     const aboardOf = (mo: Moment) => Math.round(PALLETS * (mo.unloaded > 0 || mo.lift?.at === 'drop' || jobs.drop.t > 0 ? 1 - moved('drop') : moved('pickup')));
     const lifter: LoaderPose = { x: 0, y: 0, yaw: 0 }, stackAt = new Float64Array(15);
     const walk: Shuttling = { x: 0, y: 0, yaw: 0, face: 0, out: true, speed: 0, walked: 0 };
-    const tilt = { lift: 0, pitch: 0 };
     const roadPt = { x: 0, y: 0 };
     let tick60 = 0;
 
@@ -1091,7 +1086,6 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
           e.forced = null;
         }
         loaderInto(at, js.t, lifter, stackAt);
-        traffic.obstacle(at === 'pickup' ? 0 : 1, true, lifter.x, lifter.y, lifter.yaw, -1.7, 4.9, 1.75);
         if (!mv) continue;
         mv.loaders[at].place(lifter.x, lifter.y, lifter.yaw);
         mv.loaders[at].part('load', false);
@@ -1135,34 +1129,7 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
       if (mv) {
         const m3 = mv;
         // (Where the journey is, for what happens at its steps: world3d/story.ts.)
-        if (w3) w3.life.story(e.u, rigs[0].tractor.x, rigs[0].tractor.y, rigs[0].tractor.yaw);
-        // (Each where its timetable has it, unless your rig, about to move either way, or one held up ahead
-        // of it, is in its way: then it waits.)
-        // (Standing, with the page still where it stopped, it cannot set off: then only where it is counts.)
-        const parked = e.v === 0 && Math.abs(e.want - e.u) < 1 && !e.cut;
-        if (!parked) {
-          const on = 9 + Math.max(0, e.v) * 0.5, back = 9 + Math.max(0, -e.v) * 0.5;
-          for (let k = 1; k < rigs.length; k++) {
-            const f = k <= 2 ? (on * k) / 2 : (-back * (k - 2)) / 2;
-            // (A trailer hooked up goes with it, and sweeps the inside of a bend as it will then.)
-            poseRig(OUR_LANE, m.tractor + f, m.coupled ? m.trailer + f : m.trailer, m.coupled, rigs[k]);
-          }
-        }
-        traffic.step(c, e.lively ? dt : 0, rigs, parked);
-        TRAFFIC.forEach((_, i) => {
-          const drive = traffic.at[i];
-          const car = m3.cars[i];
-          // (Over the level crossing it rides up and over the deck on its wheels.)
-          const axles = TRAFFIC_AXLES[TRAFFIC[i].model];
-          deckPose(drive.x, drive.y, drive.yaw, axles[0], axles[1], tilt);
-          m3.fleet.drive(i, drive.x, drive.y, drive.yaw, tilt.lift, tilt.pitch, e.lively ? dt : 0, c);
-          // (Out on the road or waiting out of sight: changed only where it cannot be seen.)
-          if (drive.shown !== carShown[i] && (carShown[i] < 0 || offScreen(drive.x, drive.y))) {
-            carShown[i] = drive.shown;
-            car.fade(1);
-            m3.fleet.show(i, drive.shown > 0);
-          }
-        });
+        if (w3) w3.life.story(e.u, pose.tractor.x, pose.tractor.y, pose.tractor.yaw);
         FORKLIFTS.forEach((sh, i) => {
           shuttleInto(sh, c, walk);
           // Facing the trailer on the way out, reversing back for the next.

@@ -57,11 +57,11 @@ export function person(): Rigged {
   const r = new Rigged();
   for (const side of [1, -1]) {
     const y0 = side > 0 ? 0.07 : -0.43, leg = side > 0 ? JOINT.legL : JOINT.legR, arm = side > 0 ? JOINT.armL : JOINT.armR;
-    r.part(leg, 0, HIP, SLOT.b, (s) => s.box(-0.19, y0, 0.14, 0.38, 0.36, 1.54, 'dark', 0.1));
+    r.part(leg, 0, HIP, SLOT.b, (s) => s.box(-0.19, y0, 0.14, 0.38, 0.36, 1.54, 'dark'));
     r.part(leg, 0, HIP, SLOT.own, (s) => s.box(-0.2, y0 - 0.01, 0, 0.52, 0.38, 0.2, 'rubber'));
     const ay = side > 0 ? 0.46 : -0.72;
-    r.part(arm, 0, SHOULDER, SLOT.a, (s) => s.box(-0.14, ay, 1.78, 0.28, 0.26, 1.08, 'white', 0.1));
-    r.part(arm, 0, SHOULDER, SLOT.own, (s) => s.blob(0.01, ay + 0.13, 1.7, 0.15, 0.14, 0.18, 'skin', 0));
+    r.part(arm, 0, SHOULDER, SLOT.a, (s) => s.box(-0.14, ay, 1.78, 0.28, 0.26, 1.08, 'white'));
+    r.part(arm, 0, SHOULDER, SLOT.own, (s) => s.box(-0.13, ay + 0.01, 1.54, 0.28, 0.26, 0.24, 'skin'));
   }
   r.part(JOINT.none, 0, 0, SLOT.a, (s) => s.box(-0.3, -0.46, 1.56, 0.6, 0.92, 1.32, 'white', 0.17));
   r.part(JOINT.none, 0, 0, SLOT.band, (s) => {
@@ -69,13 +69,13 @@ export function person(): Rigged {
     s.box(-0.31, -0.445, 2.32, 0.62, 0.89, 0.1, 'white');
   });
   r.part(JOINT.none, 0, 0, SLOT.own, (s) => {
-    s.cylinder(0, 0, 2.82, 0.14, 0.2, 'skin', 0.14, 6);
+    s.cylinder(0, 0, 2.82, 0.14, 0.2, 'skin', 0.14, 5);
     s.blob(0.02, 0, 3.26, 0.33, 0.32, 0.36, 'skin', 1);
   });
-  r.part(JOINT.none, 0, 0, SLOT.d, (s) => s.blob(-0.08, 0, 3.34, 0.33, 0.34, 0.32, 'dark', 1));
+  r.part(JOINT.none, 0, 0, SLOT.d, (s) => s.blob(-0.08, 0, 3.34, 0.33, 0.34, 0.32, 'dark', 0));
   r.part(JOINT.hat, 0, 3.4, SLOT.c, (s) => {
-    s.cylinder(0, 0, 3.4, 0.36, 0.3, 'white', 0.22, 10);
-    s.cylinder(0.1, 0, 3.39, 0.4, 0.05, 'white', 0.4, 10);
+    s.cylinder(0, 0, 3.4, 0.36, 0.3, 'white', 0.22, 7);
+    s.cylinder(0.1, 0, 3.39, 0.4, 0.05, 'white', 0.4, 7);
   });
   return r;
 }

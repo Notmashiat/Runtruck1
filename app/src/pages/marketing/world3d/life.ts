@@ -2,7 +2,7 @@
 // in pairs and talk, wave a truck back; forklifts that fetch a pallet, lift it, carry it and set it down; the
 // port's cranes working a container between the ship and the quay; the container depot across the road from
 // your yard, where a gantry crane on rails loads and unloads the yard tractors that come round to it through a
-// gate whose barrier lifts for them; birds crossing high; and the wind in the trees and the flags.
+// gate whose barrier lifts for them; and the wind in the trees and the flags. (Only what is in the camera's view is drawn: show.)
 //
 // Nothing here is rebuilt as it moves. Each kind of figure is one small model drawn many times (instancing),
 // its limbs, forks and wheels moved in the vertex shader by a few numbers per instance (models/figures.ts);
@@ -18,7 +18,7 @@ import {
 import { DEPOT, LOADER_FORKS, LOOP, type JobAt, type Tag, type World } from '../miniature';
 import type { Shapes } from './geometry';
 import {
-  FORKS_FROM, JOINT, Rigged, SLOT, TRAILER_BOX, WHEEL_FRONT, WHEEL_REAR, YARD_WHEEL, barrier, bird, forklift, palletLoad, person,
+  FORKS_FROM, JOINT, Rigged, SLOT, TRAILER_BOX, WHEEL_FRONT, WHEEL_REAR, YARD_WHEEL, barrier, forklift, palletLoad, person,
   yardTractor, yardTrailer,
 } from './models/figures';
 import { CRANE, CRANE_BOX, DEPOT_BOX, GANTRY, SPREADER, craneBox, craneSpreader, craneTrolley, depotBox } from './models/port';
@@ -28,7 +28,6 @@ import type { Mover } from './scene';
 import { createAmbient } from './ambient';
 import { createNightFx } from './nightfx';
 import { createStory, type Story } from './story';
-import { createRounds } from './rounds';
 
 export interface LifeHost {
   scene: Scene;
@@ -54,7 +53,9 @@ export interface Life {
   forklift(at: JobAt): Mover;
   // What the page still places but life now moves itself (the yard's forklifts, the walkers): nothing.
   idle: Mover;
-  update(seconds: number): void;
+  // `seen`: whether a sphere about (x, y, z) in the scene (three's axes: y up) of radius r is in the camera's view;
+  // the figures out of it are not drawn at all, nor their shadows.
+  update(seconds: number, seen?: (x: number, y: number, z: number, r: number) => boolean): void;
   // Where the journey is (the page's moment, miniature.ts), for what happens at its steps (story.ts).
   story: Story['at'];
   dispose(): void;
@@ -524,20 +525,49 @@ export async function createLife(host: LifeHost): Promise<Life> {
   };
   const figureMat = puppet();
   // One kind of figure, drawn `count` times.
-  const cast = (model: Rigged, count: number) => {
+  // Each is placed, posed and dressed in arrays of its own (`m`, `pose`, `look`); each frame only those in the
+  // camera's view (with `reach` to spare, for their shadows) are copied to the front of what the graphics card
+  // draws, and only they are drawn (see show): one off the screen costs nothing, its shadow included.
+  const casts: { mesh: InstancedMesh; m: Float32Array; pose: Float32Array; look: Float32Array; count: number; reach: number }[] = [];
+  const cast = (model: Rigged, count: number, reach = 10) => {
     const mesh = new InstancedMesh(model.geometry(count), figureMat, count);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     mesh.customDepthMaterial = puppetDepth;
     mesh.frustumCulled = false;
     mesh.instanceMatrix.array.fill(0);
+    mesh.count = 0;
     scene.add(mesh);
+    const own = { mesh, m: new Float32Array(count * 16), pose: new Float32Array(count * 4), look: new Float32Array(count * 4), count, reach };
+    casts.push(own);
     return {
       mesh,
-      m: mesh.instanceMatrix.array as Float32Array,
-      pose: mesh.geometry.getAttribute('aPose') as BufferAttribute,
-      look: mesh.geometry.getAttribute('aLook') as BufferAttribute,
+      m: own.m,
+      pose: { array: own.pose, needsUpdate: false },
+      look: { array: own.look, needsUpdate: false },
     };
+  };
+  // (Those in view, to the front; a figure not placed, its matrix all nought, is never drawn.)
+  const show = (seen?: (x: number, y: number, z: number, r: number) => boolean) => {
+    for (const c of casts) {
+      const gm = c.mesh.instanceMatrix.array as Float32Array;
+      const gp = c.mesh.geometry.getAttribute('aPose') as BufferAttribute, gl = c.mesh.geometry.getAttribute('aLook') as BufferAttribute;
+      const pa = gp.array as Float32Array, la = gl.array as Float32Array;
+      let n = 0;
+      for (let i = 0; i < c.count; i++) {
+        const o = i * 16;
+        if (c.m[o + 15] === 0) continue;
+        if (seen && !seen(c.m[o + 12], c.m[o + 13], c.m[o + 14], c.reach)) continue;
+        gm.set(c.m.subarray(o, o + 16), n * 16);
+        pa.set(c.pose.subarray(i * 4, i * 4 + 4), n * 4);
+        la.set(c.look.subarray(i * 4, i * 4 + 4), n * 4);
+        n++;
+      }
+      c.mesh.count = n;
+      c.mesh.instanceMatrix.needsUpdate = true;
+      gp.needsUpdate = true;
+      gl.needsUpdate = true;
+    }
   };
   type Cast = ReturnType<typeof cast>;
   // An instance where it is: at (x, y), `z` up, facing yaw, scaled.
@@ -672,20 +702,6 @@ export async function createLife(host: LifeHost): Promise<Life> {
   };
 
   await breathe();
-  // — the rounds: the farm, the park's joggers and dog walker, the mail van, the drone (rounds.ts) —
-  const rounds = await createRounds({
-    scene, lean, put, posed, dressed, cast,
-    shades: (count) => {
-      const mesh = new InstancedMesh(shadeGeometry(), shadeMat, count);
-      mesh.frustumCulled = false;
-      mesh.renderOrder = 1;
-      mesh.instanceMatrix.array.fill(0);
-      scene.add(mesh);
-      return { m: mesh.instanceMatrix.array as Float32Array, done: () => { mesh.instanceMatrix.needsUpdate = true; } };
-    },
-  }, breathe);
-
-  await breathe();
   // — forklifts —
   const yards = (lean ? YARDS.slice(0, 2) : YARDS).map((y) => ({ ...yardOf(y.spots, y.off), paint: y.paint }));
   const N_LIFTS = 2 + yards.length;
@@ -767,52 +783,17 @@ export async function createLife(host: LifeHost): Promise<Life> {
   });
   const idle: Mover = { place() {}, fade() {}, show() {}, part() {}, scale() {}, spin() {} };
 
-  await breathe();
-  // — birds —
-  const flocks = lean ? [] : FLOCKS;
-  const N_BIRDS = flocks.reduce((n, f) => n + f.n, 0);
-  const birds = N_BIRDS ? cast(bird(), N_BIRDS) : null;
-  if (birds) {
-    let i = 0;
-    for (const f of flocks) for (let k = 0; k < f.n; k++) dressed(birds, i++, f.gull ? 'white' : 'dark', f.gull ? 'white' : 'rubber');
-    birds.look.needsUpdate = true;
-    birds.mesh.receiveShadow = false;
-  }
-  const moveBirds = (t: number) => {
-    if (!birds) return;
-    let i = 0;
-    for (const f of flocks) {
-      // (Round an oval at a steady angle's pace: near enough a steady speed for a flock.)
-      const round = TAU * Math.sqrt((f.rx * f.rx + f.ry * f.ry) / 2), w = (f.pace / round) * TAU;
-      for (let k = 0; k < f.n; k++, i++) {
-        // Each keeps its own place in the flock (a loose V), drifting a little, and beats in its own time,
-        // gliding now and then.
-        const row = Math.ceil(k / 2), side = k % 2 ? 1 : -1;
-        const a = (t + f.off) * w - row * (3.4 / f.rx) + 0.01 * Math.sin(t * 0.7 + k);
-        const out = 1 + (side * row * 2.6 + 1.2 * Math.sin(t * 0.31 + k * 2.1)) / f.rx;
-        const x = f.cx + Math.cos(a) * f.rx * out, y = f.cy + Math.sin(a) * f.ry * out;
-        const yaw = Math.atan2(Math.cos(a) * f.ry, -Math.sin(a) * f.rx);
-        const z = f.z + 1.6 * Math.sin(t * 0.23 + k * 1.3) + row * 0.5;
-        const glide = smooth((Math.sin(t * 0.37 + k * 1.9 + f.off) - 0.45) * 3);
-        const beat = Math.sin(t * (f.gull ? 7.5 : 10) + k * 2.4);
-        put(birds.m, i, x, y, z + 0.12 * beat * (1 - glide), yaw, f.gull ? 1.15 : 0.9);
-        posed(birds, i, (1 - glide) * (0.1 + 0.62 * beat) + glide * 0.16, 0, 0, 0);
-      }
-    }
-    birds.mesh.instanceMatrix.needsUpdate = true;
-    birds.pose.needsUpdate = true;
-  };
 
   await breathe();
   // — the port's cranes —
   const craneJob = craneJobs(host.world);
   const rigged = (draw: (s: Shapes) => void, slot: number = SLOT.own) => new Rigged().part(JOINT.none, 0, 0, slot, draw);
   const working = craneJob.filter((j) => j.steps.length);
-  const trolleys = craneJob.length ? cast(rigged((s) => craneTrolley(s)), craneJob.length) : null;
+  const trolleys = craneJob.length ? cast(rigged((s) => craneTrolley(s)), craneJob.length, 40) : null;
   // (One more spreader, and four more ropes, for the depot's gantry: below.)
-  const spreaders = cast(rigged(craneSpreader), craneJob.length + 1);
-  const ropes = cast(rigged((s) => s.cylinder(0, 0, 0, 1, 1, 'dark', 1, 5)), craneJob.length * 4 + 4);
-  const boxes = working.length ? cast(rigged(craneBox, SLOT.a), working.length * 2) : null;
+  const spreaders = cast(rigged(craneSpreader), craneJob.length + 1, 40);
+  const ropes = cast(rigged((s) => s.cylinder(0, 0, 0, 1, 1, 'dark', 1, 5)), craneJob.length * 4 + 4, 40);
+  const boxes = working.length ? cast(rigged(craneBox, SLOT.a), working.length * 2, 40) : null;
   const BOX_PAINT: MaterialName[] = ['container2', 'container1', 'container4', 'container3'];
   if (boxes) { for (let i = 0; i < working.length * 2; i++) dressed(boxes, i, BOX_PAINT[i % BOX_PAINT.length]); boxes.look.needsUpdate = true; }
   const moveCranes = (t: number) => {
@@ -859,68 +840,12 @@ export async function createLife(host: LifeHost): Promise<Life> {
     if (boxes) boxes.mesh.instanceMatrix.needsUpdate = true;
   };
 
-  await breathe();
-  // — the park: rowing boats on the pond, and a kite over the lawn —
-  // Two rowing boats go slowly round the pond (miniature.ts: the park's pond, about (400, 410)), each surging
-  // forward with its rower's stroke and easing between strokes, rocking a little; on the lawn east of it a child
-  // flies a kite in the brand's coral and mint, high downwind on its string, ducking and climbing in the gusts.
-  const rowboat = rigged((o) => {
-    o.box(-1.7, -0.6, 0, 3.4, 1.2, 0.45, { top: 'deck', side: 'white' }, 0.25);
-    o.box(1.4, -0.32, 0.05, 0.6, 0.64, 0.38, 'white', 0.2);
-    o.box(-1.75, -0.62, 0.3, 3.5, 1.24, 0.1, 'wine');
-    // The rower on the middle thwart, facing aft, and the oars out over the water either side.
-    o.box(-0.2, -0.3, 0.45, 0.5, 0.6, 0.65, 'sun', 0.12);
-    o.blob(0.05, 0, 1.3, 0.2, 0.2, 0.22, 'skin', 1);
-    for (const sd of [-1, 1]) o.rod([0.3, sd * 0.55, 0.75], [-0.5, sd * 2.0, 0.05], 0.05, 'pallet', 4);
-  });
-  const BOATS = 4, boats2 = lean ? null : cast(rowboat, BOATS);
-  const kiteModel = rigged((o) => {
-    // A diamond across the wind: coral, a mint cross on it, and its tail of bows hanging below.
-    const m = new Matrix4().makeRotationX(Math.PI / 4).premultiply(new Matrix4().makeTranslation(0, 0, 0));
-    o.add(UNIT_BOX, m.clone().multiply(scaleM.makeScale(0.06, 1.7, 1.7)), 'brand');
-    o.add(UNIT_BOX, m.clone().multiply(scaleM.makeScale(0.1, 2.3, 0.14)), 'sun');
-    o.add(UNIT_BOX, m.clone().multiply(scaleM.makeScale(0.1, 0.14, 2.3)), 'sun');
-    for (let k = 0; k < 4; k++) {
-      o.rod([0, 0, -1.2 - k * 0.9], [0, 0.15 * (k % 2 ? 1 : -1), -2.1 - k * 0.9], 0.03, 'dark', 3);
-      o.box(-0.03, -0.22, -2.1 - k * 0.9, 0.06, 0.44, 0.16, k % 2 ? 'sun' : 'brand');
-    }
-  });
-  const kite = lean ? null : cast(kiteModel, 1);
-  const kiteLine = lean ? null : cast(rigged((o) => o.cylinder(0, 0, 0, 1, 1, 'dark', 1, 4)), 1);
-  const FLYER = { x: 496, y: 478 };
-  const movePark = (t: number) => {
-    if (boats2) {
-      for (let i = 0; i < BOATS; i++) {
-        // (A stroke every 2.4 s: a quick surge, then the glide. Two go round one way, two the other, inside them.)
-        const st = t / 2.4 + i * 0.37, surge = (st - Math.floor(st)), u = (t * 0.022 + i * 0.27 + 0.01 * Math.sin(surge * Math.PI * 2)) * TAU;
-        const dir = i % 2 ? -1 : 1, a = dir * u, r = POND.rings[i % 2];
-        const x = POND.x + Math.cos(a) * POND.rx * r, y = POND.y + Math.sin(a) * POND.ry * r;
-        const yaw = Math.atan2(dir * Math.cos(a) * POND.ry, -dir * Math.sin(a) * POND.rx);
-        put(boats2.m, i, x, y, 0.02 + 0.04 * Math.sin(t * 1.7 + i), yaw, 1.3);
-      }
-      boats2.mesh.instanceMatrix.needsUpdate = true;
-    }
-    if (kite && kiteLine) {
-      // Downwind and high, wandering in a slow figure of eight, a gust now and then lifting it.
-      const g = Math.sin(t * 0.37) * 0.5 + Math.sin(t * 0.11 + 1) * 0.5;
-      const sx = Math.sin(t * 0.45) * 6, sz = Math.sin(t * 0.9) * 2.2 + g * 2;
-      const kx = FLYER.x + WIND[0] * 24 - WIND[1] * sx, ky = FLYER.y + WIND[1] * 24 + WIND[0] * sx, kz = 30 + sz;
-      put(kite.m, 0, kx, ky, kz, Math.atan2(WIND[1], WIND[0]) + Math.sin(t * 0.45) * 0.3, 1.7);
-      kite.mesh.instanceMatrix.needsUpdate = true;
-      const hx = FLYER.x + WIND[0] * 0.4, hy = FLYER.y + WIND[1] * 0.4, hz = 1.4, lm = kiteLine.m;
-      lm[0] = 0.035; lm[1] = 0; lm[2] = 0; lm[3] = 0;
-      lm[4] = kx - hx; lm[5] = kz - 1.5 - hz; lm[6] = ky - hy; lm[7] = 0;
-      lm[8] = 0; lm[9] = 0; lm[10] = 0.035; lm[11] = 0;
-      lm[12] = hx; lm[13] = hz; lm[14] = hy; lm[15] = 1;
-      kiteLine.mesh.instanceMatrix.needsUpdate = true;
-    }
-  };
 
   await breathe();
   // — the container depot —
   const depot = depotOf();
   const tractors = cast(yardTractor(), 2), trailers = cast(yardTrailer(), 2), gate = cast(barrier(), 1);
-  const gantryTrolley = cast(rigged((s) => craneTrolley(s, GANTRY.clear, DEPOT.girder, GANTRY.drop)), 1);
+  const gantryTrolley = cast(rigged((s) => craneTrolley(s, GANTRY.clear, DEPOT.girder, GANTRY.drop)), 1, 40);
   const crates = cast(rigged(depotBox, SLOT.a), 2);
   dressed(tractors, 0, 'white'); dressed(tractors, 1, 'sand');
   dressed(crates, 0, 'container2'); dressed(crates, 1, 'container4');
@@ -1042,7 +967,6 @@ export async function createLife(host: LifeHost): Promise<Life> {
     night.build();
     story.build();
     ambient.build();
-    rounds.plant(tileAt);
     for (const f of FLAGS) {
       const out = tileAt(f.x, f.y), h = f.h ?? 11;
       out.cylinder(f.x, f.y, 0, 0.4, 0.5, 'concrete', 0.3, 8);
@@ -1099,27 +1023,26 @@ export async function createLife(host: LifeHost): Promise<Life> {
   return {
     wind, grown, plant, sway, idle,
     forklift: (at) => loader(at === 'pickup' ? 0 : 1),
-    update(seconds) {
-      if (seconds === last) return;
-      last = seconds;
-      windT.value = seconds % 3600;
-      movePeople(seconds);
-      moveLifts(seconds);
-      moveBirds(seconds);
-      moveCranes(seconds);
-      movePark(seconds);
-      moveDepot(seconds);
-      night.update(seconds);
-      story.update(seconds);
-      ambient.update(seconds);
-      rounds.update(seconds);
+    update(seconds, seen) {
+      if (seconds !== last) {
+        last = seconds;
+        windT.value = seconds % 3600;
+        movePeople(seconds);
+        moveLifts(seconds);
+        moveCranes(seconds);
+        moveDepot(seconds);
+        night.update(seconds);
+        story.update(seconds);
+        ambient.update(seconds);
+      }
+      // (Every frame: the camera may have moved while the scene's time stood still.)
+      show(seen);
     },
     story: story.at,
     dispose() {
       night.dispose();
       story.dispose();
       ambient.dispose();
-      rounds.dispose();
       for (const m of owned) m.dispose();
     },
   };

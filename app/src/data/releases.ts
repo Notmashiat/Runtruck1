@@ -1098,6 +1098,10 @@ export const RELEASES: Release[] = [
         id: 'landing-world-still', kind: 'Fixed', section: 'Website', title: 'How it works is never blank while its world loads (live for every company)',
         details: 'The 3D world takes a few seconds to load after the logo. Until now, someone who scrolled straight down saw a plain page there. Now, as soon as the logo is whole, the light on the roads comes on first; a still picture of the world fades in under it a moment later (dimmed behind the opening as the world is, in day or night); and the live world fades in over that when it is ready. Nothing pops in. Scrolling down early also starts the world loading straight away, instead of after a short pause.',
       },
+      {
+        id: 'landing-lighter-life', kind: 'Updated', section: 'Website', title: 'How it works has less moving about, so it runs more lightly (live for every company)',
+        details: 'Your truck is now the only vehicle on the roads: the other traffic is gone. So are the extras that only decorated the world: the farm tractor and the cows, the joggers and the dog walker, the mail van, the drone, the fountain, the hot-air balloons, the kite, the birds and the rowing boats. People, forklifts and the cranes are drawn only while they are on the screen (with their shadows), and each person is made of half as many pieces as before, too small on screen to tell. Your truck, its freight, the forklifts that load it, the train and the ferries are as they were.',
+      },
     ],
   },
 ];
