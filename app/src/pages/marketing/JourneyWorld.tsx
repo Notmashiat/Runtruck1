@@ -183,6 +183,8 @@ const BAR = 72;
 
 // How dark the world is behind the page's opening, when it is laid over the scene (0: as it is; 1: gone).
 const BEHIND = 0.91;
+// ms after the opening's logo is whole (and the light on the roads comes on) before the still of the world fades in.
+const STILL_AFTER = 700;
 
 // `lead`: the page's opening (its hero), laid over the start of the scene instead of standing above it: the
 // world is then already there behind it, faint, and comes forward as the opening scrolls away. Without it the
@@ -285,7 +287,12 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
     return { open, then };
   });
   useEffect(() => { if (shown) opened.open(); }, [shown, opened]);
-  useEffect(() => { shownNow.current = shown && ready; if (ready) moment('world: ready'); if (shown && ready) { moment('world: shown'); lightsOn.current?.(); } }, [shown, ready]);
+  useEffect(() => { shownNow.current = shown && ready; if (ready) moment('world: ready'); if (shown && ready) moment('world: shown'); }, [shown, ready]);
+  // The light on the roads comes first, as soon as the opening's logo is whole: it needs only the roads, and is
+  // drawn over the page's plain paper (above .jw-cover) while the world is still being made. Then a still of the
+  // world fades in under it, and the world itself fades in over that when it is ready (see poster).
+  const lightsDue = useRef(false);
+  useEffect(() => { if (!shown) return; lightsDue.current = true; moment('world: lights on'); lightsOn.current?.(); }, [shown]);
   // Go to a stop from a control: the page's scroll is put in the middle of that stop's stretch, and the scene
   // follows it there as it follows any scroll. A stop far away is cut to, not driven to.
   const goTo = useCallback((to: number) => {
@@ -436,27 +443,37 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
     // While the world is being made, a still picture of it (drawn ahead of time, public/world/) stands in its place
     // under the cover: the start of the journey as it is first seen, from afar behind the opening or close up for
     // a reader already scrolled into the journey, in the page's theme, for a wide window or a phone's. Laid as the
-    // world is (the truck where the page holds it), it is there as soon as the logo is whole, and the world fades in
-    // over it when it is ready. (Fetched from the start, so it is there by then.)
-    let posterOn = false, posterAt = '';
+    // world is (the truck where the page holds it). It fades in a moment after the light on the roads has come on,
+    // and the world fades in over it when it is ready. (Fetched from the start, so it is there by then; a change of
+    // picture, as the reader scrolls on or the theme changes, fades from one to the other: two layers.)
+    let posterOn = false, posterAt = '', stillOn = -1;
+    const stills = [...(cover.current?.querySelectorAll<HTMLElement>('.jw-cover-still') ?? [])];
     const posterOf = (through: number) => {
       const phone = window.innerWidth < window.innerHeight;
       return { url: `/world/${phone ? 'phone' : 'desk'}-${isDark() ? 'dark' : 'light'}-${through > 0.5 ? 'near' : 'far'}.webp`, at: phone ? '50% 53%' : '23% 37.5%' };
     };
     const poster = () => {
-      const el = cover.current;
-      if (!el || !posterOn || shownNow.current) return;
+      if (!posterOn || shownNow.current || stills.length < 2) return;
       const { url, at } = posterOf(lay.before > 0 ? -lay.top / lay.before : 1);
       if (url === posterAt) return;
       posterAt = url;
-      el.style.backgroundImage = `url(${url})`;
-      el.style.backgroundPosition = at;
+      const img = new Image();
+      img.src = url;
+      void img.decode().catch(() => undefined).then(() => {
+        if (gone || posterAt !== url || shownNow.current) return;
+        const next = stillOn === 0 ? 1 : 0;
+        stills[next].style.backgroundImage = `url(${url})`;
+        stills[next].style.backgroundPosition = at;
+        stills[next].classList.add('is-on');
+        stills[1 - next].classList.remove('is-on');
+        stillOn = next;
+      });
     };
     {
       const before = leadBox.current?.offsetHeight ?? 0, top = section.current?.getBoundingClientRect().top ?? 0;
       new Image().src = posterOf(before > 0 ? -top / before : 1).url;
     }
-    void intro.then(() => { if (gone) return; posterOn = true; poster(); });
+    void intro.then(() => { window.setTimeout(() => { if (gone) return; posterOn = true; poster(); }, STILL_AFTER); });
     const themeWatch = new MutationObserver(() => { poke(); poster(); if (w3) { w3.theme(isDark()); mv?.night(isDark()); draw(); } });
     themeWatch.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
     // How far apart the tractor and its trailer start, to say how nearly coupled they are.
@@ -484,7 +501,7 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
     const lights: RoadLights | null = lightsEl.current ? makeRoadLights(lightsEl.current) : null;
     lightsOn.current = lights ? () => { poke(); lights.switchOn(!e.lively); } : null;
     // (Should the world be up already, as when this is set up a second time: switched on as soon as all below is.)
-    if (shownNow.current) queueMicrotask(() => lightsOn.current?.());
+    if (lightsDue.current) queueMicrotask(() => lightsOn.current?.());
     // When a change between day and night is over, everything picks up again.
     let wasChanging = false;
     const aside = new MutationObserver(() => {
@@ -1278,8 +1295,10 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
         <div className="jw-cut" ref={cutEl} aria-hidden="true" />
         {metered && <div className="jw-meter" ref={meter} aria-hidden="true" />}
         <div className="jw-dim" ref={dim} aria-hidden="true" />
+        <div className={`jw-cover${shown && ready ? ' is-gone' : ''}`} ref={cover} aria-hidden="true">
+          <i className="jw-cover-still" /><i className="jw-cover-still" /><i className="jw-cover-dim" ref={coverDim} />
+        </div>
         {lead && <canvas className="jw-lights" ref={lightsEl} aria-hidden="true" />}
-        <div className={`jw-cover${shown && ready ? ' is-gone' : ''}`} ref={cover} aria-hidden="true"><i className="jw-cover-dim" ref={coverDim} /></div>
         <div className="jw-veil jw-veil-top" ref={veilTop} aria-hidden="true" />
         <div className="jw-veil jw-veil-bottom" ref={veilBottom} aria-hidden="true" />
         <div className="jw-ui" ref={ui}>

@@ -1096,7 +1096,7 @@ export const RELEASES: Release[] = [
       },
       {
         id: 'landing-world-still', kind: 'Fixed', section: 'Website', title: 'How it works is never blank while its world loads (live for every company)',
-        details: 'The 3D world takes a few seconds to load after the logo. Until now, someone who scrolled straight down saw a plain page there. A still picture of the world now stands in its place from the moment the logo is whole, dimmed behind the opening as the world is, in day or night, and the live world fades in over it when it is ready. Scrolling down early also starts the world loading straight away, instead of after a short pause.',
+        details: 'The 3D world takes a few seconds to load after the logo. Until now, someone who scrolled straight down saw a plain page there. Now, as soon as the logo is whole, the light on the roads comes on first; a still picture of the world fades in under it a moment later (dimmed behind the opening as the world is, in day or night); and the live world fades in over that when it is ready. Nothing pops in. Scrolling down early also starts the world loading straight away, instead of after a short pause.',
       },
     ],
   },
