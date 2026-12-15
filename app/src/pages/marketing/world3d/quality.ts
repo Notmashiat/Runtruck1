@@ -5,9 +5,12 @@
 // it steps up as readily, after two easy ones; and a step up that turns out too much is taken back and not
 // tried again for a good while (longer each time), so it never see-saws.
 //
-//   ultra   the screen's pixels up to 2 to a CSS pixel, 4 samples a pixel (8 where the picture is small enough),
-//           soft shadows that widen away from what casts them, depth of field, the night's glow at 4 sizes
-//           (where a computer with a graphics card of its own starts)
+//   ultra   up to 1.5 screen pixels a CSS pixel, 4 samples a pixel (8 where the picture is small enough),
+//           plain soft shadows (9 reads), depth of field, the night's glow at 4 sizes
+//           (where a computer with a graphics card of its own starts). (No tier draws at 2 screen pixels a CSS pixel,
+//           or with shadows that widen away from what casts them: those cost some three times as much a frame. On a
+//           2x screen, such as a laptop's Retina screen, every tier draws the world at 1, each of its pixels shown
+//           as 2 by 2 of the screen's (see pixelRatio); the words and screens over it stay at the screen's own.)
 //   high    the same with 4 samples (where any other computer starts)
 //   medium  up to 1.5 screen pixels a CSS pixel (see pixelRatio), 4 samples, plain soft shadows (9 reads), no depth of field,
 //           the glow at 4 sizes (the same glow: only the lean tier has none)
@@ -49,8 +52,8 @@ export interface Tier {
   half?: boolean;         // drawn at most 30 times a second
 }
 export const TIERS: Record<TierName, Tier> = {
-  ultra: { name: 'ultra', dpr: 2, samples: 8, taps: 4, pcss: true, radius: 1, dof: true, bloomMips: 4, map: 2048 },
-  high: { name: 'high', dpr: 2, samples: 4, taps: 4, pcss: true, radius: 1, dof: true, bloomMips: 4, map: 2048 },
+  ultra: { name: 'ultra', dpr: 1.5, samples: 8, taps: 3, pcss: false, radius: 1.4, dof: true, bloomMips: 4, map: 2048 },
+  high: { name: 'high', dpr: 1.5, samples: 4, taps: 3, pcss: false, radius: 1.4, dof: true, bloomMips: 4, map: 2048 },
   medium: { name: 'medium', dpr: 1.5, samples: 4, taps: 3, pcss: false, radius: 1.4, dof: false, bloomMips: 4, map: 2048 },
   lean: { name: 'lean', dpr: 1.5, samples: 2, taps: 3, pcss: false, radius: 1.1, dof: false, bloomMips: 0, map: 1024 },
   light: { name: 'light', dpr: 1.5, samples: 2, taps: 3, pcss: false, radius: 1.1, dof: false, bloomMips: 0, map: 1024, half: true },

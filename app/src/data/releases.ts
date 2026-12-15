@@ -1102,6 +1102,10 @@ export const RELEASES: Release[] = [
         id: 'landing-lighter-life', kind: 'Updated', section: 'Website', title: 'How it works has less moving about, so it runs more lightly (live for every company)',
         details: 'Your truck is now the only vehicle on the roads: the other traffic is gone. So are the extras that only decorated the world: the farm tractor and the cows, the joggers and the dog walker, the mail van, the drone, the fountain, the hot-air balloons, the kite, the birds and the rowing boats. People, forklifts and the cranes are drawn only while they are on the screen (with their shadows), and each person is made of half as many pieces as before, too small on screen to tell. Your truck, its freight, the forklifts that load it, the train and the ferries are as they were.',
       },
+      {
+        id: 'landing-top-quality-lighter', kind: 'Updated', section: 'Website', title: 'How it works asks much less of computers with their own graphics card (live for every company)',
+        details: 'On the best quality, the world was drawn at twice the sharpness on sharp screens (a Retina laptop, a 4K monitor) and with shadows that soften away from what casts them, which together made each frame about three times the work. The world is now drawn at the screen’s ordinary sharpness on every computer, with plain soft shadows, keeping its smooth edges, its depth of field and its glow. On a sharp screen the world looks a little softer; the words, buttons and live screens over it are as sharp as before.',
+      },
     ],
   },
 ];
