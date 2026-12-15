@@ -298,11 +298,6 @@ html:has(.hm) { scroll-padding-top: 96px; scrollbar-color: var(--hm-doc-muted) v
    hair, so that it shows exactly as many of the screen's pixels as it has pixels. As tall as the screen is with its address bar gone (lvh): on a
    phone, the bar sliding in and out as the page scrolls never changes its size (the stage clips it). */
 .jw-gl { position: absolute; left: -1px; top: -1px; width: calc(100% + 2px); height: calc(100vh + 2px); height: calc(100lvh + 2px); display: block; transform-origin: 0 0; will-change: transform; }
-/* The world as a film (film.ts): sized to the window it was drawn for and laid over this one by a transform; its
-   two reels (day and night) one over the other, the one not shown hidden. */
-.jw-film { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; pointer-events: none; }
-.jw-film[hidden] { display: none; }
-.jw-film video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; display: block; pointer-events: none; }
 .jw-places { position: absolute; left: 0; top: 0; width: 0; height: 0; }
 
 /* Light is see-through: no outline, or its edge would be twice as bright. */

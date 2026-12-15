@@ -1094,10 +1094,6 @@ export const RELEASES: Release[] = [
         id: 'landing-fast-scroll', kind: 'Fixed', section: 'Website', title: 'Scrolling fast through How it works keeps the world in view (live for every company)',
         details: 'Scrolled quickly, the world used to fade to the page’s colour and stay blank until the scrolling slowed. It now keeps up with the page: the truck is wherever the page is, its loading done as it passes, so you always see where you are. A jump in one go (the End key, a link) no longer leaves it blank either.',
       },
-      {
-        id: 'landing-film', kind: 'Updated', section: 'Website', title: 'How it works plays as a film you scroll through (live for every company)',
-        details: 'The miniature world in How it works is no longer drawn in 3D on your computer. It was drawn ahead of time, a picture for every step of the scroll, at the best quality, and plays as you scroll: forward as you read on, back as you scroll up, and still when you stop. Your laptop or phone only plays a video, so it no longer works hard or gets warm, and the page no longer downloads the 3D code at all. The opening logo, the light on the roads, the place names, your truck’s label and the live Kyngpyn screens are as they were, laid over the film where it shows each thing. There is a film for day and one for night, and one for wide screens and one for phones. A browser that cannot play the film gets the world drawn live, as before.',
-      },
     ],
   },
 ];

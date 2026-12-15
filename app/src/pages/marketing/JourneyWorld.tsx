@@ -15,7 +15,6 @@ import {
   type JobAt, type LoaderPose, type Moment, type Place, type Pt, type Shuttling, type World,
 } from './miniature';
 import { makeRoadLights, type RoadLights } from './roadLights';
-import { makeFilm, type Film } from './film';
 import { measured, moment, phase } from '../../lib/marks';
 import { slices } from '../../lib/slices';
 import { LiveScreens } from './live/LiveScreens';
@@ -23,8 +22,7 @@ import type { Movers } from './world3d/movers';
 import { createDocks } from './world3d/docks';
 import { Exhaust, poseRig, rigPose } from './world3d/rig';
 import { Traffic } from './world3d/traffic';
-import { canvasPixels } from './world3d/pixels';
-import type { View3D, World3D } from './world3d/scene';
+import { canvasPixels, type View3D, type World3D } from './world3d/scene';
 
 // How it works, on the landing page: one load's round trip, told as a
 // living miniature world. It opens on your office and yard with a line on
@@ -202,7 +200,6 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
   const tag = useRef<HTMLSpanElement>(null);
   // The world, drawn in 3D (world3d/).
   const gl = useRef<HTMLCanvasElement>(null);
-  const filmHost = useRef<HTMLDivElement>(null);
   const places = useRef<HTMLDivElement>(null);
   const ui = useRef<HTMLDivElement>(null);
   const leadBox = useRef<HTMLDivElement>(null);
@@ -363,47 +360,6 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
     // (Nothing is drawn until every program the world needs is made: see build.)
     let stale = true, drawnClock = -1, firstDraw = true, drawable = false, lightAt = 0;
     const isDark = () => document.documentElement.dataset.theme === 'dark';
-    // (?capture: the scene is moved on one fixed step at a time, when a recording script asks, and each picture
-    // drawn is handed to it with where the camera was: how the scroll-driven film of the world is made,
-    // lab/film. Never on the page as people see it.)
-    const capture = new URLSearchParams(window.location.search).has('capture')
-      ? { step: 1 / 30, pending: null as null | ((r: unknown) => void), snap: document.createElement('canvas') }
-      : null;
-    if (capture) {
-      (window as unknown as { __jwCapture: (want?: number, settle?: boolean) => Promise<unknown> }).__jwCapture = (want?: number, settle = false) => new Promise((done) => {
-        if (want !== undefined) engine.current.want = want;
-        // (Settled: the camera put where it is going at once, its zoom and where it holds the truck: the opening's
-        // pictures, each where its scroll has it.)
-        if (settle) { engine.current.zl = NaN; engine.current.fx = -1; }
-        capture.pending = done;
-        poke();
-      });
-    }
-    // The world as a film, played as the page is scrolled (film.ts), unless the page is asked for the world drawn
-    // live (?live; and when the film is being made). Until the logo is whole nothing of it is fetched. Should the
-    // film not play here, the world is drawn live after all.
-    const params = new URLSearchParams(window.location.search);
-    let filmOn = !capture && !params.has('live') && !!filmHost.current, filmGo = false;
-    let film: Film | null = null, readyOnce = false, ended = false;
-    const failFilm = () => {
-      if (!filmOn) return;
-      filmOn = false;
-      film?.dispose();
-      film = null;
-      if (filmHost.current) filmHost.current.hidden = true;
-      if (gl.current) gl.current.style.visibility = '';
-      void liveWorld();
-    };
-    if (filmOn) {
-      if (gl.current) gl.current.style.visibility = 'hidden';
-      void intro.then(() => {
-        if (ended) return;
-        filmGo = true;
-        poke();
-        // (Nothing at all come of it a good while later, not even what the film is: it cannot be played here.)
-        window.setTimeout(() => { if (filmOn && film && !film.frame() && film.waiting()) failFilm(); }, 15000);
-      });
-    }
     const draw = () => {
       if (!w3 || !glView.w || !drawable) return;
       glView.seconds = 1000 + e.clock;
@@ -475,7 +431,7 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
     glCanvas?.addEventListener('webglcontextrestored', build);
     // Day and night: the world is drawn in the new colours at once, in the same moment the page changes (so the
     // ink's picture of the page as it was, and the page under it, are each in their own theme throughout).
-    const themeWatch = new MutationObserver(() => { poke(); film?.theme(isDark()); if (w3) { w3.theme(isDark()); mv?.night(isDark()); draw(); } });
+    const themeWatch = new MutationObserver(() => { poke(); if (w3) { w3.theme(isDark()); mv?.night(isDark()); draw(); } });
     themeWatch.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
     // How far apart the tractor and its trailer start, to say how nearly coupled they are.
     const apart = journeyAt(0).tractor - journeyAt(0).trailer - HITCH;
@@ -516,7 +472,7 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
     // The world, laid out a little at a time (miniature.ts: worldSteps), then built in 3D: from the moment the
     // opening's logo is whole. (While it draws itself it is the one thing the page does: laid out and built
     // between its frames, in pieces that a slow laptop could not keep small, the world made it stutter.)
-    const liveWorld = async () => {
+    void (async () => {
       await intro;
       // (And not while the bar and the headline come in after it, 0.9 s: landing.css, hm-nav-in. Unless the reader
       // is already on the way down to the world.)
@@ -530,8 +486,7 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
       }
       measured('world: layout', laying);
       build();
-    };
-    if (!filmOn) void liveWorld();
+    })();
     // Asked for a change of theme, the scene comes to rest first and says how long that takes; the ink waits
     // that long. (If no change then comes, it picks up again by itself.) The light on the roads never stops: it
     // keeps its own time on its own thread, through the ink and after it.
@@ -593,7 +548,7 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
     // The page's layout, read only when it can have changed (its size, the scroll, a new step's words coming
     // in), and always before anything is written in a frame, so that the browser never has to lay the page out
     // again in the middle of one.
-    const lay = { side: window.innerWidth > window.innerHeight, w: 0, h: 0, glW: 0, glH: 0, fx: 0, fy: 0, near: e.z, far: e.z, ui: 1, glide: 5, top: 0, bottom: 0, before: 0, tall: 1, fresh: true, until: 0 };
+    const lay = { w: 0, h: 0, glW: 0, glH: 0, fx: 0, fy: 0, near: e.z, far: e.z, ui: 1, glide: 5, top: 0, bottom: 0, before: 0, tall: 1, fresh: true, until: 0 };
     // The places' pins: each one's box on the board (read with the layout), and what covers the scene where a pin
     // would be cut (the card and the screen showing, the stage's edges): a pin that would be cut fades away
     // until it is clear again by PIN_SLACK (so it never flickers at an edge).
@@ -671,8 +626,7 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
       }
       if (cd && sc) {
         const c = cd.getBoundingClientRect(), g = sc.getBoundingClientRect();
-        lay.side = g.left > c.left + 80;
-        if (lay.side) {
+        if (g.left > c.left + 80) {
           lay.fx = (g.left - s0.left - 24 * ui) / 2;
           lay.fy = (BAR * ui + (c.top - s0.top) - 12 * ui) / 2 + LOW * ui;
         } else {
@@ -773,7 +727,7 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
       }
       // The scene's time: the frame's, cut short if it was a long one, and slowed as the scene comes to rest
       // for a change of theme or picks up after one (so nothing stops dead, or starts with a jolt).
-      const real = capture ? (capture.pending ? capture.step : 0) : Math.min(0.05, e.last ? (now - e.last) / 1000 : 0);
+      const real = Math.min(0.05, e.last ? (now - e.last) / 1000 : 0);
       e.last = now;
       // (How often the screen shows a frame, evened out: above 60 a second, a still camera is drawn every other.)
       if (real > 0) e.beat += (real * 1000 - e.beat) * 0.05;
@@ -809,7 +763,6 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
             const risen = ease(0.2, 0.92);
             e.lift = e.lively ? (1 - risen) * 34 : 0;
             if (gl.current) gl.current.style.opacity = risen.toFixed(3);
-            if (filmHost.current) filmHost.current.style.opacity = risen.toFixed(3);
             // The veil keeps the scene's top edge the page's own colour all the way up, and draws in as it gets there.
             if (veilTop.current) veilTop.current.style.transform = `scaleY(${(1 - ease(0.45, 1)).toFixed(4)})`;
           }
@@ -836,27 +789,7 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
       const leapt = Math.abs(e.want - e.wantWas) > FAR / 2;
       e.wantWas = e.want;
       e.held = false;
-      if (filmOn && filmGo && lay.w) {
-        // (The film for the window's layout: the screens beside the words, or a phone's, one over the other.)
-        const kind = lay.side ? 'desk' : 'phone';
-        if (film && film.kind !== kind) { film.dispose(); film = null; }
-        if (!film && filmHost.current) {
-          film = makeFilm(filmHost.current, kind, isDark(), {
-            onShown: () => { if (!readyOnce) { readyOnce = true; setReady(true); } poke(); },
-            onFail: failFilm,
-          });
-        }
-      }
-      if (film) {
-        // The film: the picture the page is at (through the opening, how far it is scrolled; along the journey, the
-        // moment it asks for), and your truck where that picture has it.
-        const through = lay.before > 0 ? Math.min(1, Math.max(0, -lay.top / lay.before)) : 1;
-        film.step(through, e.lively ? e.want : STOP_AT[stopAt(e.want)], e.lively ? real : 0);
-        e.u = film.frame()?.u ?? 0;
-        e.v = 0;
-        e.cut = null;
-        scrub = true;
-      } else if (!e.lively) {
+      if (!e.lively) {
         e.u = STOP_AT[stopAt(e.want)];
         e.v = 0;
       } else {
@@ -962,7 +895,7 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
         if (Math.abs(zt - e.zl) < 2e-5 && Math.abs(e.zlv) < 2e-4) { e.zl = zt; e.zlv = 0; }
       }
       const zooming = e.zlv !== 0;
-      let z = zooming ? Math.exp(e.zl) : out === 0 ? lay.near : out === 1 ? lay.far : Math.exp(e.zl);
+      const z = zooming ? Math.exp(e.zl) : out === 0 ? lay.near : out === 1 ? lay.far : Math.exp(e.zl);
       e.z = z;
       if (cam) { cam.z = z; cam.out = out; cam.zooming = zooming; }
       if (e.fx < 0 || !e.lively || w !== view.w) { e.fx = lay.fx; e.fy = lay.fy; e.fvx = 0; e.fvy = 0; }
@@ -999,10 +932,7 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
       glView.covered = dip > 0.9 || (layered && behind > 0.6) || !shownNow.current;
       glView.moving = travelling;
       const grid = w3 ? w3.ratio(glView) : dpr;
-      let sx = zooming ? tx : Math.round(tx * grid) / grid, sy = zooming ? ty : Math.round(ty * grid) / grid;
-      // (The film: the camera is where it was when the picture shown was drawn, as the film is laid over the window.)
-      const placed = film?.place(w, h, lay.near, e.fx, e.fy);
-      if (placed) { z = placed.z; sx = Math.round(placed.tx * grid) / grid; sy = Math.round(placed.ty * grid) / grid; }
+      const sx = zooming ? tx : Math.round(tx * grid) / grid, sy = zooming ? ty : Math.round(ty * grid) / grid;
       // The place names, at the camera's scale: each over its place, on whole pixels at rest.
       if (pins.length && (z !== e.zPlaced || zooming === e.zRound)) {
         e.zPlaced = z; e.zRound = !zooming;
@@ -1131,7 +1061,7 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
       }
       e.counted = e.aboard === pallets ? e.counted + dt : 0;
       const shown = pallets > e.aboard ? Math.floor(e.aboard) : Math.ceil(e.aboard);
-      const says = film?.frame()?.says || tagOf(m, shown, e.held || shown !== aboardAt(m));
+      const says = tagOf(m, shown, e.held || shown !== aboardAt(m));
       if (label && says !== e.tag) {
         e.tag = says;
         label.nodeValue = says;
@@ -1240,21 +1170,6 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
         // (The quality governor is told how many of the screen's refreshes this frame stands for.)
         e.skipped++;
         if (e.lively && !still ? due && (!halve || tick60 % 2 === 0 || (changed && !rest)) : changed) { glView.every = e.skipped; e.skipped = 0; lightAt = now; draw(); }
-        if (capture?.pending && w3 && drawable) {
-          draw();
-          const c = capture.snap;
-          if (glCanvas && (c.width !== glCanvas.width || c.height !== glCanvas.height)) { c.width = glCanvas.width; c.height = glCanvas.height; }
-          if (glCanvas) c.getContext('2d')?.drawImage(glCanvas, 0, 0);
-          const done = capture.pending;
-          capture.pending = null;
-          done({
-            png: c.toDataURL('image/png'),
-            gl: { tx: glView.tx, ty: glView.ty, z: glView.z, w: glView.w, h: glView.h, dpr: glView.dpr },
-            view: { tx: view.tx, ty: view.ty, z: view.z, w: view.w, h: view.h },
-            u: e.u, want: e.want, clock: e.clock, scroll: window.scrollY,
-            says: e.tag, fx: e.fx, fy: e.fy, near: lay.near, far: lay.far, gone: lay.before > 0 ? -lay.top / lay.before : 1,
-          });
-        }
       }
 
       if (meterEl) run.work += performance.now() - began;
@@ -1264,8 +1179,6 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
     };
     // (Something changed: the loop runs a moment, if it was resting.)
     function poke() {
-      // (Never once the scene is taken down: a promise it was waiting on may still come in.)
-      if (ended) return;
       awake = performance.now() + 1000;
       if (e.visible && !frame) frame = window.requestAnimationFrame(tick);
     }
@@ -1285,7 +1198,7 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
     const near = new IntersectionObserver(([entry]) => { w3?.away(!entry.isIntersecting); }, { rootMargin: '100% 0px' });
     near.observe(st);
     start();
-    return () => { ended = true; film?.dispose(); film = null; seen.disconnect(); near.disconnect(); stopLoop(); lightsOn.current = null; inkPrelude(null); window.clearTimeout(restGuard); lights?.dispose(); aside.disconnect(); inkWatch?.disconnect(); window.removeEventListener('click', onPress, true); window.removeEventListener('scroll', onScroll); sized.disconnect(); centred.disconnect(); gone = true; themeWatch.disconnect(); glCanvas?.removeEventListener('webglcontextlost', onLost); glCanvas?.removeEventListener('webglcontextrestored', build); w3?.dispose(); };
+    return () => { seen.disconnect(); near.disconnect(); stopLoop(); lightsOn.current = null; inkPrelude(null); window.clearTimeout(restGuard); lights?.dispose(); aside.disconnect(); inkWatch?.disconnect(); window.removeEventListener('click', onPress, true); window.removeEventListener('scroll', onScroll); sized.disconnect(); centred.disconnect(); gone = true; themeWatch.disconnect(); glCanvas?.removeEventListener('webglcontextlost', onLost); glCanvas?.removeEventListener('webglcontextrestored', build); w3?.dispose(); };
   }, [plan, scale, opened]);
 
   const onKeys = (ev: KeyboardEvent) => {
@@ -1310,7 +1223,6 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
           className="jw-gl" ref={gl} role="img"
           aria-label="A miniature of the load’s round trip: your office and yard, the orchards and the cold store in Fresno where it is picked up, the switchbacks over the snowy Sierra, the warehouse district in Reno where it is delivered, downtown with the customer’s tower, and home again; with traffic, a goods train, forklifts, wind turbines and people at work."
         />
-        <div className="jw-film" ref={filmHost} aria-hidden="true" />
         <div className="jw-board" ref={board} style={{ width: Math.round(plan.width * scale), height: Math.round(plan.height * scale) }}>
           <div className="jw-places" ref={places} aria-hidden="true">
             <span className="jw-place jw-ours" ref={tag}>
