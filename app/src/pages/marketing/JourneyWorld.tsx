@@ -204,6 +204,8 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
   const ui = useRef<HTMLDivElement>(null);
   const leadBox = useRef<HTMLDivElement>(null);
   const dim = useRef<HTMLDivElement>(null);
+  const cover = useRef<HTMLDivElement>(null);
+  const coverDim = useRef<HTMLElement>(null);
   const veilTop = useRef<HTMLDivElement>(null);
   const veilBottom = useRef<HTMLDivElement>(null);
   const cards = useRef<HTMLDivElement>(null);
@@ -431,7 +433,31 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
     glCanvas?.addEventListener('webglcontextrestored', build);
     // Day and night: the world is drawn in the new colours at once, in the same moment the page changes (so the
     // ink's picture of the page as it was, and the page under it, are each in their own theme throughout).
-    const themeWatch = new MutationObserver(() => { poke(); if (w3) { w3.theme(isDark()); mv?.night(isDark()); draw(); } });
+    // While the world is being made, a still picture of it (drawn ahead of time, public/world/) stands in its place
+    // under the cover: the start of the journey as it is first seen, from afar behind the opening or close up for
+    // a reader already scrolled into the journey, in the page's theme, for a wide window or a phone's. Laid as the
+    // world is (the truck where the page holds it), it is there as soon as the logo is whole, and the world fades in
+    // over it when it is ready. (Fetched from the start, so it is there by then.)
+    let posterOn = false, posterAt = '';
+    const posterOf = (through: number) => {
+      const phone = window.innerWidth < window.innerHeight;
+      return { url: `/world/${phone ? 'phone' : 'desk'}-${isDark() ? 'dark' : 'light'}-${through > 0.5 ? 'near' : 'far'}.webp`, at: phone ? '50% 53%' : '23% 37.5%' };
+    };
+    const poster = () => {
+      const el = cover.current;
+      if (!el || !posterOn || shownNow.current) return;
+      const { url, at } = posterOf(lay.before > 0 ? -lay.top / lay.before : 1);
+      if (url === posterAt) return;
+      posterAt = url;
+      el.style.backgroundImage = `url(${url})`;
+      el.style.backgroundPosition = at;
+    };
+    {
+      const before = leadBox.current?.offsetHeight ?? 0, top = section.current?.getBoundingClientRect().top ?? 0;
+      new Image().src = posterOf(before > 0 ? -top / before : 1).url;
+    }
+    void intro.then(() => { if (gone) return; posterOn = true; poster(); });
+    const themeWatch = new MutationObserver(() => { poke(); poster(); if (w3) { w3.theme(isDark()); mv?.night(isDark()); draw(); } });
     themeWatch.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
     // How far apart the tractor and its trailer start, to say how nearly coupled they are.
     const apart = journeyAt(0).tractor - journeyAt(0).trailer - HITCH;
@@ -476,7 +502,14 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
       await intro;
       // (And not while the bar and the headline come in after it, 0.9 s: landing.css, hm-nav-in. Unless the reader
       // is already on the way down to the world.)
-      if (!waiting()) await new Promise((go) => window.setTimeout(go, 950));
+      // (Or until the reader scrolls: then the world is wanted at once.)
+      if (!waiting()) {
+        await new Promise<void>((go) => {
+          const on = () => { window.clearTimeout(t); window.removeEventListener('scroll', on); go(); };
+          const t = window.setTimeout(on, 950);
+          window.addEventListener('scroll', on, { passive: true });
+        });
+      }
       if (gone) return;
       const laying = performance.now(), work = slices(waiting), steps = worldSteps();
       for (let r = steps.next(); ; r = steps.next()) {
@@ -749,8 +782,10 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
         if (layered) behind = BEHIND * (1 - ease(0.05, 0.9));
         if (arrived !== e.arrived) {
           e.arrived = arrived;
+          poster();
           if (layered) {
             if (dim.current) dim.current.style.opacity = behind.toFixed(3);
+            if (coverDim.current) coverDim.current.style.opacity = behind.toFixed(3);
             // (The light on the roads goes as the world comes forward, a little sooner.)
             e.lit = 1 - ease(0.04, 0.72);
             // Behind the opening the world is there without its nature: the town, its trucks and its traffic,
@@ -1244,7 +1279,7 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
         {metered && <div className="jw-meter" ref={meter} aria-hidden="true" />}
         <div className="jw-dim" ref={dim} aria-hidden="true" />
         {lead && <canvas className="jw-lights" ref={lightsEl} aria-hidden="true" />}
-        <div className={`jw-cover${shown && ready ? ' is-gone' : ''}`} aria-hidden="true" />
+        <div className={`jw-cover${shown && ready ? ' is-gone' : ''}`} ref={cover} aria-hidden="true"><i className="jw-cover-dim" ref={coverDim} /></div>
         <div className="jw-veil jw-veil-top" ref={veilTop} aria-hidden="true" />
         <div className="jw-veil jw-veil-bottom" ref={veilBottom} aria-hidden="true" />
         <div className="jw-ui" ref={ui}>

@@ -328,6 +328,11 @@ html:has(.hm) { scroll-padding-top: 96px; scrollbar-color: var(--hm-doc-muted) v
    who scrolls into the journey before the world is ready reads them at once.) */
 .jw-cover { position: absolute; inset: 0; background: var(--hm-color-paper); pointer-events: none; transition: opacity 1.2s var(--hm-ease-in-out), visibility 0s 1.2s; }
 .jw-cover.is-gone { opacity: 0; visibility: hidden; }
+/* (While the world is made, a still of it on the cover (JourneyWorld.tsx: poster), dimmed behind the opening as the
+   world itself is.) */
+.jw-cover { background-size: cover; background-repeat: no-repeat; }
+.jw-cover-dim { position: absolute; inset: 0; background: var(--hm-color-paper); opacity: 0; }
+.jw.is-layered .jw-cover-dim { opacity: 0.84; }
 .jw.is-layered { height: calc(var(--hm-hero-h) + 100dvh + 11.4 * 90dvh); }
 .jw.is-layered .jw-mark { top: calc(var(--hm-hero-h) + 96px); }
 .jw.is-layered .jw-dim { opacity: 0.84; }

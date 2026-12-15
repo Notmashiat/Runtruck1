@@ -1094,6 +1094,10 @@ export const RELEASES: Release[] = [
         id: 'landing-fast-scroll', kind: 'Fixed', section: 'Website', title: 'Scrolling fast through How it works keeps the world in view (live for every company)',
         details: 'Scrolled quickly, the world used to fade to the page’s colour and stay blank until the scrolling slowed. It now keeps up with the page: the truck is wherever the page is, its loading done as it passes, so you always see where you are. A jump in one go (the End key, a link) no longer leaves it blank either.',
       },
+      {
+        id: 'landing-world-still', kind: 'Fixed', section: 'Website', title: 'How it works is never blank while its world loads (live for every company)',
+        details: 'The 3D world takes a few seconds to load after the logo. Until now, someone who scrolled straight down saw a plain page there. A still picture of the world now stands in its place from the moment the logo is whole, dimmed behind the opening as the world is, in day or night, and the live world fades in over it when it is ready. Scrolling down early also starts the world loading straight away, instead of after a short pause.',
+      },
     ],
   },
 ];
