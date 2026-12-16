@@ -160,24 +160,27 @@ float kyNoise( vec2 p ) {
 }
 // How much of a detail 'size' across is left where a pixel is 'gw' across.
 float kySeen( float size, float gw ) { return 1.0 - smoothstep( size * 0.55, size * 1.3, gw ); }
+// (And a detail weighed that way, not worked out at all where none of it would be left: the camera is the same
+// distance from all of the ground, so the whole screen takes the same branch.)
+#define KY_SEEN( size, gw, detail ) ( ( gw ) < ( size ) * 1.3 ? ( detail ) * kySeen( size, gw ) : 0.0 )
 // (A thin line's strength: all of it while it is a pixel wide or more, less as it gets thinner than one.)
 float kyThin( float width, float gw ) { return clamp( width / gw, 0.3, 1.0 ); }
 vec3 kyPavers( vec3 base, vec2 gp, float gw ) {
   vec2 c = gp / 1.5, ci = floor( c ), cf = fract( c );
-  float tone = 1.0 + ( kyHash( ci ) - 0.5 ) * 0.1 * kySeen( 1.0, gw ) + ( texture2D( uNoise, gp / 31.0 ).g - 0.5 ) * 0.08;
+  float tone = 1.0 + KY_SEEN( 1.0, gw, ( kyHash( ci ) - 0.5 ) * 0.1 ) + ( texture2D( uNoise, gp / 31.0 ).g - 0.5 ) * 0.08;
   vec2 jd = ( 0.5 - abs( cf - 0.5 ) ) * 1.5;
   float joint = ( 1.0 - smoothstep( 0.035, 0.035 + gw, min( jd.x, jd.y ) ) ) * kyThin( 0.13, gw ) * kySeen( 0.7, gw );
-  return base * tone * ( 1.0 - 0.24 * joint ) * ( 1.0 + ( kyNoise( gp * 5.0 ) - 0.5 ) * 0.06 * kySeen( 0.2, gw ) );
+  return base * tone * ( 1.0 - 0.24 * joint ) * ( 1.0 + KY_SEEN( 0.2, gw, ( kyNoise( gp * 5.0 ) - 0.5 ) * 0.06 ) );
 }
 #endif
 #ifdef GROUND
 vec3 kyAsphalt( vec3 base, vec2 gp, float gw, vec4 road, vec3 dust ) {
   float big = texture2D( uNoise, gp / 190.0 ).r - 0.5, mid = texture2D( uNoise, gp / 47.0 + 0.37 ).g - 0.5;
   float tone = 1.0 + big * 0.22 + mid * 0.13;
-  float grain = ( kyNoise( gp * 2.4 ) - 0.5 ) * 0.2 * kySeen( 0.42, gw );
+  float grain = KY_SEEN( 0.42, gw, ( kyNoise( gp * 2.4 ) - 0.5 ) * 0.2 );
   float chips = 0.0;
   #ifndef LEAN
-  grain += ( kyNoise( gp * 7.1 + 11.0 ) - 0.5 ) * 0.17 * kySeen( 0.14, gw );
+  grain += KY_SEEN( 0.14, gw, ( kyNoise( gp * 7.1 + 11.0 ) - 0.5 ) * 0.17 );
   // (Pale chips of stone in it, and dark pits where one has come out.)
   chips = ( smoothstep( 0.78, 0.95, kyNoise( gp * 5.3 + 5.0 ) ) * 0.3 - smoothstep( 0.8, 0.96, kyNoise( gp * 4.1 + 19.0 ) ) * 0.2 ) * kySeen( 0.2, gw );
   #endif
@@ -289,9 +292,9 @@ vec3 kyConcrete( vec3 base, vec2 gp, float gw ) {
     float d = abs( abs( length( r ) - R ) - 0.95 );
     marks = max( marks, ( 1.0 - smoothstep( 0.16, 0.34 + gw, d ) ) * part * ( 0.5 + 0.5 * kyNoise( gp * 0.9 ) ) );
   }
-  float grain = ( kyNoise( gp * 3.7 ) - 0.5 ) * 0.1 * kySeen( 0.27, gw );
+  float grain = KY_SEEN( 0.27, gw, ( kyNoise( gp * 3.7 ) - 0.5 ) * 0.1 );
   #ifndef LEAN
-  grain += ( kyNoise( gp * 11.0 ) - 0.5 ) * 0.07 * kySeen( 0.09, gw );
+  grain += KY_SEEN( 0.09, gw, ( kyNoise( gp * 11.0 ) - 0.5 ) * 0.07 );
   #endif
   return base * tone * ( 1.0 + grain ) * ( 1.0 - grime ) * ( 1.0 - stain ) * ( 1.0 - 0.2 * joint ) * ( 1.0 - 0.3 * crack ) * ( 1.0 - 0.3 * marks );
 }
@@ -311,9 +314,9 @@ vec3 kyEarth( vec2 gp, float gw, float worn, float lush ) {
   g = mix( g, g * mix( vec3( 1.0 ), uAlbedo[ MAT_GRASS ] / max( uAlbedo[ MAT_GROUND ], vec3( 1e-4 ) ), 0.7 ), green * 0.28 );
   g = mix( g, uAlbedo[ MAT_SAND ] * ( 0.98 + 0.04 * n3 ), dry * 0.3 );
   // (A fine grain: soil and small stones.)
-  float grain = ( kyNoise( gp * 1.3 ) - 0.5 ) * 0.05 * kySeen( 0.8, gw ) + ( kyNoise( gp * 4.3 + 7.0 ) - 0.5 ) * 0.05 * kySeen( 0.24, gw );
+  float grain = KY_SEEN( 0.8, gw, ( kyNoise( gp * 1.3 ) - 0.5 ) * 0.05 ) + KY_SEEN( 0.24, gw, ( kyNoise( gp * 4.3 + 7.0 ) - 0.5 ) * 0.05 );
   #ifndef LEAN
-  grain += ( kyNoise( gp * 12.0 + 3.0 ) - 0.5 ) * 0.04 * kySeen( 0.08, gw );
+  grain += KY_SEEN( 0.08, gw, ( kyNoise( gp * 12.0 + 3.0 ) - 0.5 ) * 0.04 );
   #endif
   g *= 1.0 + grain;
   // Faint paths where people walk: a thread of trodden ground winding across the open land, here and there.
@@ -327,7 +330,7 @@ vec3 kyEarth( vec2 gp, float gw, float worn, float lush ) {
   // Worn ground: gravel and dust, its edge ragged; at its strongest, trodden earth (a cart's tracks).
   float wv = worn + ( texture2D( uNoise, gp / 9.0 + 0.3 ).g - 0.5 ) * 0.42 + ( kyNoise( gp * 0.6 ) - 0.5 ) * 0.22;
   float gravel = smoothstep( 0.22, 0.56, wv );
-  float pebbles = ( kyNoise( gp * 5.7 + 2.0 ) - 0.5 ) * 0.16 * kySeen( 0.2, gw ) + ( kyNoise( gp * 2.1 + 9.0 ) - 0.5 ) * 0.08 * kySeen( 0.5, gw );
+  float pebbles = KY_SEEN( 0.2, gw, ( kyNoise( gp * 5.7 + 2.0 ) - 0.5 ) * 0.16 ) + KY_SEEN( 0.5, gw, ( kyNoise( gp * 2.1 + 9.0 ) - 0.5 ) * 0.08 );
   // (Gravel and trodden earth never come out lighter than the ground they lie on: by day they are darker
   // anyway, and at night the palette's plaza and sand are lighter than its earth, which made worn patches glow.)
   const vec3 LUM = vec3( 0.2126, 0.7152, 0.0722 );
@@ -347,7 +350,7 @@ vec3 kyEarth( vec2 gp, float gw, float worn, float lush ) {
   float bed = smoothstep( 0.66, 0.84, lv );
   vec3 bush = mix( uAlbedo[ MAT_BUSH ], uAlbedo[ MAT_GRASS ], 0.35 + 0.4 * clump ) * ( 0.9 + 0.2 * kyNoise( gp * 1.4 + 3.0 ) );
   #ifndef LEAN
-  float flower = smoothstep( 0.76, 0.9, kyNoise( gp * 2.6 + 11.0 ) ) * kySeen( 0.5, gw );
+  float flower = KY_SEEN( 0.5, gw, smoothstep( 0.76, 0.9, kyNoise( gp * 2.6 + 11.0 ) ) );
   bush = mix( bush, uAlbedo[ MAT_FLOWER ], flower * 0.7 );
   #endif
   g = mix( g, bush, bed * 0.85 );
@@ -824,8 +827,10 @@ export async function createWorld3D(canvas: HTMLCanvasElement, world: World, opt
     m.userData.fade = { value: fade };
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, shared, { uFade: m.userData.fade }, kind === 'ground' ? groundShared : kind === 'static' ? { uNoise: groundShared.uNoise } : {});
-      const head = `${defines}\n#define CLOUD_SLOTS ${CLOUD_SLOTS}\n${kind === 'ground' ? '#define GROUND\n' : ''}${kind === 'see' ? '#define SEE\n' : ''}${kind === 'static' ? '#define STATIC\n' : ''}${kind === 'mover' ? '#define COAT\n' : ''}${lean ? '#define LEAN\n' : ''}#define SIGNAL_COUNT ${Math.max(1, SIGNAL_JUNCTIONS.length)}\n`;
-      sh.vertexShader = `${head}attribute float mat;\nvarying float vMat;\nvarying vec3 vWorld;\nvarying vec3 vNormalW;\n#ifdef GROUND\nattribute float row;\nvarying float vRow;\nattribute vec4 road;\nvarying vec4 vRoad;\n#endif\n#ifdef STATIC\nattribute vec2 aothin;\nattribute vec2 meadow;\nvarying vec2 vMeadow;\nvarying float vCorner;\nuniform float uMinRod;\n${THIN_GLSL}\n#endif\n${sh.vertexShader}`.replace(
+      // (The ground is always drawn with the lean tier's detail, on every tier: its finest grain, worn paths and
+      // flowers cost a large part of every pixel of it and are barely seen from the page's distance.)
+      const head = `${defines}\n#define CLOUD_SLOTS ${CLOUD_SLOTS}\n${kind === 'ground' ? '#define GROUND\n' : ''}${kind === 'see' ? '#define SEE\n' : ''}${kind === 'static' ? '#define STATIC\n' : ''}${kind === 'mover' ? '#define COAT\n' : ''}${lean || kind === 'ground' ? '#define LEAN\n' : ''}${kind === 'ground' && (sh as unknown as { envMapMaxLod?: number | null }).envMapMaxLod != null ? `#define KY_ENV_LOD ${(sh as unknown as { envMapMaxLod: number }).envMapMaxLod}.0\n` : ''}#define SIGNAL_COUNT ${Math.max(1, SIGNAL_JUNCTIONS.length)}\n`;
+      sh.vertexShader = `${head}attribute float mat;\nvarying float vMat;\nvarying vec3 vWorld;\nvarying vec3 vNormalW;\n#ifdef GROUND\nattribute float row;\nvarying float vRow;\nattribute vec4 road;\nvarying vec4 vRoad;\n#ifdef KY_ENV_LOD\nuniform samplerCube envMap;\nuniform mat3 envMapRotation;\nuniform float envMapIntensity;\nuniform float uRough[${MATERIAL_COUNT}];\nvarying vec3 vIblIrr;\nvarying vec3 vIblRad;\n#endif\n#endif\n#ifdef STATIC\nattribute vec2 aothin;\nattribute vec2 meadow;\nvarying vec2 vMeadow;\nvarying float vCorner;\nuniform float uMinRod;\n${THIN_GLSL}\n#endif\n${sh.vertexShader}`.replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
   #ifdef STATIC
@@ -845,6 +850,19 @@ export async function createWorld3D(canvas: HTMLCanvasElement, world: World, opt
   #ifdef GROUND
   vRow = row;
   vRoad = road;
+  #ifdef KY_ENV_LOD
+  {
+    // The light the sky gives the ground (three's image-based lighting, as lights_fragment_maps works it out),
+    // worked out at its corners, not at every pixel: the ground is flat, every point of it facing up, and the
+    // camera looks at all of it from the same direction, so it is the same everywhere for a material.
+    vec3 n = normalize( normalMatrix * objectNormal );
+    vec3 v = isOrthographic ? vec3( 0.0, 0.0, 1.0 ) : normalize( - mvPosition.xyz );
+    float r = min( max( uRough[ int( mat + 0.5 ) ], 0.0525 ), 1.0 );
+    vIblIrr = PI * textureLod( envMap, envMapRotation * transformNormalByInverseViewMatrix( n, viewMatrix ), KY_ENV_LOD ).rgb * envMapIntensity;
+    vec3 rv = transformDirectionByInverseViewMatrix( normalize( mix( reflect( - v, n ), n, pow4( r ) ) ), viewMatrix );
+    vIblRad = textureLod( envMap, envMapRotation * rv, KY_ENV_LOD * r * ( 2.0 - r ) ).rgb * envMapIntensity;
+  }
+  #endif
   #endif
   #ifdef STATIC
   vCorner = aothin.x;
@@ -890,6 +908,10 @@ uniform vec2 uSigAt[ SIGNAL_COUNT ];
 uniform vec3 uSigOn[ SIGNAL_COUNT * 2 ];
 #endif
 #ifdef GROUND
+#ifdef KY_ENV_LOD
+varying vec3 vIblIrr;
+varying vec3 vIblRad;
+#endif
 uniform sampler2D uAoMap;
 uniform vec4 uAoRect;
 uniform sampler2D uNoise;
@@ -1088,6 +1110,7 @@ ${sh.fragmentShader}`
   // (Smoke thins out toward its edges, as seen.)
   diffuseColor.a *= smoothstep( 0.0, 0.8, abs( normal.z ) );
   #endif`)
+        .replace('#include <lights_fragment_maps>', '#ifdef KY_ENV_LOD\n  iblIrradiance += vIblIrr;\n  radiance += vIblRad;\n#else\n  #include <lights_fragment_maps>\n#endif')
         .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
   // Clouds take some of the sun; the shade at the foot of things takes from the light all round and a little
   // from the sun's.

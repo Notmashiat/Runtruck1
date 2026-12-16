@@ -1110,6 +1110,10 @@ export const RELEASES: Release[] = [
         id: 'landing-opening-smooth', kind: 'Fixed', section: 'Website', title: 'The landing page’s opening no longer stutters, and the world behind it comes alive sooner (live for every company)',
         details: 'As the logo opened out onto the headline, the page was busy building the world behind it at the same moment, and the opening could stutter. That opening is now played by the browser’s compositor, so the page’s other work cannot hold it up. The world’s layout is also worked out on a background thread from the moment the page opens, and the world is built as soon as the logo is whole, without the wait it had before, so the still picture behind the headline gives way to the moving world about two seconds sooner.',
       },
+      {
+        id: 'landing-ground-lighter', kind: 'Updated', section: 'Website', title: 'The ground in How it works is about a quarter cheaper to draw (live for every company)',
+        details: 'The ground under the world is the largest single thing on screen, and its look was worked out afresh for every pixel. The light the sky gives it is now worked out once per corner of the ground instead (the ground is flat and seen from one direction, so it comes out the same); its finest grain, faint footpaths and flowers in the bushes are left out, as they already were on phones; and detail too fine to show at the current distance is no longer worked out at all. The world looks the same.',
+      },
     ],
   },
 ];
