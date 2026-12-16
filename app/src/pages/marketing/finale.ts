@@ -1,12 +1,22 @@
-// The end of the landing page: a picture of your truck on the road, held still behind the last word (sticky,
-// landing.css: .hm-finale), and the footer sliding up over it as frosted glass, the picture blurred through it.
+// The end of the landing page: the Kyngpyn logo, held still behind the last word (sticky,
+// landing.css: .hm-finale), and the footer sliding up over it as frosted glass, the logo blurred through it.
 // Here only how far the footer has come over it is read, once a frame while the end of the page is near: --p on
 // .hm-end, 0 with the footer out of sight, 1 with all of it in. The words over the picture rise a little and
 // its button grows smaller as the glass comes up, and the picture draws a touch nearer. Nothing with reduced motion.
+// And while any of the end is on the screen, html[data-end] is set: the round button back to the top stands aside
+// there (it stood on the logo; the footer has its own way back).
 import { useEffect, type RefObject } from 'react';
 import { prefersReducedMotion } from '../../lib/scrollFx';
 
 export function useFinale(end: RefObject<HTMLElement | null>) {
+  useEffect(() => {
+    const el = end.current;
+    if (!el) return undefined;
+    const root = document.documentElement;
+    const inSight = new IntersectionObserver(([x]) => { if (x.isIntersecting) root.dataset.end = ''; else delete root.dataset.end; });
+    inSight.observe(el);
+    return () => { inSight.disconnect(); delete root.dataset.end; };
+  }, [end]);
   useEffect(() => {
     const el = end.current;
     const f = el?.querySelector<HTMLElement>('.hm-footer');

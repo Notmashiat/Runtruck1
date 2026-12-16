@@ -20,6 +20,9 @@ import { drawnFor, useDashDrawn, useLeanGlass, useLiveModule, useTryIt } from '.
 import { LIVE_PANELS } from './panels';
 import './live.css';
 
+// (A phone's layout: landing.css, max-width 60rem.)
+const onPhone = () => typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 60rem)').matches;
+
 // How long a panel takes to fade out (landing.css: --hm-dur-long, with room).
 const FADE_MS = 700;
 
@@ -102,13 +105,18 @@ function LiveFigure({ on, spec, trying, lean, playing, onTry, onDone, onReplay, 
 }) {
   const shot = useRef<HTMLDivElement>(null);
   const { done, onKeyDown } = useTryIt(shot, trying, onDone);
+  // On a phone the demo, small over the world, lets a thumb on it scroll the page (live.css), and a tap on it opens
+  // it to be tried: then it fills most of the screen, over a shade that closes it when tapped, Done below it.
+  // (A real tap only: the demo's own pointer clicks inside it too, and those bubble up here.)
+  const tapToTry = (e: React.MouseEvent) => { if (e.isTrusted && !trying && onPhone()) onTry(); };
 
   return (
-    <figure className={`jw-screen lv-figure${on ? ' is-on' : ''}`} aria-hidden={on ? undefined : true} inert={!on}>
+    <figure className={`jw-screen lv-figure${on ? ' is-on' : ''}${trying ? ' is-trying' : ''}`} aria-hidden={on ? undefined : true} inert={!on}>
+      {trying && <div className="lv-shade" aria-hidden="true" onClick={done} />}
       <div
         className={`jw-shot lv-glass${trying ? ' is-trying' : ''}${lean ? ' is-lean' : ''}`} ref={shot} role="region" aria-label={spec.label}
         style={{ '--ar': `1368 / ${spec.h}` } as CSSProperties}
-        data-live-trying={trying ? '' : undefined} onKeyDown={onKeyDown}
+        data-live-trying={trying ? '' : undefined} onKeyDown={onKeyDown} onClick={tapToTry}
       >
         {children}
       </div>

@@ -154,3 +154,23 @@
 .lv-try[aria-pressed="true"] { background: var(--act); border-color: var(--act); color: var(--on-act); }
 .lv-glass.is-trying { outline: 2px solid var(--act); }
 .lv-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* — on a phone: the demo over the world is small, so a thumb on it scrolls the page (the page under it takes no
+   touch) and a tap opens it to be tried, filling most of the screen over a shade (a tap on the shade closes it), its
+   caption and Done below it. Nothing behind it scrolls meanwhile. — */
+.lv-shade { display: none; }
+@media (max-width: 60rem) {
+  .hm .lv-glass:not(.is-trying) .lv-box { pointer-events: none; }
+  .hm .jw-shot:not(.is-trying) { cursor: pointer; }
+  .hm .jw-screen.is-trying { transform: none !important; opacity: 1 !important; }
+  .lv-shade { display: block; position: fixed; inset: 0; z-index: 1000; background: oklch(16% 0.012 200 / 0.6); touch-action: none; }
+  .hm .jw-screen.is-trying .jw-shot {
+    position: fixed; z-index: 1001; left: 12px; right: 12px; top: calc(12px + env(safe-area-inset-top, 0px));
+    bottom: calc(80px + env(safe-area-inset-bottom, 0px)); width: auto; height: auto; max-height: none; max-width: none; aspect-ratio: auto;
+    --lv-tint: oklch(16% 0.012 200);
+  }
+  :root:not([data-theme="dark"]) .hm .jw-screen.is-trying .jw-shot { --lv-tint: oklch(98% 0.008 85); }
+  .hm .jw-screen.is-trying .lv-caption {
+    position: fixed; z-index: 1001; left: 12px; right: 12px; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); margin: 0; touch-action: none;
+  }
+}

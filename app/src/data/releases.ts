@@ -1154,6 +1154,10 @@ export const RELEASES: Release[] = [
         id: 'motto-kingpin', kind: 'New', section: 'Website', title: 'Kyngpyn’s motto: the kingpin of your operation (live for every company)',
         details: 'A kingpin is the pin that locks a trailer to its truck, as the two chevrons of the Kyngpyn logo lock together. The landing page now says it: “The kingpin of your operation.” stands under the large logo at the end of the page and in the footer, and is the landing page’s title in the browser’s tab and its description in search results.',
       },
+      {
+        id: 'landing-phone-demos', kind: 'Fixed', section: 'Website', title: 'The landing page on phones: the live demos open full size, and a thumb on one scrolls the page (live for every company)',
+        details: 'On a phone, each step’s live demo of Kyngpyn sits small over the world, too small to use, and a thumb that landed on it while scrolling held the page still. Now a thumb on it scrolls the page like anywhere else, and a tap on it (or Try it) opens it to fill most of the screen, solid and readable, over a shade, with Done below it; it scrolls on its own and nothing behind it moves, and a tap on the shade or Done closes it. The round button back to the top also stands aside at the end of the page, where it covered the logo. On a computer the demos are as before.',
+      },
     ],
   },
 ];
