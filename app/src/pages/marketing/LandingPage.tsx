@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { Link } from 'react-router-dom';
 import { CONTACT_EMAIL, FEATURES, HERO, QUESTIONS } from '../../data/site';
 import { faArrowUp } from '@fortawesome/free-solid-svg-icons';
@@ -6,11 +6,15 @@ import { Fa } from '../../components/Fa';
 import { prefersReducedMotion, useBarAway, useTopButton } from '../../lib/scrollFx';
 import { landingTheme, setLandingTheme, wearLandingTheme } from '../../lib/theme';
 import { ThemeToggle } from '../../components/ThemeSwitch';
-import { KyngpynLogo, KyngpynMark, KyngpynWord, TRAILER, TRUCK } from '../../components/Logo';
+import { KyngpynLogo, KyngpynWord, TRAILER, TRUCK } from '../../components/Logo';
 import { useCoupling } from './heroCoupling';
 import { OPEN_APP, startHref } from './links';
 import { JourneyWorld } from './JourneyWorld';
 import { LiveDashboard } from './live/LiveDashboard';
+import { useFinale } from './finale';
+
+// The footer's line, a word at a time as it comes out from under the truck (finale.ts).
+const SAY = ['Every', 'load,', 'from', 'dispatch', 'to', 'paid.'];
 import '../../styles/landing.css';
 
 // The public marketing page ('/'), in the brand's colours (styles/landing.css).
@@ -62,6 +66,9 @@ export function LandingPage() {
   }, []);
   const barAway = useBarAway();
   const toTop = useTopButton();
+  const finale = useRef<HTMLElement>(null);
+  const footer = useRef<HTMLElement>(null);
+  useFinale(finale, footer);
   const hero = useRef<HTMLElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const truck = useRef<HTMLSpanElement>(null);
@@ -157,19 +164,23 @@ export function LandingPage() {
           </div>
         </section>
 
-        <section id="start" className="hm-start">
-          <div className="container hm-start-in">
-            <KyngpynMark className="hm-start-mark" />
-            <div className="hm-start-text">
-              <h2>Run your next load on Kyngpyn.</h2>
-              <p>
-                Tell us your company name and how many trucks you run. We set up your company and send your login,
-                and you are ready for your first load.
-              </p>
-              <div className="hm-actions">
-                {CONTACT_EMAIL && <a className="hm-btn" href={startHref}>Get started</a>}
-                <Link className={`hm-btn${CONTACT_EMAIL ? ' hm-btn-quiet' : ''}`} to="/login" reloadDocument>{OPEN_APP}</Link>
-              </div>
+        {/* The last word, over a picture of your truck on the road; the footer comes out from under it (finale.ts). */}
+        <section id="start" className="hm-finale" ref={finale} aria-labelledby="start-title">
+          <div className="hm-finale-frame" aria-hidden="true">
+            <img className="hm-finale-pic is-day" alt="" loading="lazy" decoding="async" sizes="100vw"
+              src="/landing/finale-day-2400.webp" srcSet="/landing/finale-day-1200.webp 1200w, /landing/finale-day-2400.webp 2400w" />
+            <img className="hm-finale-pic is-night" alt="" loading="lazy" decoding="async" sizes="100vw"
+              src="/landing/finale-night-2400.webp" srcSet="/landing/finale-night-1200.webp 1200w, /landing/finale-night-2400.webp 2400w" />
+          </div>
+          <div className="container hm-finale-in">
+            <h2 id="start-title">Ready to run your next load on Kyngpyn?</h2>
+            <p>
+              Tell us your company name and how many trucks you run. We set up your company and send your login,
+              and you are ready for your first load.
+            </p>
+            <div className="hm-actions">
+              {CONTACT_EMAIL && <a className="hm-btn" href={startHref}>Get started</a>}
+              <Link className={`hm-btn${CONTACT_EMAIL ? ' hm-btn-quiet' : ''}`} to="/login" reloadDocument>{OPEN_APP}</Link>
             </div>
           </div>
         </section>
@@ -183,25 +194,36 @@ export function LandingPage() {
         <Fa icon={faArrowUp} />
       </button>
 
-      <footer className="hm-footer">
+      <footer className="hm-footer" ref={footer}>
         <div className="container">
+          <p className="hm-footer-say">
+            {SAY.map((w, i) => <span key={i} style={{ '--i': i } as CSSProperties}>{w}</span>)}
+          </p>
           <div className="hm-footer-cols">
-            <div className="hm-footer-brand">
-              <KyngpynLogo className="hm-footer-logo" title="Kyngpyn" />
-              <p>The transportation management system for trucking companies.</p>
-            </div>
             <nav aria-label="Footer">
-              <h2 className="hm-footer-head">The product</h2>
+              <h2 className="hm-footer-head">The page</h2>
               <a href="#journey">How it works</a>
               <a href="#product">Product</a>
               <a href="#questions">Questions</a>
             </nav>
+            <nav aria-label="What is in Kyngpyn">
+              <h2 className="hm-footer-head">What&rsquo;s in Kyngpyn</h2>
+              <ul className="hm-footer-list">
+                {FEATURES.map((f) => <li key={f}>{f}</li>)}
+              </ul>
+            </nav>
             <nav aria-label="Your account">
               <h2 className="hm-footer-head">Your account</h2>
               <Link to="/login" reloadDocument>{OPEN_APP}</Link>
+              {CONTACT_EMAIL && <a href={startHref}>Get started</a>}
             </nav>
           </div>
-          <small className="hm-legal">© {new Date().getFullYear()} Kyngpyn</small>
+          <div className="hm-footer-base">
+            <KyngpynLogo className="hm-footer-logo" title="Kyngpyn" />
+            <p>The transportation management system for trucking companies.</p>
+            <small className="hm-legal">© {new Date().getFullYear()} Kyngpyn</small>
+            <a className="hm-footer-up" href="#top">Back to the top <Fa icon={faArrowUp} /></a>
+          </div>
         </div>
       </footer>
     </div>

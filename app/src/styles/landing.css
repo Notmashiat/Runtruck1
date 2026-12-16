@@ -228,8 +228,8 @@ html:has(.hm) { scroll-padding-top: 96px; scrollbar-color: var(--hm-doc-muted) v
   --act-t: oklch(73% 0.16 36); --act-l: oklch(65% 0.17 33); --act-r: oklch(56% 0.16 31);
 }
 .hm {
-  .hm-btn:not(.hm-btn-quiet), .jw-acts .hm-btn:not(.hm-btn-quiet), .hm-start .hm-btn:not(.hm-btn-quiet) { background: var(--act); border-color: var(--act); color: var(--on-act); }
-  .hm-btn:not(.hm-btn-quiet):hover, .jw-acts .hm-btn:not(.hm-btn-quiet):hover, .hm-start .hm-btn:not(.hm-btn-quiet):hover { background: var(--act-2); border-color: var(--act-2); }
+  .hm-btn:not(.hm-btn-quiet), .jw-acts .hm-btn:not(.hm-btn-quiet) { background: var(--act); border-color: var(--act); color: var(--on-act); }
+  .hm-btn:not(.hm-btn-quiet):hover, .jw-acts .hm-btn:not(.hm-btn-quiet):hover { background: var(--act-2); border-color: var(--act-2); }
   .jw-steps .is-on button { background: var(--act); border-color: var(--act); color: var(--on-act); }
   .jw-ours .jw-pin { background: var(--act); border-color: var(--act); }
   .jw-ours .jw-pin b { color: var(--on-act); }
@@ -557,31 +557,65 @@ html:has(.hm) { scroll-padding-top: 96px; scrollbar-color: var(--hm-doc-muted) v
 @media (max-width: 60rem) { .hm-faq-in { grid-template-columns: minmax(0, 1fr); } }
 
 /* — how to start: the burgundy band, the logo's mark beside it — */
-.hm-start { padding-block: var(--hm-section-gap-s); background: var(--hm-color-field); color: var(--hm-color-on-field); }
-.hm-start-in { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); gap: var(--hm-space-3xl); align-items: center; }
-.hm-start-mark { width: min(240px, 100%); height: auto; justify-self: center; color: var(--hm-color-on-field); }
-.hm-start-mark .kp-trailer { stroke: var(--hm-color-on-field); }
-.hm-start-text { display: grid; gap: var(--hm-space-lg); }
-.hm-start h2 { color: var(--hm-color-on-field); }
-.hm-start p { max-width: 52ch; font-size: var(--hm-text-lg); }
-.hm-start :focus-visible, .hm-start .hm-btn:focus-visible { outline-color: var(--hm-color-focus-on-field); }
-.hm-start .hm-btn:not(.hm-btn-quiet) { background: var(--hm-color-on-field); border-color: var(--hm-color-on-field); color: var(--hm-color-field); }
-.hm-start .hm-btn:not(.hm-btn-quiet):hover { background: var(--hm-color-paper-2); border-color: var(--hm-color-paper-2); }
-.hm-start .hm-btn-quiet { border-color: var(--hm-color-on-field); color: var(--hm-color-on-field); }
-.hm-start .hm-btn-quiet:hover { background: var(--hm-color-field-2); }
-@media (max-width: 60rem) { .hm-start-in { grid-template-columns: minmax(0, 1fr); gap: var(--hm-space-xl); } .hm-start-mark { width: 120px; justify-self: start; } }
+/* — the last word, over your truck on the road, and the footer coming out from under it (pages/marketing/finale.ts) —
+   The picture is the world's own, your rig close up (public/landing: day and night); its foot is the truck's
+   wheels, and the footer below is the trailer's coral. As the page ends, the picture moves up more slowly than
+   the page, by the footer's room at its top (--hm-finale-lift), so the footer slides out from under it; the
+   footer's line comes in a word at a time (--p). */
+.hm-finale { position: relative; z-index: 2; height: min(100svh, max(560px, 56.25vw)); overflow: clip; background: var(--hm-color-paper); will-change: transform; }
+.hm-finale-frame { position: absolute; inset: 0; }
+.hm .hm-finale-pic { position: absolute; left: 0; top: -6%; width: 100%; max-width: none; height: 112%; object-fit: cover; object-position: 64% 78%; will-change: transform; }
+.hm .hm-finale-pic.is-night { display: none; }
+:root[data-theme="dark"] .hm .hm-finale-pic.is-day { display: none; }
+:root[data-theme="dark"] .hm .hm-finale-pic.is-night { display: block; }
+/* (The words stand on the picture's quiet upper left, a veil of the page's paper behind them.) */
+.hm-finale::before {
+  content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none;
+  background: linear-gradient(170deg, color-mix(in oklab, var(--hm-color-paper) 86%, transparent) 0%, color-mix(in oklab, var(--hm-color-paper) 55%, transparent) 30%, transparent 58%);
+}
+.hm-finale-in { position: relative; z-index: 2; display: grid; align-content: start; gap: var(--hm-space-lg); padding-top: calc(var(--hm-nav-h) + var(--hm-space-2xl)); }
+.hm-finale h2 { max-width: 15ch; font-size: clamp(2.25rem, 4.6vw, 4.75rem); line-height: 1.02; letter-spacing: -0.03em; color: var(--hm-color-ink); }
+.hm-finale p { max-width: 44ch; font-size: var(--hm-text-lg); color: var(--hm-color-ink-2); }
 
-/* — the footer: index columns under the logo — */
-.hm-footer { padding-block: var(--hm-section-gap-s) var(--hm-space-xl); }
-.hm-footer-cols { display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 3fr) minmax(0, 3fr); gap: var(--hm-space-2xl) var(--hm-gap-columns); }
-.hm-footer-logo { height: 40px; width: auto; color: var(--hm-color-ink); }
-.hm-footer-brand p { margin-top: var(--hm-space-md); max-width: 46ch; color: var(--hm-color-ink-2); }
+.hm-footer {
+  --hm-finale-lift: clamp(72px, 14vh, 150px);
+  position: relative; z-index: 1; background: var(--act); color: var(--on-act);
+  padding-block: calc(var(--hm-finale-lift) + var(--hm-space-2xl)) var(--hm-space-xl);
+}
+.hm-footer-say { margin: 0 0 var(--hm-space-3xl); max-width: 16ch; font: 500 clamp(2.5rem, 6.4vw, 6.5rem)/0.98 var(--hm-font-display); letter-spacing: -0.04em; }
+.hm-footer-say span { display: inline-block; margin-right: 0.22em; }
+@media (prefers-reduced-motion: no-preference) {
+  /* (Each word in as its share of the footer comes into sight: 0.12 of it apart, over 0.3.) */
+  .hm-footer-say span {
+    --w: clamp(0, calc((var(--p, 1) - 0.08 - var(--i) * 0.07) / 0.3), 1);
+    opacity: var(--w); transform: translateY(calc((1 - var(--w)) * 0.35em));
+  }
+}
+.hm-footer-cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--hm-space-2xl) var(--hm-gap-columns); padding-top: var(--hm-space-xl); border-top: 1px solid color-mix(in oklab, var(--on-act) 22%, transparent); }
 .hm-footer nav { display: flex; flex-direction: column; align-items: flex-start; gap: var(--hm-space-sm); }
-.hm .hm-footer-head { margin: 0 0 var(--hm-space-2xs); max-width: none; font: 500 var(--hm-text-sm)/1.4 var(--hm-font-body); letter-spacing: 0; color: var(--hm-color-muted); }
-.hm-footer nav a { text-decoration: none; white-space: nowrap; }
-.hm-footer nav a:hover { text-decoration: underline; color: var(--hm-color-field); }
-.hm-legal { display: block; margin-top: var(--hm-space-2xl); padding-top: var(--hm-space-lg); border-top: 1px solid var(--hm-color-rule); font-size: var(--hm-text-sm); color: var(--hm-color-muted); }
-@media (max-width: 60rem) { .hm-footer-cols { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .hm-footer-brand { grid-column: 1 / -1; } }
+.hm .hm-footer-head { margin: 0 0 var(--hm-space-2xs); max-width: none; font: 500 var(--hm-text-sm)/1.4 var(--hm-font-body); letter-spacing: 0; color: color-mix(in oklab, var(--on-act) 68%, transparent); }
+.hm-footer a { color: var(--on-act); text-decoration: none; white-space: nowrap; }
+.hm-footer a:hover { text-decoration: underline; text-underline-offset: 0.2em; }
+.hm-footer a:focus-visible { outline: 2px solid var(--on-act); outline-offset: 3px; border-radius: 4px; }
+.hm-footer-list { display: grid; grid-template-columns: repeat(2, minmax(0, max-content)); gap: var(--hm-space-sm) var(--hm-space-xl); margin: 0; padding: 0; list-style: none; }
+.hm-footer-base { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: var(--hm-space-md) var(--hm-space-xl); margin-top: var(--hm-space-3xl); padding-top: var(--hm-space-lg); border-top: 1px solid color-mix(in oklab, var(--on-act) 22%, transparent); }
+.hm-footer-logo { height: 32px; width: auto; color: var(--on-act); }
+.hm-footer-logo .kp-trailer { stroke: var(--on-act); }
+.hm-footer-base p { margin: 0; font-size: var(--hm-text-sm); color: color-mix(in oklab, var(--on-act) 80%, transparent); }
+.hm-footer .hm-legal { font-size: var(--hm-text-sm); color: color-mix(in oklab, var(--on-act) 80%, transparent); }
+.hm-footer-up { display: inline-flex; align-items: center; gap: 0.5em; font-size: var(--hm-text-sm); font-weight: 500; }
+@media (max-width: 60rem) {
+  /* (Taller, the picture held by its foot: the truck low on the right, its words over open ground above it.) */
+  .hm-finale { height: max(620px, 92svh); }
+  .hm .hm-finale-pic { top: auto; bottom: -4%; height: 62%; object-position: 76% 100%; -webkit-mask-image: linear-gradient(to bottom, transparent, #000 22%); mask-image: linear-gradient(to bottom, transparent, #000 22%); }
+  .hm-finale h2 { font-size: clamp(2rem, 9vw, 3rem); }
+  .hm-finale::before { background: linear-gradient(180deg, color-mix(in oklab, var(--hm-color-paper) 90%, transparent) 0%, color-mix(in oklab, var(--hm-color-paper) 62%, transparent) 38%, transparent 62%); }
+  .hm-finale p { font-size: var(--hm-text-md); }
+  .hm-footer-cols { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .hm-footer-cols nav:nth-child(2) { grid-column: 1 / -1; order: 3; }
+  .hm-footer-base { grid-template-columns: auto minmax(0, 1fr); }
+  .hm-footer-base p { grid-column: 1 / -1; order: 3; }
+}
 
 /* — motion off — */
 @media (prefers-reduced-motion: reduce) {
