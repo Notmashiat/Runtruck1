@@ -1,7 +1,6 @@
 // What the public marketing page (pages/marketing) says. Everything here is
 // checked against what Kyngpyn really does: a claim that the product cannot
 // back up does not belong on this page.
-import { PLANS } from './companies';
 
 // Where "Get started" and "Talk to us" send people: an email address Kyngpyn
 // reads. While it is empty those buttons lead to the "Get started" section
@@ -101,14 +100,6 @@ export const ASIDES: JourneyAside[] = [
 
 export const FEATURES = [
   'Loads & dispatch', 'Planner', 'Fleet', 'Customers & facilities', 'Invoicing', 'Bills', 'Payroll & settlements', 'HR', 'Safety & compliance',
-];
-
-// — pricing: the same figures Kyngpyn bills by (data/companies.ts) —
-
-export const PRICING = [
-  { name: 'Starter', fits: PLANS.Starter.fits, price: `$${PLANS.Starter.perTruck}`, unit: 'per truck / month', note: `A 10-truck fleet pays $${(PLANS.Starter.perTruck ?? 0) * 10} a month.`, cta: 'Get started', featured: false },
-  { name: 'Growth', fits: PLANS.Growth.fits, price: `$${PLANS.Growth.perTruck}`, unit: 'per truck / month', note: `A 40-truck fleet pays $${((PLANS.Growth.perTruck ?? 0) * 40).toLocaleString('en-US')} a month.`, cta: 'Get started', featured: true },
-  { name: 'Enterprise', fits: '100+ trucks', price: 'Custom', unit: 'priced for your fleet', note: 'One price agreed for the whole fleet.', cta: 'Talk to us', featured: false },
 ];
 
 // — questions owners ask before they start —

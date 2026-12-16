@@ -1130,6 +1130,10 @@ export const RELEASES: Release[] = [
         id: 'landing-phone-pass', kind: 'Fixed', section: 'Website', title: 'The landing page on phones: a wider view of the world, nothing jumping or covered, smoother steps (live for every company)',
         details: 'On a phone the world was drawn about as large as on a desktop, the truck a quarter of the screen wide, with no room for it and its label between the step’s screen and its card: the label slid under the screen’s captions and the truck under the card. The world is now drawn about a third smaller on phones, the label sits closer over the truck, and the screen gives up a little height on short phones, so both stand clear. The live demos no longer move the page: opening a dialog in one (the planner’s, the invoice’s) made the browser scroll the page to show it, which sent the journey backwards on its own. Each step’s card and demo are now drawn in pieces between frames, so a phone keeps scrolling smoothly as they change. The button back to the top no longer stands over the step’s card on a phone, place names no longer sit on the row of steps, and the still picture shown while the world gets ready lines up with the world on every phone. A phone held on its side gets a layout of its own: the opening fits the screen, and along the journey the card stands at the left with the world beside it.',
       },
+      {
+        id: 'landing-no-pricing', kind: 'Updated', section: 'Website', title: 'The landing page no longer shows prices (live for every company)',
+        details: 'The pricing section, its table of plans and the Pricing links in the top bar and the footer are gone from the landing page. The page goes from the product straight to the questions owners ask. Nothing changes in the app: companies are billed as before.',
+      },
     ],
   },
 ];

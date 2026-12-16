@@ -8,4 +8,3 @@ export const OPEN_APP = LOGIN_REQUIRED ? 'Log in' : 'Open app';
 
 const ASK = 'Company name:\nNumber of trucks:\nYour name:\nPhone:';
 export const startHref = contactHref('Getting started with Kyngpyn', ASK);
-export const salesHref = contactHref('Kyngpyn for a larger fleet', ASK);

@@ -1271,7 +1271,7 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
       else stopLoop();
     });
     seen.observe(st);
-    // Far off the screen (the page read on past the world by more than a screen: pricing, the questions), the world
+    // Far off the screen (the page read on past the world by more than a screen: the questions), the world
     // lets go of its picture's layers and shadow map, most of what it holds on the graphics card (world3d/scene.ts:
     // away); coming within a screen again, it makes them again before it is next drawn.
     const near = new IntersectionObserver(([entry]) => { w3?.away(!entry.isIntersecting); }, { rootMargin: '100% 0px' });

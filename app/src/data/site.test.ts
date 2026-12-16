@@ -1,9 +1,7 @@
-// The marketing page: the scroll scene's arithmetic, and that what the page
-// says matches what Kyngpyn bills.
+// The marketing page: the scroll scene's arithmetic, and what the page says.
 import { describe, expect, it } from 'vitest';
 import { progressOf } from '../lib/scrollFx';
-import { PLANS, monthlyPrice, type ClientCompany } from './companies';
-import { FEATURES, HERO, JOURNEY, PRICING, contactHref } from './site';
+import { FEATURES, HERO, JOURNEY, contactHref } from './site';
 
 describe('scroll progress', () => {
   // A 5,000px section on a 1,000px screen: the scene is pinned for 4,000px.
@@ -39,14 +37,6 @@ describe('the load’s journey', () => {
 });
 
 describe('what the page says', () => {
-  it('quotes the prices Kyngpyn bills', () => {
-    const company = (plan: 'Starter' | 'Growth', trucks: number) => ({ plan, trucks, customPrice: null }) as unknown as ClientCompany;
-    expect(PRICING[0].price).toBe(`$${PLANS.Starter.perTruck}`);
-    expect(PRICING[0].note).toContain(`$${monthlyPrice(company('Starter', 10))} a month`);
-    expect(PRICING[1].price).toBe(`$${PLANS.Growth.perTruck}`);
-    expect(PRICING[1].note).toContain(`$${monthlyPrice(company('Growth', 40))?.toLocaleString('en-US')} a month`);
-  });
-
   it('has no empty entries', () => {
     for (const x of JOURNEY) expect(x.title && x.body).toBeTruthy();
     for (const f of FEATURES) expect(f.trim()).toBeTruthy();

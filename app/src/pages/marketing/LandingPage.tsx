@@ -1,6 +1,6 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CONTACT_EMAIL, FEATURES, HERO, PRICING, QUESTIONS } from '../../data/site';
+import { CONTACT_EMAIL, FEATURES, HERO, QUESTIONS } from '../../data/site';
 import { faArrowUp } from '@fortawesome/free-solid-svg-icons';
 import { Fa } from '../../components/Fa';
 import { prefersReducedMotion, useBarAway, useTopButton } from '../../lib/scrollFx';
@@ -8,7 +8,7 @@ import { landingTheme, setLandingTheme, wearLandingTheme } from '../../lib/theme
 import { ThemeToggle } from '../../components/ThemeSwitch';
 import { KyngpynLogo, KyngpynMark, KyngpynWord, TRAILER, TRUCK } from '../../components/Logo';
 import { useCoupling } from './heroCoupling';
-import { OPEN_APP, salesHref, startHref } from './links';
+import { OPEN_APP, startHref } from './links';
 import { JourneyWorld } from './JourneyWorld';
 import { LiveDashboard } from './live/LiveDashboard';
 import '../../styles/landing.css';
@@ -19,7 +19,7 @@ import '../../styles/landing.css';
 // chevron on the left and the trailer's on the right, the headline coupled
 // between them; on load the truck draws itself in and the trailer backs in.
 // Then How it works, the miniature world one load crosses (JourneyWorld.tsx),
-// the product, the prices as a table, the questions owners ask, and how to
+// the product, the questions owners ask, and how to
 // start. What the page says lives in data/site.ts.
 
 export function LandingPage() {
@@ -114,7 +114,6 @@ export function LandingPage() {
           <nav className="hm-links" aria-label="Sections">
             <a href="#journey">How it works</a>
             <a href="#product">Product</a>
-            <a href="#pricing">Pricing</a>
           </nav>
           <div className="hm-nav-act">
             <ThemeToggle dark={night} flip={flipTheme} className="hm-theme" />
@@ -141,28 +140,6 @@ export function LandingPage() {
             </div>
             {/* Kyngpyn's Dashboard itself, live on demo data (live/). */}
             <LiveDashboard reduced={prefersReducedMotion()} />
-          </div>
-        </section>
-
-        <section id="pricing" className="hm-pricing">
-          <div className="container">
-            <h2>One price per truck. Nothing held back.</h2>
-            <table className="hm-table">
-              <thead>
-                <tr><th scope="col">Plan</th><th scope="col">Fleet</th><th scope="col">Price</th><th scope="col">What it comes to</th><th scope="col"><span className="hm-sr">Start</span></th></tr>
-              </thead>
-              <tbody>
-                {PRICING.map((p) => (
-                  <tr key={p.name} className={p.featured ? 'is-featured' : undefined}>
-                    <th scope="row">{p.name}</th>
-                    <td data-label="Fleet">{p.fits}</td>
-                    <td data-label="Price" className="hm-price"><strong>{p.price}</strong> <span>{p.unit}</span></td>
-                    <td data-label="What it comes to">{p.note}</td>
-                    <td><a className={`hm-btn${p.featured ? '' : ' hm-btn-quiet'}`} href={p.name === 'Enterprise' ? salesHref : startHref}>{p.cta}</a></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
           </div>
         </section>
 
@@ -217,7 +194,6 @@ export function LandingPage() {
               <h2 className="hm-footer-head">The product</h2>
               <a href="#journey">How it works</a>
               <a href="#product">Product</a>
-              <a href="#pricing">Pricing</a>
               <a href="#questions">Questions</a>
             </nav>
             <nav aria-label="Your account">

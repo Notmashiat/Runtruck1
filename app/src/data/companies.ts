@@ -10,7 +10,7 @@ export type Plan = 'Starter' | 'Growth' | 'Enterprise';
 export type BillingCycle = 'Monthly' | 'Annual';
 export type SubscriptionStatus = 'Active' | 'Trial' | 'Past due' | 'Paused' | 'Cancelled';
 
-// The plans on the Kyngpyn pricing page.
+// The plans Kyngpyn bills by.
 export const PLANS: Record<Plan, { perTruck: number | null; fits: string; maxTrucks: number }> = {
   Starter: { perTruck: 39, fits: 'Up to 15 trucks', maxTrucks: 15 },
   Growth: { perTruck: 32, fits: '16–100 trucks', maxTrucks: 100 },
