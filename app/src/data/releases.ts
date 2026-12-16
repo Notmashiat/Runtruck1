@@ -1146,6 +1146,10 @@ export const RELEASES: Release[] = [
         id: 'landing-coming-soon', kind: 'Updated', section: 'Website', title: 'The landing page’s questions are replaced by what is coming soon (live for every company)',
         details: 'The questions section near the end of the landing page is gone. In its place, Coming soon names what is not in Kyngpyn yet: a phone app for drivers (messages, load details and paperwork), and emails and texts sent by Kyngpyn itself, with how each is done today. Partner carriers and the ways drivers are paid are in Kyngpyn already and are shown along How it works. The footer’s Questions link now goes to Coming soon.',
       },
+      {
+        id: 'landing-world-front-first', kind: 'Fixed', section: 'Website', title: 'The landing page’s world comes in already moving, what is on the screen first (live for every company)',
+        details: 'Behind the opening, a still picture of the world was shown while the world itself was made, and then the world took over and set off: for a few seconds the truck and everything else stood still, then started moving. Now the light on the roads moves over the page until the world comes in over it, already moving, and the still picture is kept for a reader who scrolls on before the world is ready. The world is also made in two parts: first what is on the screen and just round it, with everything that moves, so it is shown sooner; then the rest, beyond the screen’s edges, a little between frames while it moves, nearest first, each part put in as it is ready and before the journey gets there.',
+      },
     ],
   },
 ];

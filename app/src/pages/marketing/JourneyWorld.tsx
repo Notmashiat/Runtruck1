@@ -189,6 +189,8 @@ const BAR = 72;
 const BEHIND = 0.91;
 // ms after the opening's logo is whole (and the light on the roads comes on) before the still of the world fades in.
 const STILL_AFTER = 700;
+// (And only once the opening is this far scrolled away: see poster.)
+const STILL_FROM = 0.12;
 // The scene's own time (s) the stills in public/world were taken at; the world takes up its time from there as it
 // replaces them, so that what moves goes on from where the still has it (made with ?still, which holds it there).
 // Chosen with the depot's first yard tractor drawing up to the crane at a good pace (world3d/life.ts: at 1000 + this,
@@ -413,7 +415,16 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
         measured('world: 3D code fetched', asked);
         if (!still()) return;
         const building = performance.now(), work = slices(waiting);
-        const made = await createWorld3D(glCanvas, laid, { dark: isDark(), lean: leanDevice(), slices: work, after: intro });
+        // (What is on the screen now, and a margin round it, is made first and the world shown with it: the rest
+        // is made once it is moving (World3D.more). Asked of a point on the ground; the margin takes in a tile of
+        // the world either side (world3d/scene.ts: TILE) and what stands tall just below the screen's foot.)
+        let first: ((x: number, y: number) => boolean) | undefined;
+        if (view.w > 0 && view.z > 0) {
+          const x0 = -view.tx / view.z - ox, x1 = (view.w - view.tx) / view.z - ox;
+          const y0 = -view.ty / view.z - oy, y1 = (view.h - view.ty) / view.z - oy;
+          first = (x, y) => { const p = iso(x, y, 0); return p.x >= x0 - 600 && p.x <= x1 + 600 && p.y >= y0 - 360 && p.y <= y1 + 720; };
+        }
+        const made = await createWorld3D(glCanvas, laid, { dark: isDark(), lean: leanDevice(), slices: work, after: intro, first });
         measured('world: 3D built', building);
         // (What moves is made in a moment of its own.)
         if (made && still()) await work.next();
@@ -453,7 +464,15 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
               if (!still()) return;
               // (Two frames drawn and one more refresh, so the last of them is on the screen; or after a while
               // anyway.)
-              if (draws - from >= 2 || performance.now() - began > 2500) { window.requestAnimationFrame(() => { if (still()) setReady(true); }); return; }
+              if (draws - from >= 2 || performance.now() - began > 2500) {
+                window.requestAnimationFrame(() => {
+                  if (!still()) return;
+                  setReady(true);
+                  // (Then the rest of the world, beyond the screen, as it moves.)
+                  void made.more().catch(() => undefined);
+                });
+                return;
+              }
               poke();
               window.requestAnimationFrame(uncover);
             };
@@ -504,6 +523,10 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
     const poster = () => {
       if (!posterOn || shownNow.current || stills.length < 2) return;
       const through = lay.before > 0 ? -lay.top / lay.before : 1;
+      // (Behind the opening, the light on the roads moves over the page's paper until the world comes in over it,
+      // already moving: a still there was the world standing still, then setting off. It is for a reader who
+      // scrolls on before the world is ready, who would otherwise see plain paper where the journey is.)
+      if (stillOn < 0 && through < STILL_FROM) return;
       const { url, at } = posterOf(through);
       if (url === posterAt) return;
       posterAt = url;

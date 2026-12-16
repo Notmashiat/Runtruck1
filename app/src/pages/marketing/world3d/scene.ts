@@ -111,6 +111,9 @@ export interface World3D {
   ready: Promise<void>;
   // (And one kept once every program the world needs as it is first shown is compiled: the rest follow.)
   firstReady: Promise<void>;
+  // Makes the rest of the world, beyond what was on the screen as it was first shown (opts.first), a little
+  // between frames, each part put in as it is ready. Asked once, after the world is shown.
+  more(): Promise<void>;
 }
 
 // The isometric drawing: screen pixels per world unit along any axis, at a zoom of 1 (miniature.ts: UNIT is 5
@@ -662,9 +665,13 @@ float thinRadius( float code, out bool rod ) {
 // The world is built a little at a time (`slices`, lib/slices.ts: between the screen's frames, so that the page's
 // own animation, the logo's intro, goes on smoothly meanwhile), or all at once without. Building takes a while
 // either way: the promise is the world once it is built (null where the browser cannot draw in 3D).
-export async function createWorld3D(canvas: HTMLCanvasElement, world: World, opts: { dark: boolean; lean: boolean; quality?: string; slices?: Slices; after?: Promise<void> }): Promise<World3D | null> {
+export async function createWorld3D(canvas: HTMLCanvasElement, world: World, opts: { dark: boolean; lean: boolean; quality?: string; slices?: Slices; after?: Promise<void>; first?: (x: number, y: number) => boolean }): Promise<World3D | null> {
   const began = performance.now();
   const slices = opts.slices;
+  // (Whether the world has been let go; how much of nature is in (setNature); and the rest of the world, made
+  // once it is shown (see the tiles).)
+  let gone = false, natureNow = 1;
+  let rest = async () => {};
   // (A moment for the page, if this one is up.)
   const breathe = () => (slices?.due() ? slices.next() : undefined);
   // (Work done in steps, a generator's: a moment for the page between them, as it is due.)
@@ -1280,8 +1287,21 @@ ${sh.fragmentShader}`
       return t;
     };
     const glows = new Shapes();
-    for (const [tag, boxes] of things) {
-      await breathe();
+    // What is on the screen as the world is first shown (opts.first, asked of each tile's middle) is made first,
+    // and the world is shown with it, already moving; the rest (beyond the screen's edges, seen only as the page
+    // is scrolled on) is made after, a little between each of its frames (rest, below), each tile put in as it
+    // is finished. Its light by night (glows: one geometry for the whole world) is taken now, for all of it.
+    const firstTile = (x: number, y: number) => !opts.first || opts.first((Math.floor(x / TILE) + 0.5) * TILE, (Math.floor(y / TILE) + 0.5) * TILE);
+    // (What is left, by the tile it is in: `${i}|${j}`, as tileOf has it, either way of `far`.)
+    const cellOf = (x: number, y: number) => `${Math.floor(x / TILE)}|${Math.floor(y / TILE)}`;
+    const later = new Map<string, { things: [Tag, Box[]][]; loose: Box[] }>();
+    const leftIn = (cell: string) => {
+      let c = later.get(cell);
+      if (!c) { c = { things: [], loose: [] }; later.set(cell, c); }
+      return c;
+    };
+    let laterCount = 0;
+    const draw1 = async (tag: Tag, boxes: Box[]) => {
       const t = tileOf(tag.x, tag.y);
       const draw = DRAWERS[tag.kind];
       const out = boxes[0].nature ? t.wild : t.built;
@@ -1291,20 +1311,31 @@ ${sh.fragmentShader}`
       let steps;
       try { steps = draw?.(tag, boxes, out); } finally { farTrees(false); }
       if (steps) await stepped(steps);
-      if (!draw) boxes.forEach((b) => (b.mat === 'beam' ? plain(b, glows, 0) : plain(b, out)));
+      if (!draw) boxes.forEach((b) => { if (b.mat !== 'beam') plain(b, out); });
       life.grown(tag, out, from);
+    };
+    const loose1 = (b: Box) => {
+      const t = tileOf(b.x + b.w / 2, b.y + b.d / 2);
+      if (b.mat !== 'beam') plain(b, b.nature ? t.wild : t.built);
+    };
+    for (const [tag, boxes] of things) {
+      if (!DRAWERS[tag.kind]) for (const b of boxes) if (b.mat === 'beam') plain(b, glows, 0);
+      if (!firstTile(tag.x, tag.y)) { leftIn(cellOf(tag.x, tag.y)).things.push([tag, boxes]); laterCount++; continue; }
+      await breathe();
+      await draw1(tag, boxes);
     }
     await breathe();
     await breathe();
     life.plant((x, y) => tileOf(x, y).built);
+    performance.mark('3D: on the screen first', { detail: { things: things.size - laterCount, later: laterCount } });
     measured('3D: drawers', step);
     await breathe();
     step = performance.now();
     for (const b of loose) {
+      if (b.mat === 'beam') { plain(b, glows, 0); continue; }
+      if (!firstTile(b.x + b.w / 2, b.y + b.d / 2)) { leftIn(cellOf(b.x + b.w / 2, b.y + b.d / 2)).loose.push(b); continue; }
       await breathe();
-      const t = tileOf(b.x + b.w / 2, b.y + b.d / 2);
-      if (b.mat === 'beam') plain(b, glows, 0);
-      else plain(b, b.nature ? t.wild : t.built);
+      loose1(b);
     }
     // (Open as far as the level crossing's deck reaches either side of the line.)
     const rails = world.boxes.filter((b) => b.tag?.kind === 'railway' && b.tag.s !== 2).map((b): [number, number, number, number] => [b.x, RAIL_Y - DECK.foot - 0.1, b.x + b.w, RAIL_Y + DECK.foot + 0.1]);
@@ -1378,10 +1409,15 @@ ${sh.fragmentShader}`
     await breathe();
     step = performance.now();
     const hf = heights(world);
-    for (const t of tiles.values()) {
+    // (A tile's surfaces, made into meshes: `put` puts each in the world.)
+    const merge = async (key: string, put: (o: Mesh) => void | Promise<void>) => {
+      const t = tiles.get(key);
+      if (!t) return;
+      tiles.delete(key);
       for (const [shapes, mat, isWild] of [[t.built, built, false], [t.wild, wild, true]] as const) {
         if (!shapes.size) continue;
         await breathe();
+        if (gone) return;
         const mesh = new Mesh(shapes.geometry(), mat);
         life.sway(shapes, mesh.geometry);
         mesh.customDepthMaterial = isWild ? wildDepth : builtDepth;
@@ -1390,19 +1426,55 @@ ${sh.fragmentShader}`
         mesh.castShadow = !t.far;
         mesh.userData.casts = !t.far;
         mesh.receiveShadow = true;
-        statics.add(mesh);
         if (isWild) {
-          natureMeshes.push(mesh);
           mesh.renderOrder = 0.6;
           const first = new Mesh(mesh.geometry, wildDepthFirst);
           first.renderOrder = 0.5;
           first.visible = false;
-          statics.add(first);
+          // (In as nature is now: see setNature.)
+          if (natureNow < 1) { mesh.visible = natureNow > 0.001; mesh.castShadow = !t.far && natureNow > 0.02; first.visible = natureNow > 0.001; }
+          await put(first);
           natureFirst.push(first);
-        }
+          await put(mesh);
+          natureMeshes.push(mesh);
+        } else await put(mesh);
       }
+    };
+    let mx = 0, my = 0, mn = 0;
+    for (const key of [...tiles.keys()]) {
+      const [x, y] = key.split('|').map(Number);
+      if (!firstTile((x + 0.5) * TILE, (y + 0.5) * TILE)) continue;
+      mx += x; my += y; mn++;
+      await merge(key, (o) => { statics.add(o); });
     }
     measured('3D: tiles merged & shaded', step);
+    // The rest of the world, made once it is shown: drawn, merged and sent to the graphics card a tile at a time,
+    // and put in as each is ready (never drawn before it is on the card: a first drawing sends it then, all at
+    // once, holding up that frame).
+    rest = async () => {
+      const began = performance.now();
+      // (A tile at a time, the nearest to what was on the screen first, and out from there: the way the journey
+      // goes from where it starts.)
+      const cells = new Set(later.keys());
+      for (const key of tiles.keys()) cells.add(key.split('|').slice(0, 2).join('|'));
+      const cx = mn ? mx / mn : 0, cy = mn ? my / mn : 0;
+      const off = (cell: string) => { const [x, y] = cell.split('|').map(Number); return Math.hypot(x - cx, y - cy); };
+      for (const cell of [...cells].sort((a, b) => off(a) - off(b))) {
+        const left = later.get(cell);
+        for (const [tag, boxes] of left?.things ?? []) {
+          await breathe();
+          if (gone) return;
+          await draw1(tag, boxes);
+        }
+        for (const b of left?.loose ?? []) { await breathe(); if (gone) return; loose1(b); }
+        for (const key of [`${cell}|n`, `${cell}|f`]) {
+          if (gone) return;
+          await merge(key, async (o) => { await sent([o]); if (!gone) statics.add(o); });
+        }
+      }
+      later.clear();
+      measured('3D: the rest of the world', began);
+    };
     early(statics);
     await breathe();
     step = performance.now();
@@ -1838,7 +1910,6 @@ ${sh.fragmentShader}`
   // — nature, behind the page's opening —
   // Nature fades in (see-through until whole, its nearest surface only: see wildDepthFirst), and its shadow with
   // it, thinly at first (see depthOf).
-  let natureNow = 1;
   const setNature = (k: number) => {
     if (k === natureNow) return;
     natureNow = k;
@@ -1857,7 +1928,6 @@ ${sh.fragmentShader}`
   // theme, every pass of the picture's, and the shadow's own (the first frame makes most). So nothing is
   // compiled in the middle of the animation, nor as the theme changes. Where the graphics card compiles on
   // threads of its own (KHR_parallel_shader_compile) none of it holds up the page.
-  let gone = false;
   const idle = () => new Promise<void>((done) => {
     const w = window as Window & { requestIdleCallback?: (f: () => void, o?: { timeout: number }) => number };
     if (w.requestIdleCallback) w.requestIdleCallback(() => done(), { timeout: 300 }); else window.setTimeout(done, 30);
@@ -2019,6 +2089,25 @@ ${sh.fragmentShader}`
     }
     if (!gone && plain.children.length) flush();
     renderer.setRenderTarget(null);
+    target.dispose();
+    plain.overrideMaterial.dispose();
+  };
+  // (Some meshes more sent to the graphics card the same way, made after the world is shown: a little at a time.)
+  const sent = async (meshes: Mesh[]) => {
+    const plain = new Scene(), target = new WebGLRenderTarget(1, 1, { depthBuffer: false });
+    plain.overrideMaterial = new MeshBasicMaterial();
+    for (const m of meshes) {
+      const proxy = new Mesh(m.geometry);
+      proxy.frustumCulled = false;
+      plain.add(proxy);
+    }
+    await breathe();
+    if (!gone) {
+      const was = renderer.getRenderTarget();
+      renderer.setRenderTarget(target);
+      renderer.render(plain, camera);
+      renderer.setRenderTarget(was);
+    }
     target.dispose();
     plain.overrideMaterial.dispose();
   };
@@ -2255,6 +2344,7 @@ ${sh.fragmentShader}`
     get quality() { return governor.tier.name; },
     ready,
     firstReady,
+    more: () => rest(),
   };
 }
 
