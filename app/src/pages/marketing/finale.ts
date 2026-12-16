@@ -1,58 +1,37 @@
-// The end of the landing page: a picture of your truck on the road, with the last word over it, and under it the
-// footer, in the truck's own coral. As the page reaches its end the picture moves up more slowly than the page
-// (by --hm-finale-lift in all, the footer's own room at its top), so the footer comes out from under the truck;
-// the words of its line come in one after another as it does (--p, 0 to 1: how much of the footer is in sight).
-// The picture moves a little inside its frame too, against the scroll. Moves only (transforms), read and written
-// once a frame, and only while the end of the page is near; none at all with reduced motion.
+// The end of the landing page: a picture of your truck on the road, held still behind the last word (sticky,
+// landing.css: .hm-finale), and the footer sliding up over it as frosted glass, the picture blurred through it.
+// Here only how far the footer has come over it is read, once a frame while the end of the page is near: --p on
+// .hm-end, 0 with the footer out of sight, 1 with all of it in. The words over the picture rise a little and
+// its button grows smaller as the glass comes up, and the picture draws a touch nearer. Nothing with reduced motion.
 import { useEffect, type RefObject } from 'react';
 import { prefersReducedMotion } from '../../lib/scrollFx';
 
-const clamp = (v: number) => Math.min(1, Math.max(0, v));
-
-export function useFinale(section: RefObject<HTMLElement | null>, footer: RefObject<HTMLElement | null>) {
+export function useFinale(end: RefObject<HTMLElement | null>) {
   useEffect(() => {
-    const s = section.current, f = footer.current;
-    if (!s || !f) return undefined;
-    const pic = s.querySelector<HTMLElement>('.hm-finale-pic');
-    if (prefersReducedMotion()) { f.style.setProperty('--p', '1'); return undefined; }
-    // (The lift, from the stylesheet: read when the window's size changes, not each frame.)
-    let lift = 0, near = false, frame = 0;
-    const measure = () => { lift = parseFloat(getComputedStyle(f).getPropertyValue('--hm-finale-lift')) || 0; };
+    const el = end.current;
+    const f = el?.querySelector<HTMLElement>('.hm-footer');
+    if (!el || !f || prefersReducedMotion()) return undefined;
+    let near = false, frame = 0, was = -1;
     const draw = () => {
       frame = 0;
-      const vh = window.innerHeight, fr = f.getBoundingClientRect(), h = s.offsetHeight;
-      const shown = Math.min(fr.height, Math.max(0, vh - fr.top));
-      const p = fr.height > 0 ? shown / fr.height : 0;
-      s.style.transform = p > 0 ? `translate3d(0, ${(lift * p).toFixed(1)}px, 0)` : '';
-      f.style.setProperty('--p', p.toFixed(3));
-      if (pic) {
-        // (Where the picture's frame is in its way across the screen: 0 coming in at the bottom, 1 gone at the top.
-        // Its place without the lift: the footer's top less its own height.)
-        const q = clamp((vh - (fr.top - h)) / (vh + h));
-        pic.style.transform = `translate3d(0, ${((0.5 - q) * 7).toFixed(2)}%, 0)`;
-      }
+      const vh = window.innerHeight, r = f.getBoundingClientRect();
+      // (How much of the footer is in sight, against the most of it there can be: the screen, or all of it.)
+      const most = Math.min(r.height, vh);
+      const p = most > 0 ? Math.min(1, Math.max(0, (vh - r.top) / most)) : 0;
+      const q = Math.round(p * 1000) / 1000;
+      if (q !== was) { was = q; el.style.setProperty('--p', String(q)); }
     };
     const ask = () => { if (near && !frame) frame = window.requestAnimationFrame(draw); };
-    // (Either of the two in sight, or within a screen of it, keeps it going.)
-    const within = new Set<Element>();
-    const seen = new IntersectionObserver((es) => {
-      for (const x of es) { if (x.isIntersecting) within.add(x.target); else within.delete(x.target); }
-      near = within.size > 0;
-      if (near) ask();
-    }, { rootMargin: '100% 0px 100% 0px' });
-    seen.observe(s);
-    seen.observe(f);
-    const resized = () => { measure(); ask(); };
-    measure();
+    const seen = new IntersectionObserver(([x]) => { near = x.isIntersecting; if (near) ask(); }, { rootMargin: '100% 0px 100% 0px' });
+    seen.observe(el);
     window.addEventListener('scroll', ask, { passive: true });
-    window.addEventListener('resize', resized);
+    window.addEventListener('resize', ask);
     return () => {
       seen.disconnect();
       window.removeEventListener('scroll', ask);
-      window.removeEventListener('resize', resized);
+      window.removeEventListener('resize', ask);
       window.cancelAnimationFrame(frame);
-      s.style.transform = '';
-      f.style.removeProperty('--p');
+      el.style.removeProperty('--p');
     };
-  }, [section, footer]);
+  }, [end]);
 }

@@ -557,64 +557,76 @@ html:has(.hm) { scroll-padding-top: 96px; scrollbar-color: var(--hm-doc-muted) v
 @media (max-width: 60rem) { .hm-faq-in { grid-template-columns: minmax(0, 1fr); } }
 
 /* — how to start: the burgundy band, the logo's mark beside it — */
-/* — the last word, over your truck on the road, and the footer coming out from under it (pages/marketing/finale.ts) —
-   The picture is the world's own, your rig close up (public/landing: day and night); its foot is the truck's
-   wheels, and the footer below is the trailer's coral. As the page ends, the picture moves up more slowly than
-   the page, by the footer's room at its top (--hm-finale-lift), so the footer slides out from under it; the
-   footer's line comes in a word at a time (--p). */
-.hm-finale { position: relative; z-index: 2; height: min(100svh, max(560px, 56.25vw)); overflow: clip; background: var(--hm-color-paper); will-change: transform; }
+/* — the end: your truck on the road, held still behind the last word, and the footer sliding up over it as
+   frosted glass (pages/marketing/finale.ts) —
+   The picture is the world's own, your rig close up (public/landing: day and night). It stays put (sticky) while
+   the footer, the next thing on the page, scrolls up over it: a dark pane of glass that blurs what is behind it,
+   the truck and the words too. As the glass comes up (--p, 0 to 1), the words rise a little, the button grows
+   smaller and the picture draws a touch nearer. */
+.hm-end { position: relative; --p: 0; }
+.hm-finale { position: sticky; top: 0; z-index: 0; height: 100svh; min-height: 520px; overflow: clip; display: grid; align-content: start; background: var(--hm-color-paper); }
 .hm-finale-frame { position: absolute; inset: 0; }
-.hm .hm-finale-pic { position: absolute; left: 0; top: -6%; width: 100%; max-width: none; height: 112%; object-fit: cover; object-position: 64% 78%; will-change: transform; }
+.hm .hm-finale-pic {
+  position: absolute; inset: 0; width: 100%; max-width: none; height: 100%; object-fit: cover; object-position: 66% 82%;
+  transform: scale(calc(1.02 + var(--p) * 0.05)); transform-origin: 66% 82%;
+}
 .hm .hm-finale-pic.is-night { display: none; }
 :root[data-theme="dark"] .hm .hm-finale-pic.is-day { display: none; }
 :root[data-theme="dark"] .hm .hm-finale-pic.is-night { display: block; }
-/* (The words stand on the picture's quiet upper left, a veil of the page's paper behind them.) */
+/* (A veil of the page's paper at the top, behind the words.) */
 .hm-finale::before {
   content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none;
-  background: linear-gradient(170deg, color-mix(in oklab, var(--hm-color-paper) 86%, transparent) 0%, color-mix(in oklab, var(--hm-color-paper) 55%, transparent) 30%, transparent 58%);
+  background: linear-gradient(180deg, color-mix(in oklab, var(--hm-color-paper) 88%, transparent) 0%, color-mix(in oklab, var(--hm-color-paper) 55%, transparent) 34%, transparent 60%);
 }
-.hm-finale-in { position: relative; z-index: 2; display: grid; align-content: start; gap: var(--hm-space-lg); padding-top: calc(var(--hm-nav-h) + var(--hm-space-2xl)); }
-.hm-finale h2 { max-width: 15ch; font-size: clamp(2.25rem, 4.6vw, 4.75rem); line-height: 1.02; letter-spacing: -0.03em; color: var(--hm-color-ink); }
-.hm-finale p { max-width: 44ch; font-size: var(--hm-text-lg); color: var(--hm-color-ink-2); }
+.hm-finale-in {
+  position: relative; z-index: 2; display: grid; justify-items: center; gap: var(--hm-space-lg); text-align: center;
+  padding-top: calc(var(--hm-nav-h) + var(--hm-space-3xl));
+  transform: translateY(calc(var(--p) * -3vh));
+}
+.hm-finale h2 { max-width: 18ch; font-size: clamp(2.25rem, 5vw, 5rem); line-height: 1.02; letter-spacing: -0.035em; color: var(--hm-color-ink); }
+.hm-finale p { max-width: 46ch; font-size: var(--hm-text-lg); color: var(--hm-color-ink-2); }
+.hm-finale .hm-actions { justify-content: center; transform: scale(calc(1 - var(--p) * 0.22)); transform-origin: 50% 0; }
 
+/* The glass: dark, whatever the theme (it lies over the picture, not the page), its words light. */
 .hm-footer {
-  --hm-finale-lift: clamp(72px, 14vh, 150px);
-  position: relative; z-index: 1; background: var(--act); color: var(--on-act);
-  padding-block: calc(var(--hm-finale-lift) + var(--hm-space-2xl)) var(--hm-space-xl);
+  --glass-ink: oklch(96% 0.01 95); --glass-dim: oklch(96% 0.01 95 / 0.68); --glass-rule: oklch(96% 0.01 95 / 0.16);
+  --glass: oklch(17% 0.02 190 / 0.58); --glass-blur: blur(26px) saturate(1.35);
+  position: relative; z-index: 1; isolation: isolate; overflow: clip;
+  border-top: 1px solid var(--glass-rule);
+  color: var(--glass-ink);
 }
-.hm-footer-say { margin: 0 0 var(--hm-space-3xl); max-width: 16ch; font: 500 clamp(2.5rem, 6.4vw, 6.5rem)/0.98 var(--hm-font-display); letter-spacing: -0.04em; }
-.hm-footer-say span { display: inline-block; margin-right: 0.22em; }
-@media (prefers-reduced-motion: no-preference) {
-  /* (Each word in as its share of the footer comes into sight: 0.12 of it apart, over 0.3.) */
-  .hm-footer-say span {
-    --w: clamp(0, calc((var(--p, 1) - 0.08 - var(--i) * 0.07) / 0.3), 1);
-    opacity: var(--w); transform: translateY(calc((1 - var(--w)) * 0.35em));
-  }
+/* (The glass itself: a pane the size of the screen, held to it while the footer scrolls (sticky), never more:
+   a blurred pane much taller than the screen was drawn clear in places once it covered all of it.) */
+.hm-footer::before {
+  content: ""; position: sticky; top: 0; z-index: -1; display: block;
+  height: 100svh; margin-bottom: -100svh;
+  background: var(--glass); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
 }
-.hm-footer-cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--hm-space-2xl) var(--hm-gap-columns); padding-top: var(--hm-space-xl); border-top: 1px solid color-mix(in oklab, var(--on-act) 22%, transparent); }
+.hm-footer > .container { position: relative; padding-block: var(--hm-space-3xl) var(--hm-space-xl); }
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .hm-footer { --glass: oklch(17% 0.02 190 / 0.94); } }
+.hm-footer-cols { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 2fr) minmax(0, 4fr) minmax(0, 2fr); gap: var(--hm-space-2xl) var(--hm-gap-columns); }
+.hm-footer-brand { display: grid; align-content: start; gap: var(--hm-space-md); }
+.hm-footer-logo { height: 36px; width: auto; color: var(--glass-ink); }
+.hm-footer-logo .kp-trailer { stroke: var(--glass-ink); }
+.hm-footer-brand p { margin: 0; max-width: 34ch; color: var(--glass-dim); }
 .hm-footer nav { display: flex; flex-direction: column; align-items: flex-start; gap: var(--hm-space-sm); }
-.hm .hm-footer-head { margin: 0 0 var(--hm-space-2xs); max-width: none; font: 500 var(--hm-text-sm)/1.4 var(--hm-font-body); letter-spacing: 0; color: color-mix(in oklab, var(--on-act) 68%, transparent); }
-.hm-footer a { color: var(--on-act); text-decoration: none; white-space: nowrap; }
+.hm .hm-footer-head { margin: 0 0 var(--hm-space-2xs); max-width: none; font: 500 var(--hm-text-sm)/1.4 var(--hm-font-body); letter-spacing: 0; color: var(--glass-dim); }
+.hm-footer a { color: var(--glass-ink); text-decoration: none; white-space: nowrap; }
 .hm-footer a:hover { text-decoration: underline; text-underline-offset: 0.2em; }
-.hm-footer a:focus-visible { outline: 2px solid var(--on-act); outline-offset: 3px; border-radius: 4px; }
+.hm-footer a:focus-visible { outline: 2px solid var(--glass-ink); outline-offset: 3px; border-radius: 4px; }
 .hm-footer-list { display: grid; grid-template-columns: repeat(2, minmax(0, max-content)); gap: var(--hm-space-sm) var(--hm-space-xl); margin: 0; padding: 0; list-style: none; }
-.hm-footer-base { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: var(--hm-space-md) var(--hm-space-xl); margin-top: var(--hm-space-3xl); padding-top: var(--hm-space-lg); border-top: 1px solid color-mix(in oklab, var(--on-act) 22%, transparent); }
-.hm-footer-logo { height: 32px; width: auto; color: var(--on-act); }
-.hm-footer-logo .kp-trailer { stroke: var(--on-act); }
-.hm-footer-base p { margin: 0; font-size: var(--hm-text-sm); color: color-mix(in oklab, var(--on-act) 80%, transparent); }
-.hm-footer .hm-legal { font-size: var(--hm-text-sm); color: color-mix(in oklab, var(--on-act) 80%, transparent); }
+.hm-footer-base { display: flex; align-items: center; justify-content: space-between; gap: var(--hm-space-md); margin-top: var(--hm-space-3xl); padding-top: var(--hm-space-lg); border-top: 1px solid var(--glass-rule); }
+.hm-footer .hm-legal { font-size: var(--hm-text-sm); color: var(--glass-dim); }
 .hm-footer-up { display: inline-flex; align-items: center; gap: 0.5em; font-size: var(--hm-text-sm); font-weight: 500; }
 @media (max-width: 60rem) {
-  /* (Taller, the picture held by its foot: the truck low on the right, its words over open ground above it.) */
-  .hm-finale { height: max(620px, 92svh); }
-  .hm .hm-finale-pic { top: auto; bottom: -4%; height: 62%; object-position: 76% 100%; -webkit-mask-image: linear-gradient(to bottom, transparent, #000 22%); mask-image: linear-gradient(to bottom, transparent, #000 22%); }
+  .hm .hm-finale-pic { object-position: 74% 88%; transform-origin: 74% 88%; }
+  .hm-finale-in { padding-top: calc(var(--hm-nav-h) + var(--hm-space-xl)); }
   .hm-finale h2 { font-size: clamp(2rem, 9vw, 3rem); }
-  .hm-finale::before { background: linear-gradient(180deg, color-mix(in oklab, var(--hm-color-paper) 90%, transparent) 0%, color-mix(in oklab, var(--hm-color-paper) 62%, transparent) 38%, transparent 62%); }
   .hm-finale p { font-size: var(--hm-text-md); }
   .hm-footer-cols { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-  .hm-footer-cols nav:nth-child(2) { grid-column: 1 / -1; order: 3; }
-  .hm-footer-base { grid-template-columns: auto minmax(0, 1fr); }
-  .hm-footer-base p { grid-column: 1 / -1; order: 3; }
+  .hm-footer-brand, .hm-footer-cols nav:nth-child(3) { grid-column: 1 / -1; }
+  /* (Taller than the screen here, the glass ends over the words as well: darker, so its own read clearly.) */
+  .hm-footer { --glass: oklch(17% 0.02 190 / 0.8); --glass-blur: blur(32px) saturate(1.3); }
 }
 
 /* — motion off — */
