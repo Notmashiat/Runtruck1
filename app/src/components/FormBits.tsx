@@ -43,9 +43,11 @@ export function Choice<T extends string>({ options, value, onChange }: { options
 // (its frame marked data-live-trying).
 export function openDialog(el: HTMLDialogElement) {
   if (!el.closest('[data-live-app]')) { el.showModal(); return; }
-  const had = document.activeElement;
+  // (Opened by its attribute, not show(): show() puts the keyboard on the dialog's first control, and the browser
+  // then scrolls whatever holds that control to show it, the website itself too, a moment later, which sent the
+  // journey under the demo back. The keyboard stays where it was anyway, unless the demo is being tried with it.)
+  if (!el.closest('[data-live-trying]')) { el.setAttribute('open', ''); return; }
   el.show();
-  if (!el.closest('[data-live-trying]') && had instanceof HTMLElement && had !== document.body && !el.contains(had)) had.focus({ preventScroll: true });
 }
 
 // A native <dialog> opened as a modal on mount. `closeNow` closes it and tells

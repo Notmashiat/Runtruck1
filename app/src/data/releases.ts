@@ -1126,6 +1126,10 @@ export const RELEASES: Release[] = [
         id: 'landing-world-continues-still', kind: 'Fixed', section: 'Website', title: 'The world behind the landing page’s headline carries on from its still picture instead of jumping back (live for every company)',
         details: 'The still picture shown while the world gets ready was taken at one moment of the world’s own clock, and the live world began at another, so as it took over, the yard tractor by the crane seemed to jump backwards, stand for a moment and then drive on. The live world now begins at exactly the moment of the still picture, and the pictures were taken again at a moment when that tractor is drawing up to the crane, so the world is moving from the instant it appears.',
       },
+      {
+        id: 'landing-phone-pass', kind: 'Fixed', section: 'Website', title: 'The landing page on phones: a wider view of the world, nothing jumping or covered, smoother steps (live for every company)',
+        details: 'On a phone the world was drawn about as large as on a desktop, the truck a quarter of the screen wide, with no room for it and its label between the step’s screen and its card: the label slid under the screen’s captions and the truck under the card. The world is now drawn about a third smaller on phones, the label sits closer over the truck, and the screen gives up a little height on short phones, so both stand clear. The live demos no longer move the page: opening a dialog in one (the planner’s, the invoice’s) made the browser scroll the page to show it, which sent the journey backwards on its own. Each step’s card and demo are now drawn in pieces between frames, so a phone keeps scrolling smoothly as they change. The button back to the top no longer stands over the step’s card on a phone, place names no longer sit on the row of steps, and the still picture shown while the world gets ready lines up with the world on every phone. A phone held on its side gets a layout of its own: the opening fits the screen, and along the journey the card stands at the left with the world beside it.',
+      },
     ],
   },
 ];

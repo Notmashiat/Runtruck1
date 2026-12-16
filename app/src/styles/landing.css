@@ -210,6 +210,9 @@ html:has(.hm) { scroll-padding-top: 96px; scrollbar-color: var(--hm-doc-muted) v
 @keyframes hm-top-beat { 0%, 100% { scale: 1; } 50% { scale: 1.08; } }
 @keyframes hm-top-ring { from { opacity: 0.7; transform: scale(1); } to { opacity: 0; transform: scale(1.9); } }
 @media (max-width: 60rem) { .hm-top { right: var(--hm-space-md); bottom: calc(var(--hm-space-md) + 112px); width: 46px; height: 46px; } }
+/* (On a phone, put away while How it works fills the screen: it would stand over the step's card, and the journey
+   has its own way back. JourneyWorld sets data-journey.) */
+@media (max-width: 47.4rem) { html[data-journey] .hm-top { opacity: 0; visibility: hidden; pointer-events: none; animation: none; } }
 
 /* — the action colour, coral: what you act on (the main buttons, the headline's action words), and your load in
    How it works (the moving truck in three shaded faces, lit from the upper left, its label, the current step and
@@ -288,6 +291,10 @@ html:has(.hm) { scroll-padding-top: 96px; scrollbar-color: var(--hm-doc-muted) v
 /* — the miniature: one load, booked to paid — */
 /* (The scroll is the journey's length: miniature.ts lays the journey out along it, a long drive taking more of it.) */
 .jw { position: relative; height: calc(100dvh + 11.4 * 90dvh); }
+/* (Nothing in How it works is a place the browser holds the page's scroll by (scroll anchoring): what is in it
+   changes size as it plays (a dialog opening in a live demo), and the browser moved the page's scroll to make up for
+   it, a jump of hundreds of px on a phone that sent the journey back.) */
+.jw, .jw * { overflow-anchor: none; }
 /* Sits as far down as the page's scroll padding, so a link to it puts the stage's top at the screen's. */
 .jw-mark { position: absolute; left: 0; top: 96px; width: 1px; height: 1px; }
 .jw-stage { position: sticky; top: 0; height: 100dvh; overflow: clip; background: var(--hm-color-paper); }
@@ -461,7 +468,7 @@ html:has(.hm) { scroll-padding-top: 96px; scrollbar-color: var(--hm-doc-muted) v
   /* On a phone the live demo is shown larger than its frame, so its words can be read (live/LiveApp.tsx), with the
      control its pointer presses in view. The frame gives up height on a short phone, so there is open town between it
      and the card for the truck. */
-  .hm .jw-shot { aspect-ratio: 16 / 10; max-height: max(130px, calc(100dvh - 500px)); container-type: size; }
+  .hm .jw-shot { aspect-ratio: 16 / 10; max-height: max(116px, calc(100dvh - 548px)); container-type: size; }
   .jw-card { padding: var(--hm-space-lg); max-width: none; }
   .jw-card p { font-size: var(--hm-text-sm); }
 }
@@ -599,4 +606,33 @@ html:has(.hm) { scroll-padding-top: 96px; scrollbar-color: var(--hm-doc-muted) v
 @media (prefers-reduced-motion: reduce) {
   .hm-nav, .hm-btn, .jw-card, .jw-screen, .jw-steps button { transition-duration: 0.01ms; transition-delay: 0s; }
   .hm-nav.is-away { transform: none; opacity: 1; }
+}
+
+/* — A phone on its side: a screen too short for the phone's own layout (the opening was laid out at least 640px
+   tall, and the journey's screen, card and steps stood on top of one another). The opening fits the screen; along
+   the journey the step's card stands at the left with its steps under it, the world and the truck on the right,
+   and the live screen gives way (there is no room for it to be read). — */
+@media (orientation: landscape) and (max-height: 30rem) and (max-width: 60rem) {
+  .hm { --hm-hero-h: calc(100svh + 70svh); }
+  .hm-hero-in { height: 100svh; padding-block: calc(var(--hm-nav-h) + var(--hm-space-sm)) var(--hm-space-sm); }
+  .hm-hero h1 { font-size: clamp(1.5rem, 9svh, 2.5rem); }
+  .hm-truck { height: min(30vw, 46svh); }
+  .hm-trailer { height: calc(min(30vw, 46svh) * 89 / 151); }
+  .jw-ui {
+    grid-template-columns: minmax(0, 22rem) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-areas: "cards ." "dock dock";
+    padding: calc(var(--hm-nav-h) + var(--hm-space-xs)) var(--hm-gutter) var(--hm-space-sm); row-gap: var(--hm-space-xs);
+  }
+  .jw-screens { display: none; }
+  .jw-cards { align-self: end; }
+  .jw-card { padding: var(--hm-space-sm) var(--hm-space-md); gap: var(--hm-space-2xs); }
+  .jw-card h2 { font-size: 1.125rem; }
+  .jw-card p { font-size: var(--hm-text-xs); }
+  .jw-card .jw-where, .jw-card .jw-soon { display: none; }
+  .jw-dock { flex-wrap: nowrap; }
+  .jw-steps { width: auto; flex: 1; justify-content: space-between; }
+  .jw-steps span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .jw-steps button { padding: 0; width: 40px; height: 40px; justify-content: center; }
+  .jw-acts { width: auto; flex: 0 0 auto; }
+  .jw-next { flex: 0 0 auto; }
 }

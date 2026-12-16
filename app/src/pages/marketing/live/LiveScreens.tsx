@@ -14,7 +14,7 @@
 //   so the journey keeps its scroll (while it is tried, it scrolls the demo).
 // - The product section's dashboard (LiveDashboard.tsx) counts in the two:
 //   while it is drawn, the journey draws only the panel showing.
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { startTransition, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { LiveBoundary } from './LiveBoundary';
 import { drawnFor, useDashDrawn, useLeanGlass, useLiveModule, useTryIt } from './hooks';
 import { LIVE_PANELS } from './panels';
@@ -45,12 +45,14 @@ export function LiveScreens({ panels, panel, stop, goTo, reduced }: {
     was.current = panel;
     const at = Math.max(0, panel);
     const settled = drawnFor(panel, from, panels.length, dash);
+    // (Pages drawn ahead are drawn as a transition, in pieces between the frames: a page of the app is a
+    // great deal to draw, and drawn at once it stopped a phone's scroll for a moment.)
     if (from >= 0 && from !== panel) {
-      setDrawn([at, from]);
-      const t = window.setTimeout(() => setDrawn(settled), FADE_MS);
+      startTransition(() => setDrawn([at, from]));
+      const t = window.setTimeout(() => startTransition(() => setDrawn(settled)), FADE_MS);
       return () => window.clearTimeout(t);
     }
-    setDrawn(settled);
+    startTransition(() => setDrawn(settled));
     return undefined;
   }, [panel, panels.length, dash]);
   // The next page's code is fetched ahead too.

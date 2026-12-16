@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { startTransition, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import {
   faArrowLeft, faArrowRight, faClipboardList, faFileInvoiceDollar, faFileSignature, faMoneyBillWave,
   faRoute, faTruckFast, type IconDefinition,
@@ -99,7 +99,9 @@ const DESIGN_W = 1440, DESIGN_H = 810, TALL_H = 1080;
 const UI_AT_DESIGN = 810 / 1276;
 // (On the owner's 2560 x 1276 window these come to 1.2 along the journey and 0.82 as the page opens: the two
 // views they chose.)
-const SCALE_NEAR = 0.762, SCALE_FAR = 0.52, PHONE_NEAR = 0.72, PHONE_FAR = 0.46;
+// (A phone's are smaller still: on its narrow screen the desktop's would show the truck a quarter of the screen
+// wide, with no room between the step's screen and its card for the truck and its label.)
+const SCALE_NEAR = 0.762, SCALE_FAR = 0.52, PHONE_NEAR = 0.5, PHONE_FAR = 0.34;
 function scalesFor(w: number, h: number): { near: number; far: number; ui: number } {
   if (w < 760) return { near: PHONE_NEAR, far: PHONE_FAR, ui: 1 };
   const fit = Math.min(w / DESIGN_W, h / DESIGN_H), k = Math.max(fit, h / TALL_H);
@@ -189,6 +191,9 @@ const STILL_AFTER = 700;
 // Chosen with the depot's first yard tractor drawing up to the crane at a good pace (world3d/life.ts: at 1000 + this,
 // 45.5 s into its 52 s round), so that the world is plainly moving from the moment it appears.
 const STILL_CLOCK = 33.5;
+// The window the phone's stills are taken in (CSS px), and where the truck is held in it: the stills are of the
+// world in a 430 by 932 window.
+const STILL_PHONE = { w: 430, fx: 215, fy: 494.4 };
 
 // `lead`: the page's opening (its hero), laid over the start of the scene instead of standing above it: the
 // world is then already there behind it, faint, and comes forward as the opening scrolls away. Without it the
@@ -485,7 +490,13 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
         if (gone || posterAt !== url || shownNow.current) return;
         const next = stillOn === 0 ? 1 : 0;
         stills[next].style.backgroundImage = `url(${url})`;
-        stills[next].style.backgroundPosition = at;
+        // (On a phone the world is drawn at one size whatever the phone's width (PHONE_NEAR, PHONE_FAR), so its still
+        // is shown at the size it was taken at, not stretched to the screen, and placed so that where the truck is
+        // held in it lies where the truck is held on this phone. Elsewhere it covers the screen, as the world is
+        // drawn larger or smaller with the window.)
+        const own = window.innerWidth < window.innerHeight && lay.w > 0;
+        stills[next].style.backgroundSize = own ? `${STILL_PHONE.w}px auto` : '';
+        stills[next].style.backgroundPosition = own ? `${(lay.fx - STILL_PHONE.fx).toFixed(1)}px ${(lay.fy - STILL_PHONE.fy).toFixed(1)}px` : at;
         stills[next].classList.add('is-on');
         stills[1 - next].classList.remove('is-on');
         stillOn = next;
@@ -628,7 +639,7 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
     // The page's layout, read only when it can have changed (its size, the scroll, a new step's words coming
     // in), and always before anything is written in a frame, so that the browser never has to lay the page out
     // again in the middle of one.
-    const lay = { w: 0, h: 0, glW: 0, glH: 0, fx: 0, fy: 0, near: e.z, far: e.z, ui: 1, glide: 5, top: 0, bottom: 0, before: 0, tall: 1, fresh: true, until: 0 };
+    const lay = { phone: false, w: 0, h: 0, glW: 0, glH: 0, fx: 0, fy: 0, near: e.z, far: e.z, ui: 1, glide: 5, top: 0, bottom: 0, before: 0, tall: 1, fresh: true, until: 0 };
     // The places' pins: each one's box on the board (read with the layout), and what covers the scene where a pin
     // would be cut (the card and the screen showing, the stage's edges): a pin that would be cut fades away
     // until it is clear again by PIN_SLACK (so it never flickers at an edge).
@@ -653,7 +664,7 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
       }
       out[0] = (x0 + ox) * z + sx; out[1] = (y0 + oy) * z + sy; out[2] = (x1 + ox) * z + sx; out[3] = (y1 + oy) * z + sy;
     };
-    let scrolled = true;
+    let scrolled = true, journeyFills = false;
     const onScroll = () => { scrolled = true; poke(); };
     window.addEventListener('scroll', onScroll, { passive: true });
     const sized = new ResizeObserver(() => { lay.fresh = true; poke(); });
@@ -663,6 +674,10 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
       lay.top = sect?.top ?? 0; lay.bottom = sect?.bottom ?? 0;
       lay.before = leadBox.current?.offsetHeight ?? 0;
       lay.tall = window.innerHeight || 1;
+      // (While the journey fills the screen, the page says so: on a phone the page's button back to the top is
+      // put away then, as it would stand over the step's card; the journey has its own way back.)
+      const filling = lay.top + lay.before <= 1 && lay.bottom >= lay.tall - 1;
+      if (filling !== journeyFills) { journeyFills = filling; document.documentElement.toggleAttribute('data-journey', filling); }
       if (!lay.fresh && !(performance.now() < lay.until)) return;
       lay.fresh = false;
       // Where on the screen the truck is held: the middle of the open space, beside the step's screen and above
@@ -673,7 +688,7 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
       lay.glH = Math.max(h, (glCanvas?.clientHeight ?? h + 2) - 2);
       // (The canvas's width as laid out, to a part of a pixel: the stage's and a pixel either side.)
       lay.glW = st.getBoundingClientRect().width + 2;
-      lay.fx = w * 0.5; lay.fy = h * 0.45; lay.glide = 5;
+      lay.fx = w * 0.5; lay.fy = h * 0.45; lay.glide = 5; lay.phone = false;
       // (The window's scales, and the page's own unit: what the stylesheet sizes the panels by.)
       const fit = scalesFor(window.innerWidth, window.innerHeight), ui = fit.ui;
       lay.ui = ui;
@@ -692,7 +707,8 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
           pn.x0 = r.left - b0.left - pn.px; pn.y0 = r.top - b0.top - pn.py; pn.x1 = r.right - b0.left - pn.px; pn.y1 = r.bottom - b0.top - pn.py;
         }
       }
-      for (const on of [cd?.querySelector('.jw-card.is-on'), sc?.querySelector('.jw-screen.is-on')]) {
+      // (And the row of steps and buttons under the card, which on a phone stands over the world too.)
+      for (const on of [cd?.querySelector('.jw-card.is-on'), sc?.querySelector('.jw-screen.is-on'), st.querySelector('.jw-dock')]) {
         if (!on) continue;
         const r = on.getBoundingClientRect();
         if (r.width && r.height) covers.push([r.left - s0.left, r.top - s0.top, r.right - s0.left, r.bottom - s0.top]);
@@ -706,7 +722,13 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
       }
       if (cd && sc) {
         const c = cd.getBoundingClientRect(), g = sc.getBoundingClientRect();
-        if (g.left > c.left + 80) {
+        if (!g.width && c.right - s0.left < w * 0.7) {
+          // (A phone on its side: no screen shown, the card at the left; the truck in the middle of the world
+          // beside it, between the bar and the steps.)
+          const dk = st.querySelector('.jw-dock')?.getBoundingClientRect();
+          lay.fx = (c.right - s0.left + w) / 2;
+          lay.fy = (BAR * ui + ((dk?.top ?? h) - s0.top)) / 2 + LOW * 0.5;
+        } else if (g.left > c.left + 80) {
           lay.fx = (g.left - s0.left - 24 * ui) / 2;
           lay.fy = (BAR * ui + (c.top - s0.top) - 12 * ui) / 2 + LOW * ui;
         } else {
@@ -714,6 +736,7 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
           const shown = cd.querySelector('.jw-card.is-on'), on = shown?.getBoundingClientRect() ?? c;
           // (And smartly, when a taller card comes in: it is over the truck until the camera has moved.)
           lay.glide = 14;
+          lay.phone = true;
           lay.fx = w / 2;
           // (On the opening no screen is shown above: the truck sits a little higher, so that the yard's pin
           // below it stands clear of the card.)
@@ -722,9 +745,11 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
             // (Your truck with its label over it, as one, in the room between the screen and the card: the label
             // stands well above the truck (the cab's roof and the pin's own height), and is kept clear of the
             // screen and its caption row below it.)
-            const rise = Math.max(0, -ourBox[1]) + (iso(0, 0, 0).y - iso(0, 0, 20).y) * lay.near;
+            const rise = Math.max(0, -ourBox[1]) + (iso(0, 0, 0).y - iso(0, 0, 11).y) * lay.near;
+            // (And the rig's own footprint below the point held, as it lies along the road, kept above the card.)
+            const foot = (iso(7, 7, 0).y - iso(0, 0, 0).y) * lay.near;
             const top = g.bottom - s0.top, bottom = on.top - s0.top;
-            lay.fy = Math.min(bottom - 6, Math.max((top + rise + bottom) / 2 + LOW * 0.5, top + rise + 8));
+            lay.fy = Math.min(bottom - 6 - foot, Math.max((top + rise + bottom - foot) / 2, top + rise + 6));
           }
         }
       }
@@ -936,7 +961,9 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
       const panelNow = panelAt(e.want);
       if (panelNow !== e.panel) {
         e.panel = panelNow;
-        setPanel(panelNow);
+        // (As a transition: the step's card and its screen's live page are drawn in pieces between the frames,
+        // so a phone keeps scrolling smoothly while they are; drawn at once, it stopped for a moment at each step.)
+        startTransition(() => setPanel(panelNow));
         // (Its words come in over a moment: where the truck is held is read again meanwhile.)
         lay.until = now + 900;
       }
@@ -1055,7 +1082,8 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
       // (Over the tractor while it is alone, a little higher, clear of the trailer waiting behind; over the
       // middle of the two as drawn once they are one.)
       const overX = cab.x + ((box.x - cab.x) / 2) * (1 - gap), overY = cab.y + ((box.y - cab.y) / 2) * (1 - gap);
-      const over = iso(overX, overY, 16 + 4 * gap);
+      // (On a phone, nearer its roof: there is little room between the screen and the card.)
+      const over = iso(overX, overY, lay.phone ? 8 + 3 * gap : 16 + 4 * gap);
       // (On whole pixels of the screen's own, as the board is: the label's words, drawn once, are shown as drawn,
       // never resampled at a part of a pixel, which would make them pulse between crisp and soft as it moves.)
       const tagX = zooming ? (over.x + ox) * z : Math.round((over.x + ox) * z * dpr) / dpr, tagY = zooming ? (over.y + oy) * z : Math.round((over.y + oy) * z * dpr) / dpr;
@@ -1249,7 +1277,7 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
     const near = new IntersectionObserver(([entry]) => { w3?.away(!entry.isIntersecting); }, { rootMargin: '100% 0px' });
     near.observe(st);
     start();
-    return () => { seen.disconnect(); near.disconnect(); stopLoop(); lightsOn.current = null; inkPrelude(null); window.clearTimeout(restGuard); lights?.dispose(); aside.disconnect(); inkWatch?.disconnect(); window.removeEventListener('click', onPress, true); window.removeEventListener('scroll', onScroll); sized.disconnect(); centred.disconnect(); gone = true; themeWatch.disconnect(); glCanvas?.removeEventListener('webglcontextlost', onLost); glCanvas?.removeEventListener('webglcontextrestored', build); w3?.dispose(); };
+    return () => { document.documentElement.removeAttribute('data-journey'); seen.disconnect(); near.disconnect(); stopLoop(); lightsOn.current = null; inkPrelude(null); window.clearTimeout(restGuard); lights?.dispose(); aside.disconnect(); inkWatch?.disconnect(); window.removeEventListener('click', onPress, true); window.removeEventListener('scroll', onScroll); sized.disconnect(); centred.disconnect(); gone = true; themeWatch.disconnect(); glCanvas?.removeEventListener('webglcontextlost', onLost); glCanvas?.removeEventListener('webglcontextrestored', build); w3?.dispose(); };
   }, [plan, scale, opened]);
 
   const onKeys = (ev: KeyboardEvent) => {

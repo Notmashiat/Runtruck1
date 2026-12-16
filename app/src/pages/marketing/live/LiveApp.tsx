@@ -256,6 +256,18 @@ function useFocusKept(scaled: React.RefObject<HTMLDivElement | null>, ready: boo
   }, [scaled, ready]);
 }
 
+// The app's own code puts the keyboard on a control now and then (a field as a dialog opens, a button once
+// something is done): in the demo, where the visitor is not using the app, that would make the browser scroll
+// the website to show the control, and with it the journey under the demo. There it is done without scrolling,
+// unless the demo is being tried with the keyboard. (Once, with the demo's code.)
+if (typeof HTMLElement !== 'undefined') {
+  const focus = HTMLElement.prototype.focus;
+  HTMLElement.prototype.focus = function (this: HTMLElement, opts?: FocusOptions) {
+    const inDemo = this.closest('[data-live-app]') && !this.closest('[data-live-trying]');
+    focus.call(this, inDemo ? { ...opts, preventScroll: true } : opts);
+  };
+}
+
 export function LiveSlot({ spec, on, reduced, replay, onPlaying }: SlotProps) {
   const box = useRef<HTMLDivElement>(null);
   const scaled = useRef<HTMLDivElement>(null);
