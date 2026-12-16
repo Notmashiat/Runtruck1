@@ -187,21 +187,21 @@ export function useCoupling({ hero, stage, truck, trailer, say, word }: Coupling
       tk: blend(a.tk, b.tk, p), drawn: mix(a.drawn, b.drawn, p), tr: blend(a.tr, b.tr, p), trShown: mix(a.trShown, b.trShown, p), say: mix(a.say, b.say, p),
       wd: blend(a.wd, b.wd, p), wdShown: mix(a.wdShown, b.wdShown, p), unwritten: mix(a.unwritten, b.unwritten, p),
     });
+    const css = (m: Move) => `translate(${m.dx.toFixed(2)}px, ${m.dy.toFixed(2)}px) scale(${m.s.toFixed(4)})`;
     const show = (o: Pose) => {
       // (Plain 2D moves, with nothing asking the browser to keep a picture of the chevron: a picture taken while
       // it was small would be stretched when it grows again, and its edge would go soft.)
-      const at = (m: Move) => `translate(${m.dx.toFixed(2)}px, ${m.dy.toFixed(2)}px) scale(${m.s.toFixed(4)})`;
-      tk.style.transform = at(o.tk);
+      tk.style.transform = css(o.tk);
       if (line) {
         line.style.strokeDasharray = o.drawn < 1 ? '1 1' : '';
         line.style.strokeDashoffset = o.drawn < 1 ? (1 - o.drawn).toFixed(4) : '';
         line.style.opacity = o.drawn < 0.02 ? (o.drawn / 0.02).toFixed(3) : '';
       }
-      tr.style.transform = at(o.tr);
+      tr.style.transform = css(o.tr);
       tr.style.opacity = o.trShown.toFixed(3);
       sy.style.opacity = o.say.toFixed(3);
       sy.style.pointerEvents = o.say < 0.5 ? 'none' : '';
-      wd.style.transform = at(o.wd);
+      wd.style.transform = css(o.wd);
       wd.style.opacity = o.wdShown.toFixed(3);
       wd.style.clipPath = o.unwritten > 0.001 ? `inset(-10% ${(o.unwritten * 101).toFixed(2)}% -10% -2%)` : '';
     };
@@ -210,6 +210,29 @@ export function useCoupling({ hero, stage, truck, trailer, say, word }: Coupling
     // straight (and quickly) to where the scroll has things, which is how they stay from then on.
     // (The intro's clock, in seconds: still until the page has settled, then on by a frame at a time.)
     let clock = 0, going = false, last = 0, told = false;
+    // The opening out onto the headline is handed to the browser as an animation of its own (moves and fades
+    // only), which it plays on its compositor: so it stays smooth while the page's own thread is busy, as it is
+    // just then, building the world behind it (JourneyWorld). Its keyframes are the intro's own poses, taken
+    // close together; `t0`: the intro's time it set off at. (Where the browser cannot, or the window changes
+    // size while it plays, it goes on frame by frame as before.)
+    let opening: { anims: Animation[]; t0: number } | null = null, byFrame = false;
+    const stopOpening = () => { if (!opening) return; for (const a of opening.anims) a.cancel(); opening = null; };
+    const startOpening = (g: Geo, t0: number) => {
+      const n = 40, poses: Pose[] = [];
+      for (let i = 0; i <= n; i++) poses.push(introPose(g, introAt(t0 + ((INTRO_SECONDS - t0) * i) / n)));
+      const opts: KeyframeAnimationOptions = { duration: (INTRO_SECONDS - t0) * 1000, fill: 'forwards', easing: 'linear' };
+      show(poses[0]);
+      sy.style.pointerEvents = 'none';
+      opening = {
+        t0,
+        anims: [
+          tk.animate(poses.map((o) => ({ transform: css(o.tk) })), opts),
+          tr.animate(poses.map((o) => ({ transform: css(o.tr), opacity: o.trShown })), opts),
+          sy.animate(poses.map((o) => ({ opacity: o.say })), opts),
+          wd.animate(poses.map((o) => ({ transform: css(o.wd), opacity: o.wdShown })), opts),
+        ],
+      };
+    };
     const tell = () => { if (!told) { told = true; moment('intro: logo whole'); onShown(); } };
     let mode: 'intro' | 'skip' | 'scroll' = window.scrollY > SCROLLED ? 'scroll' : 'intro';
     let from: Pose | null = null;
@@ -229,6 +252,8 @@ export function useCoupling({ hero, stage, truck, trailer, say, word }: Coupling
       if (!geo) { clear(); if (going) tell(); return; }
       if (going && last) clock += Math.min(STEP, Math.max(0, (now - last) / 1000));
       last = now;
+      // (While the browser plays the opening, the intro's time is the animation's.)
+      if (opening) clock = Math.min(INTRO_SECONDS, opening.t0 + Number(opening.anims[0].currentTime ?? 0) / 1000);
       const t = clock;
       if (mode === 'intro' && window.scrollY > SCROLLED) {
         from = introPose(geo, introAt(t));
@@ -236,13 +261,16 @@ export function useCoupling({ hero, stage, truck, trailer, say, word }: Coupling
         mode = 'skip';
       }
       if (mode === 'intro' && t >= INTRO_SECONDS) mode = 'scroll';
+      if (mode === 'intro' && going && t >= OPEN[0] && !opening && !byFrame) {
+        if (typeof tk.animate === 'function') startOpening(geo, t); else byFrame = true;
+      }
       // (Not before the page has settled: what comes in would stutter.)
       if (going && (mode !== 'intro' || t >= SHOW)) tell();
       const shut = closed();
       if (mode === 'scroll' && shut === shownClosed) return;
       const there = scrollPose(geo, shut);
       shownClosed = mode === 'scroll' ? shut : -1;
-      if (mode === 'intro') show(introPose(geo, introAt(t)));
+      if (mode === 'intro') { if (!opening) show(introPose(geo, introAt(t))); }
       else if (mode === 'skip' && from) {
         const u = clamp((now - skipAt) / (SKIP * 1000));
         // The name does not ride along (a chevron would cross it): it goes out where it was, at once,
@@ -254,11 +282,13 @@ export function useCoupling({ hero, stage, truck, trailer, say, word }: Coupling
           : { ...moved, wd: there.wd, wdShown: there.wdShown * coming, unwritten: 0 });
         if (u >= 1) mode = 'scroll';
       } else show(there);
+      // (The browser's animation let go once the page's own writing has taken over from it, in the same frame.)
+      if (opening && mode !== 'intro') stopOpening();
       // (Waiting for the page to settle, nothing moves: the next frame is asked for when it has.)
       if (mode === 'skip' || (mode === 'intro' && going)) frame = requestAnimationFrame(tick);
     };
     const ask = () => { if (!frame) frame = requestAnimationFrame(tick); };
-    const resize = () => { clear(); measure(); place(); shownClosed = -1; ask(); };
+    const resize = () => { if (opening) { stopOpening(); byFrame = true; } clear(); measure(); place(); shownClosed = -1; ask(); };
     // (The page's height changes as what it holds comes in: the hero's place is read again then too.)
     const sized = new ResizeObserver(() => { place(); shownClosed = -1; ask(); });
     sized.observe(document.body);
@@ -270,6 +300,7 @@ export function useCoupling({ hero, stage, truck, trailer, say, word }: Coupling
     window.addEventListener('resize', resize);
     return () => {
       cancelAnimationFrame(frame);
+      stopOpening();
       forget();
       window.removeEventListener('scroll', ask);
       window.removeEventListener('resize', resize);

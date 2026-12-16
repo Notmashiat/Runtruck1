@@ -513,26 +513,34 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
     // The world, laid out a little at a time (miniature.ts: worldSteps), then built in 3D: from the moment the
     // opening's logo is whole. (While it draws itself it is the one thing the page does: laid out and built
     // between its frames, in pieces that a slow laptop could not keep small, the world made it stutter.)
+    // The layout is worked out on a thread of its own from the start (world.worker.ts), so it is ready when the
+    // logo is whole; the 3D world is built from then, without the old wait for the bar and the headline (the bar
+    // fades in on the compositor, and the logo opens out there too: heroCoupling.ts). Where there is no such
+    // thread, laid out here a little at a time after the logo, as before.
+    const laying = performance.now();
+    const laid = new Promise<World | null>((done) => {
+      if (typeof Worker === 'undefined') { done(null); return; }
+      try {
+        const worker = new Worker(new URL('./world.worker.ts', import.meta.url), { type: 'module' });
+        worker.onmessage = (m) => { worker.terminate(); done(m.data as World); };
+        worker.onerror = () => { worker.terminate(); done(null); };
+      } catch { done(null); }
+    });
     void (async () => {
+      const found = await laid;
+      if (found) measured('world: layout (own thread)', laying);
       await intro;
-      // (And not while the bar and the headline come in after it, 0.9 s: landing.css, hm-nav-in. Unless the reader
-      // is already on the way down to the world.)
-      // (Or until the reader scrolls: then the world is wanted at once.)
-      if (!waiting()) {
-        await new Promise<void>((go) => {
-          const on = () => { window.clearTimeout(t); window.removeEventListener('scroll', on); go(); };
-          const t = window.setTimeout(on, 950);
-          window.addEventListener('scroll', on, { passive: true });
-        });
-      }
       if (gone) return;
-      const laying = performance.now(), work = slices(waiting), steps = worldSteps();
-      for (let r = steps.next(); ; r = steps.next()) {
-        if (r.done) { world = r.value; break; }
-        if (work.due()) await work.next();
-        if (gone) return;
+      if (found) world = found;
+      else {
+        const from = performance.now(), work = slices(waiting), steps = worldSteps();
+        for (let r = steps.next(); ; r = steps.next()) {
+          if (r.done) { world = r.value; break; }
+          if (work.due()) await work.next();
+          if (gone) return;
+        }
+        measured('world: layout', from);
       }
-      measured('world: layout', laying);
       build();
     })();
     // Asked for a change of theme, the scene comes to rest first and says how long that takes; the ink waits

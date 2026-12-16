@@ -1106,6 +1106,10 @@ export const RELEASES: Release[] = [
         id: 'landing-top-quality-lighter', kind: 'Updated', section: 'Website', title: 'How it works asks much less of computers with their own graphics card (live for every company)',
         details: 'On the best quality, the world was drawn at twice the sharpness on sharp screens (a Retina laptop, a 4K monitor) and with shadows that soften away from what casts them, which together made each frame about three times the work. The world is now drawn at the screen’s ordinary sharpness on every computer, with plain soft shadows, keeping its smooth edges, its depth of field and its glow. On a sharp screen the world looks a little softer; the words, buttons and live screens over it are as sharp as before.',
       },
+      {
+        id: 'landing-opening-smooth', kind: 'Fixed', section: 'Website', title: 'The landing page’s opening no longer stutters, and the world behind it comes alive sooner (live for every company)',
+        details: 'As the logo opened out onto the headline, the page was busy building the world behind it at the same moment, and the opening could stutter. That opening is now played by the browser’s compositor, so the page’s other work cannot hold it up. The world’s layout is also worked out on a background thread from the moment the page opens, and the world is built as soon as the logo is whole, without the wait it had before, so the still picture behind the headline gives way to the moving world about two seconds sooner.',
+      },
     ],
   },
 ];
