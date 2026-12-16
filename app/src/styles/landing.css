@@ -542,44 +542,43 @@ html:has(.hm) { scroll-padding-top: 96px; scrollbar-color: var(--hm-doc-muted) v
 @media (max-width: 60rem) { .hm-product-in { grid-template-columns: minmax(0, 1fr); gap: var(--hm-space-2xl); } }
 
 /* — questions, as rows that open — */
-.hm-faq { padding-block: var(--hm-section-gap-s) var(--hm-section-gap-l); }
-.hm-faq-in { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); gap: var(--hm-space-2xl) var(--hm-gap-columns); align-items: start; }
-.hm-faq h2 { color: var(--hm-color-field); }
-.hm-faq-list details { border-top: 1px solid var(--hm-color-rule); }
-.hm-faq-list details:last-child { border-bottom: 1px solid var(--hm-color-rule); }
-.hm-faq-list summary { display: flex; justify-content: space-between; align-items: center; gap: var(--hm-space-lg); min-height: 72px; padding-block: var(--hm-space-md); list-style: none; cursor: pointer; font: 500 var(--hm-text-title)/1.3 var(--hm-font-display); letter-spacing: -0.01em; }
-.hm-faq-list summary::-webkit-details-marker { display: none; }
-.hm-faq-list summary::after { content: "+"; flex: none; font: 400 var(--hm-text-2xl)/1 var(--hm-font-body); color: var(--hm-color-field); }
-.hm-faq-list details[open] summary::after { content: "\2212"; }
-.hm-faq-list summary:hover { color: var(--hm-color-field); }
-.hm-faq-list summary:focus-visible { outline: 2px solid var(--hm-color-focus); outline-offset: 2px; }
-.hm-faq-list details p { max-width: 60ch; padding-bottom: var(--hm-space-lg); color: var(--hm-color-ink-2); }
-@media (max-width: 60rem) { .hm-faq-in { grid-template-columns: minmax(0, 1fr); } }
+/* — coming soon: what is not in Kyngpyn yet, each with how it is done today — */
+.hm-soon { padding-block: var(--hm-section-gap-s) var(--hm-section-gap-l); }
+.hm-soon-in { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); gap: var(--hm-space-2xl) var(--hm-gap-columns); align-items: start; }
+.hm-soon-head { display: grid; gap: var(--hm-space-sm); }
+.hm .hm-soon-tag { margin: 0; font: 600 var(--hm-text-sm)/1.4 var(--hm-font-body); letter-spacing: 0.08em; text-transform: uppercase; color: var(--hm-color-field); }
+.hm-soon h2 { color: var(--hm-color-field); }
+.hm-soon-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--hm-space-xl); margin: 0; padding: 0; list-style: none; }
+.hm-soon-list li { display: grid; align-content: start; gap: var(--hm-space-sm); padding: var(--hm-space-xl); border: 1px dashed color-mix(in oklab, var(--hm-color-field) 45%, transparent); border-radius: 16px; }
+.hm-soon-list h3 { margin: 0; font: 500 var(--hm-text-title)/1.3 var(--hm-font-display); letter-spacing: -0.01em; }
+.hm-soon-list p { margin: 0; max-width: 46ch; color: var(--hm-color-ink-2); }
+.hm .hm-soon-today { margin-top: var(--hm-space-xs); padding-top: var(--hm-space-sm); border-top: 1px solid var(--hm-color-rule); font-size: var(--hm-text-sm); color: var(--hm-color-muted); }
+@media (max-width: 60rem) { .hm-soon-in, .hm-soon-list { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 40rem) { .hm-soon-list { gap: var(--hm-space-md); } .hm-soon-list li { padding: var(--hm-space-lg) var(--hm-space-md); } }
 
-/* — how to start: the burgundy band, the logo's mark beside it — */
-/* — the end: your truck on the road, held still behind the last word, and the footer sliding up over it as
+/* — the end: the Kyngpyn logo, large, held still behind the last word, and the footer sliding up over it as
    frosted glass (pages/marketing/finale.ts) —
-   The picture is the world's own, your rig close up (public/landing: day and night). It stays put (sticky) while
-   the footer, the next thing on the page, scrolls up over it: a dark pane of glass that blurs what is behind it,
-   the truck and the words too. As the glass comes up (--p, 0 to 1), the words rise a little, the button grows
-   smaller and the picture draws a touch nearer. */
+   The finale stays put (sticky) while the footer, the next thing on the page, scrolls up over it: a dark pane of
+   glass that blurs what is behind it, the logo and the words too. As the glass comes up (--p, 0 to 1), the words
+   rise a little, the button grows smaller and the logo draws a touch nearer. */
 .hm-end { position: relative; --p: 0; }
-.hm-finale { position: sticky; top: 0; z-index: 0; height: 100svh; min-height: 520px; overflow: clip; display: grid; align-content: start; background: var(--hm-color-paper); }
-.hm-finale-frame { position: absolute; inset: 0; }
-.hm .hm-finale-pic {
-  position: absolute; inset: 0; width: 100%; max-width: none; height: 100%; object-fit: cover; object-position: 66% 82%;
-  transform: scale(calc(1.02 + var(--p) * 0.05)); transform-origin: 66% 82%;
+.hm-finale {
+  position: sticky; top: 0; z-index: 0; height: 100svh; min-height: 520px; overflow: clip;
+  display: grid; grid-template-rows: auto minmax(0, 1fr); background: var(--hm-color-paper);
 }
-.hm .hm-finale-pic.is-night { display: none; }
-:root[data-theme="dark"] .hm .hm-finale-pic.is-day { display: none; }
-:root[data-theme="dark"] .hm .hm-finale-pic.is-night { display: block; }
-/* (A veil of the page's paper at the top, behind the words.) */
-.hm-finale::before {
-  content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none;
-  background: linear-gradient(180deg, color-mix(in oklab, var(--hm-color-paper) 88%, transparent) 0%, color-mix(in oklab, var(--hm-color-paper) 55%, transparent) 34%, transparent 60%);
+/* (The logo fills what the words leave of the screen, at its foot: as wide as it may be, never taller than the
+   room, the mark in the brand's green and the word in ink.) */
+.hm-finale-mark {
+  grid-row: 2; min-height: 0; display: flex; align-items: flex-end; justify-content: center;
+  padding: var(--hm-space-2xl) var(--hm-gutter, 24px) clamp(32px, 9svh, 120px);
 }
+.hm .hm-finale-logo {
+  width: min(100%, 1180px); height: auto; max-height: 100%; color: var(--hm-color-ink);
+  transform: scale(calc(1 + var(--p) * 0.06)); transform-origin: 50% 100%;
+}
+.hm-finale-logo .kp-truck, .hm-finale-logo .kp-trailer { stroke: var(--hm-color-field); }
 .hm-finale-in {
-  position: relative; z-index: 2; display: grid; justify-items: center; gap: var(--hm-space-lg); text-align: center;
+  grid-row: 1; position: relative; z-index: 2; display: grid; justify-items: center; gap: var(--hm-space-lg); text-align: center;
   padding-top: calc(var(--hm-nav-h) + var(--hm-space-3xl));
   transform: translateY(calc(var(--p) * -3vh));
 }
@@ -619,7 +618,6 @@ html:has(.hm) { scroll-padding-top: 96px; scrollbar-color: var(--hm-doc-muted) v
 .hm-footer .hm-legal { font-size: var(--hm-text-sm); color: var(--glass-dim); }
 .hm-footer-up { display: inline-flex; align-items: center; gap: 0.5em; font-size: var(--hm-text-sm); font-weight: 500; }
 @media (max-width: 60rem) {
-  .hm .hm-finale-pic { object-position: 74% 88%; transform-origin: 74% 88%; }
   .hm-finale-in { padding-top: calc(var(--hm-nav-h) + var(--hm-space-xl)); }
   .hm-finale h2 { font-size: clamp(2rem, 9vw, 3rem); }
   .hm-finale p { font-size: var(--hm-text-md); }

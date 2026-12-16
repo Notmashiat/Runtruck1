@@ -102,22 +102,21 @@ export const FEATURES = [
   'Loads & dispatch', 'Planner', 'Fleet', 'Customers & facilities', 'Invoicing', 'Bills', 'Payroll & settlements', 'HR', 'Safety & compliance',
 ];
 
-// — questions owners ask before they start —
-// Each answer is what Kyngpyn does today (messages: InvoiceDialog.tsx; driver
-// pay and partner carriers: the journey above). The landing page offers no
-// free trial, so it does not ask about one.
+// — what is coming —
+// Only what is not in Kyngpyn yet. Today, invoices and messages to drivers
+// open your own email or messaging app with the message filled in, and an
+// invoice's PDF downloads for you to attach (InvoiceDialog.tsx,
+// MessageDriverDialog.tsx). Partner carriers and driver pay are in Kyngpyn
+// now (the journey above), so they are not here.
 
-export const QUESTIONS: { q: string; a: string }[] = [
+export const SOON: { title: string; body: string; today?: string }[] = [
   {
-    q: 'Can a partner carrier cover a load?',
-    a: 'Yes. Assign your own driver, tractor and trailer, or cover the load with a partner carrier, on the same record.',
+    title: 'A phone app for drivers',
+    body: 'Messages, load details and paperwork, on the driver’s own phone.',
   },
   {
-    q: 'How can drivers be paid?',
-    a: 'By mile, percentage, flat rate, hourly or salary. Every pay run comes with a statement for each driver.',
-  },
-  {
-    q: 'Does Kyngpyn send emails and texts itself?',
-    a: 'Not yet. Send opens your own email or messaging app with the message filled in, and downloads the PDF for you to attach.',
+    title: 'Emails and texts sent by Kyngpyn',
+    body: 'Invoices to customers and messages to drivers, sent straight from Kyngpyn.',
+    today: 'Today, Send opens your own email or messaging app with the message filled in, and downloads the invoice’s PDF for you to attach.',
   },
 ];

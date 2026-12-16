@@ -1132,15 +1132,19 @@ export const RELEASES: Release[] = [
       },
       {
         id: 'landing-no-pricing', kind: 'Updated', section: 'Website', title: 'The landing page no longer shows prices (live for every company)',
-        details: 'The pricing section, its table of plans and the Pricing links in the top bar and the footer are gone from the landing page. The page goes from the product straight to the questions owners ask. Nothing changes in the app: companies are billed as before.',
+        details: 'The pricing section, its table of plans and the Pricing links in the top bar and the footer are gone from the landing page. The page goes from the product straight to what is coming soon. Nothing changes in the app: companies are billed as before.',
       },
       {
         id: 'landing-tall-screens', kind: 'Fixed', section: 'Website', title: 'The landing page on tall screens: the whole road network at the opening, and no half-covered picture while it loads (live for every company)',
         details: 'On a screen taller than it is wide at a desktop width (a tablet held upright, or a phone showing the desktop site), the world was drawn by the screen’s height, twice as close as anywhere else: the opening showed a single road across its words instead of the network of lit roads, and the journey was closer still. It now goes by the screen’s width, as far out as the world reaches, and the journey still zooms in from it. The picture shown while the world gets ready covered only part of such a screen; it is now always shown at the world’s own scale with the truck where the world holds it, from a picture taken for that shape of screen, so it covers the screen and the world replaces it in place.',
       },
       {
-        id: 'landing-parallax-footer', kind: 'New', section: 'Website', title: 'The landing page ends on your truck, and its footer slides up over it as frosted glass (live for every company)',
-        details: 'The last part of the landing page is now a picture of a Kyngpyn truck on the road, taken from the page’s own world (by day, or with its lamps lit by night), held still behind “Ready to run your next load on Kyngpyn?” and the way to start. As the page reaches its end the footer slides up over it as a pane of dark frosted glass, the truck and the words blurred behind it, while the words rise a little and the button grows smaller. The footer lists what is in Kyngpyn and has a way back to the top. With reduced motion nothing moves but the page itself.',
+        id: 'landing-parallax-footer', kind: 'New', section: 'Website', title: 'The landing page ends on the Kyngpyn logo, and its footer slides up over it as frosted glass (live for every company)',
+        details: 'The last part of the landing page is now the Kyngpyn logo, drawn large under “Ready to run your next load on Kyngpyn?” and the way to start, and held still there. As the page reaches its end the footer slides up over it as a pane of dark frosted glass, the logo and the words blurred behind it, while the words rise a little and the button grows smaller. The footer lists what is in Kyngpyn and has a way back to the top. With reduced motion nothing moves but the page itself.',
+      },
+      {
+        id: 'landing-coming-soon', kind: 'Updated', section: 'Website', title: 'The landing page’s questions are replaced by what is coming soon (live for every company)',
+        details: 'The questions section near the end of the landing page is gone. In its place, Coming soon names what is not in Kyngpyn yet: a phone app for drivers (messages, load details and paperwork), and emails and texts sent by Kyngpyn itself, with how each is done today. Partner carriers and the ways drivers are paid are in Kyngpyn already and are shown along How it works. The footer’s Questions link now goes to Coming soon.',
       },
     ],
   },

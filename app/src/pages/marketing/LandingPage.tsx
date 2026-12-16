@@ -1,6 +1,6 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CONTACT_EMAIL, FEATURES, HERO, QUESTIONS } from '../../data/site';
+import { CONTACT_EMAIL, FEATURES, HERO, SOON } from '../../data/site';
 import { faArrowUp } from '@fortawesome/free-solid-svg-icons';
 import { Fa } from '../../components/Fa';
 import { prefersReducedMotion, useBarAway, useTopButton } from '../../lib/scrollFx';
@@ -21,7 +21,7 @@ import '../../styles/landing.css';
 // chevron on the left and the trailer's on the right, the headline coupled
 // between them; on load the truck draws itself in and the trailer backs in.
 // Then How it works, the miniature world one load crosses (JourneyWorld.tsx),
-// the product, the questions owners ask, and how to
+// the product, what is coming soon, and how to
 // start. What the page says lives in data/site.ts.
 
 export function LandingPage() {
@@ -147,17 +147,21 @@ export function LandingPage() {
           </div>
         </section>
 
-        <section id="questions" className="hm-faq">
-          <div className="container hm-faq-in">
-            <h2>Before your first load.</h2>
-            <div className="hm-faq-list">
-              {QUESTIONS.map((item) => (
-                <details key={item.q}>
-                  <summary>{item.q}</summary>
-                  <p>{item.a}</p>
-                </details>
-              ))}
+        <section id="soon" className="hm-soon" aria-labelledby="soon-title">
+          <div className="container hm-soon-in">
+            <div className="hm-soon-head">
+              <p className="hm-soon-tag">Coming soon</p>
+              <h2 id="soon-title">What we are building next.</h2>
             </div>
+            <ul className="hm-soon-list">
+              {SOON.map((item) => (
+                <li key={item.title}>
+                  <h3>{item.title}</h3>
+                  <p>{item.body}</p>
+                  {item.today && <p className="hm-soon-today">{item.today}</p>}
+                </li>
+              ))}
+            </ul>
           </div>
         </section>
 
@@ -171,16 +175,11 @@ export function LandingPage() {
         <Fa icon={faArrowUp} />
       </button>
 
-      {/* The end: your truck on the road, held still behind the last word, and the footer sliding up over it as
+      {/* The end: the Kyngpyn logo, large, held still behind the last word, and the footer sliding up over it as
           frosted glass (finale.ts). */}
       <div className="hm-end" ref={end}>
         <section id="start" className="hm-finale" aria-labelledby="start-title">
-          <div className="hm-finale-frame" aria-hidden="true">
-            <img className="hm-finale-pic is-day" alt="" loading="lazy" decoding="async" sizes="100vw"
-              src="/landing/finale-day-2400.webp" srcSet="/landing/finale-day-1200.webp 1200w, /landing/finale-day-2400.webp 2400w" />
-            <img className="hm-finale-pic is-night" alt="" loading="lazy" decoding="async" sizes="100vw"
-              src="/landing/finale-night-2400.webp" srcSet="/landing/finale-night-1200.webp 1200w, /landing/finale-night-2400.webp 2400w" />
-          </div>
+          <div className="hm-finale-mark" aria-hidden="true"><KyngpynLogo className="hm-finale-logo" /></div>
           <div className="container hm-finale-in">
             <h2 id="start-title">Ready to run your next load on Kyngpyn?</h2>
             <p>
@@ -205,7 +204,7 @@ export function LandingPage() {
                 <h2 className="hm-footer-head">The page</h2>
                 <a href="#journey">How it works</a>
                 <a href="#product">Product</a>
-                <a href="#questions">Questions</a>
+                <a href="#soon">Coming soon</a>
               </nav>
               <nav aria-label="What is in Kyngpyn">
                 <h2 className="hm-footer-head">What&rsquo;s in Kyngpyn</h2>
