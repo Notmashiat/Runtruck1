@@ -1118,6 +1118,10 @@ export const RELEASES: Release[] = [
         id: 'landing-world-sooner-windows', kind: 'Fixed', section: 'Website', title: 'The world behind the landing page’s headline starts moving sooner, especially in Chrome on Windows (live for every company)',
         details: 'While the 3D world gets ready, a still picture of it stands in its place, and on some computers it stayed still for several seconds. Most of that wait was the graphics card preparing the world’s shaders, which on Windows is slow and only began once the whole world was built. They are now prepared while the world is being built, on the graphics card’s own threads where it has them, and the world is shown as soon as the shaders for what is on screen are ready; those it needs later (the other theme, nature fading in) follow in the background.',
       },
+      {
+        id: 'landing-world-no-freeze', kind: 'Fixed', section: 'Website', title: 'The world behind the landing page’s headline no longer stops for a moment just after it appears (live for every company)',
+        details: 'Just after the world replaced its still picture, it made the sky it mirrors for the other theme, and threw away and made again the programs the graphics card needs for that, which on Windows is slow: the world stood still for a moment before it moved. Both skies are now made while the world is built, with their programs made once, and nothing is prepared after it appears: it moves from the moment it is shown.',
+      },
     ],
   },
 ];

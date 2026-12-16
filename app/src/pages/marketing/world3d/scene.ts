@@ -41,7 +41,7 @@ import { plain } from './models/common';
 import { MATERIAL_COUNT, M, MATERIALS, THEMES, type Theme } from './palette';
 import { Post } from './post';
 import { Governor, pixelRatio, samplesAt, type Tier, type TierName } from './quality';
-import { skyMap } from './sky';
+import { skyMaker } from './sky';
 import { makeSmoke, type Smoke } from './smoke';
 import { waterMaterial, waterTime } from './water';
 import { SUN_DIR } from './sun';
@@ -706,9 +706,16 @@ export async function createWorld3D(canvas: HTMLCanvasElement, world: World, opt
   // The sky the world mirrors, by theme: made when first needed (sky.ts).
   const sunDir = new Vector3(SUN.x, SUN.y, SUN.z);
   const skies: { day: Texture | null; night: Texture | null } = { day: null, night: null };
+  let maker: ReturnType<typeof skyMaker> | null = null;
   const skyOf = (dark: boolean) => {
     const k = dark ? 'night' : 'day';
-    return (skies[k] ??= skyMap(renderer, THEMES[k].sky, dark ? new Vector3(-0.5, 0.55, 0.65) : sunDir));
+    if (!skies[k]) {
+      maker ??= skyMaker(renderer);
+      skies[k] = maker.make(THEMES[k].sky, dark ? new Vector3(-0.5, 0.55, 0.65) : sunDir);
+      // (Once both are made, what made them is let go.)
+      if (skies.day && skies.night) { maker.dispose(); maker = null; }
+    }
+    return skies[k];
   };
   const hemi = new HemisphereLight('#ffffff', '#e0d8c8', 1);
   scene.add(hemi);
@@ -1759,6 +1766,13 @@ ${sh.fragmentShader}`
     post.bloomFrom = theme.bloomFrom;
   };
   setTheme(opts.dark);
+  // (And the other theme's sky now, while the world is still being built behind its still picture: made once it
+  // is shown, it was a moment's stop just as the world began to move.)
+  {
+    const sky = performance.now();
+    skyOf(!opts.dark);
+    measured('3D: the other sky', sky);
+  }
 
   await breathe();
   // — traffic lights —
@@ -1852,6 +1866,9 @@ ${sh.fragmentShader}`
   // draws it (three's WebGLShadowMap: its side turned, under the same lights, no sky), asked for the same way.
   // One round for each side a depth material is drawn with: the same material serves both, in turn.)
   const FLIP: Record<number, Side> = { [FrontSide]: BackSide, [BackSide]: FrontSide, [DoubleSide]: DoubleSide };
+  // (Materials made only to have programs made: kept until the world goes, as a program is let go with the last
+  // material using it, and the world's own may not have taken theirs up yet.)
+  const madeFor: Material[] = [];
   const shadowPrograms = async () => {
     const lit = new Scene();
     lit.add(hemi.clone(), sun.clone());
@@ -1866,14 +1883,34 @@ ${sh.fragmentShader}`
       const list = bySide.get(side);
       if (list) list.push(proxy); else bySide.set(side, [proxy]);
     });
+    // (Each round on copies turned to its side, the world's own depth materials left as they are: this may run
+    // while the world is drawn, its programs asked for as it is built.)
+    const copies: Material[] = [];
     for (const [side, proxies] of bySide) {
       const round = new Group();
-      for (const p of proxies) { (p.material as Material).side = side; round.add(p); }
+      const turned = new Map<Material, Material>();
+      for (const p of proxies) {
+        const m = p.material as Material;
+        let c = turned.get(m);
+        if (!c) {
+          c = m.clone();
+          c.onBeforeCompile = m.onBeforeCompile;
+          c.customProgramCacheKey = m.customProgramCacheKey;
+          c.side = side;
+          turned.set(m, c);
+          copies.push(c);
+        }
+        p.material = c;
+        round.add(p);
+      }
+      const was = renderer.getRenderTarget();
       renderer.setRenderTarget(post.main);
-      await renderer.compileAsync(round, camera, lit);
+      const done = renderer.compileAsync(round, camera, lit);
+      renderer.setRenderTarget(was);
+      await done;
       if (gone) break;
     }
-    plainDepth.dispose();
+    madeFor.push(...copies, plainDepth);
   };
   // What the first frame needs: every program of the world as it is now, the shadow's, and the picture's passes.
   const precompileFirst = async () => {
@@ -1907,15 +1944,12 @@ ${sh.fragmentShader}`
     measured('3D: the picture\'s passes', passes);
     renderer.setRenderTarget(null);
   };
-  // And, once the world is shown, what it can need later: the sky of the other theme, and nature drawn both
-  // see-through (while it fades in, its depth alone first) and solid. Made on stand-ins, the world's own surfaces
-  // being drawn meanwhile just as they are: a stand-in shares a surface's geometry and its way of being drawn, so
-  // the program made for it is the one the surface takes when it changes.
+  // And, once the world is shown, what it can need later: nature drawn both see-through (while it fades in, its
+  // depth alone first) and solid. Made on stand-ins, the world's own surfaces being drawn meanwhile just as they
+  // are: a stand-in shares a surface's geometry and its way of being drawn, so the program made for it is the one
+  // the surface takes when it changes. (Where the graphics card has no threads of its own to make programs on,
+  // asking stops the page while they are made: there they are made before the world is shown, as the rest are.)
   const precompileRest = async () => {
-    const sky = performance.now();
-    skyOf(!opts.dark);
-    measured('3D: the other sky', sky);
-    if (gone) return;
     const stand = new Group();
     const copies: Material[] = [];
     const copyOf = (m: Material, through: boolean) => {
@@ -1950,7 +1984,7 @@ ${sh.fragmentShader}`
     const done = renderer.compileAsync(stand, camera, scene);
     renderer.setRenderTarget(was);
     await done;
-    for (const c of copies) c.dispose();
+    madeFor.push(...copies);
   };
   // (And before that, everything there is to draw sent to the graphics card, a little at a time: each geometry
   // drawn once, by the plainest program, into a pixel nobody sees. Else the first frame sends it all at once.)
@@ -2002,8 +2036,9 @@ ${sh.fragmentShader}`
       await idle();
       if (gone) return;
       await precompileFirst();
+      if (!parallel && !gone) await precompileRest();
       firstDone();
-      if (gone) return;
+      if (gone || !parallel) return;
       await idle();
       if (gone) return;
       await precompileRest();
@@ -2183,6 +2218,7 @@ ${sh.fragmentShader}`
     groundShared.uAoMap.value?.dispose();
     skies.day?.dispose();
     skies.night?.dispose();
+    for (const m of madeFor) m.dispose();
     puffs.dispose();
     post.dispose();
     governor.dispose();

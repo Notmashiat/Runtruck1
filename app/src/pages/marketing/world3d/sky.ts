@@ -1,25 +1,28 @@
 // The sky all round the world, which it mirrors (glass, paint, water) and is softly lit by: a gradient from
 // straight up to the horizon and below it, the sun (by night the moon) as a soft bright disc where it is, and
 // a few soft clouds low over the horizon. Made once per theme, into the blurred map of the sky the surfaces
-// look their reflections up in (a PMREM, three.js), when first needed; nothing of it is drawn each frame.
+// look their reflections up in (a PMREM, three.js), both while the world is built; nothing of it is drawn each frame.
 import {
   BackSide, Color, Mesh, PMREMGenerator, Scene, ShaderMaterial, SphereGeometry, Vector3,
   type Texture, type WebGLRenderer,
 } from 'three';
 import type { Sky } from './palette';
 
-export function skyMap(renderer: WebGLRenderer, sky: Sky, sun: Vector3): Texture {
+// Both skies are made with one generator and one material, so their programs are made once: made apart, each
+// threw its programs away and the next made them again, a long moment on some computers (Chrome on Windows)
+// where it was the one thing the page did.
+export function skyMaker(renderer: WebGLRenderer): { make(sky: Sky, sun: Vector3): Texture; dispose(): void } {
   const scene = new Scene();
   const material = new ShaderMaterial({
     side: BackSide,
     depthWrite: false,
     uniforms: {
-      uZenith: { value: new Color(sky.zenith) },
-      uHorizon: { value: new Color(sky.horizon) },
-      uBelow: { value: new Color(sky.below) },
-      uDisc: { value: new Color(sky.disc).multiplyScalar(sky.discStrength) },
-      uClouds: { value: new Color(sky.clouds) },
-      uSun: { value: sun.clone().normalize() },
+      uZenith: { value: new Color() },
+      uHorizon: { value: new Color() },
+      uBelow: { value: new Color() },
+      uDisc: { value: new Color() },
+      uClouds: { value: new Color() },
+      uSun: { value: new Vector3(0, 1, 0) },
     },
     vertexShader: /* glsl */`
       varying vec3 vDir;
@@ -51,11 +54,24 @@ export function skyMap(renderer: WebGLRenderer, sky: Sky, sun: Vector3): Texture
         gl_FragColor = vec4( c, 1.0 );
       }`,
   });
-  scene.add(new Mesh(new SphereGeometry(10, 32, 16), material));
+  const ball = new Mesh(new SphereGeometry(10, 32, 16), material);
+  scene.add(ball);
   const pmrem = new PMREMGenerator(renderer);
-  const map = pmrem.fromScene(scene, 0, 0.1, 100).texture;
-  pmrem.dispose();
-  material.dispose();
-  (scene.children[0] as Mesh).geometry.dispose();
-  return map;
+  const u = material.uniforms;
+  return {
+    make(sky: Sky, sun: Vector3) {
+      (u.uZenith.value as Color).set(sky.zenith);
+      (u.uHorizon.value as Color).set(sky.horizon);
+      (u.uBelow.value as Color).set(sky.below);
+      (u.uDisc.value as Color).set(sky.disc).multiplyScalar(sky.discStrength);
+      (u.uClouds.value as Color).set(sky.clouds);
+      (u.uSun.value as Vector3).copy(sun).normalize();
+      return pmrem.fromScene(scene, 0, 0.1, 100).texture;
+    },
+    dispose() {
+      pmrem.dispose();
+      material.dispose();
+      ball.geometry.dispose();
+    },
+  };
 }
