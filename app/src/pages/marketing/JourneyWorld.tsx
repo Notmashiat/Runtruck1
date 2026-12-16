@@ -104,7 +104,10 @@ const UI_AT_DESIGN = 810 / 1276;
 const SCALE_NEAR = 0.762, SCALE_FAR = 0.52, PHONE_NEAR = 0.5, PHONE_FAR = 0.34;
 function scalesFor(w: number, h: number): { near: number; far: number; ui: number } {
   if (w < 760) return { near: PHONE_NEAR, far: PHONE_FAR, ui: 1 };
-  const fit = Math.min(w / DESIGN_W, h / DESIGN_H), k = Math.max(fit, h / TALL_H);
+  // (A window taller than it is wide, a tablet upright or a phone showing the desktop site, goes by its width: by
+  // its height it saw the world twice as close as anywhere else, a few roads across the opening's words. How far
+  // out it can go is held by what of the world is kept: see leastScale.)
+  const fit = Math.min(w / DESIGN_W, h / DESIGN_H), k = h > w ? fit : Math.max(fit, h / TALL_H);
   // (The page's unit is never under 0.72, for words that read on a small laptop: there the world is drawn as much
   // larger as the page's words are, so the two keep the same proportions on every desktop window, the opening's
   // view and the journey's alike.)
@@ -191,9 +194,14 @@ const STILL_AFTER = 700;
 // Chosen with the depot's first yard tractor drawing up to the crane at a good pace (world3d/life.ts: at 1000 + this,
 // 45.5 s into its 52 s round), so that the world is plainly moving from the moment it appears.
 const STILL_CLOCK = 33.5;
-// The window the phone's stills are taken in (CSS px), and where the truck is held in it: the stills are of the
-// world in a 430 by 932 window.
-const STILL_PHONE = { w: 430, fx: 215, fy: 494.4 };
+// The windows the stills are taken in (CSS px), where the truck is held in each, and the camera's scale in them as
+// the page opens (far) and along the journey (near). A still is shown at the scale the world is drawn at in this
+// window, the truck where it is held here: so the world replaces it in place, on any window.
+const STILLS = {
+  desk: { w: 1600, h: 1000, fx: 365.43, fy: 375.28, far: 0.5898, near: 0.833 },
+  phone: { w: 430, h: 932, fx: 215, fy: 494.43, far: 0.34, near: 0.486 },
+  tall: { w: 900, h: 1600, fx: 450, fy: 864.05, far: 0.5611, near: 0.7723 },
+};
 
 // `lead`: the page's opening (its hero), laid over the start of the scene instead of standing above it: the
 // world is then already there behind it, faint, and comes forward as the opening scrolls away. Without it the
@@ -475,13 +483,28 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
     // picture, as the reader scrolls on or the theme changes, fades from one to the other: two layers.)
     let posterOn = false, posterAt = '', stillOn = -1;
     const stills = [...(cover.current?.querySelectorAll<HTMLElement>('.jw-cover-still') ?? [])];
+    // (Which of the stills: a phone's for the phone's layout, the upright one for a window taller than wide (a
+    // tablet, a phone showing the desktop site), the wide one for the rest.)
+    const stillKind = (): keyof typeof STILLS => window.innerWidth < 760 ? 'phone' : window.innerWidth < window.innerHeight ? 'tall' : 'desk';
     const posterOf = (through: number) => {
-      const phone = window.innerWidth < window.innerHeight;
-      return { url: `/world/${phone ? 'phone' : 'desk'}-${isDark() ? 'dark' : 'light'}-${through > 0.5 ? 'near' : 'far'}.webp`, at: phone ? '50% 53%' : '23% 37.5%' };
+      const kind = stillKind();
+      return { url: `/world/${kind}-${isDark() ? 'dark' : 'light'}-${through > 0.5 ? 'near' : 'far'}.webp`, at: kind === 'desk' ? '23% 37.5%' : '50% 53%' };
+    };
+    const stillFit = (url: string, through: number) => {
+      if (!(lay.w > 0) || !(lay.far > 0)) return null;
+      const st = STILLS[url.includes('/phone-') ? 'phone' : url.includes('/tall-') ? 'tall' : 'desk'], near = through > 0.5;
+      // (At the world's scale here; or, where that would not cover the screen, only as much larger as covers it,
+      // still about where the truck is held.)
+      const k = Math.max((near ? lay.near : lay.far) / (near ? st.near : st.far),
+        lay.fx / st.fx, (lay.w - lay.fx) / (st.w - st.fx), lay.fy / st.fy, (lay.h - lay.fy) / (st.h - st.fy));
+      if (!Number.isFinite(k) || k <= 0) return null;
+      const w = st.w * k, h = st.h * k, x = lay.fx - st.fx * k, y = lay.fy - st.fy * k;
+      return { size: `${w.toFixed(1)}px ${h.toFixed(1)}px`, at: `${x.toFixed(1)}px ${y.toFixed(1)}px` };
     };
     const poster = () => {
       if (!posterOn || shownNow.current || stills.length < 2) return;
-      const { url, at } = posterOf(lay.before > 0 ? -lay.top / lay.before : 1);
+      const through = lay.before > 0 ? -lay.top / lay.before : 1;
+      const { url, at } = posterOf(through);
       if (url === posterAt) return;
       posterAt = url;
       const img = new Image();
@@ -490,13 +513,10 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
         if (gone || posterAt !== url || shownNow.current) return;
         const next = stillOn === 0 ? 1 : 0;
         stills[next].style.backgroundImage = `url(${url})`;
-        // (On a phone the world is drawn at one size whatever the phone's width (PHONE_NEAR, PHONE_FAR), so its still
-        // is shown at the size it was taken at, not stretched to the screen, and placed so that where the truck is
-        // held in it lies where the truck is held on this phone. Elsewhere it covers the screen, as the world is
-        // drawn larger or smaller with the window.)
-        const own = window.innerWidth < window.innerHeight && lay.w > 0;
-        stills[next].style.backgroundSize = own ? `${STILL_PHONE.w}px auto` : '';
-        stills[next].style.backgroundPosition = own ? `${(lay.fx - STILL_PHONE.fx).toFixed(1)}px ${(lay.fy - STILL_PHONE.fy).toFixed(1)}px` : at;
+        // (At the scale the world is drawn at here, the truck where it is held: see STILLS.)
+        const fit = stillFit(url, through);
+        stills[next].style.backgroundSize = fit ? fit.size : '';
+        stills[next].style.backgroundPosition = fit ? fit.at : at;
         stills[next].classList.add('is-on');
         stills[1 - next].classList.remove('is-on');
         stillOn = next;
@@ -757,6 +777,9 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
       // world that is kept (miniature.ts: leastScale): a window of an odd shape sees the world a little larger.
       lay.near = Math.max(fit.near, leastScale('near', w, h, lay.fx, lay.fy));
       lay.far = Math.min(lay.near, Math.max(fit.far, leastScale('far', w, h, lay.fx, lay.fy)));
+      // (And the journey always as much closer than the opening as the design has it, the opening's zoom into the
+      // world kept: on a window whose opening view the kept world holds in, the journey's goes in with it.)
+      lay.near = Math.max(lay.near, lay.far * (SCALE_NEAR / SCALE_FAR));
       if (cam) { cam.w = w; cam.h = h; cam.fx = lay.fx; cam.fy = lay.fy; cam.near = lay.near; cam.far = lay.far; cam.asked = [fit.near, fit.far]; cam.ui = ui; }
     };
 
