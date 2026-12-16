@@ -1,6 +1,6 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CONTACT_EMAIL, FEATURES, HERO, SOON } from '../../data/site';
+import { CONTACT_EMAIL, FEATURES, HERO, MOTTO, SOON } from '../../data/site';
 import { faArrowUp } from '@fortawesome/free-solid-svg-icons';
 import { Fa } from '../../components/Fa';
 import { prefersReducedMotion, useBarAway, useTopButton } from '../../lib/scrollFx';
@@ -30,6 +30,12 @@ export function LandingPage() {
   // reads the right one.
   useState(wearLandingTheme);
   useLayoutEffect(() => wearLandingTheme(), []);
+  // (The tab says the motto while the landing page is open; the app's own title comes back when it is left.)
+  useLayoutEffect(() => {
+    const was = document.title;
+    document.title = `Kyngpyn · ${MOTTO.replace(/\.$/, '')}`;
+    return () => { document.title = was; };
+  }, []);
   // Day or night, from the switch in the top bar (kept for next time).
   const [night, setNight] = useState(() => landingTheme() === 'dark');
   const flipTheme = () => {
@@ -179,7 +185,10 @@ export function LandingPage() {
           frosted glass (finale.ts). */}
       <div className="hm-end" ref={end}>
         <section id="start" className="hm-finale" aria-labelledby="start-title">
-          <div className="hm-finale-mark" aria-hidden="true"><KyngpynLogo className="hm-finale-logo" /></div>
+          <div className="hm-finale-mark">
+            <KyngpynLogo className="hm-finale-logo" title="Kyngpyn" />
+            <p className="hm-finale-motto">{MOTTO}</p>
+          </div>
           <div className="container hm-finale-in">
             <h2 id="start-title">Ready to run your next load on Kyngpyn?</h2>
             <p>
@@ -198,6 +207,7 @@ export function LandingPage() {
             <div className="hm-footer-cols">
               <div className="hm-footer-brand">
                 <KyngpynLogo className="hm-footer-logo" title="Kyngpyn" />
+                <p className="hm-footer-motto">{MOTTO}</p>
                 <p>The transportation management system for trucking companies. Every load, from dispatch to paid.</p>
               </div>
               <nav aria-label="Footer">

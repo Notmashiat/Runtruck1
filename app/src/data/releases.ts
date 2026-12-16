@@ -1150,6 +1150,10 @@ export const RELEASES: Release[] = [
         id: 'landing-world-front-first', kind: 'Fixed', section: 'Website', title: 'The landing page’s world comes in already moving, what is on the screen first (live for every company)',
         details: 'Behind the opening, a still picture of the world was shown while the world itself was made, and then the world took over and set off: for a few seconds the truck and everything else stood still, then started moving. Now the light on the roads moves over the page until the world comes in over it, already moving, and the still picture is kept for a reader who scrolls on before the world is ready. The world is also made in two parts: first what is on the screen and just round it, with everything that moves, so it is shown sooner; then the rest, beyond the screen’s edges, a little between frames while it moves, nearest first, each part put in as it is ready and before the journey gets there.',
       },
+      {
+        id: 'motto-kingpin', kind: 'New', section: 'Website', title: 'Kyngpyn’s motto: the kingpin of your operation (live for every company)',
+        details: 'A kingpin is the pin that locks a trailer to its truck, as the two chevrons of the Kyngpyn logo lock together. The landing page now says it: “The kingpin of your operation.” stands under the large logo at the end of the page and in the footer, and is the landing page’s title in the browser’s tab and its description in search results.',
+      },
     ],
   },
 ];

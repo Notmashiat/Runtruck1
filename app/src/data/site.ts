@@ -12,6 +12,11 @@ export const contactHref = (subject: string, body = ''): string =>
     ? `mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent(subject)}${body ? `&body=${encodeURIComponent(body)}` : ''}`
     : '#start';
 
+// — the company's motto: the kingpin is the pin that locks a trailer to its truck, as the logo's two chevrons
+// lock together (components/Logo.tsx) —
+
+export const MOTTO = 'The kingpin of your operation.';
+
 // — the top of the page —
 
 export const HERO = {
