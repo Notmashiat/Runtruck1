@@ -109,6 +109,8 @@ export interface World3D {
   // day and by night, is compiled (so nothing compiles in the middle of the animation or of a change of theme).
   readonly quality: TierName;
   ready: Promise<void>;
+  // (And one kept once every program the world needs as it is first shown is compiled: the rest follow.)
+  firstReady: Promise<void>;
 }
 
 // The isometric drawing: screen pixels per world unit along any axis, at a zoom of 1 (miniature.ts: UNIT is 5
@@ -736,6 +738,21 @@ export async function createWorld3D(canvas: HTMLCanvasElement, world: World, opt
   // foot and show a lit ring between the two. What keeps a surface from shading itself is the normal bias.)
   sun.shadow.bias = -0.02 / 1599;
   scene.add(sun, sun.target);
+  // Programs made while the world is still being built, a part at a time as each is made (the standing world, the
+  // ground and water), where the graphics card makes them on threads of its own (KHR_parallel_shader_compile): on
+  // some computers (Chrome on Windows) each takes a good while, and by the time the world is built they are made,
+  // or nearly. (Without those threads, asking would hold up the page: they are left for getReady.) As the picture
+  // is drawn into post.main, which decides how a program writes its colour; and with the sky the world mirrors
+  // already set (setTheme sets it again), which a surface's program depends on.
+  const parallel = renderer.extensions.has('KHR_parallel_shader_compile');
+  if (parallel) scene.environment = skyOf(opts.dark);
+  const early = (o: Object3D) => {
+    if (!parallel || !post.main) return;
+    const was = renderer.getRenderTarget();
+    renderer.setRenderTarget(post.main);
+    void renderer.compileAsync(o, camera, scene).catch(() => undefined);
+    renderer.setRenderTarget(was);
+  };
 
   // — the palette, shared by every surface —
   const day = paletteOf(THEMES.day), night = paletteOf(THEMES.night);
@@ -1379,6 +1396,7 @@ ${sh.fragmentShader}`
       }
     }
     measured('3D: tiles merged & shaded', step);
+    early(statics);
     await breathe();
     step = performance.now();
     const baked = await stepped(bakeGround(world, things, loose, lean ? 1024 : 1536));
@@ -1483,6 +1501,7 @@ ${sh.fragmentShader}`
     const groundMesh = new Mesh(keptByCard(flatGeometry(groundAt)), surface(1, 'ground'));
     groundMesh.receiveShadow = true;
     scene.add(groundMesh);
+    early(groundMesh);
     // The water: a surface of its own (water.ts), told where its beaches are (where the sand meets it) and what
     // stands in it (a hull, a pile, a buoy: whatever stands on the water's level, its footprint).
     await breathe();
@@ -1513,6 +1532,7 @@ ${sh.fragmentShader}`
       const waterMesh = new Mesh(flatGeometry(water), waterMat);
       waterMesh.receiveShadow = true;
       scene.add(waterMesh);
+      early(waterMesh);
     }
     // Pools of light under the lamps, and the trucks' headlamps on the road: light laid on, seen only by night.
     const beams = glows.geometry();
@@ -1571,9 +1591,6 @@ ${sh.fragmentShader}`
   // — what moves —
   const movers: Group[] = [];
   const traffic: Group[] = [];
-  // (Surfaces drawn see-through for a while, both ways compiled up front: nature's (and its depth alone, the
-  // same program), see setNature.)
-  const fading: MeshStandardMaterial[] = [wild];
   const cloudMovers: { g: Group; size: number; height: number; opacity: () => number }[] = [];
   const sight = new Frustum(), viewOf = new Matrix4(), ball = new Sphere();
   const inSight = (x: number, y: number, z: number, r: number) => { ball.center.set(x, y, z); ball.radius = r; return sight.intersectsSphere(ball); };
@@ -1858,29 +1875,20 @@ ${sh.fragmentShader}`
     }
     plainDepth.dispose();
   };
-  const precompile = async () => {
-    const sky = performance.now();
-    skyOf(!opts.dark);
-    measured('3D: the other sky', sky);
+  // What the first frame needs: every program of the world as it is now, the shadow's, and the picture's passes.
+  const precompileFirst = async () => {
     renderer.setRenderTarget(post.main);
-    const was = fading.map((m) => m.transparent);
-    for (const through of [true, false]) {
-      for (const m of fading) { m.transparent = through; m.needsUpdate = true; }
-      for (const m of natureFirst) m.visible = through;
-      // (Asked for a part of the scene at a time, each in its own moment: asking takes a while too. Then waited
-      // for, all together.)
-      for (const part of [...scene.children]) {
-        renderer.compile(part, camera, scene);
-        await breathe();
-        if (gone) return;
-        renderer.setRenderTarget(post.main);
-      }
-      await renderer.compileAsync(scene, camera);
+    // (Asked for a part of the scene at a time, each in its own moment: asking takes a while too. Then waited
+    // for, all together.)
+    for (const part of [...scene.children]) {
+      renderer.compile(part, camera, scene);
+      await breathe();
       if (gone) return;
       renderer.setRenderTarget(post.main);
     }
-    fading.forEach((m, i) => { m.transparent = was[i]; m.needsUpdate = true; });
-    natureFirst.forEach((m) => { m.visible = wild.transparent && natureNow > 0.001; });
+    await renderer.compileAsync(scene, camera);
+    if (gone) return;
+    renderer.setRenderTarget(post.main);
     // (And nature's shadow, which is drawn only once nature has begun to come in, maybe well into the page:
     // compileAsync makes no shadow programs, so one frame is drawn here with nature casting, under the same light
     // as every frame after the first, and its program is made now.)
@@ -1898,6 +1906,51 @@ ${sh.fragmentShader}`
     post.compile();
     measured('3D: the picture\'s passes', passes);
     renderer.setRenderTarget(null);
+  };
+  // And, once the world is shown, what it can need later: the sky of the other theme, and nature drawn both
+  // see-through (while it fades in, its depth alone first) and solid. Made on stand-ins, the world's own surfaces
+  // being drawn meanwhile just as they are: a stand-in shares a surface's geometry and its way of being drawn, so
+  // the program made for it is the one the surface takes when it changes.
+  const precompileRest = async () => {
+    const sky = performance.now();
+    skyOf(!opts.dark);
+    measured('3D: the other sky', sky);
+    if (gone) return;
+    const stand = new Group();
+    const copies: Material[] = [];
+    const copyOf = (m: Material, through: boolean) => {
+      const c = m.clone();
+      c.onBeforeCompile = m.onBeforeCompile;
+      c.customProgramCacheKey = m.customProgramCacheKey;
+      c.transparent = through;
+      copies.push(c);
+      return c;
+    };
+    const standIn = (o: Mesh, mat: Material) => {
+      const p = o instanceof InstancedMesh ? new InstancedMesh(o.geometry, mat, o.count) : new Mesh(o.geometry, mat);
+      if (o instanceof InstancedMesh && o.instanceColor) (p as InstancedMesh).instanceColor = o.instanceColor;
+      p.receiveShadow = o.receiveShadow;
+      p.castShadow = o.castShadow;
+      p.frustumCulled = false;
+      stand.add(p);
+    };
+    for (const through of [true, false]) {
+      const made = new Map<Material, Material>();
+      for (const o of natureMeshes) {
+        if (Array.isArray(o.material)) continue;
+        const m = o.material as Material;
+        const c = made.get(m) ?? copyOf(m, through);
+        made.set(m, c);
+        standIn(o, c);
+      }
+    }
+    for (const o of natureFirst) if (!Array.isArray(o.material)) standIn(o, o.material as Material);
+    const was = renderer.getRenderTarget();
+    renderer.setRenderTarget(post.main);
+    const done = renderer.compileAsync(stand, camera, scene);
+    renderer.setRenderTarget(was);
+    await done;
+    for (const c of copies) c.dispose();
   };
   // (And before that, everything there is to draw sent to the graphics card, a little at a time: each geometry
   // drawn once, by the plainest program, into a pixel nobody sees. Else the first frame sends it all at once.)
@@ -1930,10 +1983,14 @@ ${sh.fragmentShader}`
     target.dispose();
     plain.overrideMaterial.dispose();
   };
+  // (Kept once the first frame's programs are made, or getting them ready has failed: the page may show the
+  // world then. `ready`: once everything is.)
+  let firstDone = () => {};
+  const firstReady = new Promise<void>((go) => { firstDone = go; });
   const ready = (async () => {
-    await idle();
-    if (gone) return;
     try {
+      await idle();
+      if (gone) return;
       const sending = performance.now();
       await upload();
       measured('3D: sent to the card', sending);
@@ -1944,11 +2001,18 @@ ${sh.fragmentShader}`
       if (opts.after) await opts.after;
       await idle();
       if (gone) return;
-      await precompile();
+      await precompileFirst();
+      firstDone();
+      if (gone) return;
+      await idle();
+      if (gone) return;
+      await precompileRest();
     } catch (err) {
       // (The drawing was lost meanwhile: the page builds the world again when it is given back. Anything else is
       // a fault, said where a developer sees it: the world still shows, but makes its programs as it goes.)
       if (import.meta.env.DEV) console.warn('world3d: getting ready failed', err);
+    } finally {
+      firstDone();
     }
   })();
 
@@ -2140,12 +2204,16 @@ ${sh.fragmentShader}`
   };
 
   measured('3D: movers & the rest', step);
+  // (And all the rest there is so far, and the shadow's own programs, on those threads while the page makes what
+  // moves and sends the world to the graphics card.)
+  if (parallel) { early(scene); void shadowPrograms().catch(() => undefined); }
   return {
     theme: setTheme, nature: setNature, mover, life, render, dispose, ratio: decide, away,
     focus(y01: number) { post.focus = Math.min(0.85, Math.max(0.15, y01)); },
     smoke: puffs.smoke,
     get quality() { return governor.tier.name; },
     ready,
+    firstReady,
   };
 }
 

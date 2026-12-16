@@ -411,8 +411,9 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
           made.nature(e.wild < 0 ? 1 : e.wild);
           mv.rig.show(true);
           trainShown = -1;
-          // (The world is shown once every program it can need is made, so none is made while it moves; or
-          // after a while anyway.)
+          // (The world is shown once every program its first frames need is made, so none is made while it moves
+          // (what it needs later, the other theme's sky and nature both ways, follows: world3d/scene.ts); or after
+          // a while anyway.)
           const show = () => {
             window.clearTimeout(waited);
             if (!still() || w3 !== made || drawable) return;
@@ -427,7 +428,7 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
           let waited = 0;
           void intro.then(() => { if (still()) waited = window.setTimeout(show, 3000); });
           const compiling = performance.now();
-          void Promise.all([made.ready, intro]).then(() => { measured('world: programs compiled', compiling); show(); });
+          void Promise.all([made.firstReady, intro]).then(() => { measured('world: programs compiled', compiling); show(); });
         } else { setReady(true); poke(); if (!frame) start(); }
       }, () => { if (!gone) setReady(true); });
     };
