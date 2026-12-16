@@ -1936,7 +1936,12 @@ ${sh.fragmentShader}`
     if (gone) return;
     renderer.setRenderTarget(post.main);
     const shadows = performance.now();
-    renderer.render(scene, camera);
+    // (With everything drawn, wherever the camera is: on some computers (Chrome on Windows) a program is
+    // finished only when something is first drawn with it, and with each new kind of geometry, so all of the
+    // world is drawn once here, in a moment no one sees, and nothing is finished in the middle of the animation.)
+    const culled: Object3D[] = [];
+    scene.traverse((o) => { if (o.frustumCulled) { o.frustumCulled = false; culled.push(o); } });
+    try { renderer.render(scene, camera); } finally { for (const o of culled) o.frustumCulled = true; }
     measured('3D: a frame for the shadows', shadows);
     for (const m of natureMeshes) { m.visible = natureNow > 0.001; m.castShadow = m.userData.casts !== false && natureNow > 0.02; }
     const passes = performance.now();

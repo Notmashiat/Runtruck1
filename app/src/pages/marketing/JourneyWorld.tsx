@@ -366,13 +366,14 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
     // (What was last drawn, so that a still scene is not drawn again.)
     const drawn = { tx: NaN, ty: NaN, w: 0, h: 0, z: 0, dpr: 0 };
     // (Nothing is drawn until every program the world needs is made: see build.)
-    let stale = true, drawnClock = -1, firstDraw = true, drawable = false, lightAt = 0;
+    let stale = true, drawnClock = -1, firstDraw = true, drawable = false, lightAt = 0, draws = 0;
     const isDark = () => document.documentElement.dataset.theme === 'dark';
     const draw = () => {
       if (!w3 || !glView.w || !drawable) return;
       glView.seconds = 1000 + e.clock;
       drawnClock = e.clock;
       if (firstDraw) { firstDraw = false; phase('world: first frame', () => w3?.render(glView)); } else w3.render(glView);
+      draws++;
       drawn.tx = glView.tx; drawn.ty = glView.ty; drawn.w = glView.w; drawn.h = glView.h; drawn.z = glView.z; drawn.dpr = glView.dpr;
       stale = false;
     };
@@ -414,6 +415,10 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
           // (The world is shown once every program its first frames need is made, so none is made while it moves
           // (what it needs later, the other theme's sky and nature both ways, follows: world3d/scene.ts); or after
           // a while anyway.)
+          // Its first frames are drawn under the cover, and only then does the cover fade: on some computers
+          // (Chrome on Windows, where the graphics card's programs are finished only as each is first drawn
+          // with, and the picture's layers made at their size) the first frames stop everything for a moment,
+          // and drawn in sight that was a moment the world stood still just as it appeared.
           const show = () => {
             window.clearTimeout(waited);
             if (!still() || w3 !== made || drawable) return;
@@ -421,7 +426,16 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
             stale = true;
             poke();
             if (frame) draw(); else start();
-            setReady(true);
+            const from = draws, began = performance.now();
+            const uncover = () => {
+              if (!still()) return;
+              // (Two frames drawn and one more refresh, so the last of them is on the screen; or after a while
+              // anyway.)
+              if (draws - from >= 2 || performance.now() - began > 2500) { window.requestAnimationFrame(() => { if (still()) setReady(true); }); return; }
+              poke();
+              window.requestAnimationFrame(uncover);
+            };
+            window.requestAnimationFrame(uncover);
           };
           // (Nothing is drawn before the opening's logo is whole: a frame drawn behind the cover while it draws
           // would make the programs then, all at once, and hold it up.)
