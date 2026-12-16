@@ -12,17 +12,13 @@ export const contactHref = (subject: string, body = ''): string =>
     ? `mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent(subject)}${body ? `&body=${encodeURIComponent(body)}` : ''}`
     : '#start';
 
-// — the company's motto: the kingpin is the pin that locks a trailer to its truck, as the logo's two chevrons
-// lock together (components/Logo.tsx) —
-
-export const MOTTO = 'The kingpin of your operation.';
-
 // — the top of the page —
 
 export const HERO = {
   eyebrow: 'Transportation management for trucking companies',
-  // The headline, with the words drawn in the accent colour marked.
-  title: [{ text: 'Every load, from ' }, { text: 'dispatch', accent: true }, { text: ' to ' }, { text: 'paid', accent: true }, { text: '.' }],
+  // The headline, with the words drawn in the accent colour marked: the company's motto, said here only. (A kingpin
+  // is the pin that locks a trailer to its truck, as the logo's two chevrons lock together: components/Logo.tsx.)
+  title: [{ text: 'The ' }, { text: 'kingpin', accent: true }, { text: ' of your operation.' }],
   lede: 'Dispatch, fleet, invoicing, driver pay and safety, all on one record per load.',
 };
 

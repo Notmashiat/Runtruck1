@@ -288,6 +288,8 @@ html[data-end] .hm-top { opacity: 0; visibility: hidden; pointer-events: none; a
   .hm-hero h1 { font-size: clamp(1.75rem, 6.6vw, 3.25rem); }
   .hm .hm-hero-word { width: clamp(12rem, 52vw, 24rem); }
 }
+/* (A narrow phone: the headline a little smaller, so its longer line stands clear of the chevrons either side.) */
+@media (max-width: 23.5rem) { .hm-hero h1 { font-size: 6.2vw; } .hm-hero .hm-actions .hm-btn { padding-inline: 0.85em; font-size: 0.8125rem; } }
 
 /* — the miniature: one load, booked to paid — */
 /* (The scroll is the journey's length: miniature.ts lays the journey out along it, a long drive taking more of it.) */
@@ -570,7 +572,7 @@ html[data-end] .hm-top { opacity: 0; visibility: hidden; pointer-events: none; a
 /* (The logo fills what the words leave of the screen, at its foot: as wide as it may be, never taller than the
    room, the mark in the brand's green and the word in ink.) */
 .hm-finale-mark {
-  grid-row: 2; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: clamp(12px, 2.4svh, 28px);
+  grid-row: 2; min-height: 0; display: flex; align-items: flex-end; justify-content: center;
   padding: var(--hm-space-2xl) var(--hm-gutter, 24px) clamp(32px, 9svh, 120px);
 }
 .hm .hm-finale-logo {
@@ -578,11 +580,6 @@ html[data-end] .hm-top { opacity: 0; visibility: hidden; pointer-events: none; a
   transform: scale(calc(1 + var(--p) * 0.06)); transform-origin: 50% 100%;
 }
 .hm-finale-logo .kp-truck, .hm-finale-logo .kp-trailer { stroke: var(--hm-color-field); }
-.hm .hm-finale-logo { min-height: 0; flex: 0 1 auto; }
-.hm .hm-finale-motto {
-  margin: 0; max-width: none; flex: none; font: 500 clamp(1rem, 2.2vw, 1.75rem)/1.2 var(--hm-font-display); letter-spacing: -0.01em;
-  color: var(--hm-color-field); transform: translateY(calc(var(--p) * -1vh));
-}
 .hm-finale-in {
   grid-row: 1; position: relative; z-index: 2; display: grid; justify-items: center; gap: var(--hm-space-lg); text-align: center;
   padding-top: calc(var(--hm-nav-h) + var(--hm-space-3xl));
@@ -614,7 +611,6 @@ html[data-end] .hm-top { opacity: 0; visibility: hidden; pointer-events: none; a
 .hm-footer-logo { height: 36px; width: auto; color: var(--glass-ink); }
 .hm-footer-logo .kp-trailer { stroke: var(--glass-ink); }
 .hm-footer-brand p { margin: 0; max-width: 34ch; color: var(--glass-dim); }
-.hm .hm-footer-brand .hm-footer-motto { font: 500 var(--hm-text-lg)/1.3 var(--hm-font-display); letter-spacing: -0.01em; color: var(--glass-ink); }
 .hm-footer nav { display: flex; flex-direction: column; align-items: flex-start; gap: var(--hm-space-sm); }
 .hm .hm-footer-head { margin: 0 0 var(--hm-space-2xs); max-width: none; font: 500 var(--hm-text-sm)/1.4 var(--hm-font-body); letter-spacing: 0; color: var(--glass-dim); }
 .hm-footer a { color: var(--glass-ink); text-decoration: none; white-space: nowrap; }

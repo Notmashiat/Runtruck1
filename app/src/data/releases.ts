@@ -1151,8 +1151,8 @@ export const RELEASES: Release[] = [
         details: 'Behind the opening, a still picture of the world was shown while the world itself was made, and then the world took over and set off: for a few seconds the truck and everything else stood still, then started moving. Now the light on the roads moves over the page until the world comes in over it, already moving, and the still picture is kept for a reader who scrolls on before the world is ready. The world is also made in two parts: first what is on the screen and just round it, with everything that moves, so it is shown sooner; then the rest, beyond the screen’s edges, a little between frames while it moves, nearest first, each part put in as it is ready and before the journey gets there.',
       },
       {
-        id: 'motto-kingpin', kind: 'New', section: 'Website', title: 'Kyngpyn’s motto: the kingpin of your operation (live for every company)',
-        details: 'A kingpin is the pin that locks a trailer to its truck, as the two chevrons of the Kyngpyn logo lock together. The landing page now says it: “The kingpin of your operation.” stands under the large logo at the end of the page and in the footer, and is the landing page’s title in the browser’s tab and its description in search results.',
+        id: 'motto-kingpin', kind: 'New', section: 'Website', title: 'The landing page opens on Kyngpyn’s motto: the kingpin of your operation (live for every company)',
+        details: 'A kingpin is the pin that locks a trailer to its truck, as the two chevrons of the Kyngpyn logo lock together. The landing page’s opening headline is now the motto, “The kingpin of your operation.”, between the logo’s two chevrons, with kingpin in the accent colour. It is said there only. On the narrowest phones the headline and its button are a little smaller, so they stand clear of the chevrons.',
       },
       {
         id: 'landing-phone-demos', kind: 'Fixed', section: 'Website', title: 'The landing page on phones: the live demos open full size, and a thumb on one scrolls the page (live for every company)',
