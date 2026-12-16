@@ -1122,6 +1122,10 @@ export const RELEASES: Release[] = [
         id: 'landing-world-no-freeze', kind: 'Fixed', section: 'Website', title: 'The world behind the landing page’s headline no longer stops for a moment just after it appears (live for every company)',
         details: 'Just after the world replaced its still picture, it made the sky it mirrors for the other theme, and threw away and made again the programs the graphics card needs for that, which on Windows is slow: the world stood still for a moment before it moved. Both skies are now made while the world is built, with their programs made once, and nothing is prepared after it appears: it moves from the moment it is shown. And as some computers (Chrome on Windows) finish preparing a shader only when something is first drawn with it, the whole world is drawn once while no one sees it, and the world’s first frames are drawn under its still picture, which fades only once they are done.',
       },
+      {
+        id: 'landing-world-continues-still', kind: 'Fixed', section: 'Website', title: 'The world behind the landing page’s headline carries on from its still picture instead of jumping back (live for every company)',
+        details: 'The still picture shown while the world gets ready was taken at one moment of the world’s own clock, and the live world began at another, so as it took over, the yard tractor by the crane seemed to jump backwards, stand for a moment and then drive on. The live world now begins at exactly the moment of the still picture, and the pictures were taken again at a moment when that tractor is drawing up to the crane, so the world is moving from the instant it appears.',
+      },
     ],
   },
 ];

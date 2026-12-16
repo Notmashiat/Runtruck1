@@ -184,6 +184,11 @@ const BAR = 72;
 const BEHIND = 0.91;
 // ms after the opening's logo is whole (and the light on the roads comes on) before the still of the world fades in.
 const STILL_AFTER = 700;
+// The scene's own time (s) the stills in public/world were taken at; the world takes up its time from there as it
+// replaces them, so that what moves goes on from where the still has it (made with ?still, which holds it there).
+// Chosen with the depot's first yard tractor drawing up to the crane at a good pace (world3d/life.ts: at 1000 + this,
+// 45.5 s into its 52 s round), so that the world is plainly moving from the moment it appears.
+const STILL_CLOCK = 33.5;
 
 // `lead`: the page's opening (its hero), laid over the start of the scene instead of standing above it: the
 // world is then already there behind it, faint, and comes forward as the opening scrolls away. Without it the
@@ -368,6 +373,8 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
     // (Nothing is drawn until every program the world needs is made: see build.)
     let stale = true, drawnClock = -1, firstDraw = true, drawable = false, lightAt = 0, draws = 0;
     const isDark = () => document.documentElement.dataset.theme === 'dark';
+    // (?still: the scene's time held where the stills are taken, to take them again.)
+    const holdStill = new URLSearchParams(window.location.search).has('still');
     const draw = () => {
       if (!w3 || !glView.w || !drawable) return;
       glView.seconds = 1000 + e.clock;
@@ -422,6 +429,8 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
           const show = () => {
             window.clearTimeout(waited);
             if (!still() || w3 !== made || drawable) return;
+            // (On from the still's moment: see STILL_CLOCK.)
+            e.clock = STILL_CLOCK;
             drawable = true;
             stale = true;
             poke();
@@ -801,7 +810,7 @@ export function JourneyWorld({ children, lead, shown = true }: { children: React
       if (real > 0) e.beat += (real * 1000 - e.beat) * 0.05;
       e.pace = e.resting ? Math.max(0, e.pace - (real * 1000) / TO_REST) : Math.min(1, e.pace + (real * 1000) / FROM_REST);
       const dt = real * e.pace * e.pace * (3 - 2 * e.pace);
-      if (e.lively) e.clock += dt;
+      if (e.lively && !holdStill) e.clock += dt;
 
       // Arriving. The scene does not start at a line across the page. Standing below the page's opening, it
       // rises out of the page's own dark as it comes up the screen, and the town comes up out of the ground
